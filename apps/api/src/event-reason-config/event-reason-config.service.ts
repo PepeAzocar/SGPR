@@ -5,7 +5,13 @@ import { SPECIAL_MODULES } from '../common/special-modules.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { todayDay } from '../contracts/agreement-validity.js';
 import { documentVariableFor, validateFieldConfigs } from './field-rules.js';
-import { DATA_SOURCES, FIELD_DATA_TYPES, IMPUTATION_TARGETS, MANAGEMENT_LABELS, SCOPES_LABELS_COMPAT } from './registry-view.js';
+import {
+  DATA_SOURCES,
+  FIELD_DATA_TYPES,
+  IMPUTATION_TARGETS,
+  MANAGEMENT_LABELS,
+  SCOPE_LABELS as SCOPES_LABELS_COMPAT,
+} from './registry.js';
 import {
   CreateEventReasonConfigDto,
   CreateEventReasonVersionDto,
