@@ -373,7 +373,8 @@ export function LegalParametersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asOf]);
 
-  const isPending = (p: LegalParameterCatalogEntry) => p.scopes.some((s) => !s.current);
+  // Un código obsoleto nunca tendrá valor vigente: no se cuenta ni se muestra como pendiente.
+  const isPending = (p: LegalParameterCatalogEntry) => p.role !== 'DEPRECATED' && p.scopes.some((s) => !s.current);
   const pendingCount = catalog?.parameters.filter(isPending).length ?? 0;
   const groups = useMemo(() => {
     const list = (catalog?.parameters ?? []).filter((p) => !onlyPending || isPending(p));
@@ -397,7 +398,7 @@ export function LegalParametersPage() {
           Vigencia al
           <input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} />
         </label>
-        <label>
+        <label className="inline-check">
           <input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} /> Solo pendientes ({pendingCount})
         </label>
       </div>
