@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import type { Commune, Country, Employee, Nationality, Region } from '../api/types';
-
-const DOCUMENT_TYPES = ['RUT', 'PASAPORTE', 'DNI', 'OTRO'];
+import type { Commune, Country, Employee, Nationality, PersonOptions, Region } from '../api/types';
+import { PersonRelatedAccess } from '../components/PersonRelatedAccess';
+import { formatRutDisplay, formatRutInput } from '../lib/effectiveRecords';
 
 const emptyForm = {
-  documentType: 'RUT',
+  documentType: 'CI',
   documentNumber: '',
   rut: '',
   firstName: '',
@@ -19,6 +19,8 @@ const emptyForm = {
   birthRegion: '',
   birthCommune: '',
   email: '',
+  gender: 'UNSPECIFIED',
+  maritalStatus: '',
 };
 
 function employeeToForm(emp: Employee): typeof emptyForm {
@@ -36,6 +38,8 @@ function employeeToForm(emp: Employee): typeof emptyForm {
     birthRegion: emp.birthRegion ?? '',
     birthCommune: emp.birthCommune ?? '',
     email: emp.email ?? '',
+    gender: emp.gender ?? 'UNSPECIFIED',
+    maritalStatus: emp.maritalStatus ?? '',
   };
 }
 
@@ -50,6 +54,7 @@ export function EmployeesPage() {
   const [countries, setCountries] = useState<Country[]>([]);
   const [regions, setRegions] = useState<Region[]>([]);
   const [communes, setCommunes] = useState<Commune[]>([]);
+  const [options, setOptions] = useState<PersonOptions>({ documentTypes: [], sexes: [], maritalStatuses: [] });
 
   async function loadAll() {
     setEmployees(await api.get<Employee[]>('/employees'));
@@ -70,7 +75,11 @@ export function EmployeesPage() {
         setCommunes(m);
       })
       .catch(() => {});
+    api.get<PersonOptions>('/employees/options').then(setOptions).catch(() => {});
   }, []);
+
+  const isChileanRun = (documentType: string) => !!options.documentTypes.find((t) => t.value === documentType)?.chileanRun;
+  const formIsChileanRun = isChileanRun(form.documentType);
 
   const regionOptions = regions.filter((r) => r.country?.name === form.birthCountry);
   const communeOptions = communes.filter((c) => c.region?.name === form.birthRegion && c.region?.country?.name === form.birthCountry);
@@ -99,7 +108,8 @@ export function EmployeesPage() {
     const payload = {
       documentType: form.documentType,
       documentNumber: form.documentNumber,
-      rut: form.documentType === 'RUT' ? form.documentNumber : form.rut || undefined,
+      // Con CI/RUT el backend valida Módulo 11 y normaliza; aquí solo se presenta.
+      rut: formIsChileanRun ? form.documentNumber : form.rut || undefined,
       firstName: form.firstName,
       lastName: form.lastName,
       secondLastName: form.secondLastName || undefined,
@@ -110,6 +120,8 @@ export function EmployeesPage() {
       birthRegion: form.birthRegion || undefined,
       birthCommune: form.birthCommune || undefined,
       email: form.email || undefined,
+      gender: form.gender,
+      maritalStatus: form.maritalStatus || null,
     };
     try {
       if (editingId) {
@@ -151,23 +163,29 @@ export function EmployeesPage() {
       {error && <p className="error">{error}</p>}
 
       {showForm && (
-        <form className="card form-grid" onSubmit={handleSubmit}>
+        <div className="card">
+        <form className="form-grid" onSubmit={handleSubmit}>
+          <h3 className="person-section-title">Datos de Persona</h3>
           <label>
             Tipo de documento
             <select value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })}>
-              {DOCUMENT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+              {options.documentTypes.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
                 </option>
               ))}
+              {!options.documentTypes.some((t) => t.value === form.documentType) && (
+                <option value={form.documentType}>{form.documentType}</option>
+              )}
             </select>
           </label>
           <label>
-            {form.documentType === 'RUT' ? 'RUT' : 'Número de documento'}
+            {formIsChileanRun ? 'RUT / Cédula de Identidad' : 'Número de documento'}
             <input
-              placeholder={form.documentType === 'RUT' ? '12.345.678-9' : undefined}
+              placeholder={formIsChileanRun ? '12.345.678-5' : undefined}
               value={form.documentNumber}
               onChange={(e) => setForm({ ...form, documentNumber: e.target.value })}
+              onBlur={() => formIsChileanRun && setForm((f) => ({ ...f, documentNumber: formatRutInput(f.documentNumber) }))}
               required
             />
           </label>
@@ -186,6 +204,27 @@ export function EmployeesPage() {
           <label>
             Nombre social
             <input value={form.socialName} onChange={(e) => setForm({ ...form, socialName: e.target.value })} />
+          </label>
+          <label>
+            Sexo registral
+            <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+              {options.sexes.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Estado civil
+            <select value={form.maritalStatus} onChange={(e) => setForm({ ...form, maritalStatus: e.target.value })}>
+              <option value="">-- Sin informar --</option>
+              {options.maritalStatuses.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Fecha de nacimiento
@@ -254,6 +293,13 @@ export function EmployeesPage() {
             <button type="submit">{editingId ? 'Guardar cambios' : 'Guardar'}</button>
           </div>
         </form>
+        {/* Fuera del <form>: los mantenedores asociados tienen sus propios formularios. */}
+        <PersonRelatedAccess
+          employeeId={editingId}
+          personLabel={`${form.socialName || form.firstName} ${form.lastName}`.trim()}
+          disabledReason="Guarde primero la persona para registrar sus domicilios y teléfonos."
+        />
+        </div>
       )}
 
       <p className="hint">
@@ -275,7 +321,7 @@ export function EmployeesPage() {
           {employees.map((emp) => (
             <tr key={emp.id}>
               <td>
-                {emp.documentNumber}
+                {isChileanRun(emp.documentType) ? formatRutDisplay(emp.documentNumber) : emp.documentNumber}
                 <span className="hint"> ({emp.documentType})</span>
               </td>
               <td>

@@ -1,32 +1,41 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UserRole } from '../generated/prisma/enums.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
-export interface JwtPayload {
-  sub: string;
-  email: string;
-  role: UserRole;
-}
-
+export interface JwtPayload { sub: string; email: string; role: UserRole; }
 export interface AuthenticatedUser {
   userId: string;
   email: string;
   role: UserRole;
+  employeeId: string | null;
+  accessRoles: string[];
+  permissions: string[];
 }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(config: ConfigService) {
-    super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-      ignoreExpiration: false,
-      secretOrKey: config.get<string>('JWT_SECRET', 'change-me-in-production'),
-    });
+  constructor(config: ConfigService, private prisma: PrismaService) {
+    super({ jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(), ignoreExpiration: false, secretOrKey: config.get<string>('JWT_SECRET', 'change-me-in-production') });
   }
 
-  validate(payload: JwtPayload): AuthenticatedUser {
-    return { userId: payload.sub, email: payload.email, role: payload.role };
+  async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user?.isActive) throw new UnauthorizedException('Usuario inactivo o inexistente');
+    const rows = await this.prisma.$queryRaw<Array<{ roleCode: string; permissionCode: string | null }>>`
+      SELECT r.code AS "roleCode", p.code AS "permissionCode"
+      FROM "UserAccessRole" ur
+      JOIN "AccessRole" r ON r.id = ur."roleId" AND r."isActive" = true
+      LEFT JOIN "AccessRolePermission" rp ON rp."roleId" = r.id
+      LEFT JOIN "AccessPermission" p ON p.id = rp."permissionId"
+      WHERE ur."userId" = ${user.id}
+    `;
+    return {
+      userId: user.id, email: user.email, role: user.role, employeeId: user.employeeId,
+      accessRoles: [...new Set(rows.map((row) => row.roleCode))],
+      permissions: [...new Set(rows.map((row) => row.permissionCode).filter((code): code is string => Boolean(code)))],
+    };
   }
 }

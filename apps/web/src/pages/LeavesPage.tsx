@@ -21,7 +21,9 @@ export function LeavesPage() {
   const [showForm, setShowForm] = useState(false);
 
   async function load() {
-    const [l, e] = await Promise.all([api.get<Leave[]>('/leaves'), api.get<Employee[]>('/employees')]);
+    // El catálogo de colaboradores solo alimenta el formulario "Nueva ausencia"; si el perfil
+    // no tiene acceso a él (p. ej. HR_OPERATOR sin rol legado), las solicitudes igual se revisan.
+    const [l, e] = await Promise.all([api.get<Leave[]>('/leaves'), api.get<Employee[]>('/employees').catch(() => [] as Employee[])]);
     setLeaves(l);
     setEmployees(e);
   }
@@ -29,6 +31,16 @@ export function LeavesPage() {
   useEffect(() => {
     load().catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar'));
   }, []);
+
+  async function review(id: string, status: 'APPROVED' | 'REJECTED') {
+    setError(null);
+    try {
+      await api.patch(`/leaves/${id}/review`, { status });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo resolver la solicitud');
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -112,6 +124,7 @@ export function LeavesPage() {
             <th>Hasta</th>
             <th>Días</th>
             <th>Estado</th>
+            <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -121,15 +134,16 @@ export function LeavesPage() {
                 {l.employee?.firstName} {l.employee?.lastName}
               </td>
               <td>{l.type}</td>
-              <td>{new Date(l.startDate).toLocaleDateString('es-CL')}</td>
-              <td>{new Date(l.endDate).toLocaleDateString('es-CL')}</td>
+              <td>{new Date(l.startDate).toLocaleDateString('es-CL',{timeZone:'UTC'})}</td>
+              <td>{new Date(l.endDate).toLocaleDateString('es-CL',{timeZone:'UTC'})}</td>
               <td>{l.days}</td>
-              <td>{l.status}</td>
+              <td>{l.status === 'PENDING' ? 'Pendiente' : l.status === 'APPROVED' ? 'Aprobada' : 'Rechazada'}</td>
+              <td>{l.status === 'PENDING' ? <div className="form-actions"><button type="button" onClick={() => review(l.id, 'APPROVED')}>Aprobar</button><button type="button" className="secondary" onClick={() => review(l.id, 'REJECTED')}>Rechazar</button></div> : <span className="hint">Resuelta</span>}</td>
             </tr>
           ))}
           {leaves.length === 0 && (
             <tr>
-              <td colSpan={6} className="empty">
+              <td colSpan={7} className="empty">
                 Sin ausencias registradas.
               </td>
             </tr>

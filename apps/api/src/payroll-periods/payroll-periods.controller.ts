@@ -11,6 +11,7 @@ import {
 import { PayrollPeriodsService } from './payroll-periods.service.js';
 import { CreatePayrollPeriodDto } from './dto/create-payroll-period.dto.js';
 import { UpdatePayrollPeriodDto } from './dto/update-payroll-period.dto.js';
+import { CalculatePayrollDto } from './dto/calculate-payroll.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 
@@ -40,9 +41,14 @@ export class PayrollPeriodsController {
     return this.payrollPeriodsService.update(id, dto);
   }
 
+  @Get(':id/runs')
+  runs(@Param('id') id: string) {
+    return this.payrollPeriodsService.findRuns(id);
+  }
+
   @Post(':id/calculate')
-  calculate(@Param('id') id: string) {
-    return this.payrollPeriodsService.calculate(id);
+  calculate(@Param('id') id: string, @Body() dto: CalculatePayrollDto) {
+    return this.payrollPeriodsService.calculate(id, dto);
   }
 
   @Delete(':id')

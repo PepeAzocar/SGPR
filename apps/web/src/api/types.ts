@@ -1,4 +1,4 @@
-export type OrgUnitStatus = 'ACTIVE' | 'INACTIVE';
+export type OrgUnitStatus = "ACTIVE" | "INACTIVE";
 
 export interface LegalEntity {
   id: string;
@@ -110,7 +110,7 @@ export interface AfpEntity {
 export interface HealthInstitution {
   id: string;
   name: string;
-  type: 'FONASA' | 'ISAPRE';
+  type: "FONASA" | "ISAPRE";
   isActive: boolean;
   effectiveFrom?: string | null;
   effectiveTo?: string | null;
@@ -148,7 +148,7 @@ export interface Ccaf {
   effectiveTo?: string | null;
 }
 
-export type AffiliationStatus = 'ACTIVE' | 'FINISHED' | 'PENDING';
+export type AffiliationStatus = "ACTIVE" | "FINISHED" | "PENDING";
 
 export interface EmployeeAfp {
   id: string;
@@ -181,9 +181,10 @@ export interface HealthAffiliation {
   notes?: string | null;
 }
 
-export type PensionProductType = 'APV' | 'CAV' | 'COTIZACION_VOLUNTARIA' | 'DEPOSITO_CONVENIDO';
-export type ContributionMode = 'MONTO' | 'PORCENTAJE';
-export type PensionSavingStatus = 'ACTIVE' | 'SUSPENDED' | 'FINISHED';
+export type PensionProductType =
+  "APV" | "CAV" | "COTIZACION_VOLUNTARIA" | "DEPOSITO_CONVENIDO";
+export type ContributionMode = "MONTO" | "PORCENTAJE";
+export type PensionSavingStatus = "ACTIVE" | "SUSPENDED" | "FINISHED";
 
 export interface EmployeePensionSaving {
   id: string;
@@ -265,7 +266,10 @@ export interface Employee {
   birthCommune?: string | null;
   photoUrl?: string | null;
   email?: string | null;
-  status: 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED';
+  /** Sexo registral (según documento de identidad). */
+  gender?: string | null;
+  maritalStatus?: string | null;
+  status: "ACTIVE" | "ON_LEAVE" | "TERMINATED";
   afpAffiliations?: EmployeeAfp[];
   healthAffiliations?: HealthAffiliation[];
   pensionSavings?: EmployeePensionSaving[];
@@ -316,6 +320,28 @@ export interface Contract {
   isActive: boolean;
   employee?: Employee;
   position?: Position;
+  /** NULL solo en contratos anteriores a la obligatoriedad (deuda histórica). */
+  costCenterId?: string | null;
+  costCenter?: CostCenter | null;
+  matrixId?: string | null;
+  matrix?: Pick<ContractMatrix, "id" | "code" | "name" | "documentType" | "status"> | null;
+  eventReasonId?: string | null;
+  eventReason?: EventReason | null;
+  generatedDocuments?: GeneratedDocumentSummary[];
+  _count?: { annexes: number };
+  /** Vigencia calculada por el backend a partir de las fechas. */
+  validity?: AgreementValidity;
+}
+
+export type AgreementValidity = "VIGENTE" | "FUTURO" | "FINALIZADO" | "NO_VIGENTE" | "ANULADO";
+
+export interface GeneratedDocumentSummary {
+  id: string;
+  documentNumber: string;
+  documentType?: string;
+  status: "GENERATED" | "CANCELLED";
+  generatedAt: string;
+  matrixCodeSnapshot?: string;
 }
 
 export interface EventType {
@@ -336,7 +362,7 @@ export interface EventReason {
   displayName?: string;
 }
 
-export type EmployeeEventStatus = 'APPLIED' | 'CANCELLED';
+export type EmployeeEventStatus = "APPLIED" | "CANCELLED";
 
 export interface EmployeeEventChange {
   id: string;
@@ -373,8 +399,8 @@ export interface EmployeeEvent {
 export interface Leave {
   id: string;
   employeeId: string;
-  type: 'VACATION' | 'SICK_LEAVE' | 'PARENTAL' | 'UNPAID' | 'OTHER';
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  type: "VACATION" | "SICK_LEAVE" | "PARENTAL" | "UNPAID" | "OTHER";
+  status: "PENDING" | "APPROVED" | "REJECTED";
   startDate: string;
   endDate: string;
   days: number;
@@ -386,7 +412,7 @@ export interface PayrollPeriod {
   id: string;
   month: number;
   year: number;
-  status: 'OPEN' | 'CALCULATED' | 'CLOSED' | 'PAID';
+  status: "OPEN" | "CALCULATED" | "CLOSED" | "PAID";
   paymentDate?: string | null;
 }
 
@@ -394,9 +420,46 @@ export interface PayrollConcept {
   id: string;
   code: string;
   name: string;
-  type: 'EARNING' | 'DEDUCTION';
+  description?: string | null;
+  type: "EARNING" | "DEDUCTION";
   category: string;
   isSystem?: boolean;
+  isActive?: boolean;
+  inputMode?:
+    | "NONE"
+    | "AMOUNT"
+    | "LOGICAL"
+    | "DATE"
+    | "QUANTITY"
+    | "HOURS_MINUTES"
+    | "EXTERNAL";
+  calculationMode?: "MANUAL" | "FORMULA" | "FIXED_AMOUNT";
+  allowsManualInput?: boolean;
+  allowsInstallments?: boolean;
+  requiresValidity?: boolean;
+  pensionTaxable?: boolean;
+  healthTaxable?: boolean;
+  afcTaxable?: boolean;
+  incomeTaxable?: boolean;
+  debitAccount?: string | null;
+  creditAccount?: string | null;
+  clearingAccount?: string | null;
+  requiresCostCenter?: boolean;
+  budgetControlled?: boolean;
+  budgetAmount?: string | null;
+  budgetCommitted?: string;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  laborRegimes?: Array<{
+    id: string;
+    laborRegimeId: string;
+    laborRegime?: LaborRegime;
+    isActive: boolean;
+  }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -405,21 +468,26 @@ export interface PayrollConcept {
 // como SUPERSEDED, conservando ambos.
 // ---------------------------------------------------------------------------
 
-export type PayrollRunType = 'REGULAR' | 'CORRECTION' | 'RETROACTIVE' | 'OFF_CYCLE';
-export type PayrollRunStatus = 'RUNNING' | 'COMPLETED' | 'FAILED';
-export type PayrollResultStatus = 'CALCULATED' | 'SUPERSEDED' | 'FINAL' | 'CANCELLED';
-export type PayrollCalculationMode = 'FULL' | 'DIFFERENCE';
+export type PayrollRunType =
+  "REGULAR" | "CORRECTION" | "RETROACTIVE" | "OFF_CYCLE";
+export type PayrollRunStatus =
+  "RUNNING" | "COMPLETED" | "COMPLETED_WITH_ERRORS" | "FAILED";
+export type PayrollRunScope = "GLOBAL" | "AREA" | "COST_CENTER" | "EMPLOYEE";
+export type PayrollRunItemStatus = "PENDING" | "CALCULATED" | "INCONSISTENT";
+export type PayrollResultStatus =
+  "CALCULATED" | "SUPERSEDED" | "FINAL" | "CANCELLED";
+export type PayrollCalculationMode = "FULL" | "DIFFERENCE";
 export type PayrollDetailOrigin =
-  | 'CONTRACT'
-  | 'PERSON_MASTER'
-  | 'RECURRING_MOVEMENT'
-  | 'VARIABLE_MOVEMENT'
-  | 'ABSENCE'
-  | 'ATTENDANCE'
-  | 'SYSTEM_CALCULATION'
-  | 'RETROACTIVE'
-  | 'MANUAL'
-  | 'CORRECTION';
+  | "CONTRACT"
+  | "PERSON_MASTER"
+  | "RECURRING_MOVEMENT"
+  | "VARIABLE_MOVEMENT"
+  | "ABSENCE"
+  | "ATTENDANCE"
+  | "SYSTEM_CALCULATION"
+  | "RETROACTIVE"
+  | "MANUAL"
+  | "CORRECTION";
 
 export interface PayrollRun {
   id: string;
@@ -430,8 +498,29 @@ export interface PayrollRun {
   description?: string | null;
   calculationDate?: string | null;
   status: PayrollRunStatus;
+  scope: PayrollRunScope;
+  scopeReferenceId?: string | null;
+  scopeLabel?: string | null;
+  selectedCount: number;
+  calculatedCount: number;
+  inconsistentCount: number;
+  finishedAt?: string | null;
+  items?: PayrollRunItem[];
   parentRunId?: string | null;
   createdAt: string;
+}
+
+export interface PayrollRunItem {
+  id: string;
+  payrollRunId: string;
+  employeeId: string;
+  employee?: Employee;
+  contractId: string;
+  status: PayrollRunItemStatus;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  payrollResultId?: string | null;
+  processedAt?: string | null;
 }
 
 export interface PayrollResultDetail {
@@ -440,7 +529,7 @@ export interface PayrollResultDetail {
   conceptId: string;
   conceptCode: string;
   conceptName: string;
-  conceptType: 'EARNING' | 'DEDUCTION';
+  conceptType: "EARNING" | "DEDUCTION";
   concept?: PayrollConcept;
   sequence?: number | null;
   quantity?: string | null;
@@ -570,7 +659,8 @@ export interface TaxBracket {
   deductionUtm: string;
 }
 
-export type PayrollVariableSource = 'EMPLOYEE' | 'CONTRACT' | 'INDICATOR' | 'PARAMETER' | 'TABLE' | 'SYSTEM';
+export type PayrollVariableSource =
+  "EMPLOYEE" | "CONTRACT" | "INDICATOR" | "PARAMETER" | "TABLE" | "SYSTEM";
 
 export interface PayrollVariable {
   id: string;
@@ -616,7 +706,14 @@ export interface PayrollTable {
   rows?: PayrollTableRow[];
 }
 
-export type PayrollFormulaStatus = 'DRAFT' | 'TESTING' | 'PENDING_APPROVAL' | 'APPROVED' | 'ACTIVE' | 'INACTIVE' | 'REJECTED';
+export type PayrollFormulaStatus =
+  | "DRAFT"
+  | "TESTING"
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "ACTIVE"
+  | "INACTIVE"
+  | "REJECTED";
 
 export interface PayrollFormula {
   id: string;
@@ -643,11 +740,11 @@ export interface PayrollFormula {
 // Motor de Documentos Contractuales ("Gestión Contractual")
 // ---------------------------------------------------------------------------
 
-export type ContractDocumentType = 'CONTRATO' | 'ANEXO' | 'CERTIFICADO';
-export type ContractMatrixStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE';
-export type TemplateVersionStatus = 'DRAFT' | 'PUBLISHED' | 'RETIRED';
-export type ClauseVersionStatus = 'DRAFT' | 'PUBLISHED' | 'RETIRED';
-export type GeneratedDocumentStatus = 'GENERATED' | 'CANCELLED';
+export type ContractDocumentType = "CONTRATO" | "ANEXO" | "CERTIFICADO";
+export type ContractMatrixStatus = "DRAFT" | "ACTIVE" | "INACTIVE";
+export type TemplateVersionStatus = "DRAFT" | "PUBLISHED" | "RETIRED";
+export type ClauseVersionStatus = "DRAFT" | "PUBLISHED" | "RETIRED";
+export type GeneratedDocumentStatus = "GENERATED" | "CANCELLED";
 
 export interface ContractTemplateVersion {
   id: string;
@@ -725,7 +822,7 @@ export interface ContractMatrix {
   updatedBy?: string | null;
 }
 
-export type DocumentTokenDataType = 'STRING' | 'DATE' | 'DECIMAL' | 'BOOLEAN';
+export type DocumentTokenDataType = "STRING" | "DATE" | "DECIMAL" | "BOOLEAN";
 
 export interface DocumentTokenDefinition {
   id: string;
@@ -790,7 +887,8 @@ export interface ApsLaborInstitution {
   active: boolean;
 }
 
-export type ApsServiceExclusionType = 'UNPAID_LEAVE' | 'UNRECOGNIZED_SERVICE' | 'SERVICE_INTERRUPTION' | 'OTHER';
+export type ApsServiceExclusionType =
+  "UNPAID_LEAVE" | "UNRECOGNIZED_SERVICE" | "SERVICE_INTERRUPTION" | "OTHER";
 
 export interface ApsServiceExclusion {
   id: string;
@@ -830,12 +928,19 @@ export interface ApsRecognizedService {
   exclusions?: ApsServiceExclusion[];
 }
 
-export type ApsBienniumStatus = 'IN_PROGRESS' | 'COMPLETED' | 'RECOGNIZED' | 'SUSPENDED' | 'ANNULLED';
+export type ApsBienniumStatus =
+  "IN_PROGRESS" | "COMPLETED" | "RECOGNIZED" | "SUSPENDED" | "ANNULLED";
 
 export interface ApsBiennium {
   id: string;
   employeeId: string;
-  employee?: { id: string; firstName: string; lastName: string; secondLastName?: string | null; rut?: string | null };
+  employee?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    secondLastName?: string | null;
+    rut?: string | null;
+  };
   bienniumNumber: number;
   periodStartDate: string;
   periodEndDate?: string | null;
@@ -883,7 +988,13 @@ export interface ApsTrainingActivity {
   status: string;
 }
 
-export type ApsTrainingParticipationStatus = 'REGISTERED' | 'IN_PROGRESS' | 'APPROVED' | 'FAILED' | 'RECOGNIZED' | 'REJECTED';
+export type ApsTrainingParticipationStatus =
+  | "REGISTERED"
+  | "IN_PROGRESS"
+  | "APPROVED"
+  | "FAILED"
+  | "RECOGNIZED"
+  | "REJECTED";
 
 export interface EmployeeApsTraining {
   id: string;
@@ -907,7 +1018,13 @@ export interface EmployeeApsTraining {
 export interface ApsEmployeeTrainingYear {
   id: string;
   employeeId: string;
-  employee?: { id: string; firstName: string; lastName: string; secondLastName?: string | null; rut?: string | null };
+  employee?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    secondLastName?: string | null;
+    rut?: string | null;
+  };
   year: number;
   earnedPoints: string;
   recognizedPoints: string;
@@ -957,4 +1074,99 @@ export interface ApsContractProfile {
   effectiveTo?: string | null;
   version: number;
   status: string;
+}
+
+/** Catálogo de atributos de Persona servido por GET /employees/options. */
+export interface PersonOption {
+  value: string;
+  label: string;
+  chileanRun?: boolean;
+}
+
+export interface PersonOptions {
+  documentTypes: PersonOption[];
+  sexes: PersonOption[];
+  maritalStatuses: PersonOption[];
+}
+
+export interface CodeNameCatalog {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+}
+
+/** Campos comunes de los registros asociados a Persona con fecha efectiva. */
+export interface EffectiveRecord {
+  id: string;
+  employeeId: string;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  status: "ACTIVE" | "INACTIVE";
+  createdBy?: string | null;
+  updatedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EmployeeAddress extends EffectiveRecord {
+  addressTypeId: string;
+  addressType?: CodeNameCatalog;
+  street: string;
+  streetNumber?: string | null;
+  unit?: string | null;
+  reference?: string | null;
+  postalCode?: string | null;
+  countryId: string;
+  country?: Country;
+  regionId?: string | null;
+  region?: Region | null;
+  communeId?: string | null;
+  commune?: Commune | null;
+}
+
+export interface EmployeePhone extends EffectiveRecord {
+  phoneTypeId: string;
+  phoneType?: CodeNameCatalog;
+  countryCode?: string | null;
+  number: string;
+  extension?: string | null;
+  contactName?: string | null;
+  notes?: string | null;
+}
+
+export type AnnexManagementMode = "ANNEX_MAINTAINER" | "READ_ONLY" | "EXTERNAL_MODULE";
+
+export interface ContractAnnexType {
+  id: string;
+  code: string;
+  name: string;
+  managementMode: AnnexManagementMode;
+  managingModule?: string | null;
+  requiresCostCenter: boolean;
+  isActive: boolean;
+}
+
+export interface ContractAnnex {
+  id: string;
+  contractId: string;
+  annexTypeId: string;
+  annexType: ContractAnnexType;
+  matrixId?: string | null;
+  matrix?: Pick<ContractMatrix, "id" | "code" | "name"> | null;
+  generatedDocumentId?: string | null;
+  generatedDocument?: GeneratedDocumentSummary | null;
+  costCenterId?: string | null;
+  costCenter?: CostCenter | null;
+  eventReasonId?: string | null;
+  eventReason?: EventReason | null;
+  description?: string | null;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  status: "ACTIVE" | "INACTIVE";
+  validity: AgreementValidity;
+  /** Texto de solo lectura cuando el tipo lo administra otro módulo (ej. Extensión Horaria). */
+  readOnlyReason: string | null;
+  createdBy?: string | null;
+  createdAt: string;
 }

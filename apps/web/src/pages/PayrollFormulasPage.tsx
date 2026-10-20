@@ -31,9 +31,9 @@ function fmtDate(v?: string | null): string {
 // Extracción heurística de variables en el cliente, sólo para mostrar chips
 // de ayuda al usuario ("Variables detectadas") y armar el formulario del
 // simulador. La validación real ocurre en el servidor al guardar/evaluar.
-const RESERVED_WORDS = new Set(['IF', 'ROUND', 'MIN', 'MAX', 'SUM', 'ABS', 'LOOKUP', 'AND', 'OR', 'NOT']);
+const RESERVED_WORDS = new Set<string>(['IF', 'ROUND', 'MIN', 'MAX', 'SUM', 'ABS', 'LOOKUP', 'AND', 'OR', 'NOT']);
 function extractVariablesClientSide(expression: string): string[] {
-  const matches = expression.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
+  const matches: string[] = expression.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
   return Array.from(new Set(matches.filter((m) => !RESERVED_WORDS.has(m.toUpperCase()))));
 }
 
@@ -554,6 +554,24 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
 
   const filteredFormulas = filterConceptId ? formulas.filter((f) => f.conceptId === filterConceptId) : formulas;
 
+  function startNewVersion(f: PayrollFormula) {
+    setForm({
+      conceptId: f.conceptId,
+      laborRegimeId: f.laborRegimeId ?? '',
+      legalEntityId: f.legalEntityId ?? '',
+      formulaExpression: f.formulaExpression,
+      condition: f.condition ?? '',
+      priority: String(f.priority ?? 500),
+      effectiveFrom: '',
+      effectiveTo: '',
+    });
+    setSimResult(null);
+    setSimError(null);
+    setError(null);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function startCreate() {
     setForm(emptyFormulaForm);
     setSimResult(null);
@@ -780,6 +798,9 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
                       Eliminar
                     </button>
                   </>
+                )}
+                {f.status !== 'DRAFT' && (
+                  <button onClick={() => startNewVersion(f)}>Nueva versión</button>
                 )}
                 {f.status === 'TESTING' && <button onClick={() => handleAction(f.id, 'submit-approval')}>Enviar a aprobación</button>}
                 {f.status === 'PENDING_APPROVAL' && isAdmin && (

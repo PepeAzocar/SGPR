@@ -13,6 +13,8 @@ import { CreatePayrollConceptDto } from './dto/create-payroll-concept.dto.js';
 import { UpdatePayrollConceptDto } from './dto/update-payroll-concept.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 
 @UseGuards(RolesGuard)
 @Roles('ADMIN', 'RRHH')
@@ -21,8 +23,8 @@ export class PayrollConceptsController {
   constructor(private readonly payrollConceptsService: PayrollConceptsService) {}
 
   @Post()
-  create(@Body() dto: CreatePayrollConceptDto) {
-    return this.payrollConceptsService.create(dto);
+  create(@Body() dto: CreatePayrollConceptDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.payrollConceptsService.create(dto, user.email);
   }
 
   @Get()
@@ -36,8 +38,8 @@ export class PayrollConceptsController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdatePayrollConceptDto) {
-    return this.payrollConceptsService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdatePayrollConceptDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.payrollConceptsService.update(id, dto, user.email);
   }
 
   @Delete(':id')

@@ -15,7 +15,10 @@ type Tab =
   | 'eventReasons'
   | 'banks'
   | 'bankAccountTypes'
-  | 'paymentMethods';
+  | 'paymentMethods'
+  | 'addressTypes'
+  | 'phoneTypes'
+  | 'annexTypes';
 
 function fmtMonth(value: unknown): string {
   return value ? new Date(String(value)).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }) : '-';
@@ -241,6 +244,51 @@ const paymentMethodFields: FieldConfig[] = [
   { key: 'isActive', label: 'Estado', type: 'boolean' },
 ];
 
+// Tipos usados por los mantenedores asociados a Persona (domicilios y teléfonos).
+const codeNameColumns: ColumnConfig[] = [
+  { key: 'code', label: 'Código' },
+  { key: 'name', label: 'Nombre' },
+  { key: 'isActive', label: 'Estado', format: (v) => (v ? 'Activo' : 'Inactivo') },
+];
+
+const codeNameFields: FieldConfig[] = [
+  { key: 'code', label: 'Código', type: 'text', required: true, maxLength: 30 },
+  { key: 'name', label: 'Nombre', type: 'text', required: true, maxLength: 100 },
+  { key: 'isActive', label: 'Estado', type: 'boolean' },
+];
+
+// Tipos de anexo: el modo de gestión separa los anexos del mantenedor general de
+// los administrados por módulos especializados (ej. Extensión Horaria).
+const ANNEX_MANAGEMENT_LABELS: Record<string, string> = {
+  ANNEX_MAINTAINER: 'Mantenedor de Anexos',
+  READ_ONLY: 'Solo lectura',
+  EXTERNAL_MODULE: 'Módulo especializado',
+};
+
+const annexTypeColumns: ColumnConfig[] = [
+  { key: 'code', label: 'Código' },
+  { key: 'name', label: 'Nombre' },
+  { key: 'managementMode', label: 'Administración', format: (v) => ANNEX_MANAGEMENT_LABELS[String(v)] ?? String(v) },
+  { key: 'managingModule', label: 'Módulo dueño', format: (v) => (v ? String(v) : '-') },
+  { key: 'requiresCostCenter', label: 'Exige centro de costo', format: (v) => (v ? 'Sí' : 'No') },
+  { key: 'isActive', label: 'Estado', format: (v) => (v ? 'Activo' : 'Inactivo') },
+];
+
+const annexTypeFields: FieldConfig[] = [
+  { key: 'code', label: 'Código', type: 'text', required: true, maxLength: 40 },
+  { key: 'name', label: 'Nombre', type: 'text', required: true, maxLength: 150 },
+  {
+    key: 'managementMode',
+    label: 'Administración',
+    type: 'select',
+    required: true,
+    staticOptions: Object.entries(ANNEX_MANAGEMENT_LABELS).map(([value, label]) => ({ value, label })),
+  },
+  { key: 'managingModule', label: 'Módulo dueño (si es especializado)', type: 'text', maxLength: 50 },
+  { key: 'requiresCostCenter', label: 'Exige centro de costo', type: 'boolean' },
+  { key: 'isActive', label: 'Estado', type: 'boolean' },
+];
+
 export function CatalogsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
@@ -282,6 +330,15 @@ export function CatalogsPage() {
         </button>
         <button className={tab === 'paymentMethods' ? 'active' : ''} onClick={() => setTab('paymentMethods')}>
           Forma de pago
+        </button>
+        <button className={tab === 'addressTypes' ? 'active' : ''} onClick={() => setTab('addressTypes')}>
+          Tipo de domicilio
+        </button>
+        <button className={tab === 'phoneTypes' ? 'active' : ''} onClick={() => setTab('phoneTypes')}>
+          Tipo de teléfono
+        </button>
+        <button className={tab === 'annexTypes' ? 'active' : ''} onClick={() => setTab('annexTypes')}>
+          Tipo de anexo
         </button>
         {isAdmin && (
           <button className={tab === 'indicators' ? 'active' : ''} onClick={() => setTab('indicators')}>
@@ -387,6 +444,33 @@ export function CatalogsPage() {
           resource="/payment-methods"
           columns={paymentMethodColumns}
           fields={paymentMethodFields}
+          canWrite={isAdmin}
+        />
+      )}
+      {tab === 'addressTypes' && (
+        <OrgMaintainerPage
+          title="Tipo de domicilio"
+          resource="/address-types"
+          columns={codeNameColumns}
+          fields={codeNameFields}
+          canWrite={isAdmin}
+        />
+      )}
+      {tab === 'phoneTypes' && (
+        <OrgMaintainerPage
+          title="Tipo de teléfono"
+          resource="/phone-types"
+          columns={codeNameColumns}
+          fields={codeNameFields}
+          canWrite={isAdmin}
+        />
+      )}
+      {tab === 'annexTypes' && (
+        <OrgMaintainerPage
+          title="Tipo de anexo"
+          resource="/contract-annex-types"
+          columns={annexTypeColumns}
+          fields={annexTypeFields}
           canWrite={isAdmin}
         />
       )}

@@ -24,14 +24,19 @@ function emptyForm(employee?: Employee) {
   };
 }
 
-export function EmployeeBankAccountsPage() {
+/**
+ * Registro bancario. Sin props opera como página (/bank-accounts) con selector
+ * de colaborador; con `employeeId` se embebe en Ficha Persona → Información
+ * asociada, fijo a esa persona. La lógica es la misma en ambos casos.
+ */
+export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { employeeId?: string } = {}) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [accountTypes, setAccountTypes] = useState<BankAccountType[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [history, setHistory] = useState<EmployeeBankAccount[]>([]);
 
-  const [employeeId, setEmployeeId] = useState('');
+  const [employeeId, setEmployeeId] = useState(fixedEmployeeId ?? '');
   const [form, setForm] = useState(emptyForm());
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +71,13 @@ export function EmployeeBankAccountsPage() {
     if (employeeId) loadHistory(employeeId).catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar historial'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [employeeId]);
+
+  // Modo embebido (Ficha Persona): la persona viene fijada antes de cargar la
+  // lista, así que los valores por defecto del titular se completan al llegar.
+  useEffect(() => {
+    if (fixedEmployeeId && employee && !showForm) setForm(emptyForm(employee));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixedEmployeeId, employee]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -116,22 +128,26 @@ export function EmployeeBankAccountsPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <h1>Registro bancario</h1>
-      </div>
+      {!fixedEmployeeId && (
+        <div className="page-header">
+          <h1>Registro bancario</h1>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
 
-      <label>
-        Colaborador
-        <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-          <option value="">Seleccionar...</option>
-          {employees.map((emp) => (
-            <option key={emp.id} value={emp.id}>
-              {emp.firstName} {emp.lastName} ({emp.documentNumber})
-            </option>
-          ))}
-        </select>
-      </label>
+      {!fixedEmployeeId && (
+        <label>
+          Colaborador
+          <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+            <option value="">Seleccionar...</option>
+            {employees.map((emp) => (
+              <option key={emp.id} value={emp.id}>
+                {emp.firstName} {emp.lastName} ({emp.documentNumber})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {employee && (
         <>

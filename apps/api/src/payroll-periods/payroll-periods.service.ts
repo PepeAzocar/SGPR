@@ -1,8 +1,17 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.service.js';
 import { CreatePayrollPeriodDto } from './dto/create-payroll-period.dto.js';
 import { UpdatePayrollPeriodDto } from './dto/update-payroll-period.dto.js';
+import {
+  CalculatePayrollDto,
+  PayrollRunScopeDto,
+  PayrollRunTypeDto,
+} from './dto/calculate-payroll.dto.js';
 import type { PayrollConcept } from '../generated/prisma/client.js';
 import type { PayrollDetailOrigin } from '../generated/prisma/enums.js';
 
@@ -14,12 +23,23 @@ const SYSTEM_CONCEPT_CODES = [
   'AFC',
   'IMPUESTO_UNICO',
 ] as const;
-
 const resultInclude = {
   employee: true,
   details: { include: { concept: true } },
   employment: true,
 };
+const contractInclude = {
+  employee: true,
+  contractType: true,
+  legalEntity: true,
+  position: {
+    include: {
+      cargo: true,
+      costCenter: true,
+      department: { include: { costCenter: true } },
+    },
+  },
+} as const;
 
 @Injectable()
 export class PayrollPeriodsService {
@@ -31,9 +51,10 @@ export class PayrollPeriodsService {
   create(dto: CreatePayrollPeriodDto) {
     return this.prisma.payrollPeriod.create({ data: dto });
   }
-
   findAll() {
-    return this.prisma.payrollPeriod.findMany({ orderBy: [{ year: 'desc' }, { month: 'desc' }] });
+    return this.prisma.payrollPeriod.findMany({
+      orderBy: [{ year: 'desc' }, { month: 'desc' }],
+    });
   }
 
   async findOne(id: string) {
@@ -47,106 +68,135 @@ export class PayrollPeriodsService {
         },
       },
     });
-    if (!period) throw new NotFoundException('Período no encontrado');
+    if (!period) throw new NotFoundException('Per铆odo no encontrado');
     return period;
+  }
+
+  async findRuns(id: string) {
+    const period = await this.prisma.payrollPeriod.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!period) throw new NotFoundException('Per铆odo no encontrado');
+    return this.prisma.payrollRun.findMany({
+      where: { payrollPeriodId: id },
+      include: {
+        items: {
+          include: { employee: true },
+          orderBy: [{ status: 'asc' }, { employee: { lastName: 'asc' } }],
+        },
+      },
+      orderBy: { runNumber: 'desc' },
+    });
   }
 
   async update(id: string, dto: UpdatePayrollPeriodDto) {
     await this.findOne(id);
     return this.prisma.payrollPeriod.update({ where: { id }, data: dto });
   }
-
   async remove(id: string) {
     await this.findOne(id);
     return this.prisma.payrollPeriod.delete({ where: { id } });
   }
 
-  /**
-   * Calcula el período: crea un PayrollRun (REGULAR la primera vez sobre este
-   * período, CORRECTION las siguientes) y, por cada colaborador, un
-   * PayrollResult nuevo. Nunca sobrescribe un resultado ya calculado — si ya
-   * existía uno vigente, se marca SUPERSEDED/isCurrent=false y el nuevo queda
-   * enlazado vía parentResultId, con previousNetAmount/differenceAmount.
-   */
-  async calculate(id: string) {
-    const period = await this.prisma.payrollPeriod.findUnique({ where: { id } });
-    if (!period) throw new NotFoundException('Período no encontrado');
+  async calculate(
+    id: string,
+    dto: CalculatePayrollDto = { scope: PayrollRunScopeDto.GLOBAL, runType: PayrollRunTypeDto.REGULAR },
+  ) {
+    const period = await this.prisma.payrollPeriod.findUnique({
+      where: { id },
+    });
+    if (!period) throw new NotFoundException('Per铆odo no encontrado');
+    if (period.status === 'CLOSED' || period.status === 'PAID')
+      throw new BadRequestException(
+        'El per铆odo est谩 cerrado o pagado y no admite nuevos procesos de c谩lculo',
+      );
 
-    const periodDate = new Date(Date.UTC(period.year, period.month - 1, 1));
-
+    const periodStart = new Date(Date.UTC(period.year, period.month - 1, 1));
+    const periodEnd = new Date(Date.UTC(period.year, period.month, 0));
     const indicator = await this.prisma.economicIndicator.findFirst({
-      where: { period: { lte: periodDate } },
+      where: { period: { lte: periodStart } },
       orderBy: { period: 'desc' },
     });
-    if (!indicator) {
+    if (!indicator)
       throw new BadRequestException(
-        'No hay indicadores económicos (UF/UTM/ingreso mínimo) cargados para este período o anteriores',
+        'No hay indicadores econ贸micos (UF/UTM/ingreso m铆nimo) cargados para este per铆odo o anteriores',
       );
-    }
-
     const latestBracketSet = await this.prisma.taxBracket.findFirst({
-      where: { validFrom: { lte: periodDate } },
+      where: { validFrom: { lte: periodStart } },
       orderBy: { validFrom: 'desc' },
     });
-    if (!latestBracketSet) {
-      throw new BadRequestException('No hay tabla de impuesto único cargada para este período');
-    }
+    if (!latestBracketSet)
+      throw new BadRequestException(
+        'No hay tabla de impuesto 煤nico cargada para este per铆odo',
+      );
     const brackets = await this.prisma.taxBracket.findMany({
       where: { validFrom: latestBracketSet.validFrom },
       orderBy: { fromUtm: 'asc' },
     });
-
     const concepts = await this.ensureSystemConcepts();
 
-    const periodStart = periodDate;
-    const periodEnd = new Date(Date.UTC(period.year, period.month, 0));
-
+    const scope = dto.scope ?? PayrollRunScopeDto.GLOBAL;
+    const scopeInfo = await this.resolveScope(scope, dto.scopeReferenceId);
     const contracts = await this.prisma.contract.findMany({
       where: {
         isActive: true,
         startDate: { lte: periodEnd },
         OR: [{ endDate: null }, { endDate: { gte: periodStart } }],
         employee: { status: 'ACTIVE' },
+        ...scopeInfo.where,
       },
-      include: {
-        employee: true,
-        contractType: true,
-        legalEntity: true,
-        position: {
-          include: {
-            cargo: true,
-            costCenter: true,
-            department: { include: { costCenter: true } },
-          },
-        },
-      },
+      include: contractInclude,
+      orderBy: [
+        { employee: { lastName: 'asc' } },
+        { employee: { firstName: 'asc' } },
+      ],
     });
+    if (contracts.length === 0)
+      throw new BadRequestException(
+        'No existen colaboradores elegibles para el alcance seleccionado',
+      );
 
     const lastRun = await this.prisma.payrollRun.findFirst({
       where: { payrollPeriodId: id },
       orderBy: { runNumber: 'desc' },
     });
     const runNumber = (lastRun?.runNumber ?? 0) + 1;
-    const runType = runNumber === 1 ? 'REGULAR' : 'CORRECTION';
+    const runType = dto.runType ?? 'REGULAR';
     const run = await this.prisma.payrollRun.create({
       data: {
         payrollPeriodId: id,
         runNumber,
         runType,
-        correctionNumber: runNumber > 1 ? runNumber - 1 : null,
+        correctionNumber:
+          runType === 'CORRECTION'
+            ? await this.nextCorrectionNumber(id)
+            : null,
+        parentRunId:
+          runType === 'CORRECTION'
+            ? lastRun?.id ?? null
+            : null,
+        description: dto.description?.trim() || null,
         calculationDate: new Date(),
         status: 'RUNNING',
+        scope,
+        scopeReferenceId: scopeInfo.referenceId,
+        scopeLabel: scopeInfo.label,
+        selectedCount: contracts.length,
+        items: {
+          create: contracts.map((c) => ({
+            employeeId: c.employeeId,
+            contractId: c.id,
+          })),
+        },
       },
     });
 
     const results: unknown[] = [];
-    try {
-      for (const contract of contracts) {
-        const { employee } = contract;
-
-        // Se usa la AFP y la afiliación de salud vigentes en la fecha del período
-        // (no un dato fijo del empleado), para que las liquidaciones históricas se
-        // recalculen siempre con la comisión, fondo y plan que correspondían en ese momento.
+    let inconsistentCount = 0;
+    for (const contract of contracts) {
+      try {
+        const employee = contract.employee;
         const afpAffiliation = await this.prisma.employeeAfp.findFirst({
           where: {
             employeeId: employee.id,
@@ -156,12 +206,10 @@ export class PayrollPeriodsService {
           include: { afp: true },
           orderBy: { effectiveFrom: 'desc' },
         });
-        if (!afpAffiliation) {
-          throw new BadRequestException(
-            `El empleado ${employee.documentNumber} no tiene afiliación AFP vigente para este período`,
+        if (!afpAffiliation)
+          throw new Error(
+            `El empleado ${employee.documentNumber} no tiene afiliaci贸n AFP vigente para este per铆odo`,
           );
-        }
-
         const health = await this.prisma.healthAffiliation.findFirst({
           where: {
             employeeId: employee.id,
@@ -171,21 +219,66 @@ export class PayrollPeriodsService {
           include: { healthInstitution: true },
           orderBy: { effectiveFrom: 'desc' },
         });
-        if (!health) {
-          throw new BadRequestException(
-            `El empleado ${employee.documentNumber} no tiene afiliación de salud vigente para este período`,
+        if (!health)
+          throw new Error(
+            `El empleado ${employee.documentNumber} no tiene afiliaci贸n de salud vigente para este per铆odo`,
           );
-        }
 
         const afpTotalRatePct =
           Number(afpAffiliation.mandatoryContributionPct) +
           Number(afpAffiliation.afpCommissionPct ?? 0) +
           Number(afpAffiliation.additionalContributionPct ?? 0);
+        // Consume únicamente antecedentes aprobados del período/colaborador/contrato.
+        // DRAFT y CANCELLED nunca impactan el cálculo. Al recalcular se vuelven a leer
+        // los mismos inputs: no se crean movimientos nuevos ni se duplican importes.
+        const approvedInputs = await this.prisma.payrollInput.findMany({
+          where: {
+            payrollPeriodId: id,
+            employeeId: employee.id,
+            contractId: contract.id,
+            status: 'APPROVED',
+            effectiveFrom: { lte: periodEnd },
+            OR: [{ effectiveTo: null }, { effectiveTo: { gte: periodStart } }],
+          },
+          include: { concept: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        });
+
+        const payrollInputRows = approvedInputs.map((input) => {
+          const amount = input.amount === null ? NaN : Number(input.amount);
+          if (!Number.isFinite(amount))
+            throw new Error(
+              `La imputación ${input.id} (${input.concept.code}) está aprobada pero no tiene un monto valorizado`,
+            );
+          if (input.concept.type !== 'EARNING')
+            throw new Error(
+              `La imputación ${input.id} usa un concepto que no es haber`,
+            );
+          const flags = [
+            input.concept.pensionTaxable,
+            input.concept.healthTaxable,
+            input.concept.afcTaxable,
+            input.concept.incomeTaxable,
+          ];
+          const allTaxable = flags.every(Boolean);
+          const allNonTaxable = flags.every((flag) => !flag);
+          if (!allTaxable && !allNonTaxable)
+            throw new Error(
+              `El concepto ${input.concept.code} tiene imponibilidad mixta; el motor actual requiere una regla previsional explícita antes de consumirlo`,
+            );
+          return { input, amount, taxable: allTaxable };
+        });
+        const approvedTaxableEarnings = payrollInputRows
+          .filter((row) => row.taxable)
+          .reduce((sum, row) => sum + row.amount, 0);
+        const approvedNonTaxableEarnings = payrollInputRows
+          .filter((row) => !row.taxable)
+          .reduce((sum, row) => sum + row.amount, 0);
 
         const calc = this.calculator.calculate({
           baseSalary: Number(contract.baseSalary),
-          otherTaxableEarnings: 0,
-          nonTaxableEarnings: 0,
+          otherTaxableEarnings: approvedTaxableEarnings,
+          nonTaxableEarnings: approvedNonTaxableEarnings,
           contractType: contract.contractType.code,
           afpWorkerRatePct: afpTotalRatePct,
           isFonasa: health.healthInstitution.type === 'FONASA',
@@ -205,10 +298,10 @@ export class PayrollPeriodsService {
             deductionUtm: Number(b.deductionUtm),
           })),
         });
-
-        const isIndefinido = contract.contractType.code === 'INDEFINIDO';
-        const costCenter = contract.position.costCenter ?? contract.position.department?.costCenter ?? null;
-
+        const costCenter =
+          contract.position.costCenter ??
+          contract.position.department?.costCenter ??
+          null;
         const detailRows: Array<{
           concept: PayrollConcept;
           amount: number;
@@ -218,41 +311,93 @@ export class PayrollPeriodsService {
           unemploymentTaxable?: boolean;
           incomeTaxable?: boolean;
           origin: PayrollDetailOrigin;
+          sourceRecordId?: string;
         }> = [
-          { concept: concepts.SUELDO_BASE, amount: Number(contract.baseSalary), taxable: true, pensionable: true, healthTaxable: true, unemploymentTaxable: true, incomeTaxable: true, origin: 'CONTRACT' },
-          { concept: concepts.GRATIFICACION, amount: calc.gratificacionLegal, taxable: true, pensionable: true, healthTaxable: true, unemploymentTaxable: true, incomeTaxable: true, origin: 'SYSTEM_CALCULATION' },
-          { concept: concepts.AFP, amount: calc.afpDeduction, origin: 'SYSTEM_CALCULATION' },
-          { concept: concepts.SALUD, amount: calc.healthDeduction, origin: 'SYSTEM_CALCULATION' },
-          ...(isIndefinido ? [{ concept: concepts.AFC, amount: calc.afcDeduction, origin: 'SYSTEM_CALCULATION' as PayrollDetailOrigin }] : []),
-          { concept: concepts.IMPUESTO_UNICO, amount: calc.incomeTax, origin: 'SYSTEM_CALCULATION' },
+          {
+            concept: concepts.SUELDO_BASE,
+            amount: Number(contract.baseSalary),
+            taxable: true,
+            pensionable: true,
+            healthTaxable: true,
+            unemploymentTaxable: true,
+            incomeTaxable: true,
+            origin: 'CONTRACT',
+          },
+          ...payrollInputRows.map((row) => ({
+            concept: row.input.concept,
+            amount: row.amount,
+            taxable: row.taxable,
+            pensionable: row.input.concept.pensionTaxable,
+            healthTaxable: row.input.concept.healthTaxable,
+            unemploymentTaxable: row.input.concept.afcTaxable,
+            incomeTaxable: row.input.concept.incomeTaxable,
+            origin: 'VARIABLE_MOVEMENT' as PayrollDetailOrigin,
+            sourceRecordId: row.input.id,
+          })),
+          {
+            concept: concepts.GRATIFICACION,
+            amount: calc.gratificacionLegal,
+            taxable: true,
+            pensionable: true,
+            healthTaxable: true,
+            unemploymentTaxable: true,
+            incomeTaxable: true,
+            origin: 'SYSTEM_CALCULATION',
+          },
+          {
+            concept: concepts.AFP,
+            amount: calc.afpDeduction,
+            origin: 'SYSTEM_CALCULATION',
+          },
+          {
+            concept: concepts.SALUD,
+            amount: calc.healthDeduction,
+            origin: 'SYSTEM_CALCULATION',
+          },
+          ...(contract.contractType.code === 'INDEFINIDO'
+            ? [
+                {
+                  concept: concepts.AFC,
+                  amount: calc.afcDeduction,
+                  origin: 'SYSTEM_CALCULATION' as PayrollDetailOrigin,
+                },
+              ]
+            : []),
+          {
+            concept: concepts.IMPUESTO_UNICO,
+            amount: calc.incomeTax,
+            origin: 'SYSTEM_CALCULATION',
+          },
         ];
-
         const previous = await this.prisma.payrollResult.findFirst({
-          where: { employeeId: employee.id, payrollPeriodId: id, isCurrent: true },
+          where: {
+            employeeId: employee.id,
+            payrollPeriodId: id,
+            isCurrent: true,
+          },
         });
         const resultSequence = (previous?.resultSequence ?? 0) + 1;
-        const resultType = previous ? 'CORRECTION' : 'REGULAR';
-
         const result = await this.prisma.$transaction(async (tx) => {
-          if (previous) {
+          if (previous)
             await tx.payrollResult.update({
               where: { id: previous.id },
               data: { isCurrent: false, status: 'SUPERSEDED' },
             });
-          }
-          return tx.payrollResult.create({
+          const created = await tx.payrollResult.create({
             data: {
               payrollRunId: run.id,
               payrollPeriodId: id,
               employeeId: employee.id,
               contractId: contract.id,
               resultSequence,
-              resultType,
+              resultType: runType,
               parentResultId: previous?.id,
               calculationDate: new Date(),
+              calculationMode:
+                runType === 'CORRECTION' ? 'DIFFERENCE' : 'FULL',
               totalEarnings: calc.totalEarnings,
               taxableEarnings: calc.taxableEarnings,
-              nonTaxableEarnings: 0,
+              nonTaxableEarnings: approvedNonTaxableEarnings,
               totalDeductions: calc.totalDeductions,
               totalLegalDeductions: calc.totalDeductions,
               totalOtherDeductions: 0,
@@ -261,7 +406,9 @@ export class PayrollPeriodsService {
               totalHealthBase: calc.taxableBaseCapped,
               netAmount: calc.netPay,
               previousNetAmount: previous?.netAmount,
-              differenceAmount: previous ? calc.netPay - Number(previous.netAmount) : null,
+              differenceAmount: previous
+                ? calc.netPay - Number(previous.netAmount)
+                : null,
               status: 'CALCULATED',
               isCurrent: true,
               details: {
@@ -278,6 +425,7 @@ export class PayrollPeriodsService {
                   unemploymentTaxable: row.unemploymentTaxable ?? false,
                   incomeTaxable: row.incomeTaxable ?? false,
                   origin: row.origin,
+                  sourceRecordId: row.sourceRecordId ?? null,
                 })),
               },
               employment: {
@@ -301,19 +449,147 @@ export class PayrollPeriodsService {
             },
             include: resultInclude,
           });
+          await tx.payrollRunItem.update({
+            where: {
+              payrollRunId_contractId: {
+                payrollRunId: run.id,
+                contractId: contract.id,
+              },
+            },
+            data: {
+              status: 'CALCULATED',
+              payrollResultId: created.id,
+              processedAt: new Date(),
+            },
+          });
+          return created;
         });
-
         results.push(result);
+      } catch (err) {
+        inconsistentCount += 1;
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Error no identificado durante el c谩lculo';
+        await this.prisma.payrollRunItem.update({
+          where: {
+            payrollRunId_contractId: {
+              payrollRunId: run.id,
+              contractId: contract.id,
+            },
+          },
+          data: {
+            status: 'INCONSISTENT',
+            errorCode: this.classifyError(message),
+            errorMessage: message.slice(0, 1000),
+            processedAt: new Date(),
+          },
+        });
       }
-
-      await this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'COMPLETED' } });
-      await this.prisma.payrollPeriod.update({ where: { id: period.id }, data: { status: 'CALCULATED' } });
-    } catch (err) {
-      await this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'FAILED' } });
-      throw err;
     }
 
-    return { runId: run.id, runNumber, runType, calculated: results.length, results };
+    const finalStatus =
+      results.length === 0
+        ? 'FAILED'
+        : inconsistentCount > 0
+          ? 'COMPLETED_WITH_ERRORS'
+          : 'COMPLETED';
+    await this.prisma.payrollRun.update({
+      where: { id: run.id },
+      data: {
+        status: finalStatus,
+        finishedAt: new Date(),
+        calculatedCount: results.length,
+        inconsistentCount,
+      },
+    });
+    if (results.length > 0)
+      await this.prisma.payrollPeriod.update({
+        where: { id: period.id },
+        data: { status: 'CALCULATED' },
+      });
+    return {
+      runId: run.id,
+      runNumber,
+      runType,
+      status: finalStatus,
+      scope,
+      scopeLabel: scopeInfo.label,
+      selected: contracts.length,
+      calculated: results.length,
+      inconsistent: inconsistentCount,
+      results,
+    };
+  }
+
+  private async nextCorrectionNumber(payrollPeriodId: string) {
+    const lastCorrection = await this.prisma.payrollRun.findFirst({
+      where: {
+        payrollPeriodId,
+        runType: 'CORRECTION',
+      },
+      orderBy: {
+        correctionNumber: 'desc',
+      },
+      select: {
+        correctionNumber: true,
+      },
+    });
+
+    return (lastCorrection?.correctionNumber ?? 0) + 1;
+  }
+  private async resolveScope(scope: PayrollRunScopeDto, referenceId?: string) {
+    if (scope === PayrollRunScopeDto.GLOBAL)
+      return { referenceId: null, label: 'Proceso global', where: {} };
+    if (!referenceId)
+      throw new BadRequestException(
+        'Debe seleccionar el registro correspondiente al alcance del proceso',
+      );
+    if (scope === PayrollRunScopeDto.AREA) {
+      const row = await this.prisma.department.findUnique({
+        where: { id: referenceId },
+      });
+      if (!row)
+        throw new BadRequestException('脕rea/departamento no encontrado');
+      return {
+        referenceId,
+        label: row.name,
+        where: { position: { departmentId: referenceId } },
+      };
+    }
+    if (scope === PayrollRunScopeDto.COST_CENTER) {
+      const row = await this.prisma.costCenter.findUnique({
+        where: { id: referenceId },
+      });
+      if (!row) throw new BadRequestException('Centro de costo no encontrado');
+      return {
+        referenceId,
+        label: `${row.code} - ${row.name}`,
+        where: {
+          position: {
+            OR: [
+              { costCenterId: referenceId },
+              { department: { costCenterId: referenceId } },
+            ],
+          },
+        },
+      };
+    }
+    const row = await this.prisma.employee.findUnique({
+      where: { id: referenceId },
+    });
+    if (!row) throw new BadRequestException('Colaborador no encontrado');
+    return {
+      referenceId,
+      label: `${row.firstName} ${row.lastName}`,
+      where: { employeeId: referenceId },
+    };
+  }
+
+  private classifyError(message: string) {
+    if (message.includes('AFP')) return 'AFP_MISSING';
+    if (message.includes('salud')) return 'HEALTH_MISSING';
+    return 'CALCULATION_ERROR';
   }
 
   private async ensureSystemConcepts() {
@@ -321,28 +597,60 @@ export class PayrollPeriodsService {
       where: { code: { in: [...SYSTEM_CONCEPT_CODES] } },
     });
     const byCode = new Map(existing.map((c) => [c.code, c]));
-
     const defaults: Record<
       (typeof SYSTEM_CONCEPT_CODES)[number],
-      { name: string; type: 'EARNING' | 'DEDUCTION'; category: 'TAXABLE' | 'LEGAL_DEDUCTION' }
-    > = {
-      SUELDO_BASE: { name: 'Sueldo base', type: 'EARNING', category: 'TAXABLE' },
-      GRATIFICACION: { name: 'Gratificación legal', type: 'EARNING', category: 'TAXABLE' },
-      AFP: { name: 'Cotización AFP', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
-      SALUD: { name: 'Cotización salud', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
-      AFC: { name: 'Seguro de cesantía', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
-      IMPUESTO_UNICO: { name: 'Impuesto único', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
-    };
-
-    for (const code of SYSTEM_CONCEPT_CODES) {
-      if (!byCode.has(code)) {
-        const created = await this.prisma.payrollConcept.create({
-          data: { code, ...defaults[code], isSystem: true },
-        });
-        byCode.set(code, created);
+      {
+        name: string;
+        type: 'EARNING' | 'DEDUCTION';
+        category: 'TAXABLE' | 'LEGAL_DEDUCTION';
       }
-    }
-
-    return Object.fromEntries(byCode) as Record<(typeof SYSTEM_CONCEPT_CODES)[number], (typeof existing)[number]>;
+    > = {
+      SUELDO_BASE: {
+        name: 'Sueldo base',
+        type: 'EARNING',
+        category: 'TAXABLE',
+      },
+      GRATIFICACION: {
+        name: 'Gratificaci贸n legal',
+        type: 'EARNING',
+        category: 'TAXABLE',
+      },
+      AFP: {
+        name: 'Cotizaci贸n AFP',
+        type: 'DEDUCTION',
+        category: 'LEGAL_DEDUCTION',
+      },
+      SALUD: {
+        name: 'Cotizaci贸n salud',
+        type: 'DEDUCTION',
+        category: 'LEGAL_DEDUCTION',
+      },
+      AFC: {
+        name: 'Seguro de cesant铆a',
+        type: 'DEDUCTION',
+        category: 'LEGAL_DEDUCTION',
+      },
+      IMPUESTO_UNICO: {
+        name: 'Impuesto 煤nico',
+        type: 'DEDUCTION',
+        category: 'LEGAL_DEDUCTION',
+      },
+    };
+    for (const code of SYSTEM_CONCEPT_CODES)
+      if (!byCode.has(code))
+        byCode.set(
+          code,
+          await this.prisma.payrollConcept.create({
+            data: { code, ...defaults[code], isSystem: true },
+          }),
+        );
+    return Object.fromEntries(byCode) as Record<
+      (typeof SYSTEM_CONCEPT_CODES)[number],
+      (typeof existing)[number]
+    >;
   }
 }
+
+
+
+

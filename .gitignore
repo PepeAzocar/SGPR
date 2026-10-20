@@ -7,3 +7,13 @@ build/
 *.log
 .DS_Store
 src/generated/
+
+# Respaldos de base de datos: contienen datos personales, nunca se versionan.
+RESPALDOS_BD/
+*.backup
+*.dump
+
+# Copias temporales y scripts de consulta local.
+*.bak
+*.tmp.mjs
+PC_ACTUAL.txt

@@ -7,6 +7,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
+import { PermissionsGuard } from './common/guards/permissions.guard.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { DepartmentsModule } from './departments/departments.module.js';
 import { PositionsModule } from './positions/positions.module.js';
@@ -46,8 +47,16 @@ import { PayrollVariablesModule } from './payroll-variables/payroll-variables.mo
 import { PayrollParametersModule } from './payroll-parameters/payroll-parameters.module.js';
 import { PayrollTablesModule } from './payroll-tables/payroll-tables.module.js';
 import { PayrollFormulasModule } from './payroll-formulas/payroll-formulas.module.js';
+import { PayrollInputsModule } from './payroll-inputs/payroll-inputs.module.js';
 import { ContractDocumentsModule } from './contract-documents/contract-documents.module.js';
 import { ApsModule } from './aps/aps.module.js';
+import { MeModule } from './me/me.module.js';
+import { SecurityModule } from './security/security.module.js';
+import { WorkRequestsModule } from './work-requests/work-requests.module.js';
+import { OvertimeValuationModule } from './overtime-valuation/overtime-valuation.module.js';
+import { EmployeeAddressesModule } from './employee-addresses/employee-addresses.module.js';
+import { EmployeePhonesModule } from './employee-phones/employee-phones.module.js';
+import { ContractAnnexesModule } from './contract-annexes/contract-annexes.module.js';
 
 @Module({
   imports: [
@@ -93,14 +102,23 @@ import { ApsModule } from './aps/aps.module.js';
     PayrollParametersModule,
     PayrollTablesModule,
     PayrollFormulasModule,
+    PayrollInputsModule,
     ContractDocumentsModule,
     ApsModule,
+    MeModule,
+    SecurityModule,
+    WorkRequestsModule,
+    OvertimeValuationModule,
+    EmployeeAddressesModule,
+    EmployeePhonesModule,
+    ContractAnnexesModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule {}

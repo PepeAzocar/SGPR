@@ -34,6 +34,7 @@ export class GeneratedDocumentsService {
     employeeId: string,
     contractId: string,
     documentNumber?: string,
+    extraTokens: Record<string, unknown> = {},
   ): Promise<{ templateVersion: { id: string; content: string }; outcome: RenderOutcome }> {
     const matrix = await this.prisma.contractMatrix.findUnique({
       where: { id: matrixId },
@@ -59,13 +60,18 @@ export class GeneratedDocumentsService {
       throw new BadRequestException('La plantilla de esta matriz no tiene una versión publicada vigente a la fecha del documento');
     }
 
-    const tokenValues = await buildDocumentTokenValues(this.prisma, {
-      employeeId,
-      contractId,
-      documentDate,
-      effectiveDate,
-      documentNumber,
-    });
+    // Variables adicionales del acuerdo (ej. event.* del Motivo de Evento) se
+    // agregan al mismo mapa de tokens; no reemplazan los tokens generales.
+    const tokenValues = {
+      ...extraTokens,
+      ...(await buildDocumentTokenValues(this.prisma, {
+        employeeId,
+        contractId,
+        documentDate,
+        effectiveDate,
+        documentNumber,
+      })),
+    };
 
     const usedTokens = new Map<string, UsedToken>();
     const missingTokens = new Set<string>();
@@ -124,13 +130,15 @@ export class GeneratedDocumentsService {
   }
 
   /** Vista previa: ejecuta el mismo motor que generate(), pero no persiste nada. */
-  async preview(dto: GenerateDocumentDto) {
+  async preview(dto: GenerateDocumentDto, extraTokens?: Record<string, unknown>) {
     const { outcome } = await this.renderMatrixDocument(
       dto.matrixId,
       dto.documentDate,
       dto.effectiveDate,
       dto.employeeId,
       dto.contractId,
+      undefined,
+      extraTokens,
     );
     return { content: outcome.html, missingTokens: outcome.missingTokens };
   }
@@ -140,7 +148,7 @@ export class GeneratedDocumentsService {
    * el valor de cada token usado (GeneratedDocumentToken). Nunca se vuelve a
    * renderizar con datos actuales una vez creado.
    */
-  async generate(dto: GenerateDocumentDto, generatedBy?: string) {
+  async generate(dto: GenerateDocumentDto, generatedBy?: string, extraTokens?: Record<string, unknown>) {
     const matrix = await this.prisma.contractMatrix.findUnique({ where: { id: dto.matrixId } });
     if (!matrix) throw new NotFoundException('Matriz contractual no encontrada');
 
@@ -153,6 +161,7 @@ export class GeneratedDocumentsService {
       dto.employeeId,
       dto.contractId,
       documentNumber,
+      extraTokens,
     );
 
     const contentHash = createHash('sha256').update(outcome.html).digest('hex');

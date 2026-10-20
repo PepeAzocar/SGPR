@@ -5,6 +5,9 @@ export interface AuthUser {
   id: string;
   email: string;
   role: 'ADMIN' | 'RRHH' | 'EMPLOYEE';
+  employeeId?: string | null;
+  accessRoles?: string[];
+  permissions?: string[];
 }
 
 interface LoginResponse {

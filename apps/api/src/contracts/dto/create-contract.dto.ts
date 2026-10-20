@@ -14,7 +14,7 @@ export class CreateContractDto {
   @IsString()
   employeeId: string;
 
-  @IsString()
+  @IsString({ message: 'Debe seleccionar la Posición del contrato' })
   positionId: string;
 
   @IsString()
@@ -25,6 +25,19 @@ export class CreateContractDto {
 
   @IsString()
   contractTypeId: string;
+
+  // Todo acuerdo contractual debe tener Centro de Costo (FK, no texto libre).
+  @IsString({ message: 'Debe seleccionar el Centro de Costo del contrato' })
+  costCenterId: string;
+
+  // Matriz contractual desde la que se genera el documento del contrato.
+  @IsString({ message: 'Debe seleccionar la Matriz Contractual del contrato' })
+  matrixId: string;
+
+  // Motivo del evento contractual (catálogo EventReason).
+  @IsOptional()
+  @IsString()
+  eventReasonId?: string;
 
   @IsString()
   @MaxLength(30)

@@ -25,5 +25,6 @@ import { GeneratedDocumentsService } from './generated-documents.service.js';
     DocumentTokensService,
     GeneratedDocumentsService,
   ],
+  exports: [GeneratedDocumentsService],
 })
 export class ContractDocumentsModule {}

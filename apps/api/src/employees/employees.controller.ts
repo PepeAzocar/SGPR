@@ -31,6 +31,13 @@ export class EmployeesController {
     return this.employeesService.findAll();
   }
 
+  // Catálogo de atributos de Persona (tipo de documento, sexo, estado civil).
+  @Roles('ADMIN', 'RRHH')
+  @Get('options')
+  options() {
+    return this.employeesService.options();
+  }
+
   @Roles('ADMIN', 'RRHH')
   @Get(':id')
   findOne(@Param('id') id: string) {

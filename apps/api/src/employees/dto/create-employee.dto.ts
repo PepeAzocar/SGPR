@@ -5,11 +5,9 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { EmployeeStatus, Gender, MaritalStatus } from '../../generated/prisma/enums.js';
-import { IsRut } from '../../common/validators/is-rut.decorator.js';
 
 export class CreateEmployeeDto {
   @IsString()
@@ -20,9 +18,12 @@ export class CreateEmployeeDto {
   @MaxLength(30)
   documentNumber: string;
 
-  // Condicional: solo se valida como RUT chileno cuando documentType = 'RUT'.
-  @ValidateIf((dto) => dto.documentType === 'RUT')
-  @IsRut()
+  // La validación Módulo 11 y la normalización son autoritativas en
+  // EmployeesService (resolveIdentity): con CI/RUT el RUT es el propio número
+  // de documento; con otro documento este RUT opcional también se valida.
+  @IsOptional()
+  @IsString()
+  @MaxLength(15)
   rut?: string;
 
   @IsString()

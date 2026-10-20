@@ -1,34 +1,44 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './auth/AuthContext';
-import { RequireAuth } from './components/RequireAuth';
-import { RequireRole } from './components/RequireRole';
-import { Layout } from './components/Layout';
-import { LoginPage } from './pages/LoginPage';
-import { EmployeesPage } from './pages/EmployeesPage';
-import { EmployeeDetailPage } from './pages/EmployeeDetailPage';
-import { EmployeeMovementsPage } from './pages/EmployeeMovementsPage';
-import { EmployeeBankAccountsPage } from './pages/EmployeeBankAccountsPage';
-import { LegalEntitiesPage } from './pages/LegalEntitiesPage';
-import { BusinessUnitsPage } from './pages/BusinessUnitsPage';
-import { DivisionsPage } from './pages/DivisionsPage';
-import { DepartmentsPage } from './pages/DepartmentsPage';
-import { CostCentersPage } from './pages/CostCentersPage';
-import { CargosPage } from './pages/CargosPage';
-import { PositionsPage } from './pages/PositionsPage';
-import { ContractsPage } from './pages/ContractsPage';
-import { LeavesPage } from './pages/LeavesPage';
-import { PayrollPeriodsPage } from './pages/PayrollPeriodsPage';
-import { PayrollPeriodDetailPage } from './pages/PayrollPeriodDetailPage';
-import { CatalogsPage } from './pages/CatalogsPage';
-import { GeoCatalogsPage } from './pages/GeoCatalogsPage';
-import { PayrollFormulasPage } from './pages/PayrollFormulasPage';
-import { ContractDocumentsPage } from './pages/ContractDocumentsPage';
-import { GeneratedDocumentPreviewPage } from './pages/GeneratedDocumentPreviewPage';
-import { PayslipLookupPage } from './pages/PayslipLookupPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
-import { ApsCatalogsPage } from './pages/ApsCatalogsPage';
-import { ApsBienniumsPage } from './pages/ApsBienniumsPage';
-import { ApsTrainingYearsPage } from './pages/ApsTrainingYearsPage';
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./auth/AuthContext";
+import { RequireAuth } from "./components/RequireAuth";
+import { RequireRole } from "./components/RequireRole";
+import { Layout } from "./components/Layout";
+import { LoginPage } from "./pages/LoginPage";
+import { EmployeesPage } from "./pages/EmployeesPage";
+import { EmployeeDetailPage } from "./pages/EmployeeDetailPage";
+import { EmployeeMovementsPage } from "./pages/EmployeeMovementsPage";
+import { EmployeeBankAccountsPage } from "./pages/EmployeeBankAccountsPage";
+import { LegalEntitiesPage } from "./pages/LegalEntitiesPage";
+import { BusinessUnitsPage } from "./pages/BusinessUnitsPage";
+import { DivisionsPage } from "./pages/DivisionsPage";
+import { DepartmentsPage } from "./pages/DepartmentsPage";
+import { CostCentersPage } from "./pages/CostCentersPage";
+import { CargosPage } from "./pages/CargosPage";
+import { PositionsPage } from "./pages/PositionsPage";
+import { ContractsPage } from "./pages/ContractsPage";
+import { LeavesPage } from "./pages/LeavesPage";
+import { TeamRequestsPage } from "./pages/TeamRequestsPage";
+import { PayrollPeriodsPage } from "./pages/PayrollPeriodsPage";
+import { PayrollPeriodDetailPage } from "./pages/PayrollPeriodDetailPage";
+import { CatalogsPage } from "./pages/CatalogsPage";
+import { GeoCatalogsPage } from "./pages/GeoCatalogsPage";
+import { PayrollFormulasPage } from "./pages/PayrollFormulasPage";
+import { ContractDocumentsPage } from "./pages/ContractDocumentsPage";
+import { GeneratedDocumentPreviewPage } from "./pages/GeneratedDocumentPreviewPage";
+import { PayslipLookupPage } from "./pages/PayslipLookupPage";
+import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { ApsCatalogsPage } from "./pages/ApsCatalogsPage";
+import { ApsBienniumsPage } from "./pages/ApsBienniumsPage";
+import { ApsTrainingYearsPage } from "./pages/ApsTrainingYearsPage";
+import { EarningsImputationPage } from "./pages/EarningsImputationPage";
+import { ConceptCreationPage } from "./pages/ConceptCreationPage";
+import { CalculationProcessPage } from "./pages/CalculationProcessPage";
+import { EmployeePortalPage } from "./pages/EmployeePortalPage";
+import { SecurityPage } from "./pages/SecurityPage";
+import { WorkRequestsPage } from "./pages/WorkRequestsPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
+import { DOCUMENT_MODULES } from "./navigation/documentModules";
 
 export default function App() {
   return (
@@ -43,14 +53,33 @@ export default function App() {
               </RequireAuth>
             }
           >
-            <Route path="/" element={<EmployeesPage />} />
+            <Route
+              path="/"
+              element={
+                <RequireRole roles={["ADMIN", "RRHH"]} permission="people.view">
+                  <DashboardPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/employees"
+              element={
+                <RequireRole roles={["ADMIN", "RRHH"]} permission="people.view">
+                  <EmployeesPage />
+                </RequireRole>
+              }
+            />
+            <Route path="/portal" element={<EmployeePortalPage />} />
             <Route path="/employees/:id" element={<EmployeeDetailPage />} />
             <Route path="/movements" element={<EmployeeMovementsPage />} />
-            <Route path="/bank-accounts" element={<EmployeeBankAccountsPage />} />
+            <Route
+              path="/bank-accounts"
+              element={<EmployeeBankAccountsPage />}
+            />
             <Route
               path="/legal-entities"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="people.manage">
                   <LegalEntitiesPage />
                 </RequireRole>
               }
@@ -58,7 +87,7 @@ export default function App() {
             <Route
               path="/business-units"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="people.manage">
                   <BusinessUnitsPage />
                 </RequireRole>
               }
@@ -66,7 +95,7 @@ export default function App() {
             <Route
               path="/divisions"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="people.manage">
                   <DivisionsPage />
                 </RequireRole>
               }
@@ -75,7 +104,7 @@ export default function App() {
             <Route
               path="/cost-centers"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
                   <CostCentersPage />
                 </RequireRole>
               }
@@ -83,7 +112,7 @@ export default function App() {
             <Route
               path="/cargos"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="people.manage">
                   <CargosPage />
                 </RequireRole>
               }
@@ -91,28 +120,42 @@ export default function App() {
             <Route path="/positions" element={<PositionsPage />} />
             <Route path="/contracts" element={<ContractsPage />} />
             <Route path="/leaves" element={<LeavesPage />} />
+            <Route path="/work-requests" element={<WorkRequestsPage />} />
+            <Route path="/team-requests" element={<TeamRequestsPage />} />
             <Route path="/payroll-periods" element={<PayrollPeriodsPage />} />
-            <Route path="/payroll-periods/:id" element={<PayrollPeriodDetailPage />} />
+            <Route
+              path="/payroll-periods/:id"
+              element={<PayrollPeriodDetailPage />}
+            />
             <Route path="/catalogs" element={<CatalogsPage />} />
             <Route path="/geo-catalogs" element={<GeoCatalogsPage />} />
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />
-            <Route path="/contract-documents" element={<ContractDocumentsPage />} />
-            <Route path="/contract-documents/:id/preview" element={<GeneratedDocumentPreviewPage />} />
+            <Route
+              path="/contract-documents"
+              element={<ContractDocumentsPage />}
+            />
+            <Route
+              path="/contract-documents/:id/preview"
+              element={<GeneratedDocumentPreviewPage />}
+            />
             <Route path="/aps-catalogs" element={<ApsCatalogsPage />} />
             <Route path="/aps-bienniums" element={<ApsBienniumsPage />} />
-            <Route path="/aps-training-years" element={<ApsTrainingYearsPage />} />
+            <Route
+              path="/aps-training-years"
+              element={<ApsTrainingYearsPage />}
+            />
             <Route
               path="/earnings-imputation"
               element={
-                <RequireRole roles={['ADMIN']}>
-                  <PlaceholderPage title="Imputación de Haberes" />
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
+                  <EarningsImputationPage />
                 </RequireRole>
               }
             />
             <Route
               path="/deductions-imputation"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
                   <PlaceholderPage title="Imputación de Descuentos" />
                 </RequireRole>
               }
@@ -120,23 +163,23 @@ export default function App() {
             <Route
               path="/concept-creation"
               element={
-                <RequireRole roles={['ADMIN']}>
-                  <PlaceholderPage title="Creación de Conceptos" />
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
+                  <ConceptCreationPage />
                 </RequireRole>
               }
             />
             <Route
               path="/calculation-process"
               element={
-                <RequireRole roles={['ADMIN']}>
-                  <PlaceholderPage title="Proceso de Cálculo" />
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
+                  <CalculationProcessPage />
                 </RequireRole>
               }
             />
             <Route
               path="/consistency-tests"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
                   <PlaceholderPage title="Test de Consistencias" />
                 </RequireRole>
               }
@@ -144,7 +187,7 @@ export default function App() {
             <Route
               path="/previred-file"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
                   <PlaceholderPage title="Genera Archivo Previred" />
                 </RequireRole>
               }
@@ -152,7 +195,7 @@ export default function App() {
             <Route
               path="/social-credits"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
                   <PlaceholderPage title="Créditos Sociales" />
                 </RequireRole>
               }
@@ -160,12 +203,28 @@ export default function App() {
             <Route
               path="/attendance-records"
               element={
-                <RequireRole roles={['ADMIN']}>
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
                   <PlaceholderPage title="Reg. Atrasos e Inasistencia" />
                 </RequireRole>
               }
             />
             <Route path="/payslip-lookup" element={<PayslipLookupPage />} />
+            <Route path="/security/roles" element={<SecurityPage mode="roles" />} />
+            <Route path="/security/users" element={<SecurityPage mode="users" />} />
+            {/* Gestor Documental y Firma Electrónica: maqueta navegable (solo «En desarrollo...»), mismo acceso que Ficha Persona. */}
+            {DOCUMENT_MODULES.flatMap((section) =>
+              section.options.map((option) => (
+                <Route
+                  key={option.path}
+                  path={option.path}
+                  element={
+                    <RequireRole roles={["ADMIN", "RRHH"]} permission="people.view">
+                      <ModulePlaceholderPage section={section.label} title={option.label} />
+                    </RequireRole>
+                  }
+                />
+              )),
+            )}
           </Route>
         </Routes>
       </AuthProvider>

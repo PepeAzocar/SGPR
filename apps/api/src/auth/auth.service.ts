@@ -29,9 +29,19 @@ export class AuthService {
       role: user.role,
     });
 
+    const accessRows = await this.prisma.$queryRaw<Array<{ roleCode: string; permissionCode: string | null }>>`
+      SELECT r.code AS "roleCode", p.code AS "permissionCode"
+      FROM "UserAccessRole" ur
+      JOIN "AccessRole" r ON r.id = ur."roleId" AND r."isActive" = true
+      LEFT JOIN "AccessRolePermission" rp ON rp."roleId" = r.id
+      LEFT JOIN "AccessPermission" p ON p.id = rp."permissionId"
+      WHERE ur."userId" = ${user.id}
+    `;
+    const accessRoles = [...new Set(accessRows.map((row) => row.roleCode))];
+    const permissions = [...new Set(accessRows.map((row) => row.permissionCode).filter((code): code is string => Boolean(code)))];
     return {
       accessToken,
-      user: { id: user.id, email: user.email, role: user.role },
+      user: { id: user.id, email: user.email, role: user.role, employeeId: user.employeeId, accessRoles, permissions },
     };
   }
 
@@ -51,6 +61,6 @@ export class AuthService {
       },
     });
 
-    return { id: user.id, email: user.email, role: user.role };
+    return { id: user.id, email: user.email, role: user.role, employeeId: user.employeeId };
   }
 }

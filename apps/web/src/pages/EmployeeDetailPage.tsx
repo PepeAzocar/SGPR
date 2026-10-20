@@ -3,12 +3,15 @@ import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { downloadEmployeePdf } from '../lib/employeePdf';
 import { EmployeePhotoCapture } from '../components/EmployeePhotoCapture';
+import { PersonRelatedAccess } from '../components/PersonRelatedAccess';
+import { formatRutDisplay } from '../lib/effectiveRecords';
 import type {
   AfpEntity,
   ContributionMode,
   Employee,
   HealthInstitution,
   PensionProductType,
+  PersonOptions,
 } from '../api/types';
 
 function employeeInitials(employee: Employee): string {
@@ -41,13 +44,17 @@ export function EmployeeDetailPage() {
     <div>
       <div className="employee-photo-header">
         <div style={{ flex: 1, minWidth: 0 }}>
-          <Link to="/" className="no-print">
+          <Link to="/employees" className="no-print">
             &larr; Volver a colaboradores
           </Link>
           <div className="page-header">
             <h1>
               {employee.socialName || employee.firstName} {employee.lastName}
-              <span className="hint"> · {employee.documentType} {employee.documentNumber}</span>
+              <span className="hint">
+                {' '}
+                · {employee.documentType}{' '}
+                {employee.rut && employee.rut === employee.documentNumber ? formatRutDisplay(employee.rut) : employee.documentNumber}
+              </span>
             </h1>
             <div className="row-actions no-print">
               <button onClick={() => window.print()}>Imprimir</button>
@@ -89,14 +96,24 @@ export function EmployeeDetailPage() {
 }
 
 function PersonalDataTab({ employee }: { employee: Employee }) {
+  const [options, setOptions] = useState<PersonOptions | null>(null);
+  useEffect(() => {
+    api.get<PersonOptions>('/employees/options').then(setOptions).catch(() => setOptions(null));
+  }, []);
+  const label = (list: PersonOptions['sexes'] | undefined, value?: string | null) =>
+    value ? (list?.find((o) => o.value === value)?.label ?? value) : '-';
+  const docType = options?.documentTypes.find((t) => t.value === employee.documentType);
+
   const rows: Array<[string, string]> = [
-    ['Tipo de documento', employee.documentType],
-    ['Número de documento', employee.documentNumber],
-    ['RUT', employee.rut ?? '-'],
+    ['Tipo de documento', docType?.label ?? employee.documentType],
+    ['Número de documento', docType?.chileanRun ? formatRutDisplay(employee.documentNumber) : employee.documentNumber],
+    ['RUT', formatRutDisplay(employee.rut)],
     ['Nombres', employee.firstName],
     ['Apellido paterno', employee.lastName],
     ['Apellido materno', employee.secondLastName ?? '-'],
     ['Nombre social', employee.socialName ?? '-'],
+    ['Sexo registral', label(options?.sexes, employee.gender)],
+    ['Estado civil', label(options?.maritalStatuses, employee.maritalStatus)],
     ['País de nacimiento', employee.birthCountry ?? '-'],
     ['Región de nacimiento', employee.birthRegion ?? '-'],
     ['Comuna de nacimiento', employee.birthCommune ?? '-'],
@@ -104,16 +121,23 @@ function PersonalDataTab({ employee }: { employee: Employee }) {
     ['Estado', employee.status],
   ];
   return (
-    <table className="table">
-      <tbody>
-        {rows.map(([label, value]) => (
-          <tr key={label}>
-            <th>{label}</th>
-            <td>{value}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div>
+      <h3 className="person-section-title">Datos de Persona</h3>
+      <table className="table">
+        <tbody>
+          {rows.map(([rowLabel, value]) => (
+            <tr key={rowLabel}>
+              <th>{rowLabel}</th>
+              <td>{value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <PersonRelatedAccess
+        employeeId={employee.id}
+        personLabel={`${employee.socialName || employee.firstName} ${employee.lastName}`}
+      />
+    </div>
   );
 }
 
