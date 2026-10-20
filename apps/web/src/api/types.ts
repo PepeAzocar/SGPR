@@ -1196,7 +1196,7 @@ export interface ContractAnnex {
 // ---------------------------------------------------------------------------
 export type LegalParameterStatus = "DRAFT" | "APPROVED" | "ANNULLED";
 export type LegalParameterPeriodicity = "DAILY" | "MONTHLY" | "RANGE";
-export type LegalParameterFailure = "UNKNOWN_PARAMETER" | "NOT_FOUND" | "NOT_APPROVED" | "EXAMPLE_ONLY" | "EXPIRED";
+export type LegalParameterFailure = "UNKNOWN_PARAMETER" | "NOT_CALCULABLE" | "NOT_FOUND" | "NOT_APPROVED" | "EXAMPLE_ONLY" | "EXPIRED";
 
 export interface TaxBracketRow {
   id?: string;
@@ -1234,6 +1234,13 @@ export interface LegalParameterVersion {
   annulReason?: string | null;
   lockedAt?: string | null;
   lockedThrough?: string | null;
+  normativeStatus: "UNVERIFIED" | "VERIFIED";
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
+  approvalOrigin?: "MAINTAINER" | "IMPLEMENTATION_LOAD" | null;
+  loadBatch?: string | null;
+  ratifiedBy?: string | null;
+  ratifiedAt?: string | null;
   createdBy?: string | null;
   createdAt: string;
   taxBrackets?: TaxBracketRow[];
@@ -1242,7 +1249,10 @@ export interface LegalParameterVersion {
 export interface LegalParameterCatalogScope {
   scopeRef: string | null;
   label: string;
-  current: { id: string; version: number; numericValue: string | null; effectiveFrom: string; effectiveTo: string | null; sourceName: string | null; lockedAt: string | null } | null;
+  current: {
+    id: string; version: number; numericValue: string | null; effectiveFrom: string; effectiveTo: string | null; sourceName: string | null; lockedAt: string | null;
+    normativeStatus: "UNVERIFIED" | "VERIFIED"; approvalOrigin: "MAINTAINER" | "IMPLEMENTATION_LOAD" | null; loadBatch: string | null; ratifiedAt: string | null;
+  } | null;
   failure: LegalParameterFailure | null;
   failureMessage: string | null;
 }
@@ -1259,6 +1269,7 @@ export interface LegalParameterCatalogEntry {
   officialSource: string;
   legalBasisHint: string;
   description: string;
+  role?: "RATE" | "CONTROL_TOTAL" | "DEPRECATED";
   drafts: number;
   examples: number;
   scopes: LegalParameterCatalogScope[];

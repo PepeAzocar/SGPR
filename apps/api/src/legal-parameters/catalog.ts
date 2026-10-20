@@ -28,6 +28,13 @@ export interface LegalParameterDefinition {
   /** Referencia normativa referencial del parámetro; la cita verificada se registra en cada versión. */
   legalBasisHint: string;
   description: string;
+  /**
+   * RATE: valor utilizable por los algoritmos.
+   * CONTROL_TOTAL: total de control; no se usa en cálculos (se calculan sus
+   *   componentes) y se valida contra la suma de ellos.
+   * DEPRECATED: código obsoleto; no admite versiones nuevas ni se usa en cálculos.
+   */
+  role?: 'RATE' | 'CONTROL_TOTAL' | 'DEPRECATED';
 }
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -70,10 +77,15 @@ export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
   pct('AFP_COTIZACION_OBLIGATORIA_PCT', 'Cotización obligatoria AFP', 'AFP', 'Superintendencia de Pensiones', 'DL 3.500, art. 17', 'Porcentaje de la remuneración imponible destinado a la cuenta individual.'),
   pct('AFP_COMISION_PCT', 'Comisión de la AFP por depósito de cotizaciones', 'AFP', 'Superintendencia de Pensiones', 'DL 3.500, art. 29', 'Comisión de cargo del trabajador, por AFP.', 'AFP'),
   // --- SIS y cotización de cargo del empleador (Ley 21.735) ---
-  pct('SIS_TASA_PCT', 'Tasa del Seguro de Invalidez y Sobrevivencia', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'DL 3.500, art. 59', 'Prima del SIS de cargo del empleador.'),
-  pct('APORTE_EMPLEADOR_21735_TOTAL_PCT', 'Cotización de cargo del empleador — total', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'Ley 21.735', 'Total de la cotización de cargo del empleador (gradual por períodos).'),
+  pct('SIS_TASA_PCT', 'Tasa del Seguro de Invalidez y Sobrevivencia', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'DL 3.500, art. 59; Ley 21.735',
+    'Prima del SIS de cargo del empleador (vigencia por períodos fijados por oficio de la SP). Desde 08-2026 es un COMPONENTE de la cotización de cargo del empleador (Seguro Social, recaudación IPS → FAPP): se aplica una sola vez, nunca además del total.'),
+  { ...pct('APORTE_EMPLEADOR_21735_TOTAL_PCT', 'Cotización de cargo del empleador — total (control)', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'Ley 21.735',
+    'Total de control de la cotización de cargo del empleador. No se aplica en cálculos: se aplican sus componentes (cuenta individual, SIS, CEV y Rentabilidad Protegida), cuya suma debe igualarlo.'), role: 'CONTROL_TOTAL' },
   pct('APORTE_EMPLEADOR_21735_CCI_PCT', 'Cotización de cargo del empleador — cuenta individual', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'Ley 21.735', 'Fracción destinada a la cuenta de capitalización individual.'),
-  pct('APORTE_EMPLEADOR_21735_SIS_CEV_PCT', 'Cotización de cargo del empleador — SIS y CEV', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'Ley 21.735', 'Fracción que financia SIS y Compensación por Expectativa de Vida.'),
+  { ...pct('APORTE_EMPLEADOR_21735_SIS_CEV_PCT', 'Cotización de cargo del empleador — SIS y CEV (obsoleto)', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'Ley 21.735',
+    'Agregado SIS + CEV. Obsoleto: duplicaba SIS_TASA_PCT. Se reemplaza por SIS_TASA_PCT y APORTE_EMPLEADOR_21735_CEV_PCT.'), role: 'DEPRECATED' },
+  pct('APORTE_EMPLEADOR_21735_CEV_PCT', 'Cotización de cargo del empleador — Compensación por Expectativa de Vida', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'Ley 21.735',
+    'Fracción del Seguro Social que financia la Compensación por Diferencias de Expectativa de Vida (CEV).'),
   pct('APORTE_EMPLEADOR_21735_CRP_PCT', 'Cotización de cargo del empleador — Rentabilidad Protegida', 'EMPLEADOR_PENSIONES', 'Superintendencia de Pensiones', 'Ley 21.735', 'Fracción destinada a la Cotización con Rentabilidad Protegida.'),
   // --- Seguro de Cesantía ---
   pct('AFC_TRABAJADOR_INDEFINIDO_PCT', 'AFC trabajador — contrato indefinido', 'CESANTIA', 'Superintendencia de Pensiones / AFC', 'Ley 19.728', 'Cotización de cargo del trabajador con contrato indefinido.'),
@@ -105,6 +117,25 @@ export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
   pct('MUTUAL_SANNA_PCT', 'Seguro SANNA (Ley 21.063)', 'ACCIDENTES', 'SUSESO', 'Ley 21.063', 'Cotización para el seguro de acompañamiento de niños y niñas (SANNA).'),
   pct('MUTUAL_COTIZACION_ADICIONAL_PCT', 'Ley 16.744 — cotización adicional diferenciada (por empleador)', 'ACCIDENTES', 'Mutualidad / ISL / SUSESO', 'Ley 16.744; DS 67 de 1999', 'Tasa adicional según actividad y siniestralidad de cada empleador.', 'LEGAL_ENTITY'),
 ];
+
+/**
+ * Estructura de la cotización de cargo del empleador (Ley 21.735) por período.
+ * Es la ÚNICA forma admitida de sumar sus componentes: cada código aparece una
+ * sola vez y el SIS es un componente, no un cargo adicional. Los períodos
+ * anteriores no están modelados y deben definirse antes de calcularlos.
+ */
+export const EMPLOYER_PENSION_STRUCTURE: ReadonlyArray<{ from: string; total: string; components: readonly string[] }> = [
+  {
+    from: '2026-08-01',
+    total: 'APORTE_EMPLEADOR_21735_TOTAL_PCT',
+    components: ['APORTE_EMPLEADOR_21735_CCI_PCT', 'SIS_TASA_PCT', 'APORTE_EMPLEADOR_21735_CEV_PCT', 'APORTE_EMPLEADOR_21735_CRP_PCT'],
+  },
+];
+
+/** Componentes vigentes en la fecha (YYYY-MM-DD) o null si la estructura no está modelada. */
+export function employerPensionStructureOn(day: string) {
+  return [...EMPLOYER_PENSION_STRUCTURE].reverse().find((s) => s.from <= day) ?? null;
+}
 
 const BY_CODE = new Map(LEGAL_PARAMETER_CATALOG.map((d) => [d.code, d]));
 

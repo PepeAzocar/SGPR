@@ -22,6 +22,8 @@ export class CreateLegalParameterVersionDto extends LegalParameterSourceDto {
   @IsDateString() effectiveFrom: string;
   @IsOptional() @IsDateString() effectiveTo?: string;
   @IsOptional() @IsBoolean() isExample?: boolean;
+  /** Lote de carga de implementación (trazabilidad). */
+  @IsOptional() @IsString() @MaxLength(80) loadBatch?: string;
 }
 
 export class UpdateLegalParameterDraftDto extends LegalParameterSourceDto {
@@ -41,6 +43,7 @@ export class DailyValueDto {
 export class CreateDailySeriesDto extends LegalParameterSourceDto {
   @IsString() parameterCode: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(400) @ValidateNested({ each: true }) @Type(() => DailyValueDto) values: DailyValueDto[];
+  @IsOptional() @IsString() @MaxLength(80) loadBatch?: string;
 }
 
 export class TaxBracketRowDto {
@@ -56,6 +59,20 @@ export class SetTaxBracketsDto {
 
 export class ApproveManyDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(400) @IsString({ each: true }) ids: string[];
+  @IsOptional() @IsString() @MaxLength(80) loadBatch?: string;
+}
+
+/** Aprobación: sin lote = acto administrativo en el mantenedor; con lote = carga de implementación. */
+export class ApproveLegalParameterDto {
+  @IsOptional() @IsString() @MaxLength(80) loadBatch?: string;
+}
+
+/** Verificación normativa: contraste del valor con la fuente oficial registrada. */
+export class VerifyLegalParameterDto {
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @IsOptional() @IsString() @MaxLength(80) loadBatch?: string;
+  /** Solo con lote de carga: identifica a quien verificó cuando no es el usuario de la sesión. */
+  @IsOptional() @IsString() @MaxLength(150) verifierLabel?: string;
 }
 
 export class AnnulLegalParameterDto {

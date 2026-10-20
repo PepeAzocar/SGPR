@@ -4,12 +4,14 @@ import { LegalParameterResolutionError, LegalParameterResolverService } from './
 import { getDefinition } from './catalog.js';
 import {
   AnnulLegalParameterDto,
+  ApproveLegalParameterDto,
   ApproveManyDto,
   CreateDailySeriesDto,
   CreateLegalParameterVersionDto,
   LockLegalParametersDto,
   SetTaxBracketsDto,
   UpdateLegalParameterDraftDto,
+  VerifyLegalParameterDto,
 } from './dto/legal-parameter.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
@@ -72,7 +74,7 @@ export class LegalParametersController {
   @Roles('ADMIN')
   @Post('approve-many')
   approveMany(@Body() dto: ApproveManyDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.service.approveMany(dto.ids, user.email);
+    return this.service.approveMany(dto.ids, user.email, dto.loadBatch);
   }
 
   @Roles('ADMIN')
@@ -94,9 +96,21 @@ export class LegalParametersController {
   }
 
   @Roles('ADMIN')
+  @Post(':id/verify')
+  verify(@Param('id') id: string, @Body() dto: VerifyLegalParameterDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.verify(id, user.email, dto);
+  }
+
+  @Roles('ADMIN')
   @Post(':id/approve')
-  approve(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.service.approve(id, user.email);
+  approve(@Param('id') id: string, @Body() dto: ApproveLegalParameterDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.approve(id, user.email, undefined, dto.loadBatch);
+  }
+
+  @Roles('ADMIN')
+  @Post(':id/ratify')
+  ratify(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.ratify(id, user.email);
   }
 
   @Roles('ADMIN')

@@ -231,6 +231,18 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
     const reason = window.prompt(`Motivo de anulación de ${v.parameterCode} v${v.version}:`);
     if (reason?.trim()) act(() => api.post(`/legal-parameters/${v.id}/annul`, { reason: reason.trim() }));
   };
+  const verify = (v: LegalParameterVersion) => {
+    const notes = window.prompt(
+      `Verificación normativa de ${v.parameterCode} v${v.version}: confirme que el valor y la vigencia coinciden con la fuente oficial registrada.\nNotas (opcional):`,
+      v.verificationNotes ?? '',
+    );
+    if (notes !== null) act(() => api.post(`/legal-parameters/${v.id}/verify`, { notes: notes.trim() || undefined }));
+  };
+  const ratify = (v: LegalParameterVersion) => {
+    if (window.confirm(`¿Ratificar como acto administrativo propio la aprobación de ${v.parameterCode} v${v.version} hecha en la carga de implementación (${v.loadBatch})?`)) {
+      act(() => api.post(`/legal-parameters/${v.id}/ratify`));
+    }
+  };
   const remove = (v: LegalParameterVersion) => {
     if (window.confirm(`¿Eliminar el borrador v${v.version}?`)) act(() => api.delete(`/legal-parameters/${v.id}`));
   };
@@ -239,7 +251,11 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
     <Modal title={entry.name} subtitle={`${entry.code} · ${PERIODICITY[entry.periodicity]} · ${entry.officialSource}`} onClose={onClose}>
       {error && <p className="error">{error}</p>}
       <p className="hint">{entry.description} Referencia: {entry.legalBasisHint}.</p>
-      {canWrite && !adding && (
+      {entry.role === 'CONTROL_TOTAL' && (
+        <p className="hint">Total de control: no se aplica en cálculos; se aplican sus componentes y su suma debe igualarlo (se valida al aprobar).</p>
+      )}
+      {entry.role === 'DEPRECATED' && <p className="error">Código obsoleto: no admite versiones nuevas.</p>}
+      {canWrite && !adding && entry.role !== 'DEPRECATED' && (
         <div className="row-actions">
           <button onClick={() => setAdding(true)}>Nueva versión</button>
         </div>
@@ -301,7 +317,17 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
               <td>
                 <span className={`badge ${STATUS[v.status].badge}`}>{STATUS[v.status].label}</span>
                 {v.lockedAt && <div className="hint">Bloqueado hasta {day(v.lockedThrough)}</div>}
-                {v.status === 'APPROVED' && <div className="hint">por {v.approvedBy}</div>}
+                {v.status === 'APPROVED' && (
+                  <div className="hint">
+                    {v.approvalOrigin === 'IMPLEMENTATION_LOAD' ? `Carga de implementación (${v.loadBatch}), sesión ${v.approvedBy}` : `Aprobación administrativa por ${v.approvedBy}`}
+                  </div>
+                )}
+                {v.approvalOrigin === 'IMPLEMENTATION_LOAD' && (
+                  v.ratifiedAt ? <div className="hint">Ratificada por {v.ratifiedBy}</div> : <span className="badge open">Pendiente de ratificación</span>
+                )}
+                <div className="hint">
+                  {v.normativeStatus === 'VERIFIED' ? `Verificación normativa: ${v.verifiedBy ?? ''}` : 'Sin verificación normativa'}
+                </div>
                 {v.status === 'ANNULLED' && <div className="hint">{v.annulReason}</div>}
               </td>
               <td>
@@ -311,7 +337,9 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
               </td>
               {canWrite && (
                 <td className="row-actions">
-                  {v.status === 'DRAFT' && !v.isExample && <button onClick={() => approve(v)}>Aprobar</button>}
+                  {v.status === 'DRAFT' && !v.isExample && v.normativeStatus !== 'VERIFIED' && <button onClick={() => verify(v)}>Verificar</button>}
+                  {v.status === 'DRAFT' && !v.isExample && v.normativeStatus === 'VERIFIED' && <button onClick={() => approve(v)}>Aprobar</button>}
+                  {v.status === 'APPROVED' && v.approvalOrigin === 'IMPLEMENTATION_LOAD' && !v.ratifiedAt && <button onClick={() => ratify(v)}>Ratificar</button>}
                   {v.status === 'DRAFT' && <button onClick={() => remove(v)}>Eliminar</button>}
                   {v.status !== 'ANNULLED' && !v.lockedAt && <button onClick={() => annul(v)}>Anular</button>}
                 </td>
@@ -393,7 +421,7 @@ export function LegalParametersPage() {
                 <tr key={p.code}>
                   <td>
                     <strong>{p.name}</strong>
-                    <div className="hint">{p.code}</div>
+                    <div className="hint">{p.code}{p.role === 'CONTROL_TOTAL' ? ' · total de control (no se aplica)' : p.role === 'DEPRECATED' ? ' · obsoleto' : ''}</div>
                   </td>
                   <td>{PERIODICITY[p.periodicity]}</td>
                   <td>
@@ -404,6 +432,9 @@ export function LegalParametersPage() {
                           <>
                             {p.valueType === 'TABLE' ? `Tabla v${s.current.version}` : fmtValue(s.current.numericValue, p.unit)}{' '}
                             <span className="hint">v{s.current.version} · {day(s.current.effectiveFrom)} → {day(s.current.effectiveTo)}</span>
+                            {s.current.approvalOrigin === 'IMPLEMENTATION_LOAD' && !s.current.ratifiedAt && (
+                              <span className="hint"> · carga de implementación, sin ratificar</span>
+                            )}
                           </>
                         ) : (
                           <span className="badge open" title={s.failureMessage ?? ''}>Pendiente: {s.failureMessage}</span>

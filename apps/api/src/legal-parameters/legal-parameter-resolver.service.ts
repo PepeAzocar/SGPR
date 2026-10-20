@@ -62,6 +62,9 @@ export class LegalParameterResolverService {
   async resolveNumber(code: string, on: Date, scopeRef?: string | null): Promise<ResolvedParameter> {
     const def = this.definition(code, on);
     if (def.valueType !== 'NUMBER') throw new Error(`${code} no es un parámetro numérico`);
+    // Un total de control o un código obsoleto nunca se aplica: evita sumar el total
+    // de la cotización del empleador y además sus componentes (p. ej. el SIS).
+    if (def.role === 'CONTROL_TOTAL' || def.role === 'DEPRECATED') throw new LegalParameterResolutionError(code, 'NOT_CALCULABLE', on);
     const v = await this.select(def, on, scopeRef);
     if (v.numericValue === null) throw new LegalParameterResolutionError(code, 'NOT_FOUND', on);
     return {

@@ -92,3 +92,46 @@ describe('selección de la versión vigente', () => {
     expect(selectApproved([], on)).toEqual({ failure: 'NOT_FOUND' });
   });
 });
+
+import { EMPLOYER_PENSION_STRUCTURE, employerPensionStructureOn } from './catalog.js';
+import { structureMismatches } from './rules.js';
+import { Prisma } from '../generated/prisma/client.js';
+
+describe('cotización de cargo del empleador — sin duplicidad del SIS', () => {
+  it('la estructura usa cada código una vez, incluye el SIS como componente y excluye total y obsoletos', () => {
+    for (const s of EMPLOYER_PENSION_STRUCTURE) {
+      expect(new Set(s.components).size).toBe(s.components.length);
+      expect(s.components.filter((c) => c === 'SIS_TASA_PCT')).toHaveLength(1);
+      expect(s.components).not.toContain(s.total);
+      for (const c of s.components) expect(getDefinition(c)?.role ?? 'RATE').toBe('RATE');
+      expect(getDefinition(s.total)?.role).toBe('CONTROL_TOTAL');
+    }
+    expect(s4()).not.toContain('APORTE_EMPLEADOR_21735_SIS_CEV_PCT');
+    expect(getDefinition('APORTE_EMPLEADOR_21735_SIS_CEV_PCT')?.role).toBe('DEPRECATED');
+    function s4() { return EMPLOYER_PENSION_STRUCTURE.flatMap((s) => s.components); }
+  });
+  it('la estructura no está modelada antes de agosto 2026', () => {
+    expect(employerPensionStructureOn('2026-07-31')).toBeNull();
+    expect(employerPensionStructureOn('2026-10-15')?.components).toContain('SIS_TASA_PCT');
+  });
+  const p = (from: string, to: string | null, v: string) => ({ effectiveFrom: utcDay(from), effectiveTo: to ? utcDay(to) : null, value: new Prisma.Decimal(v) });
+  const total = p('2026-08-01', '2027-07-31', '3.5');
+  it('octubre 2026: 0,1 + 1,78 + 0,72 + 0,90 = 3,5 (SIS dentro del total)', () => {
+    expect(structureMismatches(total, {
+      cci: [p('2026-08-01', '2027-07-31', '0.1')], sis: [p('2026-08-01', '2026-10-31', '1.78')],
+      cev: [p('2026-08-01', '2026-10-31', '0.72')], crp: [p('2026-08-01', '2027-07-31', '0.9')],
+    })).toEqual([]);
+  });
+  it('detecta un SIS sumado aparte o un componente que no cuadra', () => {
+    expect(structureMismatches(total, {
+      cci: [p('2026-08-01', null, '0.1')], sis: [p('2026-08-01', null, '1.78')], cev: [p('2026-08-01', null, '2.5')], crp: [p('2026-08-01', null, '0.9')],
+    })).toEqual([{ day: '2026-08-01', sum: '5.28', total: '3.5' }]);
+  });
+  it('evalúa cada cambio de componente y omite los días sin todos los componentes', () => {
+    const r = structureMismatches(total, {
+      cci: [p('2026-08-01', '2027-07-31', '0.1')], sis: [p('2026-08-01', '2026-10-31', '1.78'), p('2026-11-01', '2027-01-31', '1.80')],
+      cev: [p('2026-08-01', '2026-10-31', '0.72')], crp: [p('2026-08-01', '2027-07-31', '0.9')],
+    });
+    expect(r).toEqual([]); // noviembre: falta la CEV → no evaluable, sin falso positivo
+  });
+});

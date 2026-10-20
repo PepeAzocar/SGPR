@@ -85,7 +85,7 @@ export function validateTaxBrackets(rows: BracketInput[]): Array<{ fromUtm: Deci
   return parsed;
 }
 
-export type ResolutionFailure = 'UNKNOWN_PARAMETER' | 'NOT_FOUND' | 'NOT_APPROVED' | 'EXAMPLE_ONLY' | 'EXPIRED';
+export type ResolutionFailure = 'UNKNOWN_PARAMETER' | 'NOT_CALCULABLE' | 'NOT_FOUND' | 'NOT_APPROVED' | 'EXAMPLE_ONLY' | 'EXPIRED';
 
 export interface VersionCandidate {
   id: string;
@@ -123,8 +123,41 @@ export function selectApproved<T extends VersionCandidate>(
 
 export const FAILURE_MESSAGES: Record<ResolutionFailure, string> = {
   UNKNOWN_PARAMETER: 'no existe en el catálogo de parámetros legales',
+  NOT_CALCULABLE: 'es un total de control o un código obsoleto y no puede usarse en cálculos (use sus componentes)',
   NOT_FOUND: 'no tiene valor registrado para la fecha',
   NOT_APPROVED: 'tiene valor registrado para la fecha, pero no aprobado',
   EXAMPLE_ONLY: 'solo tiene valores de ejemplo para la fecha (no utilizables en cálculos)',
   EXPIRED: 'tiene versiones aprobadas, pero ninguna vigente para la fecha (vencida)',
 };
+
+export interface ValuedPeriod {
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  value: Decimal;
+}
+
+/**
+ * Consistencia total ↔ componentes (cotización de cargo del empleador): en cada
+ * fecha en que cambia algún componente dentro de la vigencia del total, si todos
+ * los componentes tienen valor aprobado, su suma debe ser exactamente el total.
+ * Los días sin todos los componentes no se evalúan (quedan pendientes).
+ */
+export function structureMismatches(total: ValuedPeriod, components: Record<string, ValuedPeriod[]>): Array<{ day: string; sum: string; total: string }> {
+  const from = dayKey(total.effectiveFrom);
+  const to = total.effectiveTo ? dayKey(total.effectiveTo) : '9999-12-31';
+  const days = new Set([from]);
+  for (const list of Object.values(components)) {
+    for (const v of list) {
+      const d = dayKey(v.effectiveFrom);
+      if (d >= from && d <= to) days.add(d);
+    }
+  }
+  const out: Array<{ day: string; sum: string; total: string }> = [];
+  for (const day of [...days].sort()) {
+    const values = Object.values(components).map((list) => list.find((v) => covers({ ...v, id: '', status: 'APPROVED', isExample: false }, day))?.value);
+    if (values.some((v) => v === undefined)) continue;
+    const sum = values.reduce((acc: Decimal, v) => acc.plus(v!), new Dec(0));
+    if (!sum.equals(total.value)) out.push({ day, sum: sum.toString(), total: total.value.toString() });
+  }
+  return out;
+}

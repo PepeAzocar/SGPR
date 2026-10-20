@@ -4,8 +4,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { toDay } from '../common/effective-dating/effective-dating.js';
 import { todayDay } from '../contracts/agreement-validity.js';
-import { CATEGORY_LABELS, getDefinition, LEGAL_PARAMETER_CATALOG, scopeKeyFor, type LegalParameterDefinition } from './catalog.js';
-import { dayKey, FAILURE_MESSAGES, LegalParameterRuleError, normalizeValidity, parseNumericValue, selectApproved, validateTaxBrackets } from './rules.js';
+import { CATEGORY_LABELS, EMPLOYER_PENSION_STRUCTURE, getDefinition, LEGAL_PARAMETER_CATALOG, scopeKeyFor, type LegalParameterDefinition } from './catalog.js';
+import { dayKey, FAILURE_MESSAGES, LegalParameterRuleError, normalizeValidity, parseNumericValue, selectApproved, structureMismatches, validateTaxBrackets } from './rules.js';
 import {
   CreateDailySeriesDto,
   CreateLegalParameterVersionDto,
@@ -101,7 +101,12 @@ export class LegalParametersService {
             return {
               ...s,
               current: 'version' in result
-                ? { id: result.version.id, version: result.version.version, numericValue: result.version.numericValue, effectiveFrom: result.version.effectiveFrom, effectiveTo: result.version.effectiveTo, sourceName: result.version.sourceName, lockedAt: result.version.lockedAt }
+                ? {
+                    id: result.version.id, version: result.version.version, numericValue: result.version.numericValue,
+                    effectiveFrom: result.version.effectiveFrom, effectiveTo: result.version.effectiveTo, sourceName: result.version.sourceName,
+                    lockedAt: result.version.lockedAt, normativeStatus: result.version.normativeStatus, approvalOrigin: result.version.approvalOrigin,
+                    loadBatch: result.version.loadBatch, ratifiedAt: result.version.ratifiedAt,
+                  }
                 : null,
               failure: 'failure' in result ? result.failure : null,
               failureMessage: 'failure' in result ? FAILURE_MESSAGES[result.failure] : null,
@@ -132,6 +137,7 @@ export class LegalParametersService {
 
   async createVersion(dto: CreateLegalParameterVersionDto, user: string) {
     const def = this.definition(dto.parameterCode);
+    if (def.role === 'DEPRECATED') throw new BadRequestException(`${def.code} es un código obsoleto: no admite versiones nuevas (${def.description})`);
     await this.assertScope(def, dto.scopeRef);
     if (def.valueType === 'NUMBER' && dto.numericValue === undefined) throw new BadRequestException(`Debe informar el valor de ${def.code}`);
     if (def.valueType === 'TABLE' && dto.numericValue !== undefined) throw new BadRequestException(`${def.code} se registra como tramos, no como valor único`);
@@ -145,7 +151,7 @@ export class LegalParametersService {
             parameterCode: def.code, parameterName: def.name, category: def.category, unit: def.unit, periodicity: def.periodicity,
             scopeKey, version: await this.nextVersion(tx, def.code, scopeKey), numericValue,
             effectiveFrom: validity.from, effectiveTo: validity.to, isExample: dto.isExample ?? false,
-            status: 'DRAFT', createdBy: user, ...sourceData(dto),
+            status: 'DRAFT', createdBy: user, loadBatch: dto.loadBatch, ...sourceData(dto),
           },
           include,
         }),
@@ -169,7 +175,7 @@ export class LegalParametersService {
               data: {
                 parameterCode: def.code, parameterName: def.name, category: def.category, unit: def.unit, periodicity: def.periodicity,
                 scopeKey: 'GLOBAL', version: version++, numericValue: parseNumericValue(def, item.value),
-                effectiveFrom: from, effectiveTo: from, status: 'DRAFT', createdBy: user, ...sourceData(dto),
+                effectiveFrom: from, effectiveTo: from, status: 'DRAFT', createdBy: user, loadBatch: dto.loadBatch, ...sourceData(dto),
               },
             }),
           );
@@ -195,10 +201,65 @@ export class LegalParametersService {
           ...sourceData(dto),
           numericValue: dto.numericValue !== undefined ? parseNumericValue(def, dto.numericValue) : undefined,
           effectiveFrom: validity.from, effectiveTo: validity.to, isExample: dto.isExample, updatedBy: user,
+          // Todo cambio invalida la verificación normativa previa: debe volver a verificarse.
+          normativeStatus: 'UNVERIFIED', verifiedBy: null, verifiedAt: null,
         },
         include,
       });
     });
+  }
+
+  /**
+   * Registra la verificación normativa de un borrador: quién contrastó el valor con
+   * la fuente oficial registrada y cuándo. Es un paso distinto de la aprobación.
+   */
+  async verify(id: string, user: string, opts: { notes?: string; loadBatch?: string; verifierLabel?: string } = {}) {
+    const row = await this.prisma.legalParameter.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Versión de parámetro no encontrada');
+    if (row.status !== 'DRAFT') throw new ConflictException('Solo un borrador puede registrar verificación normativa');
+    if (row.isExample) throw new BadRequestException('Un valor de ejemplo no puede verificarse');
+    if (!row.sourceName || (!row.sourceUrl && !row.sourceDocument)) {
+      throw new BadRequestException('Para verificar registre primero la fuente oficial (nombre y URL o documento)');
+    }
+    return guarded(() =>
+      this.prisma.legalParameter.update({
+        where: { id },
+        data: {
+          normativeStatus: 'VERIFIED',
+          verifiedBy: opts.loadBatch ? (opts.verifierLabel ?? user) : user,
+          verifiedAt: new Date(),
+          verificationNotes: opts.notes ?? row.verificationNotes,
+          loadBatch: opts.loadBatch ?? row.loadBatch,
+          updatedBy: user,
+        },
+        include,
+      }),
+    );
+  }
+
+  /** Consistencia total ↔ componentes de la cotización de cargo del empleador. */
+  private async assertEmployerStructure(db: Tx, row: { id: string; parameterCode: string; effectiveFrom: Date; effectiveTo: Date | null; numericValue: Prisma.Decimal | null }) {
+    for (const structure of EMPLOYER_PENSION_STRUCTURE) {
+      const involved = row.parameterCode === structure.total || structure.components.includes(row.parameterCode);
+      if (!involved) continue;
+      if (row.parameterCode === structure.total && dayKey(row.effectiveFrom) < structure.from) {
+        throw new BadRequestException(`La estructura de la cotización de cargo del empleador anterior a ${structure.from} no está modelada`);
+      }
+      const approvedOrThis = async (code: string) =>
+        (await db.legalParameter.findMany({ where: { parameterCode: code, scopeKey: 'GLOBAL', OR: [{ status: 'APPROVED' }, { id: row.id }] } }))
+          .filter((v) => v.numericValue !== null)
+          .map((v) => ({ effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo, value: v.numericValue! }));
+      const totals = await approvedOrThis(structure.total);
+      const components = Object.fromEntries(await Promise.all(structure.components.map(async (c) => [c, await approvedOrThis(c)] as const)));
+      for (const total of totals) {
+        const bad = structureMismatches(total, components);
+        if (bad.length) {
+          throw new BadRequestException(
+            `Cotización de cargo del empleador inconsistente al ${bad[0].day}: componentes (${structure.components.join(' + ')}) suman ${bad[0].sum}% y el total es ${bad[0].total}%`,
+          );
+        }
+      }
+    }
   }
 
   async setTaxBrackets(id: string, dto: SetTaxBracketsDto, user: string) {
@@ -211,7 +272,7 @@ export class LegalParametersService {
       return this.prisma.$transaction(async (tx) => {
         await tx.taxBracket.deleteMany({ where: { legalParameterId: id } });
         await tx.taxBracket.createMany({ data: brackets.map((b) => ({ ...b, legalParameterId: id, validFrom: row.effectiveFrom })) });
-        return tx.legalParameter.update({ where: { id }, data: { updatedBy: user }, include });
+        return tx.legalParameter.update({ where: { id }, data: { updatedBy: user, normativeStatus: 'UNVERIFIED', verifiedBy: null, verifiedAt: null }, include });
       });
     });
   }
@@ -222,13 +283,17 @@ export class LegalParametersService {
    * inicio de la nueva), se cierra el día anterior: así se "actualiza" un valor sin
    * editar lo aprobado. Cualquier otro traslape se rechaza.
    */
-  async approve(id: string, user: string, tx?: Tx) {
+  async approve(id: string, user: string, tx?: Tx, loadBatch?: string) {
     const run = async (db: Tx) => {
       const row = await db.legalParameter.findUnique({ where: { id }, include });
       if (!row) throw new NotFoundException('Versión de parámetro no encontrada');
       if (row.status !== 'DRAFT') throw new ConflictException(`La versión ${row.parameterCode} v${row.version} no está en borrador`);
       if (row.isExample) throw new BadRequestException('Un valor marcado como ejemplo no puede aprobarse');
       const def = this.definition(row.parameterCode);
+      if (def.role === 'DEPRECATED') throw new BadRequestException(`${def.code} es un código obsoleto y no puede aprobarse`);
+      if (row.normativeStatus !== 'VERIFIED') {
+        throw new BadRequestException(`${row.parameterCode} v${row.version} no tiene verificación normativa registrada: verifique el valor contra la fuente oficial antes de aprobar`);
+      }
       if (!row.sourceName || (!row.sourceUrl && !row.sourceDocument)) {
         throw new BadRequestException(`Para aprobar ${row.parameterCode} registre la fuente oficial (nombre y URL o documento)`);
       }
@@ -257,9 +322,13 @@ export class LegalParametersService {
         }
         await db.legalParameter.update({ where: { id: prev.id }, data: { effectiveTo: new Date(row.effectiveFrom.getTime() - DAY_MS), updatedBy: user } });
       }
+      await this.assertEmployerStructure(db, row);
       return db.legalParameter.update({
         where: { id },
-        data: { status: 'APPROVED', approvedBy: user, approvedAt: new Date(), verifiedAt: row.verifiedAt ?? new Date(), updatedBy: user },
+        data: {
+          status: 'APPROVED', approvedBy: user, approvedAt: new Date(), updatedBy: user,
+          approvalOrigin: loadBatch ? 'IMPLEMENTATION_LOAD' : 'MAINTAINER', loadBatch: loadBatch ?? row.loadBatch,
+        },
         include,
       });
     };
@@ -267,13 +336,26 @@ export class LegalParametersService {
   }
 
   /** Aprobación en bloque (ej. serie diaria de UF): todo o nada. */
-  approveMany(ids: string[], user: string) {
+  approveMany(ids: string[], user: string, loadBatch?: string) {
     return guarded(() =>
       this.prisma.$transaction(async (tx) => {
-        for (const id of ids) await this.approve(id, user, tx);
+        for (const id of ids) await this.approve(id, user, tx, loadBatch);
         return { approved: ids.length };
       }, { timeout: 60000 }),
     );
+  }
+
+  /**
+   * Ratificación por un responsable de una versión aprobada en la carga de
+   * implementación: deja constancia de que la aprobación fue asumida como acto
+   * administrativo propio. No cambia el valor ni la vigencia.
+   */
+  async ratify(id: string, user: string) {
+    const row = await this.findOne(id);
+    if (row.status !== 'APPROVED') throw new ConflictException('Solo una versión aprobada puede ratificarse');
+    if (row.approvalOrigin !== 'IMPLEMENTATION_LOAD') throw new ConflictException('Solo se ratifican aprobaciones realizadas en carga de implementación');
+    if (row.ratifiedAt) throw new ConflictException(`La versión ya fue ratificada por ${row.ratifiedBy}`);
+    return guarded(() => this.prisma.legalParameter.update({ where: { id }, data: { ratifiedBy: user, ratifiedAt: new Date() }, include }));
   }
 
   async annul(id: string, reason: string, user: string) {

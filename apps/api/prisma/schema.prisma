@@ -1451,6 +1451,16 @@ model LegalParameter {
   lockedAt          DateTime?
   lockedThrough     DateTime?
   lockedBy          String?                   @db.VarChar(150)
+  /// Verificación normativa (valor contrastado con la fuente oficial), distinta de la aprobación.
+  normativeStatus   LegalParameterNormativeStatus @default(UNVERIFIED)
+  verifiedBy        String?                   @db.VarChar(150)
+  /// Origen de la aprobación: mantenedor (acto administrativo) o carga de implementación.
+  approvalOrigin    LegalParameterApprovalOrigin?
+  /// Lote de carga de implementación que registró/aprobó la versión.
+  loadBatch         String?                   @db.VarChar(80)
+  /// Ratificación por un responsable de una aprobación hecha en carga de implementación.
+  ratifiedBy        String?                   @db.VarChar(150)
+  ratifiedAt        DateTime?
   createdBy         String?                   @db.VarChar(150)
   updatedBy         String?                   @db.VarChar(150)
   createdAt         DateTime                  @default(now())
@@ -2351,6 +2361,16 @@ enum LegalParameterStatus {
   DRAFT
   APPROVED
   ANNULLED
+}
+
+enum LegalParameterNormativeStatus {
+  UNVERIFIED
+  VERIFIED
+}
+
+enum LegalParameterApprovalOrigin {
+  MAINTAINER
+  IMPLEMENTATION_LOAD
 }
 
 /// DAILY: un día (UF). MONTHLY: un mes calendario completo (UTM, tabla IUSC).
