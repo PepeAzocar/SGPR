@@ -48,6 +48,8 @@ model LegalEntity {
   apsMunicipalTrainingPrograms   ApsMunicipalTrainingProgram[]
   apsSpecialTemporaryAssignments ApsSpecialTemporaryAssignment[]
   apsStaffingPositions           ApsStaffingPosition[]
+  payrollCalendars               PayrollCalendar[]
+  payrollProcesses               PayrollProcess[]
   businessUnits                  BusinessUnit[]
   contracts                      Contract[]
   costCenters                    CostCenter[]
@@ -388,6 +390,8 @@ model LaborRegime {
   updatedAt              DateTime                    @updatedAt
   contracts              Contract[]
   staffCategories        StaffCategory[]
+  payrollCalendars       PayrollCalendar[]
+  payrollProcesses       PayrollProcess[]
   contractMatrices       ContractMatrix[]
   contractTypes          ContractType[]
   employeeEvents         EmployeeEvent[]
@@ -798,18 +802,99 @@ model EconomicIndicator {
 }
 
 model PayrollPeriod {
-  id          String              @id @default(cuid())
-  month       Int
-  year        Int
-  status      PayrollPeriodStatus @default(OPEN)
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  paymentDate DateTime?
-  inputs      PayrollInput[]
-  results     PayrollResult[]
-  runs        PayrollRun[]
+  id            String              @id @default(cuid())
+  month         Int
+  year          Int
+  /// Identificador del período (AAAA-MM). Lo asigna la base de datos.
+  code          String?             @unique @db.VarChar(7)
+  /// Fecha de referencia del período: último día del mes. La asigna la base de datos.
+  referenceDate DateTime?
+  status        PayrollPeriodStatus @default(OPEN)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  paymentDate   DateTime?
+  inputs        PayrollInput[]
+  results       PayrollResult[]
+  runs          PayrollRun[]
+  calendars     PayrollCalendar[]
+  processes     PayrollProcess[]
 
   @@unique([month, year])
+}
+
+/// Programación mensual (B3): tres ventanas independientes. Sin empleador ni régimen es
+/// la programación COMÚN del período; con empleador y/o régimen es una programación
+/// específica que prevalece sobre la común para esos procesos.
+model PayrollCalendar {
+  id              String        @id @default(cuid())
+  payrollPeriodId String
+  legalEntityId   String?
+  laborRegimeId   String?
+  integrationFrom DateTime
+  integrationTo   DateTime
+  regularFrom     DateTime
+  regularTo       DateTime
+  correctionFrom  DateTime
+  correctionTo    DateTime
+  notes           String?       @db.VarChar(500)
+  createdBy       String?       @db.VarChar(150)
+  updatedBy       String?       @db.VarChar(150)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  payrollPeriod   PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  legalEntity     LegalEntity?  @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegime     LaborRegime?  @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+
+  @@index([payrollPeriodId])
+}
+
+/// Proceso de nómina (B3, D3): empleador + período + régimen jurídico. Una única
+/// nómina REGULAR por combinación (índice único parcial en PostgreSQL) y múltiples
+/// CORRECTION numeradas. Estados y transiciones controlados por PayrollGateService y
+/// por el trigger "PayrollProcess_guard".
+model PayrollProcess {
+  id                String                @id @default(cuid())
+  legalEntityId     String
+  payrollPeriodId   String
+  laborRegimeId     String
+  type              PayrollProcessType
+  correctionNumber  Int?
+  regularProcessId  String?
+  status            PayrollProcessStatus
+  description       String?               @db.VarChar(300)
+  /// Ejecución de cálculo en curso (impide ejecuciones simultáneas del mismo proceso).
+  activeRunId       String?               @db.VarChar(191)
+  /// Pagos autorizados o enviados: protege los resultados aunque la ventana siga abierta.
+  paymentLockedAt   DateTime?
+  paymentLockedBy   String?               @db.VarChar(150)
+  closedAt          DateTime?
+  closedBy          String?               @db.VarChar(150)
+  createdBy         String?               @db.VarChar(150)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  legalEntity       LegalEntity           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  payrollPeriod     PayrollPeriod         @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  laborRegime       LaborRegime           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  regularProcess    PayrollProcess?       @relation("ProcessCorrections", fields: [regularProcessId], references: [id], onDelete: Restrict)
+  corrections       PayrollProcess[]      @relation("ProcessCorrections")
+  events            PayrollProcessEvent[]
+  results           PayrollResult[]
+
+  @@index([payrollPeriodId, legalEntityId, laborRegimeId])
+}
+
+/// Bitácora de transiciones de estado de un proceso.
+model PayrollProcessEvent {
+  id          String                @id @default(cuid())
+  processId   String
+  fromStatus  PayrollProcessStatus?
+  toStatus    PayrollProcessStatus
+  reason      String?               @db.VarChar(500)
+  createdBy   String?               @db.VarChar(150)
+  createdAt   DateTime              @default(now())
+  process     PayrollProcess        @relation(fields: [processId], references: [id], onDelete: Restrict)
+
+  @@index([processId, createdAt])
 }
 
 model PayrollConcept {
@@ -954,6 +1039,9 @@ model PayrollResult {
   id                   String                   @id @default(cuid())
   payrollRunId         String
   payrollPeriodId      String
+  /// Proceso de nómina al que pertenece (B3). NULL en resultados anteriores a B3.
+  processId            String?
+  process              PayrollProcess?          @relation(fields: [processId], references: [id], onDelete: Restrict)
   employeeId           String
   contractId           String
   resultSequence       Int
@@ -2355,6 +2443,25 @@ enum PayrollEngineRegime {
   ASISTENTES_EDUCACION
   APS_19378
   HONORARIOS
+}
+
+enum PayrollProcessType {
+  REGULAR
+  CORRECTION
+}
+
+/// REGULAR: PLANNED → INTEGRATION_OPEN → CALCULATION_OPEN ⇄ CALCULATED → CLOSED.
+/// CORRECTION: DRAFT → CALCULATED → APPROVED → CLOSED (o DRAFT → CANCELLED).
+/// CLOSED y CANCELLED son terminales.
+enum PayrollProcessStatus {
+  PLANNED
+  INTEGRATION_OPEN
+  CALCULATION_OPEN
+  CALCULATED
+  DRAFT
+  APPROVED
+  CLOSED
+  CANCELLED
 }
 
 enum LegalParameterStatus {

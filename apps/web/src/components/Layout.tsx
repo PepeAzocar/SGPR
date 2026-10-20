@@ -83,6 +83,8 @@ const menuTree: NavNode[] = [
     link('/concept-creation', 'Maestro de infotipos', PAYROLL_ADMIN),
     link('/earnings-imputation', 'Ingreso de Haberes', PAYROLL_ADMIN),
     link('/deductions-imputation', 'Ingreso de Dctos', PAYROLL_ADMIN),
+    link('/payroll-calendar', 'Calendario de nómina'),
+    link('/payroll-processes', 'Procesos de nómina'),
     link('/payroll-periods', 'Control de Nómina'),
     link('/calculation-process', 'Proceso de cálculo', PAYROLL_ADMIN),
     link('/payslip-lookup', 'Recibos de liquidación'),

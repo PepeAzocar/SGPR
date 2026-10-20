@@ -7,6 +7,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.service.js';
 import { isCalculableWithCodigoTrabajo, NOT_CALCULATED_REGIME, resolveEngineRegime } from '../payroll/regime-resolver.js';
 import { LegalParameterResolutionError, LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
+import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
+import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prisma-error.util.js';
+
+/** Prefijo de error para contratos cuyo proceso de nómina no tiene la puerta de cálculo abierta. */
+const PROCESS_NOT_ENABLED = 'PROCESO_NO_HABILITADO';
 import { CreatePayrollPeriodDto } from './dto/create-payroll-period.dto.js';
 import { UpdatePayrollPeriodDto } from './dto/update-payroll-period.dto.js';
 import {
@@ -50,6 +55,7 @@ export class PayrollPeriodsService {
     private prisma: PrismaService,
     private calculator: PayrollCalculatorService,
     private legalParameters: LegalParameterResolverService,
+    private gate: PayrollGateService,
   ) {}
 
   /** Parámetros que consume el cálculo actual, como números para el calculador heredado. */
@@ -112,17 +118,33 @@ export class PayrollPeriodsService {
 
   async update(id: string, dto: UpdatePayrollPeriodDto) {
     await this.findOne(id);
-    return this.prisma.payrollPeriod.update({ where: { id }, data: dto });
+    try {
+      return await this.prisma.payrollPeriod.update({ where: { id }, data: dto });
+    } catch (err) {
+      rethrowAsHttpError(err);
+    }
   }
   async remove(id: string) {
     await this.findOne(id);
-    return this.prisma.payrollPeriod.delete({ where: { id } });
+    try {
+      return await this.prisma.payrollPeriod.delete({ where: { id } });
+    } catch (err) {
+      rethrowDeleteConflict(err, 'No se puede eliminar: el período tiene calendario, procesos, ejecuciones o liquidaciones asociadas');
+    }
   }
 
   async calculate(
     id: string,
     dto: CalculatePayrollDto = { scope: PayrollRunScopeDto.GLOBAL, runType: PayrollRunTypeDto.REGULAR },
+    user = 'sistema',
   ) {
+    // D12: una corrección nunca sustituye la nómina regular. Las correcciones se
+    // calcularán como procesos de corrección propios (etapa posterior).
+    if ((dto.runType ?? 'REGULAR') !== 'REGULAR') {
+      throw new BadRequestException(
+        'Este cálculo corresponde solo a la nómina regular; las correcciones se calculan como procesos de corrección independientes (etapa posterior)',
+      );
+    }
     const period = await this.prisma.payrollPeriod.findUnique({
       where: { id },
     });
@@ -205,10 +227,37 @@ export class PayrollPeriodsService {
       },
     });
 
-    const results: unknown[] = [];
+    // B3: cada contrato pertenece al proceso regular de su empleador + período + régimen.
+    // Solo se calculan los procesos con la puerta de cálculo regular abierta, y cada
+    // proceso queda tomado por esta ejecución (activeRunId) para impedir ejecuciones simultáneas.
+    const processGates = new Map<string, { processId: string | null; allowed: boolean; reasons: string[]; status?: string }>();
+    for (const c of contracts) {
+      const key = `${c.legalEntityId}|${c.laborRegimeId}`;
+      if (processGates.has(key)) continue;
+      const process = await this.gate.findRegular(c.legalEntityId, id, c.laborRegimeId);
+      if (!process) {
+        processGates.set(key, { processId: null, allowed: false, reasons: ['no existe proceso de nómina regular para el empleador, período y régimen'] });
+        continue;
+      }
+      const { gates } = await this.gate.gatesOf(process);
+      let allowed = gates.regularCalculation.allowed;
+      const reasons = [...gates.regularCalculation.reasons];
+      if (allowed) {
+        const taken = await this.prisma.payrollProcess.updateMany({ where: { id: process.id, activeRunId: null }, data: { activeRunId: run.id } });
+        if (taken.count === 0) { allowed = false; reasons.push('hay otra ejecución de cálculo en curso para el proceso'); }
+      }
+      processGates.set(key, { processId: process.id, allowed, reasons, status: process.status });
+    }
+
+    const results: Array<{ processId: string | null }> = [];
     let inconsistentCount = 0;
+    try {
     for (const contract of contracts) {
+      const processGate = processGates.get(`${contract.legalEntityId}|${contract.laborRegimeId}`)!;
       try {
+        if (!processGate.allowed) {
+          throw new Error(`${PROCESS_NOT_ENABLED}: ${processGate.reasons.join('; ')}`);
+        }
         // D1/D2: el cálculo actual aplica reglas del Código del Trabajo; cualquier otro
         // régimen (incluido Honorarios) queda sin liquidación y se informa como no calculado.
         if (!isCalculableWithCodigoTrabajo(contract)) {
@@ -406,6 +455,7 @@ export class PayrollPeriodsService {
             data: {
               payrollRunId: run.id,
               payrollPeriodId: id,
+              processId: processGate.processId,
               employeeId: employee.id,
               contractId: contract.id,
               resultSequence,
@@ -505,6 +555,22 @@ export class PayrollPeriodsService {
           },
         });
       }
+    }
+
+    } finally {
+      // Libera los procesos tomados por esta ejecución, aunque haya fallado.
+      await this.prisma.payrollProcess.updateMany({ where: { activeRunId: run.id }, data: { activeRunId: null } });
+    }
+    // Procesos con al menos una liquidación pasan de "Cálculo abierto" a "Calculado".
+    for (const gateInfo of processGates.values()) {
+      if (!gateInfo.processId || gateInfo.status !== 'CALCULATION_OPEN') continue;
+      if (!results.some((r) => r.processId === gateInfo.processId)) continue;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.payrollProcess.update({ where: { id: gateInfo.processId! }, data: { status: 'CALCULATED' } });
+        await tx.payrollProcessEvent.create({
+          data: { processId: gateInfo.processId!, fromStatus: 'CALCULATION_OPEN', toStatus: 'CALCULATED', createdBy: user, reason: `Ejecución de cálculo N° ${runNumber}` },
+        });
+      });
     }
 
     const finalStatus =
@@ -607,6 +673,7 @@ export class PayrollPeriodsService {
 
   private classifyError(message: string) {
     if (message.startsWith(NOT_CALCULATED_REGIME)) return NOT_CALCULATED_REGIME;
+    if (message.startsWith(PROCESS_NOT_ENABLED)) return PROCESS_NOT_ENABLED;
     if (message.includes('AFP')) return 'AFP_MISSING';
     if (message.includes('salud')) return 'HEALTH_MISSING';
     return 'CALCULATION_ERROR';

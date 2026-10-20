@@ -14,6 +14,8 @@ import { UpdatePayrollPeriodDto } from './dto/update-payroll-period.dto.js';
 import { CalculatePayrollDto } from './dto/calculate-payroll.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 
 @UseGuards(RolesGuard)
 @Roles('ADMIN', 'RRHH')
@@ -47,8 +49,8 @@ export class PayrollPeriodsController {
   }
 
   @Post(':id/calculate')
-  calculate(@Param('id') id: string, @Body() dto: CalculatePayrollDto) {
-    return this.payrollPeriodsService.calculate(id, dto);
+  calculate(@Param('id') id: string, @Body() dto: CalculatePayrollDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.payrollPeriodsService.calculate(id, dto, user.email);
   }
 
   @Delete(':id')

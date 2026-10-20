@@ -1,13 +1,14 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import type { CreateWorkRequestDto } from './dto/create-work-request.dto.js';
 
 type Decision = 'APPROVED'|'REJECTED';
 @Injectable()
 export class WorkRequestsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private gate: PayrollGateService) {}
   private employee(user: AuthenticatedUser) { if (!user.employeeId) throw new ForbiddenException('El usuario no está vinculado a un colaborador'); return user.employeeId; }
   async createMine(user: AuthenticatedUser, dto: CreateWorkRequestDto) {
     const employeeId=this.employee(user); const id=randomUUID(); const date=new Date(dto.workDate);
@@ -33,9 +34,11 @@ export class WorkRequestsService {
       this.prisma.payrollConcept.findUnique({where:{id:dto.conceptId},include:{laborRegimes:true}}),
       this.prisma.contract.findMany({where:{employeeId:request.employeeId,isActive:true,startDate:{lte:new Date(request.workDate)},OR:[{endDate:null},{endDate:{gte:new Date(request.workDate)}}]},orderBy:{startDate:'desc'},take:1}),
     ]);
-    if(!period || period.status!=='OPEN') throw new BadRequestException('El período de nómina debe existir y estar abierto');
+    if(!period) throw new BadRequestException('El período de nómina no existe');
     if(!concept || !concept.isActive || concept.type!=='EARNING' || !concept.allowsManualInput || concept.inputMode!=='HOURS_MINUTES') throw new BadRequestException('El concepto debe ser un haber activo de ingreso por horas/minutos');
     const contract=contracts[0]; if(!contract) throw new BadRequestException('No existe contrato vigente para la fecha trabajada');
+    // B3: el traspaso a Nómina exige la puerta de integración del proceso regular del contrato.
+    await this.gate.assertIntegration(contract, period.id);
     if(concept.laborRegimes.length && !concept.laborRegimes.some(r=>r.laborRegimeId===contract.laborRegimeId && r.isActive)) throw new BadRequestException('El concepto no está habilitado para el régimen laboral del contrato');
     const total=Number(request.minutes); if(!Number.isInteger(total)||total<=0) throw new BadRequestException('La solicitud no contiene minutos válidos');
     const hours=Math.floor(total/60), minutes=total%60;

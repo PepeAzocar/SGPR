@@ -2,11 +2,19 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePayrollInputDto } from './dto/create-payroll-input.dto.js';
 import { UpdatePayrollInputDto } from './dto/update-payroll-input.dto.js';
+import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
 
 const include = { employee: true, contract: { include: { laborRegime: true } }, concept: true, payrollPeriod: true };
 @Injectable()
 export class PayrollInputsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private gate: PayrollGateService) {}
+
+  /** B3: toda novedad exige la puerta de integración del proceso regular de su contrato y período. */
+  private async assertIntegration(row: { contractId: string; payrollPeriodId: string }) {
+    const contract = await this.prisma.contract.findUnique({ where: { id: row.contractId }, select: { legalEntityId: true, laborRegimeId: true } });
+    if (!contract) throw new BadRequestException('El contrato de la imputación no existe');
+    await this.gate.assertIntegration(contract, row.payrollPeriodId);
+  }
 
   private async validate(dto: CreatePayrollInputDto | UpdatePayrollInputDto, current?: any) {
     const contractId = dto.contractId ?? current?.contractId;
@@ -29,6 +37,7 @@ export class PayrollInputsService {
     if (concept.inputMode === 'LOGICAL' && value('logicalValue') == null) throw new BadRequestException('Debe informar Sí o No');
     if (concept.inputMode === 'DATE' && !value('dateValue')) throw new BadRequestException('Debe informar la fecha');
     if (concept.inputMode === 'EXTERNAL' && !value('externalReference')) throw new BadRequestException('Debe informar la referencia de mantenimiento/origen externo');
+    await this.gate.assertIntegration(contract, period.id);
     return { contract, concept, period };
   }
 
@@ -57,22 +66,26 @@ export class PayrollInputsService {
     const row = await this.prisma.payrollInput.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Imputación no encontrada');
     if (row.status === 'CANCELLED') throw new BadRequestException('Una imputación anulada no puede aprobarse');
+    await this.assertIntegration(row);
     return this.prisma.payrollInput.update({ where: { id }, data: { status: 'APPROVED', approvedBy, approvedAt: new Date(), cancelledAt: null }, include });
   }
   async approveMany(ids: string[], approvedBy?: string) {
     if (!Array.isArray(ids) || !ids.length) throw new BadRequestException('Debe seleccionar al menos una imputación');
+    for (const row of await this.prisma.payrollInput.findMany({ where: { id: { in: ids }, status: 'DRAFT' } })) await this.assertIntegration(row);
     await this.prisma.payrollInput.updateMany({ where: { id: { in: ids }, status: 'DRAFT' }, data: { status: 'APPROVED', approvedBy, approvedAt: new Date(), cancelledAt: null } });
     return this.prisma.payrollInput.findMany({ where: { id: { in: ids } }, include });
   }
   async cancel(id: string) {
     const row = await this.prisma.payrollInput.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Imputación no encontrada');
+    await this.assertIntegration(row);
     return this.prisma.payrollInput.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date() }, include });
   }
   async remove(id: string) {
     const row = await this.prisma.payrollInput.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Imputación no encontrada');
     if (row.status === 'APPROVED') throw new BadRequestException('Una imputación aprobada debe anularse antes de eliminarse');
+    await this.assertIntegration(row);
     await this.prisma.payrollInput.delete({ where: { id } });
     return { deleted: true, id };
   }

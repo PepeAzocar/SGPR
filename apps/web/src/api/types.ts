@@ -434,6 +434,9 @@ export interface PayrollPeriod {
   year: number;
   status: "OPEN" | "CALCULATED" | "CLOSED" | "PAID";
   paymentDate?: string | null;
+  /** AAAA-MM, asignado por la base de datos. */
+  code?: string | null;
+  referenceDate?: string | null;
 }
 
 export interface PayrollConcept {
@@ -1279,4 +1282,62 @@ export interface LegalParameterCatalog {
   asOf: string;
   categories: Record<string, string>;
   parameters: LegalParameterCatalogEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Calendario y procesos de nómina (Fase 13 / B3)
+// ---------------------------------------------------------------------------
+export interface PayrollCalendar {
+  id: string;
+  payrollPeriodId: string;
+  legalEntityId: string | null;
+  laborRegimeId: string | null;
+  integrationFrom: string;
+  integrationTo: string;
+  regularFrom: string;
+  regularTo: string;
+  correctionFrom: string;
+  correctionTo: string;
+  notes?: string | null;
+  payrollPeriod?: { id: string; code: string | null; month: number; year: number };
+  legalEntity?: { id: string; code: string; name: string } | null;
+  laborRegime?: { id: string; code: string; name: string } | null;
+}
+
+export type PayrollProcessStatus = "PLANNED" | "INTEGRATION_OPEN" | "CALCULATION_OPEN" | "CALCULATED" | "DRAFT" | "APPROVED" | "CLOSED" | "CANCELLED";
+
+export interface PayrollGate {
+  allowed: boolean;
+  reasons: string[];
+}
+
+export interface PayrollProcessView {
+  id: string;
+  type: "REGULAR" | "CORRECTION";
+  correctionNumber: number | null;
+  status: PayrollProcessStatus;
+  statusLabel: string;
+  description?: string | null;
+  payrollPeriodId: string;
+  legalEntityId: string;
+  laborRegimeId: string;
+  paymentLockedAt: string | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  activeRunId: string | null;
+  today: string;
+  payrollPeriod: { id: string; code: string | null; month: number; year: number };
+  legalEntity: { id: string; code: string; name: string };
+  laborRegime: { id: string; code: string; name: string; engineRegime: string | null };
+  _count: { results: number; corrections: number };
+  calendar: null | {
+    id: string;
+    scope: "COMUN" | "ESPECIFICA";
+    integration: { from: string; to: string };
+    regular: { from: string; to: string };
+    correction: { from: string; to: string };
+  };
+  gates: { integration: PayrollGate; regularCalculation: PayrollGate; close: PayrollGate; correction: PayrollGate };
+  operations: { openIntegration: boolean; openCalculation: boolean; calculate: boolean; close: boolean; createCorrection: boolean; cancel: boolean };
+  events?: Array<{ id: string; fromStatus: PayrollProcessStatus | null; toStatus: PayrollProcessStatus; reason: string | null; createdBy: string | null; createdAt: string }>;
 }

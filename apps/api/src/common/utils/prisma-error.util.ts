@@ -17,10 +17,14 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   LegalParameter_example_not_approved_check: 'Un valor marcado como ejemplo no puede aprobarse',
   LegalParameter_approved_requires_source_check: 'Para aprobar se requiere la fuente oficial (nombre y URL o documento)',
   LegalParameter_lock_check: 'El bloqueo por cálculo definitivo debe quedar dentro de la vigencia aprobada',
+  PayrollCalendar_windows_check: 'Las ventanas del calendario no son coherentes (hasta ≥ desde; la corrección no puede comenzar antes que el cálculo regular)',
+  PayrollProcess_type_shape_check: 'El estado o la numeración no corresponden al tipo de proceso',
+  PayrollProcess_closed_check: 'Un proceso cerrado debe registrar fecha y responsable del cierre',
+  PayrollProcess_payment_lock_check: 'El bloqueo por pagos solo aplica a procesos calculados, aprobados o cerrados',
 };
 
-/** Prefijo de los mensajes de los triggers de inmutabilidad (migración b2_legal_parameters). */
-const GUARD_PREFIX = 'LEGAL_PARAMETER_GUARD: ';
+/** Prefijos de los mensajes de los triggers de protección (migraciones B2 y B3). */
+const GUARD_PREFIXES = ['LEGAL_PARAMETER_GUARD: ', 'PAYROLL_GUARD: '];
 
 function constraintMessage(dbMessage: string | undefined): string | undefined {
   return Object.entries(CONSTRAINT_MESSAGES).find(([name]) => dbMessage?.includes(name))?.[1];
@@ -48,8 +52,9 @@ export function rethrowAsHttpError(err: unknown): never {
   if (cause?.code === '23514') {
     throw new BadRequestException(constraintMessage(cause.message) ?? 'Los datos no cumplen una regla de integridad');
   }
-  if (cause?.code === 'P0001' && cause.message?.includes(GUARD_PREFIX)) {
-    throw new ConflictException(cause.message.slice(cause.message.indexOf(GUARD_PREFIX) + GUARD_PREFIX.length));
+  const prefix = cause?.code === 'P0001' ? GUARD_PREFIXES.find((p) => cause.message?.includes(p)) : undefined;
+  if (prefix) {
+    throw new ConflictException(cause!.message!.slice(cause!.message!.indexOf(prefix) + prefix.length));
   }
   throw err;
 }
@@ -63,5 +68,6 @@ export function rethrowDeleteConflict(err: unknown, message: string): never {
   if (code === 'P2003') {
     throw new ConflictException(message);
   }
-  throw err;
+  // Otras protecciones de la base (triggers, CHECK) se traducen igual que en las escrituras.
+  rethrowAsHttpError(err);
 }
