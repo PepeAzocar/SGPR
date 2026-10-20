@@ -10,7 +10,17 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   Contract_no_overlap_same_staff_category:
     'El colaborador ya tiene un contrato activo del mismo estamento con vigencia traslapada',
   Contract_date_range_check: 'La fecha de término del contrato no puede ser anterior a la fecha de inicio',
+  LegalParameter_no_overlap_approved:
+    'Ya existe una versión aprobada del parámetro con vigencia traslapada para el mismo ámbito',
+  LegalParameter_effective_range_check: 'La vigencia hasta no puede ser anterior a la vigencia desde',
+  LegalParameter_periodicity_shape_check: 'La vigencia no corresponde a la periodicidad del parámetro (diaria o mensual)',
+  LegalParameter_example_not_approved_check: 'Un valor marcado como ejemplo no puede aprobarse',
+  LegalParameter_approved_requires_source_check: 'Para aprobar se requiere la fuente oficial (nombre y URL o documento)',
+  LegalParameter_lock_check: 'El bloqueo por cálculo definitivo debe quedar dentro de la vigencia aprobada',
 };
+
+/** Prefijo de los mensajes de los triggers de inmutabilidad (migración b2_legal_parameters). */
+const GUARD_PREFIX = 'LEGAL_PARAMETER_GUARD: ';
 
 function constraintMessage(dbMessage: string | undefined): string | undefined {
   return Object.entries(CONSTRAINT_MESSAGES).find(([name]) => dbMessage?.includes(name))?.[1];
@@ -37,6 +47,9 @@ export function rethrowAsHttpError(err: unknown): never {
   }
   if (cause?.code === '23514') {
     throw new BadRequestException(constraintMessage(cause.message) ?? 'Los datos no cumplen una regla de integridad');
+  }
+  if (cause?.code === 'P0001' && cause.message?.includes(GUARD_PREFIX)) {
+    throw new ConflictException(cause.message.slice(cause.message.indexOf(GUARD_PREFIX) + GUARD_PREFIX.length));
   }
   throw err;
 }

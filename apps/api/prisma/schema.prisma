@@ -773,13 +773,19 @@ model HealthAffiliation {
   healthInstitution   HealthInstitution @relation(fields: [healthInstitutionId], references: [id])
 }
 
+/// Tramo de una versión de la tabla de Impuesto Único (cabecera = LegalParameter
+/// IUSC_TABLA_MENSUAL). Los tramos de una tabla aprobada son inmutables.
 model TaxBracket {
-  id           String   @id @default(cuid())
-  validFrom    DateTime
-  fromUtm      Decimal  @db.Decimal(10, 4)
-  toUtm        Decimal? @db.Decimal(10, 4)
-  factor       Decimal  @db.Decimal(6, 4)
-  deductionUtm Decimal  @db.Decimal(10, 4)
+  id               String         @id @default(cuid())
+  validFrom        DateTime
+  fromUtm          Decimal        @db.Decimal(10, 4)
+  toUtm            Decimal?       @db.Decimal(10, 4)
+  factor           Decimal        @db.Decimal(6, 4)
+  deductionUtm     Decimal        @db.Decimal(10, 4)
+  legalParameterId String
+  legalParameter   LegalParameter @relation(fields: [legalParameterId], references: [id], onDelete: Restrict)
+
+  @@index([legalParameterId])
 }
 
 model EconomicIndicator {
@@ -1401,26 +1407,59 @@ model AgreementEventValue {
   @@index([imputationTarget, effectiveFrom])
 }
 
+/// Parámetros legales y económicos (D11). Cada fila es UNA versión del valor de un
+/// parámetro del catálogo (src/legal-parameters/catalog.ts) para un ámbito y una
+/// vigencia. Una versión aprobada no se edita: se reemplaza por una nueva versión.
+/// Reglas en PostgreSQL (migración b2_legal_parameters): sin vigencias aprobadas
+/// traslapadas, forma de la vigencia según periodicidad, inmutabilidad de lo
+/// aprobado y bloqueo de lo usado en un cálculo definitivo.
 model LegalParameter {
-  id             String       @id @default(cuid())
-  laborRegimeId  String?
-  parameterCode  String       @db.VarChar(80)
-  parameterName  String       @db.VarChar(200)
-  numericValue   Decimal?     @db.Decimal(18, 6)
-  textValue      String?      @db.VarChar(300)
-  booleanValue   Boolean?
-  category       String?      @db.VarChar(60)
-  effectiveFrom  DateTime
-  effectiveTo    DateTime?
-  legalReference String?      @db.VarChar(200)
-  articleNumber  String?      @db.VarChar(20)
-  version        Int
-  isActive       Boolean      @default(true)
-  createdBy      String?      @db.VarChar(150)
-  updatedBy      String?      @db.VarChar(150)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  laborRegime    LaborRegime? @relation(fields: [laborRegimeId], references: [id])
+  id                String                    @id @default(cuid())
+  laborRegimeId     String?
+  parameterCode     String                    @db.VarChar(80)
+  parameterName     String                    @db.VarChar(200)
+  numericValue      Decimal?                  @db.Decimal(18, 6)
+  textValue         String?                   @db.VarChar(300)
+  booleanValue      Boolean?
+  category          String?                   @db.VarChar(60)
+  effectiveFrom     DateTime
+  effectiveTo       DateTime?
+  legalReference    String?                   @db.VarChar(200)
+  articleNumber     String?                   @db.VarChar(20)
+  version           Int
+  isActive          Boolean                   @default(true)
+  /// Ámbito del valor: GLOBAL, AFP:<id>, LEGAL_ENTITY:<id>.
+  scopeKey          String                    @default("GLOBAL") @db.VarChar(80)
+  unit              String?                   @db.VarChar(20)
+  periodicity       LegalParameterPeriodicity @default(RANGE)
+  status            LegalParameterStatus      @default(DRAFT)
+  /// Valor de ejemplo/demostración: nunca puede aprobarse ni usarse en cálculos.
+  isExample         Boolean                   @default(false)
+  sourceName        String?                   @db.VarChar(150)
+  sourceUrl         String?                   @db.VarChar(500)
+  sourceDocument    String?                   @db.VarChar(300)
+  sourcePublishedAt DateTime?
+  verifiedAt        DateTime?
+  verificationNotes String?                   @db.VarChar(1000)
+  approvedBy        String?                   @db.VarChar(150)
+  approvedAt        DateTime?
+  annulledBy        String?                   @db.VarChar(150)
+  annulledAt        DateTime?
+  annulReason       String?                   @db.VarChar(500)
+  /// Bloqueo por uso en cálculo definitivo: el valor y el inicio quedan fijos y el
+  /// término no puede quedar antes de lockedThrough.
+  lockedAt          DateTime?
+  lockedThrough     DateTime?
+  lockedBy          String?                   @db.VarChar(150)
+  createdBy         String?                   @db.VarChar(150)
+  updatedBy         String?                   @db.VarChar(150)
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  laborRegime       LaborRegime?              @relation(fields: [laborRegimeId], references: [id])
+  taxBrackets       TaxBracket[]
+
+  @@unique([parameterCode, scopeKey, version])
+  @@index([parameterCode, scopeKey, effectiveFrom])
 }
 
 model ApsAdministrativeEntityProfile {
@@ -2306,6 +2345,20 @@ enum PayrollEngineRegime {
   ASISTENTES_EDUCACION
   APS_19378
   HONORARIOS
+}
+
+enum LegalParameterStatus {
+  DRAFT
+  APPROVED
+  ANNULLED
+}
+
+/// DAILY: un día (UF). MONTHLY: un mes calendario completo (UTM, tabla IUSC).
+/// RANGE: rango de fechas libre, con término abierto permitido (tasas, topes).
+enum LegalParameterPeriodicity {
+  DAILY
+  MONTHLY
+  RANGE
 }
 
 enum OrgUnitStatus {

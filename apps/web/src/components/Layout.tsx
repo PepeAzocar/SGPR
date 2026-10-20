@@ -100,6 +100,7 @@ const menuTree: NavNode[] = [
     ]),
     group('Parámetros del sistema', [
       link('/catalogs', 'Catálogos'),
+      link('/legal-parameters', 'Parámetros legales'),
       link('/geo-catalogs', 'Catálogos geográficos'),
     ]),
     link('/payroll-formulas', 'Def. Proc. Cálculo'),

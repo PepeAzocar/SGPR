@@ -1,0 +1,431 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { api, ApiError } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import { Modal } from '../components/Modal';
+import type {
+  LegalParameterCatalog,
+  LegalParameterCatalogEntry,
+  LegalParameterStatus,
+  LegalParameterVersion,
+  TaxBracketRow,
+} from '../api/types';
+
+const STATUS: Record<LegalParameterStatus, { label: string; badge: string }> = {
+  DRAFT: { label: 'Borrador', badge: 'open' },
+  APPROVED: { label: 'Aprobado', badge: 'active' },
+  ANNULLED: { label: 'Anulado', badge: 'inactive' },
+};
+
+const PERIODICITY: Record<string, string> = { DAILY: 'Diaria', MONTHLY: 'Mensual', RANGE: 'Por rango' };
+
+const UNIT: Record<string, string> = { CLP: '$', UF: 'UF', UTM: 'UTM', PCT: '%', IMM: 'IMM' };
+
+function todayChile(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+}
+
+const day = (v?: string | null) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : 'abierta');
+
+function fmtValue(value: string | null | undefined, unit: string): string {
+  if (value == null) return '—';
+  const n = Number(value);
+  const text = n.toLocaleString('es-CL', { maximumFractionDigits: 6 });
+  return unit === 'CLP' ? `$${text}` : `${text} ${UNIT[unit] ?? unit}`;
+}
+
+const SII_TABLE_TEMPLATE: TaxBracketRow[] = [
+  { fromUtm: '0', toUtm: '13.5', factor: '0', deductionUtm: '0' },
+  { fromUtm: '13.5', toUtm: '30', factor: '', deductionUtm: '' },
+  { fromUtm: '30', toUtm: '50', factor: '', deductionUtm: '' },
+  { fromUtm: '50', toUtm: '70', factor: '', deductionUtm: '' },
+  { fromUtm: '70', toUtm: '90', factor: '', deductionUtm: '' },
+  { fromUtm: '90', toUtm: '120', factor: '', deductionUtm: '' },
+  { fromUtm: '120', toUtm: '310', factor: '', deductionUtm: '' },
+  { fromUtm: '310', toUtm: null, factor: '', deductionUtm: '' },
+];
+
+const emptyForm = {
+  scopeRef: '',
+  numericValue: '',
+  effectiveFrom: '',
+  effectiveTo: '',
+  legalReference: '',
+  articleNumber: '',
+  sourceName: '',
+  sourceUrl: '',
+  sourceDocument: '',
+  sourcePublishedAt: '',
+  verificationNotes: '',
+};
+
+/** Formulario de una nueva versión (borrador) de un parámetro del catálogo. */
+function NewVersionForm({ entry, onSaved, onCancel }: { entry: LegalParameterCatalogEntry; onSaved: () => void; onCancel: () => void }) {
+  const [form, setForm] = useState(emptyForm);
+  const [brackets, setBrackets] = useState<TaxBracketRow[]>(SII_TABLE_TEMPLATE);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const isTable = entry.valueType === 'TABLE';
+  const set = (key: keyof typeof emptyForm, value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    const opt = (v: string) => (v.trim() ? v.trim() : undefined);
+    try {
+      const created = await api.post<LegalParameterVersion>('/legal-parameters', {
+        parameterCode: entry.code,
+        scopeRef: opt(form.scopeRef),
+        numericValue: isTable ? undefined : form.numericValue.trim(),
+        effectiveFrom: form.effectiveFrom,
+        effectiveTo: entry.periodicity === 'RANGE' ? opt(form.effectiveTo) : undefined,
+        legalReference: opt(form.legalReference),
+        articleNumber: opt(form.articleNumber),
+        sourceName: opt(form.sourceName),
+        sourceUrl: opt(form.sourceUrl),
+        sourceDocument: opt(form.sourceDocument),
+        sourcePublishedAt: opt(form.sourcePublishedAt),
+        verificationNotes: opt(form.verificationNotes),
+      });
+      if (isTable) await api.put(`/legal-parameters/${created.id}/tax-brackets`, { brackets });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo registrar la versión');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="card form-grid" onSubmit={submit}>
+      <h3 className="person-section-title">Nueva versión — {entry.name}</h3>
+      <p className="hint" style={{ gridColumn: '1 / -1' }}>
+        La versión se registra en borrador. Para aprobarla debe tener fuente oficial ({entry.officialSource}). Una versión
+        aprobada no se edita: los cambios se registran como una nueva versión.
+      </p>
+      {error && <p className="error" style={{ gridColumn: '1 / -1' }}>{error}</p>}
+      {entry.scope !== 'GLOBAL' && (
+        <label>
+          {entry.scope === 'AFP' ? 'AFP' : 'Entidad empleadora'}
+          <select value={form.scopeRef} onChange={(e) => set('scopeRef', e.target.value)} required>
+            <option value="">Seleccionar...</option>
+            {entry.scopes.map((s) => (
+              <option key={s.scopeRef ?? 'g'} value={s.scopeRef ?? ''}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!isTable && (
+        <label>
+          Valor ({UNIT[entry.unit] ?? entry.unit}, hasta {entry.decimals} decimales, con punto)
+          <input value={form.numericValue} onChange={(e) => set('numericValue', e.target.value)} inputMode="decimal" required />
+        </label>
+      )}
+      <label>
+        {entry.periodicity === 'DAILY' ? 'Fecha' : entry.periodicity === 'MONTHLY' ? 'Mes (día 1)' : 'Vigente desde'}
+        <input type="date" value={form.effectiveFrom} onChange={(e) => set('effectiveFrom', e.target.value)} required />
+      </label>
+      {entry.periodicity === 'RANGE' && (
+        <label>
+          Vigente hasta (vacío = abierta)
+          <input type="date" value={form.effectiveTo} onChange={(e) => set('effectiveTo', e.target.value)} />
+        </label>
+      )}
+      <label>
+        Referencia normativa
+        <input value={form.legalReference} onChange={(e) => set('legalReference', e.target.value)} placeholder={entry.legalBasisHint} maxLength={200} />
+      </label>
+      <label>
+        Artículo
+        <input value={form.articleNumber} onChange={(e) => set('articleNumber', e.target.value)} maxLength={20} />
+      </label>
+      <label>
+        Fuente oficial (organismo / publicación)
+        <input value={form.sourceName} onChange={(e) => set('sourceName', e.target.value)} maxLength={150} />
+      </label>
+      <label>
+        URL de la fuente
+        <input type="url" value={form.sourceUrl} onChange={(e) => set('sourceUrl', e.target.value)} maxLength={500} placeholder="https://" />
+      </label>
+      <label>
+        Documento (resolución, oficio, ley)
+        <input value={form.sourceDocument} onChange={(e) => set('sourceDocument', e.target.value)} maxLength={300} />
+      </label>
+      <label>
+        Fecha de publicación
+        <input type="date" value={form.sourcePublishedAt} onChange={(e) => set('sourcePublishedAt', e.target.value)} />
+      </label>
+      <label style={{ gridColumn: '1 / -1' }}>
+        Notas de verificación
+        <textarea value={form.verificationNotes} onChange={(e) => set('verificationNotes', e.target.value)} maxLength={1000} rows={2} />
+      </label>
+      {isTable && (
+        <div style={{ gridColumn: '1 / -1' }}>
+          <p className="hint">Tramos en UTM: el último tramo no tiene tope. El sistema verifica la continuidad del impuesto en cada límite.</p>
+          <table className="table">
+            <thead>
+              <tr><th>Desde (UTM)</th><th>Hasta (UTM)</th><th>Factor</th><th>Rebaja (UTM)</th></tr>
+            </thead>
+            <tbody>
+              {brackets.map((b, i) => (
+                <tr key={i}>
+                  {(['fromUtm', 'toUtm', 'factor', 'deductionUtm'] as const).map((k) => (
+                    <td key={k}>
+                      <input
+                        value={b[k] ?? ''}
+                        disabled={k === 'toUtm' && i === brackets.length - 1}
+                        placeholder={k === 'toUtm' && i === brackets.length - 1 ? 'y más' : ''}
+                        onChange={(e) => setBrackets((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: e.target.value } : r)))}
+                        inputMode="decimal"
+                        required={!(k === 'toUtm' && i === brackets.length - 1)}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="form-actions row-actions">
+        <button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Registrar borrador'}</button>
+        <button type="button" onClick={onCancel}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+/** Historial de versiones de un parámetro, con aprobación y anulación. */
+function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalParameterCatalogEntry; canWrite: boolean; onClose: () => void; onChanged: () => void }) {
+  const [versions, setVersions] = useState<LegalParameterVersion[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const scopeLabel = useMemo(() => Object.fromEntries(entry.scopes.map((s) => [`${entry.scope}:${s.scopeRef}`, s.label])), [entry]);
+
+  async function load() {
+    setVersions(await api.get<LegalParameterVersion[]>(`/legal-parameters?code=${entry.code}`));
+  }
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar el historial'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry.code]);
+
+  async function act(fn: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await fn();
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo completar la acción');
+    }
+  }
+
+  const approve = (v: LegalParameterVersion) => {
+    if (window.confirm(`¿Aprobar ${v.parameterCode} v${v.version}? Una versión aprobada no puede editarse.`)) act(() => api.post(`/legal-parameters/${v.id}/approve`));
+  };
+  const annul = (v: LegalParameterVersion) => {
+    const reason = window.prompt(`Motivo de anulación de ${v.parameterCode} v${v.version}:`);
+    if (reason?.trim()) act(() => api.post(`/legal-parameters/${v.id}/annul`, { reason: reason.trim() }));
+  };
+  const remove = (v: LegalParameterVersion) => {
+    if (window.confirm(`¿Eliminar el borrador v${v.version}?`)) act(() => api.delete(`/legal-parameters/${v.id}`));
+  };
+
+  return (
+    <Modal title={entry.name} subtitle={`${entry.code} · ${PERIODICITY[entry.periodicity]} · ${entry.officialSource}`} onClose={onClose}>
+      {error && <p className="error">{error}</p>}
+      <p className="hint">{entry.description} Referencia: {entry.legalBasisHint}.</p>
+      {canWrite && !adding && (
+        <div className="row-actions">
+          <button onClick={() => setAdding(true)}>Nueva versión</button>
+        </div>
+      )}
+      {adding && (
+        <NewVersionForm
+          entry={entry}
+          onCancel={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            load().catch(() => undefined);
+            onChanged();
+          }}
+        />
+      )}
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Versión</th>
+            {entry.scope !== 'GLOBAL' && <th>Ámbito</th>}
+            <th>Vigencia</th>
+            <th>Valor</th>
+            <th>Estado</th>
+            <th>Fuente</th>
+            {canWrite && <th>Acciones</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {versions.length === 0 && (
+            <tr><td colSpan={7} className="empty">Sin versiones registradas.</td></tr>
+          )}
+          {versions.map((v) => (
+            <tr key={v.id}>
+              <td>v{v.version}{v.isExample && <div className="hint">ejemplo</div>}</td>
+              {entry.scope !== 'GLOBAL' && <td>{scopeLabel[v.scopeKey] ?? v.scopeKey}</td>}
+              <td>{v.periodicity === 'DAILY' ? day(v.effectiveFrom) : `${day(v.effectiveFrom)} → ${day(v.effectiveTo)}`}</td>
+              <td>
+                {entry.valueType === 'TABLE' ? (
+                  <button type="button" onClick={() => setExpanded(expanded === v.id ? null : v.id)}>
+                    {v.taxBrackets?.length ?? 0} tramos {expanded === v.id ? '▲' : '▼'}
+                  </button>
+                ) : (
+                  fmtValue(v.numericValue, entry.unit)
+                )}
+                {expanded === v.id && (
+                  <table className="table nested">
+                    <tbody>
+                      {v.taxBrackets?.map((b) => (
+                        <tr key={b.id}>
+                          <td>{Number(b.fromUtm)} – {b.toUtm == null ? 'y más' : Number(b.toUtm)} UTM</td>
+                          <td>factor {Number(b.factor)}</td>
+                          <td>rebaja {Number(b.deductionUtm)} UTM</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </td>
+              <td>
+                <span className={`badge ${STATUS[v.status].badge}`}>{STATUS[v.status].label}</span>
+                {v.lockedAt && <div className="hint">Bloqueado hasta {day(v.lockedThrough)}</div>}
+                {v.status === 'APPROVED' && <div className="hint">por {v.approvedBy}</div>}
+                {v.status === 'ANNULLED' && <div className="hint">{v.annulReason}</div>}
+              </td>
+              <td>
+                {v.sourceUrl ? <a href={v.sourceUrl} target="_blank" rel="noreferrer">{v.sourceName ?? 'Fuente'}</a> : (v.sourceName ?? <span className="legacy-debt">Sin fuente</span>)}
+                {v.legalReference && <div className="hint">{v.legalReference}{v.articleNumber ? `, ${v.articleNumber}` : ''}</div>}
+                {v.verificationNotes && <div className="hint">{v.verificationNotes}</div>}
+              </td>
+              {canWrite && (
+                <td className="row-actions">
+                  {v.status === 'DRAFT' && !v.isExample && <button onClick={() => approve(v)}>Aprobar</button>}
+                  {v.status === 'DRAFT' && <button onClick={() => remove(v)}>Eliminar</button>}
+                  {v.status !== 'ANNULLED' && !v.lockedAt && <button onClick={() => annul(v)}>Anular</button>}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Modal>
+  );
+}
+
+/**
+ * Parámetros legales y económicos (D11): catálogo con el valor aprobado vigente a
+ * la fecha consultada, los parámetros pendientes y el historial de versiones.
+ */
+export function LegalParametersPage() {
+  const { user } = useAuth();
+  const canWrite = user?.role === 'ADMIN';
+  const [asOf, setAsOf] = useState(todayChile());
+  const [catalog, setCatalog] = useState<LegalParameterCatalog | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [onlyPending, setOnlyPending] = useState(false);
+  const [selected, setSelected] = useState<LegalParameterCatalogEntry | null>(null);
+
+  async function load(date = asOf) {
+    setCatalog(await api.get<LegalParameterCatalog>(`/legal-parameters/catalog?asOf=${date}`));
+  }
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar el catálogo'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asOf]);
+
+  const isPending = (p: LegalParameterCatalogEntry) => p.scopes.some((s) => !s.current);
+  const pendingCount = catalog?.parameters.filter(isPending).length ?? 0;
+  const groups = useMemo(() => {
+    const list = (catalog?.parameters ?? []).filter((p) => !onlyPending || isPending(p));
+    return Object.entries(catalog?.categories ?? {})
+      .map(([key, label]) => ({ key, label, items: list.filter((p) => p.category === key) }))
+      .filter((g) => g.items.length);
+  }, [catalog, onlyPending]);
+
+  return (
+    <div>
+      <div className="page-header">
+        <h1>Parámetros legales</h1>
+      </div>
+      <p className="hint">
+        Valores legales y económicos usados por el cálculo de remuneraciones. El cálculo solo utiliza versiones aprobadas,
+        con fuente oficial y vigentes en la fecha; los valores de ejemplo, los borradores y los vencidos no se utilizan.
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="contract-filter">
+        <label>
+          Vigencia al
+          <input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} />
+        </label>
+        <label>
+          <input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} /> Solo pendientes ({pendingCount})
+        </label>
+      </div>
+
+      {groups.map((g) => (
+        <div key={g.key}>
+          <h3 className="section-title">{g.label}</h3>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Parámetro</th>
+                <th>Periodicidad</th>
+                <th>Valor vigente al {day(catalog?.asOf)}</th>
+                <th>Fuente</th>
+                <th>Borradores</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {g.items.map((p) => (
+                <tr key={p.code}>
+                  <td>
+                    <strong>{p.name}</strong>
+                    <div className="hint">{p.code}</div>
+                  </td>
+                  <td>{PERIODICITY[p.periodicity]}</td>
+                  <td>
+                    {p.scopes.map((s) => (
+                      <div key={s.scopeRef ?? 'g'}>
+                        {p.scope !== 'GLOBAL' && <span className="hint">{s.label}: </span>}
+                        {s.current ? (
+                          <>
+                            {p.valueType === 'TABLE' ? `Tabla v${s.current.version}` : fmtValue(s.current.numericValue, p.unit)}{' '}
+                            <span className="hint">v{s.current.version} · {day(s.current.effectiveFrom)} → {day(s.current.effectiveTo)}</span>
+                          </>
+                        ) : (
+                          <span className="badge open" title={s.failureMessage ?? ''}>Pendiente: {s.failureMessage}</span>
+                        )}
+                      </div>
+                    ))}
+                  </td>
+                  <td>{p.scopes.find((s) => s.current)?.current?.sourceName ?? <span className="hint">{p.officialSource}</span>}</td>
+                  <td>{p.drafts || '—'}</td>
+                  <td>
+                    <button onClick={() => setSelected(p)}>Historial</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+
+      {selected && (
+        <HistoryModal entry={selected} canWrite={canWrite} onClose={() => setSelected(null)} onChanged={() => load().catch(() => undefined)} />
+      )}
+    </div>
+  );
+}

@@ -122,10 +122,31 @@ async function main() {
     { fromUtm: 120, toUtm: 310, factor: 0.35, deductionUtm: 23.32 },
     { fromUtm: 310, toUtm: null, factor: 0.4, deductionUtm: 38.82 },
   ];
-  const existingBrackets = await prisma.taxBracket.findFirst({ where: { validFrom } });
-  if (!existingBrackets) {
+  // B2: los tramos se versionan como LegalParameter IUSC_TABLA_MENSUAL. Esta tabla es
+  // de EJEMPLO (isExample): nunca puede aprobarse ni usarse en cálculos; los valores
+  // oficiales se registran y aprueban con su fuente en el mantenedor de Parámetros legales.
+  const exampleTable = await prisma.legalParameter.upsert({
+    where: { parameterCode_scopeKey_version: { parameterCode: 'IUSC_TABLA_MENSUAL', scopeKey: 'GLOBAL', version: 1 } },
+    update: {},
+    create: {
+      parameterCode: 'IUSC_TABLA_MENSUAL',
+      parameterName: 'Tabla mensual del Impuesto Único de Segunda Categoría',
+      category: 'IMPUESTO_UNICO',
+      unit: 'UTM',
+      periodicity: 'MONTHLY',
+      effectiveFrom: validFrom,
+      effectiveTo: new Date(Date.UTC(2026, 9, 0)),
+      version: 1,
+      status: 'DRAFT',
+      isExample: true,
+      sourceName: 'Semilla de ejemplo del sistema (no oficial)',
+      createdBy: 'seed',
+    },
+  });
+  const existingBrackets = await prisma.taxBracket.findFirst({ where: { legalParameterId: exampleTable.id } });
+  if (!existingBrackets && exampleTable.status === 'DRAFT') {
     await prisma.taxBracket.createMany({
-      data: brackets.map((b) => ({ ...b, validFrom })),
+      data: brackets.map((b) => ({ ...b, validFrom, legalParameterId: exampleTable.id })),
     });
   }
 

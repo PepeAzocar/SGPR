@@ -1190,3 +1190,82 @@ export interface ContractAnnex {
   createdBy?: string | null;
   createdAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Parámetros legales y económicos (Fase 13 / B2)
+// ---------------------------------------------------------------------------
+export type LegalParameterStatus = "DRAFT" | "APPROVED" | "ANNULLED";
+export type LegalParameterPeriodicity = "DAILY" | "MONTHLY" | "RANGE";
+export type LegalParameterFailure = "UNKNOWN_PARAMETER" | "NOT_FOUND" | "NOT_APPROVED" | "EXAMPLE_ONLY" | "EXPIRED";
+
+export interface TaxBracketRow {
+  id?: string;
+  fromUtm: string;
+  toUtm: string | null;
+  factor: string;
+  deductionUtm: string;
+}
+
+export interface LegalParameterVersion {
+  id: string;
+  parameterCode: string;
+  parameterName: string;
+  category?: string | null;
+  scopeKey: string;
+  version: number;
+  numericValue: string | null;
+  unit?: string | null;
+  periodicity: LegalParameterPeriodicity;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: LegalParameterStatus;
+  isExample: boolean;
+  legalReference?: string | null;
+  articleNumber?: string | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  sourceDocument?: string | null;
+  sourcePublishedAt?: string | null;
+  verificationNotes?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  annulledBy?: string | null;
+  annulledAt?: string | null;
+  annulReason?: string | null;
+  lockedAt?: string | null;
+  lockedThrough?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+  taxBrackets?: TaxBracketRow[];
+}
+
+export interface LegalParameterCatalogScope {
+  scopeRef: string | null;
+  label: string;
+  current: { id: string; version: number; numericValue: string | null; effectiveFrom: string; effectiveTo: string | null; sourceName: string | null; lockedAt: string | null } | null;
+  failure: LegalParameterFailure | null;
+  failureMessage: string | null;
+}
+
+export interface LegalParameterCatalogEntry {
+  code: string;
+  name: string;
+  category: string;
+  unit: string;
+  periodicity: LegalParameterPeriodicity;
+  valueType: "NUMBER" | "TABLE";
+  scope: "GLOBAL" | "AFP" | "LEGAL_ENTITY";
+  decimals: number;
+  officialSource: string;
+  legalBasisHint: string;
+  description: string;
+  drafts: number;
+  examples: number;
+  scopes: LegalParameterCatalogScope[];
+}
+
+export interface LegalParameterCatalog {
+  asOf: string;
+  categories: Record<string, string>;
+  parameters: LegalParameterCatalogEntry[];
+}

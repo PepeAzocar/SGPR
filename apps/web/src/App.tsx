@@ -21,6 +21,7 @@ import { TeamRequestsPage } from "./pages/TeamRequestsPage";
 import { PayrollPeriodsPage } from "./pages/PayrollPeriodsPage";
 import { PayrollPeriodDetailPage } from "./pages/PayrollPeriodDetailPage";
 import { CatalogsPage } from "./pages/CatalogsPage";
+import { LegalParametersPage } from "./pages/LegalParametersPage";
 import { GeoCatalogsPage } from "./pages/GeoCatalogsPage";
 import { PayrollFormulasPage } from "./pages/PayrollFormulasPage";
 import { ContractDocumentsPage } from "./pages/ContractDocumentsPage";
@@ -128,6 +129,7 @@ export default function App() {
               element={<PayrollPeriodDetailPage />}
             />
             <Route path="/catalogs" element={<CatalogsPage />} />
+            <Route path="/legal-parameters" element={<LegalParametersPage />} />
             <Route path="/geo-catalogs" element={<GeoCatalogsPage />} />
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />
             <Route

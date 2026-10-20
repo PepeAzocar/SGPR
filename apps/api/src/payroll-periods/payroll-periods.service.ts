@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.service.js';
 import { isCalculableWithCodigoTrabajo, NOT_CALCULATED_REGIME, resolveEngineRegime } from '../payroll/regime-resolver.js';
+import { LegalParameterResolutionError, LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { CreatePayrollPeriodDto } from './dto/create-payroll-period.dto.js';
 import { UpdatePayrollPeriodDto } from './dto/update-payroll-period.dto.js';
 import {
@@ -48,7 +49,24 @@ export class PayrollPeriodsService {
   constructor(
     private prisma: PrismaService,
     private calculator: PayrollCalculatorService,
+    private legalParameters: LegalParameterResolverService,
   ) {}
+
+  /** Parámetros que consume el cálculo actual, como números para el calculador heredado. */
+  private async resolveLegalParameters(periodStart: Date, periodEnd: Date) {
+    const [uf, utm, minWage, cap, table] = await Promise.all([
+      this.legalParameters.resolveNumber('UF', periodEnd),
+      this.legalParameters.resolveNumber('UTM', periodStart),
+      this.legalParameters.resolveNumber('IMM_GENERAL', periodEnd),
+      this.legalParameters.resolveNumber('TOPE_IMPONIBLE_AFP_SALUD_UF', periodEnd),
+      this.legalParameters.resolveTaxTable(periodStart),
+    ]);
+    return {
+      indicator: { ufValue: uf.value, utmValue: utm.value, minWage: minWage.value, afpHealthCapUf: cap.value },
+      brackets: table.brackets,
+      used: [uf, utm, minWage, cap, table].map((p) => ({ id: p.parameterId, code: p.code, version: p.version })),
+    };
+  }
 
   create(dto: CreatePayrollPeriodDto) {
     return this.prisma.payrollPeriod.create({ data: dto });
@@ -116,26 +134,19 @@ export class PayrollPeriodsService {
 
     const periodStart = new Date(Date.UTC(period.year, period.month - 1, 1));
     const periodEnd = new Date(Date.UTC(period.year, period.month, 0));
-    const indicator = await this.prisma.economicIndicator.findFirst({
-      where: { period: { lte: periodStart } },
-      orderBy: { period: 'desc' },
-    });
-    if (!indicator)
-      throw new BadRequestException(
-        'No hay indicadores econ贸micos (UF/UTM/ingreso m铆nimo) cargados para este per铆odo o anteriores',
-      );
-    const latestBracketSet = await this.prisma.taxBracket.findFirst({
-      where: { validFrom: { lte: periodStart } },
-      orderBy: { validFrom: 'desc' },
-    });
-    if (!latestBracketSet)
-      throw new BadRequestException(
-        'No hay tabla de impuesto 煤nico cargada para este per铆odo',
-      );
-    const brackets = await this.prisma.taxBracket.findMany({
-      where: { validFrom: latestBracketSet.validFrom },
-      orderBy: { fromUtm: 'asc' },
-    });
+    // B2: los parámetros legales provienen de LegalParameter (solo versiones aprobadas,
+    // no de ejemplo y vigentes). EconomicIndicator queda como registro histórico.
+    // Criterio transitorio de fechas (a confirmar en la Fase C): UF del último día del
+    // período, UTM y tabla del Impuesto Único del mes, IMM y tope vigentes al cierre.
+    let legal: Awaited<ReturnType<PayrollPeriodsService['resolveLegalParameters']>>;
+    try {
+      legal = await this.resolveLegalParameters(periodStart, periodEnd);
+    } catch (err) {
+      if (err instanceof LegalParameterResolutionError) throw new BadRequestException(`No se puede calcular: ${err.message}`);
+      throw err;
+    }
+    const indicator = legal.indicator;
+    const brackets = legal.brackets;
     const concepts = await this.ensureSystemConcepts();
 
     const scope = dto.scope ?? PayrollRunScopeDto.GLOBAL;

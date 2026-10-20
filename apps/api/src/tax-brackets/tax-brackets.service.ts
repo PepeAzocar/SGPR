@@ -1,42 +1,41 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { CreateTaxBracketDto } from './dto/create-tax-bracket.dto.js';
-import { UpdateTaxBracketDto } from './dto/update-tax-bracket.dto.js';
-import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 
+const VERSIONED_MAINTAINER =
+  'Los tramos del Impuesto Único se administran como versiones de la tabla IUSC_TABLA_MENSUAL en Parámetros legales; ' +
+  'esta ruta es solo de consulta.';
+
+/**
+ * Consulta de tramos de Impuesto Único. Desde B2 la tabla se versiona en
+ * LegalParameter (IUSC_TABLA_MENSUAL) y sus tramos solo se escriben desde ese
+ * mantenedor; las escrituras sueltas de esta ruta saltarían el versionado.
+ */
 @Injectable()
 export class TaxBracketsService {
   constructor(private prisma: PrismaService) {}
 
-  async create(dto: CreateTaxBracketDto) {
-    try {
-      return await this.prisma.taxBracket.create({ data: dto });
-    } catch (err) {
-      rethrowAsHttpError(err);
-    }
+  create(): never {
+    throw new GoneException(VERSIONED_MAINTAINER);
   }
 
   findAll() {
-    return this.prisma.taxBracket.findMany({ orderBy: [{ validFrom: 'desc' }, { fromUtm: 'asc' }] });
+    return this.prisma.taxBracket.findMany({
+      include: { legalParameter: { select: { id: true, version: true, status: true, isExample: true, effectiveFrom: true, effectiveTo: true } } },
+      orderBy: [{ validFrom: 'desc' }, { fromUtm: 'asc' }],
+    });
   }
 
   async findOne(id: string) {
-    const bracket = await this.prisma.taxBracket.findUnique({ where: { id } });
+    const bracket = await this.prisma.taxBracket.findUnique({ where: { id }, include: { legalParameter: true } });
     if (!bracket) throw new NotFoundException('Tramo de impuesto no encontrado');
     return bracket;
   }
 
-  async update(id: string, dto: UpdateTaxBracketDto) {
-    await this.findOne(id);
-    try {
-      return await this.prisma.taxBracket.update({ where: { id }, data: dto });
-    } catch (err) {
-      rethrowAsHttpError(err);
-    }
+  update(): never {
+    throw new GoneException(VERSIONED_MAINTAINER);
   }
 
-  async remove(id: string) {
-    await this.findOne(id);
-    return this.prisma.taxBracket.delete({ where: { id } });
+  remove(): never {
+    throw new GoneException(VERSIONED_MAINTAINER);
   }
 }

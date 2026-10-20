@@ -532,7 +532,8 @@ export function CatalogsPage() {
       {tab === 'indicators' && isAdmin && (
         <>
           <p className="hint">
-            Estos valores deben actualizarse mensualmente con las cifras vigentes publicadas por el SII / Previred.
+            Registro histórico. Desde la Fase 13 el cálculo de nómina toma UF, UTM, ingreso mínimo y topes desde
+            Utilidades → Parámetros del sistema → Parámetros legales (valores aprobados con fuente oficial).
           </p>
           <OrgMaintainerPage
             title="Indicadores económicos"
@@ -546,13 +547,16 @@ export function CatalogsPage() {
       )}
       {tab === 'brackets' && isAdmin && (
         <>
-          <p className="hint">Tabla de impuesto único de segunda categoría (tramos en UTM). Verificar vigencia en sii.cl.</p>
+          <p className="hint">
+            Consulta de tramos. La tabla del Impuesto Único se versiona y aprueba en Utilidades → Parámetros del sistema →
+            Parámetros legales (IUSC_TABLA_MENSUAL); aquí no se editan tramos sueltos.
+          </p>
           <OrgMaintainerPage
             title="Tabla impuesto único"
             resource="/tax-brackets"
             columns={bracketColumns}
             fields={bracketFields}
-            canWrite={isAdmin}
+            canWrite={false}
             rowLabel={(row) => `Tramo ${row.fromUtm}-${row.toUtm ?? '∞'} UTM`}
           />
         </>

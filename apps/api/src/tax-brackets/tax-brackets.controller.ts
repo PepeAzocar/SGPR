@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -9,11 +8,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { TaxBracketsService } from './tax-brackets.service.js';
-import { CreateTaxBracketDto } from './dto/create-tax-bracket.dto.js';
-import { UpdateTaxBracketDto } from './dto/update-tax-bracket.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 
+/** Solo consulta: la escritura de tramos está en /legal-parameters (tabla versionada). */
 @UseGuards(RolesGuard)
 @Roles('ADMIN')
 @Controller('tax-brackets')
@@ -21,8 +19,8 @@ export class TaxBracketsController {
   constructor(private readonly taxBracketsService: TaxBracketsService) {}
 
   @Post()
-  create(@Body() dto: CreateTaxBracketDto) {
-    return this.taxBracketsService.create(dto);
+  create() {
+    return this.taxBracketsService.create();
   }
 
   @Get()
@@ -36,12 +34,12 @@ export class TaxBracketsController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateTaxBracketDto) {
-    return this.taxBracketsService.update(id, dto);
+  update() {
+    return this.taxBracketsService.update();
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.taxBracketsService.remove(id);
+  remove() {
+    return this.taxBracketsService.remove();
   }
 }

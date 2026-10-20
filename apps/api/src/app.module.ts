@@ -37,6 +37,7 @@ import { NationalitiesModule } from './nationalities/nationalities.module.js';
 import { LaborRegimesModule } from './labor-regimes/labor-regimes.module.js';
 import { ContractTypesModule } from './contract-types/contract-types.module.js';
 import { StaffCategoriesModule } from './staff-categories/staff-categories.module.js';
+import { LegalParametersModule } from './legal-parameters/legal-parameters.module.js';
 import { EventTypesModule } from './event-types/event-types.module.js';
 import { EventReasonsModule } from './event-reasons/event-reasons.module.js';
 import { EmployeeEventsModule } from './employee-events/employee-events.module.js';
@@ -93,6 +94,7 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     LaborRegimesModule,
     ContractTypesModule,
     StaffCategoriesModule,
+    LegalParametersModule,
     EventTypesModule,
     EventReasonsModule,
     EmployeeEventsModule,
