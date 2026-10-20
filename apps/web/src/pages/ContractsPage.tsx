@@ -21,6 +21,7 @@ import type {
   LaborRegime,
   LegalEntity,
   Position,
+  StaffCategory,
 } from '../api/types';
 
 const emptyApsProfileForm = {
@@ -295,6 +296,7 @@ const emptyForm = {
   legalEntityId: '',
   laborRegimeId: '',
   contractTypeId: '',
+  staffCategoryId: '',
   contractNumber: '',
   sequenceNumber: '1',
   startDate: '',
@@ -314,6 +316,7 @@ function contractToForm(c: Contract): typeof emptyForm {
     legalEntityId: c.legalEntityId,
     laborRegimeId: c.laborRegimeId,
     contractTypeId: c.contractTypeId,
+    staffCategoryId: c.staffCategoryId,
     contractNumber: c.contractNumber,
     sequenceNumber: String(c.sequenceNumber),
     startDate: c.startDate.slice(0, 10),
@@ -342,6 +345,7 @@ export function ContractsPage() {
   const [legalEntities, setLegalEntities] = useState<LegalEntity[]>([]);
   const [laborRegimes, setLaborRegimes] = useState<LaborRegime[]>([]);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
+  const [staffCategories, setStaffCategories] = useState<StaffCategory[]>([]);
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
   const [matrices, setMatrices] = useState<ContractMatrix[]>([]);
   const [reasons, setReasons] = useState<EventReason[]>([]);
@@ -363,19 +367,21 @@ export function ContractsPage() {
   }
 
   async function load() {
-    const [, e, p, le, lr, ct] = await Promise.all([
+    const [, e, p, le, lr, ct, sc] = await Promise.all([
       loadContracts(),
       api.get<Employee[]>('/employees'),
       api.get<Position[]>('/positions'),
       api.get<LegalEntity[]>('/legal-entities'),
       api.get<LaborRegime[]>('/labor-regimes'),
       api.get<ContractType[]>('/contract-types'),
+      api.get<StaffCategory[]>('/staff-categories'),
     ]);
     setEmployees(e);
     setPositions(p);
     setLegalEntities(le);
     setLaborRegimes(lr);
     setContractTypes(ct);
+    setStaffCategories(sc);
     // Catálogos del acuerdo contractual (no bloquean el historial si fallan).
     Promise.all([
       api.get<CostCenter[]>('/cost-centers').then(setCostCenters),
@@ -401,6 +407,10 @@ export function ContractsPage() {
   }
 
   const contractTypeOptions = contractTypes.filter((ct) => ct.laborRegimeId === form.laborRegimeId);
+  // Estamentos del régimen elegido: los activos, más el ya asignado al contrato que se edita.
+  const staffCategoryOptions = staffCategories.filter(
+    (sc) => sc.laborRegimeId === form.laborRegimeId && (sc.isActive || sc.id === form.staffCategoryId),
+  );
   const readOnly = mode === 'view';
   const selectedLaborRegime = laborRegimes.find((lr) => lr.id === form.laborRegimeId);
   const isApsRegime = selectedLaborRegime?.code === 'LEY_19378';
@@ -413,6 +423,13 @@ export function ContractsPage() {
       (!m.legalRegimeId || m.legalRegimeId === form.laborRegimeId),
   );
   const activeCostCenters = costCenters.filter((cc) => cc.status === 'ACTIVE' || cc.id === form.costCenterId);
+
+  // Al cambiar el régimen se limpian tipo y estamento; si el régimen tiene un solo
+  // estamento activo se propone ese (el operador puede cambiarlo).
+  function changeLaborRegime(laborRegimeId: string) {
+    const active = staffCategories.filter((sc) => sc.laborRegimeId === laborRegimeId && sc.isActive);
+    setForm((f) => ({ ...f, laborRegimeId, contractTypeId: '', staffCategoryId: active.length === 1 ? active[0].id : '' }));
+  }
 
   function startCreate() {
     setEditingId(null);
@@ -453,6 +470,7 @@ export function ContractsPage() {
       legalEntityId: form.legalEntityId,
       laborRegimeId: form.laborRegimeId,
       contractTypeId: form.contractTypeId,
+      staffCategoryId: form.staffCategoryId,
       contractNumber: form.contractNumber,
       sequenceNumber: Number(form.sequenceNumber) || 1,
       startDate: form.startDate,
@@ -506,6 +524,7 @@ export function ContractsPage() {
         { header: 'N° contrato', accessor: (r) => (r as Contract).contractNumber },
         { header: 'Régimen jurídico', accessor: (r) => (r as Contract).laborRegime?.name ?? '-' },
         { header: 'Tipo', accessor: (r) => (r as Contract).contractType?.name ?? '-' },
+        { header: 'Estamento', accessor: (r) => (r as Contract).staffCategory?.name ?? '-' },
         { header: 'Centro de costo', accessor: (r) => (r as Contract).costCenter?.code ?? '-' },
         { header: 'Entidad empleadora', accessor: (r) => (r as Contract).legalEntity?.name ?? '-' },
         { header: 'Inicio', accessor: (r) => new Date((r as Contract).startDate).toLocaleDateString('es-CL') },
@@ -629,7 +648,7 @@ export function ContractsPage() {
             <select
               value={form.laborRegimeId}
               disabled={readOnly}
-              onChange={(e) => setForm({ ...form, laborRegimeId: e.target.value, contractTypeId: '' })}
+              onChange={(e) => changeLaborRegime(e.target.value)}
               required
             >
               <option value="">Seleccionar...</option>
@@ -652,6 +671,22 @@ export function ContractsPage() {
               {contractTypeOptions.map((ct) => (
                 <option key={ct.id} value={ct.id}>
                   {ct.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Estamento
+            <select
+              value={form.staffCategoryId}
+              disabled={readOnly || !form.laborRegimeId}
+              onChange={(e) => setForm({ ...form, staffCategoryId: e.target.value })}
+              required
+            >
+              <option value="">{staffCategoryOptions.length ? 'Seleccionar...' : '-- El régimen no tiene estamentos activos --'}</option>
+              {staffCategoryOptions.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.name}
                 </option>
               ))}
             </select>
@@ -777,7 +812,7 @@ export function ContractsPage() {
                 <td>
                   <strong>N° {c.contractNumber}</strong>
                   <div className="hint">
-                    {c.contractType?.name ?? '-'} · {c.laborRegime?.name ?? '-'}
+                    {c.contractType?.name ?? '-'} · {c.laborRegime?.name ?? '-'} · {c.staffCategory?.name ?? '-'}
                   </div>
                 </td>
                 {!employeeFilter && <td>{employeeName(c)}</td>}

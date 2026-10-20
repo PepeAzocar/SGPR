@@ -378,12 +378,16 @@ model LaborRegime {
   code                   String                      @unique @db.VarChar(30)
   name                   String                      @db.VarChar(150)
   mainNorm               String?                     @db.VarChar(200)
+  /// Familia del motor de nómina que procesa este régimen. Se define por migración
+  /// (no por el mantenedor) y NULL significa que no existe motor para el régimen.
+  engineRegime           PayrollEngineRegime?
   isActive               Boolean                     @default(true)
   effectiveFrom          DateTime?
   effectiveTo            DateTime?
   createdAt              DateTime                    @default(now())
   updatedAt              DateTime                    @updatedAt
   contracts              Contract[]
+  staffCategories        StaffCategory[]
   contractMatrices       ContractMatrix[]
   contractTypes          ContractType[]
   employeeEvents         EmployeeEvent[]
@@ -414,6 +418,27 @@ model ContractType {
   @@unique([laborRegimeId, code])
 }
 
+/// Estamento dentro de un régimen jurídico (D10): un colaborador puede tener
+/// contratos simultáneos solo en estamentos distintos.
+model StaffCategory {
+  id            String      @id @default(cuid())
+  code          String      @db.VarChar(30)
+  name          String      @db.VarChar(150)
+  description   String?     @db.VarChar(500)
+  laborRegimeId String
+  isActive      Boolean     @default(true)
+  effectiveFrom DateTime?
+  effectiveTo   DateTime?
+  createdBy     String?     @db.VarChar(150)
+  updatedBy     String?     @db.VarChar(150)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  laborRegime   LaborRegime @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  contracts     Contract[]
+
+  @@unique([laborRegimeId, code])
+}
+
 model Contract {
   id                   String                @id @default(cuid())
   employeeId           String
@@ -436,6 +461,10 @@ model Contract {
   matrixId             String?
   /// Motivo del evento contractual (catálogo EventType/EventReason).
   eventReasonId        String?
+  /// Estamento del contrato (D10). Restricción de exclusión en PostgreSQL:
+  /// "Contract_no_overlap_same_staff_category" (ver migración b1_staff_category_honorarios).
+  staffCategoryId      String
+  staffCategory        StaffCategory         @relation(fields: [staffCategoryId], references: [id], onDelete: Restrict)
   costCenter           CostCenter?           @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   matrix               ContractMatrix?       @relation(fields: [matrixId], references: [id], onDelete: Restrict)
   eventReason          EventReason?          @relation(fields: [eventReasonId], references: [id], onDelete: Restrict)
@@ -2267,6 +2296,16 @@ enum UserRole {
   ADMIN
   RRHH
   EMPLOYEE
+}
+
+/// Familias del motor de nómina (D1/D2). Que una familia tenga algoritmos
+/// implementados lo decide el código, no la base de datos.
+enum PayrollEngineRegime {
+  CODIGO_TRABAJO
+  ESTATUTO_DOCENTE
+  ASISTENTES_EDUCACION
+  APS_19378
+  HONORARIOS
 }
 
 enum OrgUnitStatus {

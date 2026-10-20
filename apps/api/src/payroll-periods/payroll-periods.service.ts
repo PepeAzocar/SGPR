@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.service.js';
+import { isCalculableWithCodigoTrabajo, NOT_CALCULATED_REGIME, resolveEngineRegime } from '../payroll/regime-resolver.js';
 import { CreatePayrollPeriodDto } from './dto/create-payroll-period.dto.js';
 import { UpdatePayrollPeriodDto } from './dto/update-payroll-period.dto.js';
 import {
@@ -31,6 +32,7 @@ const resultInclude = {
 const contractInclude = {
   employee: true,
   contractType: true,
+  laborRegime: true,
   legalEntity: true,
   position: {
     include: {
@@ -196,6 +198,12 @@ export class PayrollPeriodsService {
     let inconsistentCount = 0;
     for (const contract of contracts) {
       try {
+        // D1/D2: el cálculo actual aplica reglas del Código del Trabajo; cualquier otro
+        // régimen (incluido Honorarios) queda sin liquidación y se informa como no calculado.
+        if (!isCalculableWithCodigoTrabajo(contract)) {
+          const regime = resolveEngineRegime(contract) ?? contract.laborRegime.code;
+          throw new Error(`${NOT_CALCULATED_REGIME}: el régimen ${regime} no tiene cálculo implementado`);
+        }
         const employee = contract.employee;
         const afpAffiliation = await this.prisma.employeeAfp.findFirst({
           where: {
@@ -587,6 +595,7 @@ export class PayrollPeriodsService {
   }
 
   private classifyError(message: string) {
+    if (message.startsWith(NOT_CALCULATED_REGIME)) return NOT_CALCULATED_REGIME;
     if (message.includes('AFP')) return 'AFP_MISSING';
     if (message.includes('salud')) return 'HEALTH_MISSING';
     return 'CALCULATION_ERROR';

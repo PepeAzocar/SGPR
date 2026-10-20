@@ -1,11 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { CreateContractDto } from './dto/create-contract.dto.js';
 import { UpdateContractDto } from './dto/update-contract.dto.js';
 import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prisma-error.util.js';
 import { GeneratedDocumentsService } from '../contract-documents/generated-documents.service.js';
-import { contractValidity } from './agreement-validity.js';
+import { contractValidity, dayOf } from './agreement-validity.js';
+import { findOverlappingContract, type ContractPeriod } from './contract-overlap.js';
 import { ContractDocumentDto } from './dto/contract-document.dto.js';
 
 const include = {
@@ -14,6 +15,7 @@ const include = {
   legalEntity: true,
   laborRegime: true,
   contractType: true,
+  staffCategory: true,
   costCenter: true,
   matrix: { select: { id: true, code: true, name: true, documentType: true, status: true } },
   eventReason: { include: { eventType: true } },
@@ -50,8 +52,36 @@ export class ContractsService {
     eventReasonId?: string | null;
     contractTypeId: string;
     laborRegimeId: string;
+    staffCategoryId?: string | null;
+    startDate: Date;
+    endDate: Date | null;
     checkMatrix: boolean;
+    /** Exige vigencia del tipo y del estamento solo cuando se asignan (alta o cambio). */
+    checkClassification: boolean;
   }) {
+    if (data.endDate && dayOf(data.endDate) < dayOf(data.startDate)) {
+      throw new BadRequestException('La fecha de término del contrato no puede ser anterior a la fecha de inicio');
+    }
+
+    const contractType = await this.prisma.contractType.findUnique({ where: { id: data.contractTypeId } });
+    if (!contractType) throw new BadRequestException('Tipo de contrato inexistente');
+    if (contractType.laborRegimeId !== data.laborRegimeId) {
+      throw new BadRequestException(`El tipo de contrato ${contractType.code} no pertenece al régimen jurídico del contrato`);
+    }
+    if (data.checkClassification && !contractType.isActive) {
+      throw new BadRequestException(`El tipo de contrato ${contractType.code} no está activo`);
+    }
+
+    if (!data.staffCategoryId) throw new BadRequestException('Debe seleccionar el Estamento del contrato');
+    const staffCategory = await this.prisma.staffCategory.findUnique({ where: { id: data.staffCategoryId } });
+    if (!staffCategory) throw new BadRequestException('Estamento inexistente');
+    if (staffCategory.laborRegimeId !== data.laborRegimeId) {
+      throw new BadRequestException(`El estamento ${staffCategory.code} no pertenece al régimen jurídico del contrato`);
+    }
+    if (data.checkClassification && !staffCategory.isActive) {
+      throw new BadRequestException(`El estamento ${staffCategory.code} no está activo`);
+    }
+
     if (!data.costCenterId) throw new BadRequestException('El contrato debe tener un Centro de Costo');
     const costCenter = await this.prisma.costCenter.findUnique({ where: { id: data.costCenterId } });
     if (!costCenter) throw new BadRequestException('Centro de Costo inexistente');
@@ -78,46 +108,35 @@ export class ContractsService {
   }
 
   /**
-   * Un colaborador puede tener más de un contrato activo (ej. renovaciones
-   * consecutivas de plazo fijo) siempre que sus vigencias no se traslapen.
-   * Cada vez que un contrato queda activo con una fecha de inicio/término
-   * determinada, cualquier otro contrato activo del mismo colaborador cuya
-   * vigencia se superponga con la de éste se marca automáticamente como
-   * inactivo: no se rechaza la operación, se resuelve el conflicto.
+   * D10: un colaborador puede tener contratos activos simultáneos solo en
+   * estamentos distintos; dentro del mismo estamento las vigencias no pueden
+   * traslaparse (los contratos sucesivos sí son válidos). Se rechaza la
+   * operación con el contrato en conflicto; nunca se desactivan otros
+   * contratos. La restricción de exclusión de PostgreSQL cubre la concurrencia.
    */
-  private async deactivateOverlapping(
-    tx: Prisma.TransactionClient,
-    employeeId: string,
-    contractId: string,
-    startDate: Date,
-    endDate: Date | null,
-  ) {
-    const overlapping = await tx.contract.findMany({
-      where: {
-        employeeId,
-        id: { not: contractId },
-        isActive: true,
-        OR: [{ endDate: null }, { endDate: { gte: startDate } }],
-        ...(endDate ? { startDate: { lte: endDate } } : {}),
-      },
-      select: { id: true },
+  private async assertNoOverlap(tx: Prisma.TransactionClient, candidate: ContractPeriod) {
+    if (!candidate.isActive) return;
+    const siblings = await tx.contract.findMany({
+      where: { employeeId: candidate.employeeId, staffCategoryId: candidate.staffCategoryId, isActive: true },
+      select: { id: true, employeeId: true, staffCategoryId: true, startDate: true, endDate: true, isActive: true, contractNumber: true },
     });
-    if (overlapping.length > 0) {
-      await tx.contract.updateMany({
-        where: { id: { in: overlapping.map((c) => c.id) } },
-        data: { isActive: false },
-      });
+    const conflict = findOverlappingContract(candidate, siblings);
+    if (conflict) {
+      const until = conflict.endDate ? dayOf(conflict.endDate) : 'sin término';
+      throw new ConflictException(
+        `El colaborador ya tiene el contrato N° ${conflict.contractNumber} activo en el mismo estamento ` +
+          `(${dayOf(conflict.startDate)} → ${until}); las vigencias no pueden traslaparse`,
+      );
     }
   }
 
   async create(dto: CreateContractDto) {
-    await this.validateAgreement({ ...dto, checkMatrix: true });
+    const isActive = dto.isActive ?? true;
+    await this.validateAgreement({ ...dto, endDate: dto.endDate ?? null, checkMatrix: true, checkClassification: true });
     try {
       return await this.prisma.$transaction(async (tx) => {
+        await this.assertNoOverlap(tx, { ...dto, endDate: dto.endDate ?? null, isActive });
         const created = await tx.contract.create({ data: dto, include });
-        if (created.isActive) {
-          await this.deactivateOverlapping(tx, created.employeeId, created.id, created.startDate, created.endDate);
-        }
         return withValidity(created);
       });
     } catch (err) {
@@ -150,20 +169,36 @@ export class ContractsService {
     }
     // Todo contrato que se modifique debe quedar con Centro de Costo, incluidos
     // los anteriores a la regla (se asigna explícitamente; nunca se infiere).
+    // Estado resultante del contrato (modificación o prórroga del término).
+    const next = {
+      id,
+      employeeId: dto.employeeId ?? current.employeeId,
+      staffCategoryId: dto.staffCategoryId ?? current.staffCategoryId,
+      laborRegimeId: dto.laborRegimeId ?? current.laborRegimeId,
+      contractTypeId: dto.contractTypeId ?? current.contractTypeId,
+      startDate: dto.startDate ?? current.startDate,
+      endDate: dto.endDate !== undefined ? dto.endDate : current.endDate,
+      isActive: dto.isActive ?? current.isActive,
+    };
     await this.validateAgreement({
       costCenterId: dto.costCenterId ?? current.costCenterId,
       matrixId: dto.matrixId ?? current.matrixId,
       eventReasonId: dto.eventReasonId,
-      contractTypeId: dto.contractTypeId ?? current.contractTypeId,
-      laborRegimeId: dto.laborRegimeId ?? current.laborRegimeId,
+      contractTypeId: next.contractTypeId,
+      laborRegimeId: next.laborRegimeId,
+      staffCategoryId: next.staffCategoryId,
+      startDate: next.startDate,
+      endDate: next.endDate,
       checkMatrix: dto.matrixId !== undefined && dto.matrixId !== current.matrixId,
+      checkClassification:
+        next.contractTypeId !== current.contractTypeId ||
+        next.staffCategoryId !== current.staffCategoryId ||
+        next.laborRegimeId !== current.laborRegimeId,
     });
     try {
       return await this.prisma.$transaction(async (tx) => {
+        await this.assertNoOverlap(tx, next);
         const updated = await tx.contract.update({ where: { id }, data: dto, include });
-        if (updated.isActive) {
-          await this.deactivateOverlapping(tx, updated.employeeId, updated.id, updated.startDate, updated.endDate);
-        }
         return withValidity(updated);
       });
     } catch (err) {

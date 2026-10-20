@@ -2,12 +2,25 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 
 interface PrismaKnownError {
   code?: string;
+  meta?: { driverAdapterError?: { cause?: { code?: string; message?: string } } };
+}
+
+/** Restricciones de PostgreSQL con mensaje propio (las define una migración, no Prisma). */
+const CONSTRAINT_MESSAGES: Record<string, string> = {
+  Contract_no_overlap_same_staff_category:
+    'El colaborador ya tiene un contrato activo del mismo estamento con vigencia traslapada',
+  Contract_date_range_check: 'La fecha de término del contrato no puede ser anterior a la fecha de inicio',
+};
+
+function constraintMessage(dbMessage: string | undefined): string | undefined {
+  return Object.entries(CONSTRAINT_MESSAGES).find(([name]) => dbMessage?.includes(name))?.[1];
 }
 
 /**
  * Traduce errores comunes de escritura de Prisma a respuestas HTTP claras.
  * P2003: viola una relación de llave foránea (ej. se envió un id que no existe).
  * P2002: viola una restricción de unicidad (ej. código o período duplicado).
+ * 23P01 / 23514 (vía adaptador pg): viola una restricción de exclusión o CHECK.
  * Re-lanza cualquier otro error tal cual, para que el filtro global lo maneje.
  */
 export function rethrowAsHttpError(err: unknown): never {
@@ -17,6 +30,13 @@ export function rethrowAsHttpError(err: unknown): never {
   }
   if (code === 'P2002') {
     throw new ConflictException('Ya existe un registro con ese mismo valor único (código, período, etc.)');
+  }
+  const cause = (err as PrismaKnownError)?.meta?.driverAdapterError?.cause;
+  if (cause?.code === '23P01') {
+    throw new ConflictException(constraintMessage(cause.message) ?? 'La vigencia se superpone con otro registro');
+  }
+  if (cause?.code === '23514') {
+    throw new BadRequestException(constraintMessage(cause.message) ?? 'Los datos no cumplen una regla de integridad');
   }
   throw err;
 }

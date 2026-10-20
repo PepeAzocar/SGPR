@@ -268,10 +268,12 @@ async function main() {
   // Código del Trabajo (sector privado); el resto queda disponible para cuando
   // se necesite activar regímenes estatutarios (educación, salud APS, etc.).
   const laborRegimes = [
-    { code: 'CODIGO_TRABAJO', name: 'Código del Trabajo', mainNorm: 'DFL N°1 - Código del Trabajo' },
-    { code: 'LEY_19070', name: 'Estatuto Docente', mainNorm: 'Ley N°19.070' },
-    { code: 'LEY_19464', name: 'Estatuto Asistentes de la Educación', mainNorm: 'Ley N°19.464' },
-    { code: 'LEY_19378', name: 'Estatuto de Atención Primaria de Salud Municipal', mainNorm: 'Ley N°19.378' },
+    { code: 'CODIGO_TRABAJO', name: 'Código del Trabajo', mainNorm: 'DFL N°1 - Código del Trabajo', engineRegime: 'CODIGO_TRABAJO' as const },
+    { code: 'LEY_19070', name: 'Estatuto Docente', mainNorm: 'Ley N°19.070', engineRegime: 'ESTATUTO_DOCENTE' as const },
+    { code: 'LEY_19464', name: 'Estatuto Asistentes de la Educación', mainNorm: 'Ley N°19.464', engineRegime: 'ASISTENTES_EDUCACION' as const },
+    { code: 'LEY_19378', name: 'Estatuto de Atención Primaria de Salud Municipal', mainNorm: 'Ley N°19.378', engineRegime: 'APS_19378' as const },
+    // D2: Honorarios es un régimen propio, independiente del Código del Trabajo.
+    { code: 'HONORARIOS', name: 'Honorarios', mainNorm: null, engineRegime: 'HONORARIOS' as const },
     { code: 'LEY_21109', name: 'Estatuto Ley N°21.109', mainNorm: 'Ley N°21.109' },
     { code: 'ESTATUTO_ADMINISTRATIVO', name: 'Estatuto Administrativo', mainNorm: 'Ley N°18.834' },
     { code: 'ESTATUTO_MUNICIPAL', name: 'Estatuto Administrativo para Funcionarios Municipales', mainNorm: 'Ley N°18.883' },
@@ -309,20 +311,39 @@ async function main() {
       allowsIndefiniteConversion: false,
       payrollRelevant: true,
     },
-    {
-      code: 'HONORARIOS',
-      name: 'Honorarios',
-      requiresEndDate: true,
-      allowsExtension: true,
-      allowsIndefiniteConversion: false,
-      payrollRelevant: false, // se paga por boleta de honorarios, fuera del motor de liquidaciones
-    },
   ];
   for (const ct of contractTypes) {
     await prisma.contractType.upsert({
       where: { laborRegimeId_code: { laborRegimeId: codigoTrabajo.id, code: ct.code } },
       update: {},
       create: { ...ct, laborRegimeId: codigoTrabajo.id },
+    });
+  }
+
+  // --- Honorarios: régimen propio con su clasificación contractual (D2) ---
+  // El antiguo tipo CODIGO_TRABAJO/HONORARIOS ya no se siembra; en bases existentes
+  // la migración b1_staff_category_honorarios lo deja inactivo.
+  const honorarios = await prisma.laborRegime.findUniqueOrThrow({ where: { code: 'HONORARIOS' } });
+  await prisma.contractType.upsert({
+    where: { laborRegimeId_code: { laborRegimeId: honorarios.id, code: 'HONORARIOS' } },
+    update: {},
+    create: {
+      code: 'HONORARIOS',
+      name: 'Honorarios',
+      laborRegimeId: honorarios.id,
+      requiresEndDate: true,
+      allowsExtension: true,
+      allowsIndefiniteConversion: false,
+      payrollRelevant: false,
+    },
+  });
+
+  // --- Estamentos (D10): GENERAL por defecto en Código del Trabajo y Honorarios ---
+  for (const regime of [codigoTrabajo, honorarios]) {
+    await prisma.staffCategory.upsert({
+      where: { laborRegimeId_code: { laborRegimeId: regime.id, code: 'GENERAL' } },
+      update: {},
+      create: { code: 'GENERAL', name: 'General', description: 'Estamento por defecto del régimen', laborRegimeId: regime.id },
     });
   }
 

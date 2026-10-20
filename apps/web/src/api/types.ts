@@ -276,11 +276,15 @@ export interface Employee {
   bankAccounts?: EmployeeBankAccount[];
 }
 
+export type PayrollEngineRegime = "CODIGO_TRABAJO" | "ESTATUTO_DOCENTE" | "ASISTENTES_EDUCACION" | "APS_19378" | "HONORARIOS";
+
 export interface LaborRegime {
   id: string;
   code: string;
   name: string;
   mainNorm?: string | null;
+  /** Familia del motor de nómina (definida por migración, solo lectura). */
+  engineRegime?: PayrollEngineRegime | null;
   isActive: boolean;
   effectiveFrom?: string | null;
   effectiveTo?: string | null;
@@ -301,6 +305,20 @@ export interface ContractType {
   effectiveTo?: string | null;
 }
 
+/** Estamento de un régimen jurídico (D10). */
+export interface StaffCategory {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  laborRegimeId: string;
+  laborRegime?: LaborRegime;
+  isActive: boolean;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+  _count?: { contracts: number };
+}
+
 export interface Contract {
   id: string;
   employeeId: string;
@@ -311,6 +329,8 @@ export interface Contract {
   laborRegime?: LaborRegime;
   contractTypeId: string;
   contractType?: ContractType;
+  staffCategoryId: string;
+  staffCategory?: StaffCategory;
   contractNumber: string;
   sequenceNumber: number;
   startDate: string;

@@ -11,6 +11,7 @@ type Tab =
   | 'brackets'
   | 'laborRegimes'
   | 'contractTypes'
+  | 'staffCategories'
   | 'eventTypes'
   | 'eventReasons'
   | 'banks'
@@ -132,10 +133,20 @@ const bracketFields: FieldConfig[] = [
   { key: 'deductionUtm', label: 'Rebaja (UTM)', type: 'number', required: true },
 ];
 
+// Familia del motor de nómina por régimen (D1); se define por migración, no en este mantenedor.
+const ENGINE_REGIME_LABELS: Record<string, string> = {
+  CODIGO_TRABAJO: 'Código del Trabajo',
+  ESTATUTO_DOCENTE: 'Estatuto Docente',
+  ASISTENTES_EDUCACION: 'Asistentes de la Educación',
+  APS_19378: 'APS Ley 19.378',
+  HONORARIOS: 'Honorarios',
+};
+
 const laborRegimeColumns: ColumnConfig[] = [
   { key: 'code', label: 'Código' },
   { key: 'name', label: 'Nombre' },
   { key: 'mainNorm', label: 'Norma principal' },
+  { key: 'engineRegime', label: 'Motor de cálculo', format: (v) => (v ? ENGINE_REGIME_LABELS[String(v)] ?? String(v) : 'Sin motor') },
   { key: 'isActive', label: 'Estado', format: (v) => (v ? 'Activo' : 'Inactivo') },
 ];
 
@@ -169,6 +180,32 @@ const contractTypeFields: FieldConfig[] = [
   { key: 'allowsExtension', label: 'Permite prórroga', type: 'boolean' },
   { key: 'allowsIndefiniteConversion', label: 'Permite conversión a indefinido', type: 'boolean' },
   { key: 'payrollRelevant', label: 'Va a liquidación de sueldo', type: 'boolean' },
+  { key: 'isActive', label: 'Estado', type: 'boolean' },
+];
+
+const staffCategoryColumns: ColumnConfig[] = [
+  { key: 'code', label: 'Código' },
+  { key: 'name', label: 'Nombre' },
+  { key: 'laborRegime.name', label: 'Régimen jurídico' },
+  { key: '_count.contracts', label: 'Contratos' },
+  { key: 'effectiveFrom', label: 'Vigente desde', format: fmtDate },
+  { key: 'effectiveTo', label: 'Vigente hasta', format: fmtDate },
+  { key: 'isActive', label: 'Estado', format: (v) => (v ? 'Activo' : 'Inactivo') },
+];
+
+const staffCategoryFields: FieldConfig[] = [
+  { key: 'code', label: 'Código (MAYÚSCULAS)', type: 'text', required: true, maxLength: 30 },
+  { key: 'name', label: 'Nombre', type: 'text', required: true, maxLength: 150 },
+  {
+    key: 'laborRegimeId',
+    label: 'Régimen jurídico',
+    type: 'select',
+    required: true,
+    options: { resource: '/labor-regimes', labelKey: 'name' },
+  },
+  { key: 'description', label: 'Descripción', type: 'textarea', maxLength: 500 },
+  { key: 'effectiveFrom', label: 'Vigente desde', type: 'date' },
+  { key: 'effectiveTo', label: 'Vigente hasta', type: 'date' },
   { key: 'isActive', label: 'Estado', type: 'boolean' },
 ];
 
@@ -316,6 +353,9 @@ export function CatalogsPage() {
         <button className={tab === 'contractTypes' ? 'active' : ''} onClick={() => setTab('contractTypes')}>
           Tipo de contrato
         </button>
+        <button className={tab === 'staffCategories' ? 'active' : ''} onClick={() => setTab('staffCategories')}>
+          Estamento
+        </button>
         <button className={tab === 'eventTypes' ? 'active' : ''} onClick={() => setTab('eventTypes')}>
           Tipo de evento
         </button>
@@ -407,6 +447,21 @@ export function CatalogsPage() {
           fields={contractTypeFields}
           canWrite={isAdmin}
         />
+      )}
+      {tab === 'staffCategories' && (
+        <>
+          <p className="hint">
+            Estamentos de cada régimen jurídico. Un colaborador puede tener contratos simultáneos solo en estamentos
+            distintos; dentro del mismo estamento las vigencias no pueden traslaparse.
+          </p>
+          <OrgMaintainerPage
+            title="Estamento"
+            resource="/staff-categories"
+            columns={staffCategoryColumns}
+            fields={staffCategoryFields}
+            canWrite={isAdmin}
+          />
+        </>
       )}
       {tab === 'eventTypes' && (
         <OrgMaintainerPage

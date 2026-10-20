@@ -26,6 +26,10 @@ export class CreateContractDto {
   @IsString()
   contractTypeId: string;
 
+  // Estamento del régimen (D10): define con qué contratos no puede traslaparse.
+  @IsString({ message: 'Debe seleccionar el Estamento del contrato' })
+  staffCategoryId: string;
+
   // Todo acuerdo contractual debe tener Centro de Costo (FK, no texto libre).
   @IsString({ message: 'Debe seleccionar el Centro de Costo del contrato' })
   costCenterId: string;
