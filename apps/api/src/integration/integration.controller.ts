@@ -62,7 +62,21 @@ export class IntegrationController {
     const ev = await this.prisma.integrationEvent.findUnique({ where: { id } });
     if (!ev) throw new NotFoundException('Evento de integración no encontrado');
     const runs = await this.prisma.integrationRun.findMany({ where: { eventIds: { has: id } }, orderBy: { finishedAt: 'asc' } });
-    return { ...serialize(ev), runs };
+    // Trazabilidad individual: registros de Clases de Datos originados por ESTE cambio de
+    // origen (su evento del colaborador o su registro fuente), incluidos los ya superados.
+    const records = await this.prisma.payrollDataRecord.findMany({
+      where: {
+        ...(ev.aggregateType === 'EMPLOYEE' ? { employeeId: ev.aggregateId } : { legalEntityId: ev.aggregateId }),
+        OR: [{ sourceEventId: ev.sourceId }, { sourceTable: ev.sourceTable, sourceId: ev.sourceId }],
+      },
+      include: { dataItem: { select: { code: true } } },
+      orderBy: [{ recordedAt: 'asc' }, { validFrom: 'asc' }],
+    });
+    return {
+      ...serialize(ev),
+      runs,
+      records: records.map(({ dataItem, ...r }) => ({ ...r, itemCode: dataItem.code })),
+    };
   }
 
   @Roles('ADMIN', 'RRHH')

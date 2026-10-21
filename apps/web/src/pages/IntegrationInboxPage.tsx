@@ -52,6 +52,20 @@ interface ExceptionRow {
   resolvedAt: string | null;
 }
 
+interface TracedRecord {
+  id: string;
+  itemCode: string;
+  validFrom: string;
+  validTo: string | null;
+  numericValue: string | null;
+  textValue: string | null;
+  dateValue: string | null;
+  boolValue: boolean | null;
+  refId: string | null;
+  recordedAt: string;
+  supersededAt: string | null;
+}
+
 interface RetroRow {
   id: string;
   employeeName: string | null;
@@ -130,6 +144,19 @@ export function IntegrationInboxPage() {
   const [exceptions, setExceptions] = useState<ExceptionRow[]>([]);
   const [retro, setRetro] = useState<RetroRow[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [traced, setTraced] = useState<Record<string, TracedRecord[]>>({});
+
+  /** Detalle con la trazabilidad individual: registros que originó ese cambio. */
+  async function toggle(id: string) {
+    if (expanded === id) return setExpanded(null);
+    setExpanded(id);
+    try {
+      const d = await api.get<{ records: TracedRecord[] }>(`/integration/events/${id}`);
+      setTraced((t) => ({ ...t, [id]: d.records }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo cargar el detalle del evento');
+    }
+  }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -271,7 +298,7 @@ export function IntegrationInboxPage() {
                   </td>
                   <td style={{ maxWidth: 380 }}>{ev.statusReason ?? (summary?.classifications[ev.classification ?? ''] ?? '—')}</td>
                   <td>
-                    <button className="secondary" onClick={() => setExpanded(expanded === ev.id ? null : ev.id)}>{expanded === ev.id ? 'Ocultar' : 'Detalle'}</button>
+                    <button className="secondary" onClick={() => void toggle(ev.id)}>{expanded === ev.id ? 'Ocultar' : 'Detalle'}</button>
                     {isAdmin && ev.status === 'FAILED' && <button onClick={() => retry(ev)} disabled={busy}>Reintentar</button>}
                   </td>
                 </tr>
@@ -284,6 +311,26 @@ export function IntegrationInboxPage() {
                         {ev.nextAttemptAt && <><br />Próxima revisión: {instant(ev.nextAttemptAt)}</>}
                         {ev.lastError && <><br />Último error: {ev.lastError}</>}
                       </div>
+                      {traced[ev.id] && (
+                        traced[ev.id].length === 0 ? (
+                          <p className="hint">Sin registros propios en Clases de Datos (sin efecto, o reemplazado por un cambio posterior de igual fecha).</p>
+                        ) : (
+                          <table className="table nested">
+                            <thead><tr><th>Antecedente</th><th>Vigencia</th><th>Valor</th><th>Registrado</th><th>Estado</th></tr></thead>
+                            <tbody>
+                              {traced[ev.id].map((r) => (
+                                <tr key={r.id}>
+                                  <td>{r.itemCode}</td>
+                                  <td>{range(r.validFrom, r.validTo)}</td>
+                                  <td>{r.numericValue ?? r.textValue ?? (r.dateValue ? day(r.dateValue) : null) ?? (r.boolValue === null ? null : r.boolValue ? 'Sí' : 'No') ?? r.refId}</td>
+                                  <td>{instant(r.recordedAt)}</td>
+                                  <td>{r.supersededAt ? `Superado ${instant(r.supersededAt)}` : 'Vigente'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )
+                      )}
                     </td>
                   </tr>
                 )}

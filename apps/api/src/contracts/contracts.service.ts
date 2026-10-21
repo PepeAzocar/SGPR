@@ -234,7 +234,27 @@ export class ContractsService {
   }
 
   async remove(id: string) {
-    await this.findOne(id);
+    const contract = await this.findOne(id);
+    // B5: un contrato cuya vigencia alcanza una nómina regular iniciada o cerrada no se
+    // elimina (ni sus antecedentes de nómina): se necesitan para reproducirla. Se termina
+    // o desactiva en su lugar. PostgreSQL aplica la misma regla a la purga.
+    const periods = await this.prisma.payrollProcess.findMany({
+      where: { type: 'REGULAR', status: { not: 'PLANNED' }, legalEntityId: contract.legalEntityId, laborRegimeId: contract.laborRegimeId },
+      select: { status: true, payrollPeriod: { select: { year: true, month: true } } },
+    });
+    const start = dayOf(contract.startDate);
+    const end = contract.endDate ? dayOf(contract.endDate) : null;
+    const reached = periods.filter(({ payrollPeriod: p }) => {
+      const from = `${p.year}-${String(p.month).padStart(2, '0')}-01`;
+      const to = new Date(Date.UTC(p.year, p.month, 0)).toISOString().slice(0, 10);
+      return from <= (end ?? '9999-12-31') && to >= start;
+    });
+    if (reached.length) {
+      const list = reached.map(({ payrollPeriod: p }) => `${String(p.month).padStart(2, '0')}-${p.year}`).sort().join(', ');
+      throw new ConflictException(
+        `No se puede eliminar: el contrato está alcanzado por nóminas iniciadas o cerradas (${list}); sus antecedentes se conservan para reproducirlas. Registre su término o desactívelo.`,
+      );
+    }
     try {
       // Un contrato eliminable (sin liquidaciones ni otros registros) arrastra sus
       // antecedentes de nómina derivados; si la eliminación falla, nada cambia.
