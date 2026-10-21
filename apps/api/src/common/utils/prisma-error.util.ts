@@ -28,7 +28,7 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
 };
 
 /** Prefijos de los mensajes de los triggers de protección (migraciones B2, B3 y B4). */
-const GUARD_PREFIXES = ['LEGAL_PARAMETER_GUARD: ', 'PAYROLL_GUARD: ', 'PAYROLL_DATA_GUARD: '];
+const GUARD_PREFIXES = ['LEGAL_PARAMETER_GUARD: ', 'PAYROLL_GUARD: ', 'PAYROLL_DATA_GUARD: ', 'PAYMENT_GUARD: ', 'INTEGRATION_GUARD: '];
 
 function constraintMessage(dbMessage: string | undefined): string | undefined {
   return Object.entries(CONSTRAINT_MESSAGES).find(([name]) => dbMessage?.includes(name))?.[1];

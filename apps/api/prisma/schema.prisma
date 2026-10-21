@@ -297,6 +297,8 @@ model Employee {
   payrollRunItems                  PayrollRunItem[]
   workRequests                     WorkRequest[]
   payrollDataRecords               PayrollDataRecord[]
+  payrollReceivables               PayrollReceivable[]
+  paymentInstructions              PaymentInstruction[]
   user                             User?
   addresses                        EmployeeAddress[]
   phones                           EmployeePhone[]
@@ -891,6 +893,9 @@ model PayrollProcess {
   results           PayrollResult[]
   integrationRetroactivities IntegrationRetroactivity[]
   runs              PayrollRun[]
+  paymentBatches    PaymentBatch[]
+  receivables       PayrollReceivable[]
+  retroApplications IntegrationRetroactivityApplication[]
 
   @@index([payrollPeriodId, legalEntityId, laborRegimeId])
 }
@@ -1090,9 +1095,93 @@ model IntegrationRetroactivity {
   createdAt  DateTime       @default(now())
   run        IntegrationRun @relation(fields: [runId], references: [id], onDelete: Restrict)
   process    PayrollProcess @relation(fields: [processId], references: [id], onDelete: Restrict)
+  application IntegrationRetroactivityApplication?
 
   @@unique([runId, processId, itemCode, subjectId])
   @@index([processId, status])
+}
+
+/// B7: novedad retroactiva aplicada por una nómina de corrección (una sola vez).
+model IntegrationRetroactivityApplication {
+  id                  String                   @id @default(cuid())
+  retroactivityId     String                   @unique
+  correctionProcessId String
+  payrollResultId     String?
+  appliedAt           DateTime                 @default(now())
+  appliedBy           String?                  @db.VarChar(150)
+  retroactivity       IntegrationRetroactivity @relation(fields: [retroactivityId], references: [id], onDelete: Restrict)
+  correctionProcess   PayrollProcess           @relation(fields: [correctionProcessId], references: [id], onDelete: Restrict)
+  payrollResult       PayrollResult?           @relation(fields: [payrollResultId], references: [id], onDelete: Restrict)
+}
+
+/// B7 (D9): diferencia negativa de una corrección: saldo por cobrar, sin descuento automático.
+model PayrollReceivable {
+  id                  String           @id @default(cuid())
+  employeeId          String
+  correctionProcessId String
+  payrollResultId     String           @unique
+  amount              Decimal          @db.Decimal(18, 2)
+  status              ReceivableStatus @default(PENDING)
+  notes               String?          @db.VarChar(500)
+  createdBy           String?          @db.VarChar(150)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  employee            Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  correctionProcess   PayrollProcess   @relation(fields: [correctionProcessId], references: [id], onDelete: Restrict)
+  payrollResult       PayrollResult    @relation(fields: [payrollResultId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, status])
+}
+
+/// B7: lote de pago autorizado de un proceso (bloquea sus liquidaciones).
+model PaymentBatch {
+  id               String               @id @default(cuid())
+  processId        String
+  batchNumber      Int
+  status           PaymentBatchStatus   @default(AUTHORIZED)
+  totalAmount      Decimal              @db.Decimal(18, 2)
+  instructionCount Int
+  excluded         Json?
+  authorizedBy     String               @db.VarChar(150)
+  authorizedAt     DateTime             @default(now())
+  fileName         String?              @db.VarChar(120)
+  fileHash         String?              @db.VarChar(64)
+  fileGeneratedAt  DateTime?
+  fileGeneratedBy  String?              @db.VarChar(150)
+  reconciledAt     DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  process          PayrollProcess       @relation(fields: [processId], references: [id], onDelete: Restrict)
+  instructions     PaymentInstruction[]
+
+  @@unique([processId, batchNumber])
+}
+
+/// B7: instrucción bancaria de UNA liquidación; el monto es su líquido autorizado.
+model PaymentInstruction {
+  id               String                   @id @default(cuid())
+  batchId          String
+  payrollResultId  String                   @unique
+  employeeId       String
+  amount           Decimal                  @db.Decimal(18, 2)
+  bankAccountId    String
+  bankId           String
+  bankCode         String                   @db.VarChar(20)
+  accountTypeName  String                   @db.VarChar(100)
+  accountNumber    String                   @db.VarChar(30)
+  holderName       String                   @db.VarChar(150)
+  holderRut        String                   @db.VarChar(12)
+  status           PaymentInstructionStatus @default(AUTHORIZED)
+  confirmedAmount  Decimal?                 @db.Decimal(18, 2)
+  bankReference    String?                  @db.VarChar(100)
+  confirmedAt      DateTime?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+  batch            PaymentBatch             @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  payrollResult    PayrollResult            @relation(fields: [payrollResultId], references: [id], onDelete: Restrict)
+  employee         Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([batchId, status])
 }
 
 /// Bitácora de transiciones de estado de un proceso.
@@ -1285,6 +1374,9 @@ model PayrollResult {
   dataAsOf             DateTime?
   /// B6: contratos consolidados en esta liquidación (estamentos distintos, mismo proceso).
   contracts            PayrollResultContract[]
+  paymentInstruction   PaymentInstruction?
+  receivable           PayrollReceivable?
+  retroApplications    IntegrationRetroactivityApplication[]
   createdBy            String?                  @db.VarChar(150)
   createdAt            DateTime                 @default(now())
   contract             Contract                 @relation(fields: [contractId], references: [id])
@@ -2688,6 +2780,27 @@ enum PayrollEngineRegime {
   ASISTENTES_EDUCACION
   APS_19378
   HONORARIOS
+}
+
+enum PaymentBatchStatus {
+  AUTHORIZED
+  SENT
+  RECONCILED
+}
+
+/// DISCREPANCY: el banco informó un monto distinto del autorizado.
+enum PaymentInstructionStatus {
+  AUTHORIZED
+  SENT
+  PAID
+  REJECTED
+  DISCREPANCY
+}
+
+enum ReceivableStatus {
+  PENDING
+  SETTLED
+  CANCELLED
 }
 
 enum IntegrationAggregateType {

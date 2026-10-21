@@ -7,12 +7,16 @@ import { PayrollRunController } from './payroll-run.controller.js';
 import { RegularPayrollService } from './regular-payroll.service.js';
 import { TransitionalCalculatorService } from './transitional-calculator.service.js';
 import { EMPLOYEE_CALCULATOR } from './calculation-types.js';
+import { CorrectionPayrollService } from './correction-payroll.service.js';
+import { PaymentsService } from './payments.service.js';
 
 @Module({
   imports: [PayrollModule, LegalParametersModule, PayrollCalendarModule, PayrollDataModule],
   controllers: [PayrollRunController],
   providers: [
     RegularPayrollService,
+    CorrectionPayrollService,
+    PaymentsService,
     TransitionalCalculatorService,
     { provide: EMPLOYEE_CALCULATOR, useExisting: TransitionalCalculatorService },
   ],
