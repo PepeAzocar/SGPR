@@ -32,6 +32,10 @@ export class ReconcileDto {
   @IsArray() @ArrayMaxSize(10000) @ValidateNested({ each: true }) @Type(() => ReconcileLineDto) lines: ReconcileLineDto[];
 }
 
+export class ReissueDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(10000) @IsString({ each: true }) instructionIds?: string[];
+}
+
 @UseGuards(RolesGuard)
 @Controller()
 export class PayrollRunController {
@@ -80,6 +84,13 @@ export class PayrollRunController {
   @Post('payment-batches/:id/reconcile')
   reconcile(@Param('id') id: string, @Body() dto: ReconcileDto) {
     return this.payments.reconcile(id, dto.lines);
+  }
+
+  /** C4: reemisión controlada de instrucciones rechazadas del lote (todas o las indicadas). */
+  @Roles('ADMIN')
+  @Post('payment-batches/:id/reissue')
+  reissue(@Param('id') id: string, @Body() dto: ReissueDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.payments.reissue(id, user.email, dto.instructionIds);
   }
 
   @Roles('ADMIN', 'RRHH')

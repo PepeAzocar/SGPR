@@ -40,7 +40,7 @@ export class PaymentsService {
     await assertNoBlockedResults(this.prisma, processId, 'Autorización de pagos');
 
     const results = await this.prisma.payrollResult.findMany({
-      where: { processId, isCurrent: true, status: { in: ['CALCULATED', 'FINAL'] }, netAmount: { gt: 0 }, paymentInstruction: null },
+      where: { processId, isCurrent: true, status: { in: ['CALCULATED', 'FINAL'] }, netAmount: { gt: 0 }, paymentInstructions: { none: {} } },
       orderBy: { employeeId: 'asc' },
     });
     if (!results.length) throw new BadRequestException('No hay liquidaciones con líquido positivo por pagar en el proceso');
@@ -143,6 +143,48 @@ export class PaymentsService {
     });
     const after = await this.batch(batchId);
     return { batchId, status: after.status, lines: outcome };
+  }
+
+  /**
+   * C4: reemisión controlada de instrucciones RECHAZADAS de un lote. Cada rechazo se
+   * reemite una sola vez, en un lote nuevo del mismo proceso, por el mismo líquido
+   * autorizado y a la cuenta de pago vigente HOY en las Clases de Datos (p. ej. la
+   * cuenta corregida tras el rechazo). PostgreSQL impide dos instrucciones vigentes por
+   * liquidación: nunca se duplica un pago.
+   */
+  async reissue(batchId: string, user: string, instructionIds?: string[]) {
+    const b = await this.batch(batchId);
+    const rejected = await this.prisma.paymentInstruction.findMany({
+      where: { batchId, status: 'REJECTED', reissuedBy: null, ...(instructionIds?.length ? { id: { in: instructionIds } } : {}) },
+      include: { payrollResult: { select: { id: true, isCurrent: true, isBlocked: true, netAmount: true } } },
+    });
+    if (!rejected.length) throw new BadRequestException('No hay instrucciones rechazadas pendientes de reemisión en el lote');
+    const day = todayDay();
+    const plan: Array<{ prev: (typeof rejected)[number]; account: NonNullable<Awaited<ReturnType<PaymentsService['account']>>> }> = [];
+    const skipped: Array<{ instructionId: string; reason: string }> = [];
+    for (const prev of rejected) {
+      if (!prev.payrollResult.isCurrent || prev.payrollResult.isBlocked) { skipped.push({ instructionId: prev.id, reason: 'La liquidación ya no está vigente o está bloqueada' }); continue; }
+      const account = await this.account(prev.employeeId, day);
+      if (!account) { skipped.push({ instructionId: prev.id, reason: 'Sin cuenta de pago vigente en las Clases de Datos' }); continue; }
+      plan.push({ prev, account });
+    }
+    if (!plan.length) throw new BadRequestException(`Ninguna instrucción puede reemitirse: ${skipped.map((x) => x.reason).join('; ')}`);
+    const total = plan.reduce((s, p) => s.plus(p.prev.amount), new Prisma.Decimal(0));
+    const created = await this.prisma.$transaction(async (tx) => {
+      const last = await tx.paymentBatch.findFirst({ where: { processId: b.processId }, orderBy: { batchNumber: 'desc' }, select: { batchNumber: true } });
+      const nb = await tx.paymentBatch.create({
+        data: { processId: b.processId, batchNumber: (last?.batchNumber ?? 0) + 1, totalAmount: total, instructionCount: plan.length, authorizedBy: user, excluded: skipped.length ? skipped : undefined },
+      });
+      await tx.paymentInstruction.createMany({
+        data: plan.map(({ prev, account }) => ({
+          batchId: nb.id, payrollResultId: prev.payrollResultId, employeeId: prev.employeeId, amount: prev.amount, reissueOfId: prev.id,
+          bankAccountId: account.id, bankId: account.bankId, bankCode: account.bank.code, accountTypeName: account.accountType.name,
+          accountNumber: account.accountNumber, holderName: account.accountHolderName, holderRut: account.accountHolderRut,
+        })),
+      });
+      return nb;
+    });
+    return { ...created, reissued: plan.map((p) => p.prev.id), skipped };
   }
 
   receivables(employeeId?: string) {

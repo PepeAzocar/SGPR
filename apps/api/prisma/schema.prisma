@@ -1163,7 +1163,10 @@ model PaymentBatch {
 model PaymentInstruction {
   id               String                   @id @default(cuid())
   batchId          String
-  payrollResultId  String                   @unique
+  /// C4: una liquidación tiene a lo más UNA instrucción no rechazada (índice parcial en PostgreSQL).
+  payrollResultId  String
+  /// C4: reemisión controlada de una instrucción rechazada (una sola vez).
+  reissueOfId      String?                  @unique
   employeeId       String
   amount           Decimal                  @db.Decimal(18, 2)
   bankAccountId    String
@@ -1182,8 +1185,11 @@ model PaymentInstruction {
   batch            PaymentBatch             @relation(fields: [batchId], references: [id], onDelete: Restrict)
   payrollResult    PayrollResult            @relation(fields: [payrollResultId], references: [id], onDelete: Restrict)
   employee         Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  reissueOf        PaymentInstruction?      @relation("InstructionReissue", fields: [reissueOfId], references: [id], onDelete: Restrict)
+  reissuedBy       PaymentInstruction?      @relation("InstructionReissue")
 
   @@index([batchId, status])
+  @@index([payrollResultId])
 }
 
 /// Bitácora de transiciones de estado de un proceso.
@@ -1384,7 +1390,7 @@ model PayrollResult {
   calculationBlocks    Json?
   /// B6: contratos consolidados en esta liquidación (estamentos distintos, mismo proceso).
   contracts            PayrollResultContract[]
-  paymentInstruction   PaymentInstruction?
+  paymentInstructions  PaymentInstruction[]
   receivable           PayrollReceivable?
   retroApplications    IntegrationRetroactivityApplication[]
   createdBy            String?                  @db.VarChar(150)
