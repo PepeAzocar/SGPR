@@ -21,12 +21,12 @@ interface EventFieldSpec {
   kind: FieldKind;
 }
 
-// El evento determina qué sección de detalle aparece. Sólo BASE_SALARY,
-// WEEKLY_HOURS y LABOR_REGIME tienen un lugar natural en el Contract vigente
-// y se aplican de inmediato al guardar; el resto queda registrado en el
-// historial pero la reasignación real sigue haciéndose desde el mantenedor
-// de Contratos (crear un nuevo contrato), porque Position es un catálogo
-// compartido entre colaboradores sin historial propio todavía.
+// El evento determina qué sección de detalle aparece. BASE_SALARY y
+// WEEKLY_HOURS rigen desde la fecha efectiva como información con vigencia
+// (Clases de Datos, B4): el contrato no se reescribe y anular el evento
+// restituye el valor anterior. Un cambio de régimen jurídico requiere un
+// nuevo contrato. El resto queda registrado en el historial y la reasignación
+// real se hace desde el mantenedor de Contratos.
 const EVENT_DETAIL_FIELDS: Record<string, EventFieldSpec> = {
   PAY_CHANGE: { fieldCode: 'BASE_SALARY', label: 'Sueldo base', kind: 'number' },
   WORK_SCHEDULE_CHANGE: { fieldCode: 'WEEKLY_HOURS', label: 'Horas semanales', kind: 'number' },
@@ -40,7 +40,7 @@ const EVENT_DETAIL_FIELDS: Record<string, EventFieldSpec> = {
   LABOR_REGIME_CHANGE: { fieldCode: 'LABOR_REGIME', label: 'Régimen jurídico', kind: 'laborRegime' },
 };
 const DEFAULT_FIELD: EventFieldSpec = { fieldCode: 'OTHER', label: 'Detalle', kind: 'text' };
-const AUTO_APPLIED_FIELDS = new Set(['BASE_SALARY', 'WEEKLY_HOURS', 'LABOR_REGIME']);
+const AUTO_APPLIED_FIELDS = new Set(['BASE_SALARY', 'WEEKLY_HOURS']);
 
 const EMPLOYEE_STATUS_LABEL: Record<string, string> = {
   ACTIVE: 'Activo',
@@ -56,10 +56,10 @@ function fmtMoney(v: string | number | null | undefined): string {
   return v == null ? '-' : `$${Number(v).toLocaleString('es-CL')}`;
 }
 
-function currentContractOf(employeeId: string, contracts: Contract[]): Contract | undefined {
+function activeContractsOf(employeeId: string, contracts: Contract[]): Contract[] {
   return contracts
     .filter((c) => c.employeeId === employeeId && c.isActive)
-    .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+    .sort((a, b) => b.startDate.localeCompare(a.startDate));
 }
 
 const emptyForm = {
@@ -85,6 +85,7 @@ export function EmployeeMovementsPage() {
   const [events, setEvents] = useState<EmployeeEvent[]>([]);
 
   const [employeeId, setEmployeeId] = useState('');
+  const [contractId, setContractId] = useState('');
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -128,10 +129,15 @@ export function EmployeeMovementsPage() {
   useEffect(() => {
     if (employeeId) loadEvents(employeeId).catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar movimientos'));
     setForm(emptyForm);
+    setContractId('');
   }, [employeeId]);
 
   const employee = employees.find((e) => e.id === employeeId);
-  const currentContract = employeeId ? currentContractOf(employeeId, contracts) : undefined;
+  // Con contratos simultáneos (estamentos distintos) el movimiento se aplica al contrato elegido.
+  const activeContracts = employeeId ? activeContractsOf(employeeId, contracts) : [];
+  const currentContract = activeContracts.find((c) => c.id === contractId) ?? activeContracts[0];
+  const currentBaseSalary = currentContract?.effectiveTerms?.baseSalary ?? currentContract?.baseSalary;
+  const currentWeeklyHours = currentContract?.effectiveTerms?.weeklyHours ?? currentContract?.weeklyHours;
   const currentPosition = currentContract ? positions.find((p) => p.id === currentContract.positionId) : undefined;
   const currentCostCenter = currentPosition?.costCenter ?? currentPosition?.department?.costCenter ?? null;
 
@@ -142,8 +148,8 @@ export function EmployeeMovementsPage() {
   const oldValueDisplay = useMemo(() => {
     switch (fieldSpec.kind) {
       case 'number':
-        if (fieldSpec.fieldCode === 'BASE_SALARY') return currentContract ? fmtMoney(currentContract.baseSalary) : '-';
-        if (fieldSpec.fieldCode === 'WEEKLY_HOURS') return currentContract ? `${currentContract.weeklyHours} hrs` : '-';
+        if (fieldSpec.fieldCode === 'BASE_SALARY') return currentContract ? fmtMoney(currentBaseSalary) : '-';
+        if (fieldSpec.fieldCode === 'WEEKLY_HOURS') return currentContract ? `${currentWeeklyHours} hrs` : '-';
         return '-';
       case 'costCenter':
         return currentCostCenter?.name ?? '-';
@@ -154,7 +160,7 @@ export function EmployeeMovementsPage() {
       default:
         return form.oldValueText;
     }
-  }, [fieldSpec, currentContract, currentCostCenter, currentPosition, form.oldValueText]);
+  }, [fieldSpec, currentContract, currentBaseSalary, currentWeeklyHours, currentCostCenter, currentPosition, form.oldValueText]);
 
   const processedPeriods = payrollPeriods.filter((p) => p.status === 'CALCULATED' || p.status === 'CLOSED' || p.status === 'PAID');
   const retroactivePreview = useMemo(() => {
@@ -210,6 +216,7 @@ export function EmployeeMovementsPage() {
 
       await api.post('/employee-events', {
         employeeId,
+        contractId: currentContract?.id,
         effectiveDate: form.effectiveDate,
         eventTypeId: form.eventTypeId,
         eventReasonId: form.eventReasonId,
@@ -314,7 +321,21 @@ export function EmployeeMovementsPage() {
                   <td>Estado laboral</td>
                   <td>{EMPLOYEE_STATUS_LABEL[employee.status] ?? employee.status}</td>
                   <td>Contrato vigente</td>
-                  <td>{currentContract ? `${currentContract.contractNumber} — ${currentContract.contractType?.name ?? ''}` : '-'}</td>
+                  <td>
+                    {activeContracts.length > 1 ? (
+                      <select value={currentContract?.id ?? ''} onChange={(e) => setContractId(e.target.value)} aria-label="Contrato al que se aplica el movimiento">
+                        {activeContracts.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.contractNumber} — {c.staffCategory?.name ?? c.contractType?.name ?? ''}
+                          </option>
+                        ))}
+                      </select>
+                    ) : currentContract ? (
+                      `${currentContract.contractNumber} — ${currentContract.contractType?.name ?? ''}`
+                    ) : (
+                      '-'
+                    )}
+                  </td>
                 </tr>
                 <tr>
                   <td>Cargo actual</td>
@@ -438,7 +459,19 @@ export function EmployeeMovementsPage() {
                         </label>
                       </div>
                     )}
-                    {!AUTO_APPLIED_FIELDS.has(fieldSpec.fieldCode) && fieldSpec.fieldCode !== 'OTHER' && (
+                    {AUTO_APPLIED_FIELDS.has(fieldSpec.fieldCode) && (
+                      <p className="hint">
+                        El nuevo valor rige desde la fecha efectiva; el contrato conserva el valor pactado y la historia
+                        queda en las Clases de Datos. Anular el movimiento restituye el valor anterior.
+                      </p>
+                    )}
+                    {fieldSpec.fieldCode === 'LABOR_REGIME' && (
+                      <p className="hint">
+                        Un cambio de régimen jurídico requiere un nuevo contrato; no se registra como movimiento sobre el
+                        contrato vigente.
+                      </p>
+                    )}
+                    {!AUTO_APPLIED_FIELDS.has(fieldSpec.fieldCode) && fieldSpec.fieldCode !== 'OTHER' && fieldSpec.fieldCode !== 'LABOR_REGIME' && (
                       <p className="hint">
                         Este cambio queda registrado en el historial. La reasignación real se formaliza creando un nuevo
                         contrato en el mantenedor de Contratos.
@@ -469,7 +502,7 @@ export function EmployeeMovementsPage() {
               </label>
 
               <div className="form-actions">
-                <button type="submit" disabled={saving}>
+                <button type="submit" disabled={saving || fieldSpec.fieldCode === 'LABOR_REGIME'}>
                   {saving ? 'Guardando...' : 'Guardar movimiento'}
                 </button>
               </div>

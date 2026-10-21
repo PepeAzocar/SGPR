@@ -10,6 +10,11 @@ export class CreateEmployeeEventDto {
   @Type(() => Date)
   effectiveDate: Date;
 
+  /** Contrato al que se aplica el evento; obligatorio si el colaborador tiene más de un contrato vigente. */
+  @IsOptional()
+  @IsString()
+  contractId?: string;
+
   @IsString()
   eventTypeId: string;
 

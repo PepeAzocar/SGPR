@@ -44,7 +44,7 @@ export class EmployeeEventsController {
   }
 
   @Patch(':id/cancel')
-  cancel(@Param('id') id: string) {
-    return this.employeeEventsService.cancel(id);
+  cancel(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.employeeEventsService.cancel(id, user.email);
   }
 }

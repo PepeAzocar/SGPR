@@ -8,6 +8,7 @@ import { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.se
 import { isCalculableWithCodigoTrabajo, NOT_CALCULATED_REGIME, resolveEngineRegime } from '../payroll/regime-resolver.js';
 import { LegalParameterResolutionError, LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
+import { PayrollDataSourcesService } from '../payroll-data/payroll-data-sources.service.js';
 import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prisma-error.util.js';
 
 /** Prefijo de error para contratos cuyo proceso de nómina no tiene la puerta de cálculo abierta. */
@@ -56,6 +57,7 @@ export class PayrollPeriodsService {
     private calculator: PayrollCalculatorService,
     private legalParameters: LegalParameterResolverService,
     private gate: PayrollGateService,
+    private payrollDataSources: PayrollDataSourcesService,
   ) {}
 
   /** Parámetros que consume el cálculo actual, como números para el calculador heredado. */
@@ -251,8 +253,14 @@ export class PayrollPeriodsService {
 
     const results: Array<{ processId: string | null }> = [];
     let inconsistentCount = 0;
+    // B4: sueldo base y jornada vigentes al cierre del período (contrato + anexos +
+    // eventos con fecha); el contrato ya no se sobrescribe con los cambios.
+    const terms = await this.payrollDataSources.contractTerms(contracts, periodEnd.toISOString().slice(0, 10));
     try {
     for (const contract of contracts) {
+      const contractTerms = terms.get(contract.id);
+      const effectiveBaseSalary = Number(contractTerms?.baseSalary ?? contract.baseSalary);
+      const effectiveWeeklyHours = contractTerms?.weeklyHours ?? contract.weeklyHours;
       const processGate = processGates.get(`${contract.legalEntityId}|${contract.laborRegimeId}`)!;
       try {
         if (!processGate.allowed) {
@@ -344,7 +352,7 @@ export class PayrollPeriodsService {
           .reduce((sum, row) => sum + row.amount, 0);
 
         const calc = this.calculator.calculate({
-          baseSalary: Number(contract.baseSalary),
+          baseSalary: effectiveBaseSalary,
           otherTaxableEarnings: approvedTaxableEarnings,
           nonTaxableEarnings: approvedNonTaxableEarnings,
           contractType: contract.contractType.code,
@@ -383,7 +391,7 @@ export class PayrollPeriodsService {
         }> = [
           {
             concept: concepts.SUELDO_BASE,
-            amount: Number(contract.baseSalary),
+            amount: effectiveBaseSalary,
             taxable: true,
             pensionable: true,
             healthTaxable: true,
@@ -509,8 +517,8 @@ export class PayrollPeriodsService {
                   positionTitle: contract.position.title,
                   contractTypeId: contract.contractTypeId,
                   contractTypeName: contract.contractType.name,
-                  weeklyHours: contract.weeklyHours,
-                  baseSalary: contract.baseSalary,
+                  weeklyHours: effectiveWeeklyHours,
+                  baseSalary: effectiveBaseSalary,
                   validFrom: periodStart,
                   validTo: periodEnd,
                 },

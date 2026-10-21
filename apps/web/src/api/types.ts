@@ -351,6 +351,16 @@ export interface Contract {
   _count?: { annexes: number };
   /** Vigencia calculada por el backend a partir de las fechas. */
   validity?: AgreementValidity;
+  /** B4: sueldo base y jornada vigentes hoy (contrato + anexos + eventos con fecha). */
+  effectiveTerms?: ContractEffectiveTerms | null;
+}
+
+export interface ContractEffectiveTerms {
+  on: string;
+  baseSalary: string | null;
+  weeklyHours: number | null;
+  baseSalarySource: string | null;
+  weeklyHoursSource: string | null;
 }
 
 export type AgreementValidity = "VIGENTE" | "FUTURO" | "FINALIZADO" | "NO_VIGENTE" | "ANULADO";

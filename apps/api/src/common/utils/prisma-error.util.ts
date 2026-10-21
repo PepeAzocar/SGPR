@@ -21,10 +21,14 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   PayrollProcess_type_shape_check: 'El estado o la numeración no corresponden al tipo de proceso',
   PayrollProcess_closed_check: 'Un proceso cerrado debe registrar fecha y responsable del cierre',
   PayrollProcess_payment_lock_check: 'El bloqueo por pagos solo aplica a procesos calculados, aprobados o cerrados',
+  PayrollDataRecord_no_overlap: 'Ya existe un antecedente vigente del mismo elemento y sujeto con vigencia traslapada',
+  PayrollDataRecord_validity_check: 'La vigencia hasta del antecedente no puede ser anterior a la vigencia desde',
+  PayrollDataRecord_single_value_check: 'Un antecedente de nómina registra exactamente un valor',
+  PayrollDataRecord_sourceKey_current_key: 'Ya existe un antecedente vigente con la misma clave de origen',
 };
 
-/** Prefijos de los mensajes de los triggers de protección (migraciones B2 y B3). */
-const GUARD_PREFIXES = ['LEGAL_PARAMETER_GUARD: ', 'PAYROLL_GUARD: '];
+/** Prefijos de los mensajes de los triggers de protección (migraciones B2, B3 y B4). */
+const GUARD_PREFIXES = ['LEGAL_PARAMETER_GUARD: ', 'PAYROLL_GUARD: ', 'PAYROLL_DATA_GUARD: '];
 
 function constraintMessage(dbMessage: string | undefined): string | undefined {
   return Object.entries(CONSTRAINT_MESSAGES).find(([name]) => dbMessage?.includes(name))?.[1];

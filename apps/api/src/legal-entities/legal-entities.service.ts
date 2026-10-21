@@ -3,10 +3,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateLegalEntityDto } from './dto/create-legal-entity.dto.js';
 import { UpdateLegalEntityDto } from './dto/update-legal-entity.dto.js';
 import { normalizeEffectiveDates } from '../common/utils/date.util.js';
+import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
 
 @Injectable()
 export class LegalEntitiesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private payrollData: PayrollDataLoaderService,
+  ) {}
 
   create(dto: CreateLegalEntityDto, actingUserEmail: string) {
     return this.prisma.legalEntity.create({
@@ -35,7 +39,10 @@ export class LegalEntitiesService {
   async remove(id: string) {
     await this.findOne(id);
     try {
-      return await this.prisma.legalEntity.delete({ where: { id } });
+      return await this.prisma.$transaction(async (tx) => {
+        await this.payrollData.purgeDerived(tx, { legalEntityId: id });
+        return tx.legalEntity.delete({ where: { id } });
+      });
     } catch {
       throw new ConflictException('No se puede eliminar: tiene unidades de negocio o centros de costo asociados');
     }

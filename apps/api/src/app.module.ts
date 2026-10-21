@@ -39,6 +39,7 @@ import { ContractTypesModule } from './contract-types/contract-types.module.js';
 import { StaffCategoriesModule } from './staff-categories/staff-categories.module.js';
 import { LegalParametersModule } from './legal-parameters/legal-parameters.module.js';
 import { PayrollCalendarModule } from './payroll-calendar/payroll-calendar.module.js';
+import { PayrollDataModule } from './payroll-data/payroll-data.module.js';
 import { EventTypesModule } from './event-types/event-types.module.js';
 import { EventReasonsModule } from './event-reasons/event-reasons.module.js';
 import { EmployeeEventsModule } from './employee-events/employee-events.module.js';
@@ -97,6 +98,7 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     StaffCategoriesModule,
     LegalParametersModule,
     PayrollCalendarModule,
+    PayrollDataModule,
     EventTypesModule,
     EventReasonsModule,
     EmployeeEventsModule,

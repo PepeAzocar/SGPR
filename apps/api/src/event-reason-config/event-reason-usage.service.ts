@@ -40,6 +40,13 @@ export interface ResolvedDefinition {
  * de la FECHA EFECTIVA DEL ACUERDO, nunca de la fecha de registro:
  * fecha → motivo vigente → versión vigente → campos → imputación → matriz.
  */
+/** Cambios de eventos de colaborador que imputan un atributo contractual con vigencia (B4). */
+const EVENT_FIELD_TARGETS: Record<string, string> = { BASE_SALARY: 'CONTRACT_BASE_SALARY', WEEKLY_HOURS: 'CONTRACT_WEEKLY_HOURS' };
+const EVENT_FIELD_LABEL: Record<string, (v: string | null) => string | null> = {
+  BASE_SALARY: (v) => (v == null ? null : `${Number(v).toLocaleString('es-CL')}`),
+  WEEKLY_HOURS: (v) => (v == null ? null : `${v} hrs`),
+};
+
 @Injectable()
 export class EventReasonUsageService {
   constructor(private prisma: PrismaService) {}
@@ -180,7 +187,9 @@ export class EventReasonUsageService {
   /**
    * Estado contractual efectivo a una fecha: atributo base del Contrato
    * sobrescrito por el último valor imputado por un Anexo ACTIVO cuya vigencia
-   * cubre la fecha. No reescribe el Contrato: la historia se reconstruye.
+   * cubre la fecha, o por un evento APLICADO del colaborador sobre ese contrato
+   * (B4: sueldo base y jornada rigen desde la fecha del evento). A igual fecha
+   * prevalece el registrado después. No reescribe el Contrato.
    */
   async effectiveContractState(contractId: string, at: Date | string) {
     const day = toDay(at);
@@ -195,11 +204,25 @@ export class EventReasonUsageService {
       },
       orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
     });
+    const eventChanges = await this.prisma.employeeEventChange.findMany({
+      where: {
+        fieldCode: { in: Object.keys(EVENT_FIELD_TARGETS) },
+        employeeEvent: { contractId, status: 'APPLIED', effectiveDate: { lte: day } },
+      },
+      include: { employeeEvent: { select: { id: true, effectiveDate: true, createdAt: true } } },
+    });
+    const candidates = [
+      ...imputed.map((v) => ({ target: v.imputationTarget, value: v.newValue, referenceId: v.newReferenceId, label: v.newLabel, source: 'ANEXO', annexId: v.contractAnnexId, since: v.effectiveFrom, at: v.createdAt })),
+      ...eventChanges.map((c) => ({
+        target: EVENT_FIELD_TARGETS[c.fieldCode], value: c.newValue, referenceId: null, label: EVENT_FIELD_LABEL[c.fieldCode](c.newValue),
+        source: 'EVENTO', annexId: null, since: c.employeeEvent.effectiveDate, at: c.employeeEvent.createdAt,
+      })),
+    ].sort((a, b) => b.since.getTime() - a.since.getTime() || b.at.getTime() - a.at.getTime());
     const state: Record<string, StateValue & { source: string; annexId?: string | null; since?: Date }> = {};
     for (const [key, target] of Object.entries(IMPUTATION_TARGETS)) {
-      const hit = imputed.find((v) => v.imputationTarget === key);
+      const hit = candidates.find((v) => v.target === key);
       state[key] = hit
-        ? { value: hit.newValue, referenceId: hit.newReferenceId, label: hit.newLabel, source: 'ANEXO', annexId: hit.contractAnnexId, since: hit.effectiveFrom }
+        ? { value: hit.value, referenceId: hit.referenceId, label: hit.label, source: hit.source, annexId: hit.annexId, since: hit.since }
         : { ...target.readFromContract(contract), source: 'CONTRATO' };
     }
     return state;

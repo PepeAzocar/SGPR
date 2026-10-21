@@ -5,6 +5,7 @@ import { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 import { DOCUMENT_TYPES, MARITAL_STATUS_OPTIONS, SEX_OPTIONS, resolveIdentity, type IdentityFields } from './person-identity.js';
 import { formatRut } from '../common/validators/rut.util.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
+import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
 
 const currentAfpInclude = {
   afpAffiliations: {
@@ -21,7 +22,10 @@ const currentAfpInclude = {
 
 @Injectable()
 export class EmployeesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private payrollData: PayrollDataLoaderService,
+  ) {}
 
   options() {
     return { documentTypes: DOCUMENT_TYPES, sexes: SEX_OPTIONS, maritalStatuses: MARITAL_STATUS_OPTIONS };
@@ -131,6 +135,11 @@ export class EmployeesService {
       );
     }
 
-    return this.prisma.employee.delete({ where: { id } });
+    // Sin otros registros, sus antecedentes de nómina derivados (p. ej. TRI.RUT) se
+    // eliminan con él en la misma transacción.
+    return this.prisma.$transaction(async (tx) => {
+      await this.payrollData.purgeDerived(tx, { employeeId: id });
+      return tx.employee.delete({ where: { id } });
+    });
   }
 }

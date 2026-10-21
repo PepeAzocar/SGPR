@@ -1,0 +1,162 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  canonicalNumber,
+  clampToContract,
+  contractTimeline,
+  dayOf,
+  EVENT_CONTRACT_FIELDS,
+  ORIGIN_OF_TIME,
+  rowSegment,
+  valueOn,
+  type Day,
+  type PlannedSegment,
+  type Provenance,
+  type Subject,
+} from './timeline.js';
+
+type Db = Prisma.TransactionClient;
+
+const prov = (origin: Provenance['origin'], sourceTable: string, sourceId: string): Provenance => ({
+  origin, sourceTable, sourceId, sourceEventType: null, sourceEventId: null,
+});
+
+/** Estados de afiliación que constituyen historia aplicable (PENDING aún no rige). */
+const AFFILIATION_STATUSES = ['ACTIVE', 'FINISHED'] as const;
+const FUND_TYPES = new Set(['A', 'B', 'C', 'D', 'E']);
+
+export interface ContractTerms {
+  on: Day;
+  baseSalary: string | null;
+  weeklyHours: number | null;
+  baseSalarySource: string | null;
+  weeklyHoursSource: string | null;
+}
+
+/**
+ * Lectura de las estructuras de Gestión de Personas para construir los tramos con
+ * vigencia de las Clases de Datos. Es el ÚNICO punto que lee esas tablas con este
+ * fin: el motor de nómina lee a través de DataClassReader. Solo lectura.
+ */
+@Injectable()
+export class PayrollDataSourcesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Tramos CTR de los contratos indicados (contrato + anexos ACTIVOS + eventos APLICADOS). */
+  async contractSegments(contractIds: string[], db: Db = this.prisma): Promise<Map<string, PlannedSegment[]>> {
+    const out = new Map<string, PlannedSegment[]>();
+    if (!contractIds.length) return out;
+    const [contracts, annexValues, changes] = await Promise.all([
+      db.contract.findMany({ where: { id: { in: contractIds } } }),
+      db.agreementEventValue.findMany({
+        where: { imputationTarget: { not: null }, contractAnnex: { contractId: { in: contractIds }, status: 'ACTIVE' } },
+        include: { contractAnnex: { select: { contractId: true } } },
+      }),
+      db.employeeEventChange.findMany({
+        where: { fieldCode: { in: Object.keys(EVENT_CONTRACT_FIELDS) }, employeeEvent: { contractId: { in: contractIds }, status: 'APPLIED' } },
+        include: { employeeEvent: { select: { id: true, contractId: true, effectiveDate: true, createdAt: true } } },
+      }),
+    ]);
+    const positionIds = new Set(contracts.map((c) => c.positionId));
+    for (const v of annexValues) if (v.imputationTarget === 'CONTRACT_POSITION' && (v.newReferenceId ?? v.newValue)) positionIds.add((v.newReferenceId ?? v.newValue)!);
+    const positions = await db.position.findMany({ where: { id: { in: [...positionIds] } }, select: { id: true, departmentId: true } });
+    const departments = Object.fromEntries(positions.map((p) => [p.id, p.departmentId ?? null]));
+
+    for (const c of contracts) {
+      out.set(c.id, contractTimeline(
+        {
+          id: c.id, employeeId: c.employeeId, legalEntityId: c.legalEntityId, laborRegimeId: c.laborRegimeId,
+          contractTypeId: c.contractTypeId, staffCategoryId: c.staffCategoryId, positionId: c.positionId, costCenterId: c.costCenterId,
+          startDate: dayOf(c.startDate), endDate: c.endDate ? dayOf(c.endDate) : null,
+          baseSalary: c.baseSalary.toString(), weeklyHours: c.weeklyHours,
+        },
+        annexValues.filter((v) => v.contractAnnex?.contractId === c.id).map((v) => ({
+          id: v.id, annexId: v.contractAnnexId!, imputationTarget: v.imputationTarget!, newValue: v.newValue, newReferenceId: v.newReferenceId,
+          effectiveFrom: dayOf(v.effectiveFrom), effectiveTo: v.effectiveTo ? dayOf(v.effectiveTo) : null, createdAt: v.createdAt.getTime(),
+        })),
+        changes.filter((ch) => ch.employeeEvent.contractId === c.id).map((ch) => ({
+          eventId: ch.employeeEvent.id, changeId: ch.id, fieldCode: ch.fieldCode, newValue: ch.newValue, newReferenceId: ch.newReferenceId,
+          effectiveDate: dayOf(ch.employeeEvent.effectiveDate), createdAt: ch.employeeEvent.createdAt.getTime(),
+        })),
+        departments,
+      ));
+    }
+    return out;
+  }
+
+  /** Tramos de las clases PRE, SAL, BAN y TRI del colaborador. */
+  async employeeSegments(employeeId: string, db: Db = this.prisma): Promise<PlannedSegment[]> {
+    const subject: Subject = { employeeId, contractId: null, legalEntityId: null };
+    const [employee, afps, healths, accounts] = await Promise.all([
+      db.employee.findUnique({ where: { id: employeeId }, select: { id: true, rut: true } }),
+      db.employeeAfp.findMany({ where: { employeeId, status: { in: [...AFFILIATION_STATUSES] } } }),
+      db.healthAffiliation.findMany({ where: { employeeId, status: { in: [...AFFILIATION_STATUSES] } } }),
+      db.employeeBankAccount.findMany({ where: { employeeId, isPrimary: true, status: { in: [...AFFILIATION_STATUSES] } } }),
+    ]);
+    if (!employee) return [];
+    const range = (r: { effectiveFrom: Date; effectiveTo: Date | null }) => [dayOf(r.effectiveFrom), r.effectiveTo ? dayOf(r.effectiveTo) : null] as const;
+    const segs: PlannedSegment[] = [];
+    for (const a of afps) {
+      const [from, to] = range(a);
+      const p = prov('AFP_AFFILIATION', 'EmployeeAfp', a.id);
+      segs.push(...rowSegment('PRE.AFP', subject, from, to, { kind: 'ref', value: a.afpId }, p));
+      segs.push(...rowSegment('PRE.FONDO', subject, from, to, a.fundType && FUND_TYPES.has(a.fundType) ? { kind: 'text', value: a.fundType } : null, p));
+      segs.push(...rowSegment('PRE.TRABAJO_PESADO', subject, from, to, { kind: 'bool', value: a.heavyWork }, p));
+      segs.push(...rowSegment('PRE.FECHA_AFILIACION', subject, from, to, { kind: 'date', value: dayOf(a.affiliationDate) }, p));
+    }
+    for (const h of healths) {
+      const [from, to] = range(h);
+      const p = prov('HEALTH_AFFILIATION', 'HealthAffiliation', h.id);
+      segs.push(...rowSegment('SAL.INSTITUCION', subject, from, to, { kind: 'ref', value: h.healthInstitutionId }, p));
+      const uf = h.planUfValue ? canonicalNumber(h.planUfValue.toString()) : null;
+      segs.push(...rowSegment('SAL.PLAN_UF', subject, from, to, uf ? { kind: 'numeric', value: uf } : null, p));
+    }
+    for (const b of accounts) {
+      const [from, to] = range(b);
+      segs.push(...rowSegment('BAN.CUENTA_PAGO', subject, from, to, { kind: 'ref', value: b.id }, prov('BANK_ACCOUNT', 'EmployeeBankAccount', b.id)));
+    }
+    if (employee.rut?.trim()) {
+      segs.push(...rowSegment('TRI.RUT', subject, ORIGIN_OF_TIME, null, { kind: 'text', value: employee.rut.trim() }, prov('EMPLOYEE', 'Employee', employee.id)));
+    }
+    return segs;
+  }
+
+  /** Tramos de la clase EMP del empleador. */
+  async legalEntitySegments(legalEntityId: string, db: Db = this.prisma): Promise<PlannedSegment[]> {
+    const le = await db.legalEntity.findUnique({ where: { id: legalEntityId } });
+    if (!le) return [];
+    const subject: Subject = { employeeId: null, contractId: null, legalEntityId };
+    const from = dayOf(le.effectiveFrom);
+    const to = le.effectiveTo ? dayOf(le.effectiveTo) : null;
+    const p = prov('LEGAL_ENTITY', 'LegalEntity', le.id);
+    return [
+      ...rowSegment('EMP.RUT', subject, from, to, le.rut?.trim() ? { kind: 'text', value: le.rut.trim() } : null, p),
+      ...rowSegment('EMP.RAZON_SOCIAL', subject, from, to, le.legalName?.trim() ? { kind: 'text', value: le.legalName.trim() } : null, p),
+    ];
+  }
+
+  /**
+   * Sueldo base y jornada vigentes de cada contrato a una fecha (acotada a la
+   * vigencia del contrato), considerando anexos y eventos con fecha. Compatibilidad
+   * para pantallas y el cálculo vigente, que antes leían el contrato sobrescrito.
+   */
+  async contractTerms(contracts: Array<{ id: string; startDate: Date; endDate: Date | null }>, on: Day, db: Db = this.prisma): Promise<Map<string, ContractTerms>> {
+    const segments = await this.contractSegments(contracts.map((c) => c.id), db);
+    const out = new Map<string, ContractTerms>();
+    for (const c of contracts) {
+      const segs = segments.get(c.id) ?? [];
+      const day = clampToContract({ startDate: dayOf(c.startDate), endDate: c.endDate ? dayOf(c.endDate) : null }, on);
+      const salary = valueOn(segs, 'CTR.SUELDO_BASE', day);
+      const hours = valueOn(segs, 'CTR.JORNADA_SEMANAL', day);
+      out.set(c.id, {
+        on: day,
+        baseSalary: salary ? (salary.value.value as string) : null,
+        weeklyHours: hours ? Number(hours.value.value) : null,
+        baseSalarySource: salary?.origin ?? null,
+        weeklyHoursSource: hours?.origin ?? null,
+      });
+    }
+    return out;
+  }
+}

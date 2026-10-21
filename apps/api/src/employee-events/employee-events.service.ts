@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateEmployeeEventDto } from './dto/create-employee-event.dto.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
+import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
+import { canonicalNumber, dayOf, EVENT_CONTRACT_FIELDS } from '../payroll-data/timeline.js';
 
 const include = {
   employee: true,
@@ -9,6 +11,7 @@ const include = {
   eventReason: true,
   laborRegime: true,
   changes: true,
+  contract: { select: { id: true, contractNumber: true, staffCategoryId: true } },
 } as const;
 
 export interface EmployeeEventFilters {
@@ -23,7 +26,34 @@ export interface EmployeeEventFilters {
 
 @Injectable()
 export class EmployeeEventsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private payrollData: PayrollDataLoaderService,
+  ) {}
+
+  /**
+   * Contrato al que se aplica el evento: el indicado, o el único contrato activo
+   * del colaborador vigente a la fecha del evento. Con contratos simultáneos (D10,
+   * estamentos distintos) un cambio contractual exige indicar el contrato.
+   */
+  private async targetContract(dto: CreateEmployeeEventDto, contractual: boolean) {
+    if (dto.contractId) {
+      const c = await this.prisma.contract.findUnique({ where: { id: dto.contractId } });
+      if (!c || c.employeeId !== dto.employeeId) throw new BadRequestException('El contrato indicado no pertenece al colaborador');
+      return c;
+    }
+    const day = new Date(`${dayOf(new Date(dto.effectiveDate))}T00:00:00.000Z`);
+    const covering = await this.prisma.contract.findMany({
+      where: { employeeId: dto.employeeId, isActive: true, startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gte: day } }] },
+      orderBy: { startDate: 'desc' },
+    });
+    if (covering.length > 1 && contractual) {
+      throw new BadRequestException('El colaborador tiene más de un contrato vigente a esa fecha: indique a qué contrato se aplica el cambio');
+    }
+    if (covering.length) return covering[0];
+    if (contractual) throw new BadRequestException('El colaborador no tiene un contrato vigente a la fecha del cambio');
+    return this.prisma.contract.findFirst({ where: { employeeId: dto.employeeId, isActive: true }, orderBy: { startDate: 'desc' } });
+  }
 
   async create(dto: CreateEmployeeEventDto, actingUserEmail?: string) {
     const employee = await this.prisma.employee.findUnique({ where: { id: dto.employeeId } });
@@ -37,10 +67,18 @@ export class EmployeeEventsService {
       throw new BadRequestException('El motivo seleccionado no corresponde al evento elegido');
     }
 
-    const currentContract = await this.prisma.contract.findFirst({
-      where: { employeeId: dto.employeeId, isActive: true },
-      orderBy: { startDate: 'desc' },
-    });
+    // Un cambio de régimen jurídico es un nuevo contrato (D3/D10), no un evento que
+    // reescriba el contrato vigente.
+    if (dto.changes?.some((c) => c.fieldCode === 'LABOR_REGIME')) {
+      throw new BadRequestException('Un cambio de régimen jurídico requiere un nuevo contrato; no se aplica como evento sobre el contrato vigente');
+    }
+    const contractual = (dto.changes ?? []).filter((c) => c.fieldCode in EVENT_CONTRACT_FIELDS);
+    for (const c of contractual) {
+      const n = canonicalNumber(c.newValue);
+      const valid = n !== null && !n.startsWith('-') && (c.fieldCode !== 'WEEKLY_HOURS' || (!n.includes('.') && Number(n) >= 1 && Number(n) <= 168));
+      if (!valid) throw new BadRequestException(c.fieldCode === 'WEEKLY_HOURS' ? 'Las horas semanales deben ser un entero entre 1 y 168' : 'El sueldo base debe ser un número no negativo');
+    }
+    const currentContract = await this.targetContract(dto, contractual.length > 0);
 
     const sequenceNumber = (await this.prisma.employeeEvent.count({ where: { employeeId: dto.employeeId } })) + 1;
     const retroactive = await this.isRetroactive(dto.effectiveDate);
@@ -57,6 +95,7 @@ export class EmployeeEventsService {
             description: dto.description,
             documentReference: dto.documentReference,
             laborRegimeId: currentContract?.laborRegimeId ?? null,
+            contractId: currentContract?.id ?? null,
             payrollRelevant: eventType.payrollRelevant,
             retroactive,
             createdBy: actingUserEmail,
@@ -65,32 +104,11 @@ export class EmployeeEventsService {
           include,
         });
 
-        // Los únicos campos que hoy tienen un lugar natural fuera del historial
-        // (sueldo base, horas semanales y régimen jurídico viven en Contract) se
-        // aplican de inmediato sobre el contrato activo del colaborador. Cambios
-        // estructurales (centro de costo, posición) quedan sólo en el historial:
-        // Position es un catálogo compartido y su reasignación real sigue
-        // haciéndose creando un nuevo Contract, no editando este movimiento.
-        if (currentContract && dto.changes?.length) {
-          const contractData: Record<string, unknown> = {};
-          for (const change of dto.changes) {
-            if (change.fieldCode === 'BASE_SALARY' && change.newValue != null) {
-              const n = Number(change.newValue);
-              if (!Number.isNaN(n)) contractData.baseSalary = n;
-            }
-            if (change.fieldCode === 'WEEKLY_HOURS' && change.newValue != null) {
-              const n = Number(change.newValue);
-              if (!Number.isNaN(n)) contractData.weeklyHours = n;
-            }
-            if (change.fieldCode === 'LABOR_REGIME' && change.newReferenceId) {
-              contractData.laborRegimeId = change.newReferenceId;
-            }
-          }
-          if (Object.keys(contractData).length > 0) {
-            await tx.contract.update({ where: { id: currentContract.id }, data: contractData });
-          }
-        }
-
+        // B4: los cambios contractuales (sueldo base, jornada) ya no sobrescriben el
+        // Contrato. Rigen desde la fecha efectiva del evento como información con
+        // vigencia en las Clases de Datos (CTR), conservando el valor anterior y su
+        // historia; anular el evento restituye el valor previo.
+        await this.payrollData.syncEmployee(tx, dto.employeeId, { loadBatch: `EVENT-${event.id}`, user: actingUserEmail });
         return event;
       });
     } catch (err) {
@@ -132,9 +150,17 @@ export class EmployeeEventsService {
     return event;
   }
 
-  async cancel(id: string) {
+  async cancel(id: string, actingUserEmail?: string) {
     const event = await this.findOne(id);
     if (event.status === 'CANCELLED') return event;
-    return this.prisma.employeeEvent.update({ where: { id }, data: { status: 'CANCELLED' }, include });
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const cancelled = await tx.employeeEvent.update({ where: { id }, data: { status: 'CANCELLED' }, include });
+        await this.payrollData.syncEmployee(tx, event.employeeId, { loadBatch: `EVENT-CANCEL-${id}`, user: actingUserEmail });
+        return cancelled;
+      });
+    } catch (err) {
+      rethrowAsHttpError(err);
+    }
   }
 }

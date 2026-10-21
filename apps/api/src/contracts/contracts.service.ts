@@ -5,7 +5,9 @@ import { CreateContractDto } from './dto/create-contract.dto.js';
 import { UpdateContractDto } from './dto/update-contract.dto.js';
 import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prisma-error.util.js';
 import { GeneratedDocumentsService } from '../contract-documents/generated-documents.service.js';
-import { contractValidity, dayOf } from './agreement-validity.js';
+import { contractValidity, dayOf, todayDay } from './agreement-validity.js';
+import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
+import { PayrollDataSourcesService } from '../payroll-data/payroll-data-sources.service.js';
 import { findOverlappingContract, type ContractPeriod } from './contract-overlap.js';
 import { ContractDocumentDto } from './dto/contract-document.dto.js';
 
@@ -38,7 +40,19 @@ export class ContractsService {
   constructor(
     private prisma: PrismaService,
     private documents: GeneratedDocumentsService,
+    private payrollData: PayrollDataLoaderService,
+    private payrollDataSources: PayrollDataSourcesService,
   ) {}
+
+  /**
+   * Sueldo base y jornada vigentes hoy (o al inicio/término si el contrato aún no
+   * rige o ya terminó), con anexos y eventos con fecha. Los campos baseSalary y
+   * weeklyHours del contrato son los valores pactados al origen y no se reescriben.
+   */
+  private async withEffectiveTerms<T extends { id: string; startDate: Date; endDate: Date | null }>(contracts: T[]) {
+    const terms = await this.payrollDataSources.contractTerms(contracts, todayDay());
+    return contracts.map((c) => ({ ...c, effectiveTerms: terms.get(c.id) ?? null }));
+  }
 
   /**
    * Reglas del acuerdo contractual: Centro de Costo obligatorio y activo;
@@ -137,6 +151,7 @@ export class ContractsService {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertNoOverlap(tx, { ...dto, endDate: dto.endDate ?? null, isActive });
         const created = await tx.contract.create({ data: dto, include });
+        await this.payrollData.syncEmployee(tx, created.employeeId, { loadBatch: `CONTRACT-${created.id}` });
         return withValidity(created);
       });
     } catch (err) {
@@ -151,13 +166,13 @@ export class ContractsService {
       include,
       orderBy: [{ startDate: 'desc' }, { sequenceNumber: 'desc' }],
     });
-    return contracts.map(withValidity);
+    return this.withEffectiveTerms(contracts.map(withValidity));
   }
 
   async findOne(id: string) {
     const contract = await this.prisma.contract.findUnique({ where: { id }, include });
     if (!contract) throw new NotFoundException('Contrato no encontrado');
-    return withValidity(contract);
+    return (await this.withEffectiveTerms([withValidity(contract)]))[0];
   }
 
   async update(id: string, dto: UpdateContractDto) {
@@ -199,6 +214,12 @@ export class ContractsService {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertNoOverlap(tx, next);
         const updated = await tx.contract.update({ where: { id }, data: dto, include });
+        // Si el contrato cambió de colaborador, primero se concilia el anterior
+        // (sus antecedentes de este contrato quedan superados).
+        if (updated.employeeId !== current.employeeId) {
+          await this.payrollData.syncEmployee(tx, current.employeeId, { loadBatch: `CONTRACT-${id}` });
+        }
+        await this.payrollData.syncEmployee(tx, updated.employeeId, { loadBatch: `CONTRACT-${id}` });
         return withValidity(updated);
       });
     } catch (err) {
@@ -209,7 +230,12 @@ export class ContractsService {
   async remove(id: string) {
     await this.findOne(id);
     try {
-      return await this.prisma.contract.delete({ where: { id } });
+      // Un contrato eliminable (sin liquidaciones ni otros registros) arrastra sus
+      // antecedentes de nómina derivados; si la eliminación falla, nada cambia.
+      return await this.prisma.$transaction(async (tx) => {
+        await this.payrollData.purgeDerived(tx, { contractId: id });
+        return tx.contract.delete({ where: { id } });
+      });
     } catch (err) {
       rethrowDeleteConflict(err, 'No se puede eliminar: el contrato tiene registros asociados');
     }
