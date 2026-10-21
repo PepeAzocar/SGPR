@@ -5,6 +5,7 @@ export enum PayrollRunScopeDto {
   AREA = 'AREA',
   COST_CENTER = 'COST_CENTER',
   EMPLOYEE = 'EMPLOYEE',
+  STAFF_CATEGORY = 'STAFF_CATEGORY',
 }
 
 export enum PayrollRunTypeDto {

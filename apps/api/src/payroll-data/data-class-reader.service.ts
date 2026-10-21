@@ -150,6 +150,54 @@ export class DataClassReader {
   }
 
   /**
+   * Población de un proceso (B6): contratos cuyo empleador y régimen (CTR.EMPLEADOR,
+   * CTR.REGIMEN) rigen en algún día de [from, to], según lo conocido al corte. Devuelve
+   * el tramo vigente de cada contrato dentro del rango (para leer sus antecedentes).
+   */
+  async contractsInScope(params: { legalEntityId: string; laborRegimeId: string; from: Day; to: Day; asOf?: Date }) {
+    const overlap = (code: string, refId: string) => this.prisma.payrollDataRecord.findMany({
+      where: {
+        AND: [
+          { dataItem: { code }, refId, contractId: { not: null }, validFrom: { lte: dateOf(params.to) } },
+          { OR: [{ validTo: null }, { validTo: { gte: dateOf(params.from) } }] },
+          this.knownAt(params.asOf),
+        ],
+      },
+      select: { contractId: true, employeeId: true, validFrom: true, validTo: true },
+    });
+    const [byEntity, byRegime] = await Promise.all([overlap('CTR.EMPLEADOR', params.legalEntityId), overlap('CTR.REGIMEN', params.laborRegimeId)]);
+    const regimeIds = new Set(byRegime.map((r) => r.contractId));
+    const out = new Map<string, { contractId: string; employeeId: string; from: Day; to: Day }>();
+    for (const r of byEntity) {
+      if (!regimeIds.has(r.contractId)) continue;
+      const from = dayOf(r.validFrom) > params.from ? dayOf(r.validFrom) : params.from;
+      const to = r.validTo && dayOf(r.validTo) < params.to ? dayOf(r.validTo) : params.to;
+      out.set(r.contractId!, { contractId: r.contractId!, employeeId: r.employeeId!, from, to });
+    }
+    return [...out.values()];
+  }
+
+  /** Antecedentes comunes de un contrato a una fecha (solo el contrato, sin el colaborador). */
+  async contractValues(contractId: string, on: Day, asOf?: Date): Promise<Record<string, DataReading>> {
+    const day = dateOf(on);
+    const rows = await this.prisma.payrollDataRecord.findMany({
+      where: { AND: [{ contractId, validFrom: { lte: day } }, { OR: [{ validTo: null }, { validTo: { gte: day } }] }, this.knownAt(asOf)] },
+      include: { dataItem: { select: { code: true } } },
+    });
+    return Object.fromEntries(rows.map((r) => [r.dataItem.code, this.reading(r.dataItem.code, r)]));
+  }
+
+  /** Antecedentes propios del colaborador (sin contrato ni instancias) a una fecha. */
+  async employeeValues(employeeId: string, on: Day, asOf?: Date): Promise<Record<string, DataReading>> {
+    const day = dateOf(on);
+    const rows = await this.prisma.payrollDataRecord.findMany({
+      where: { AND: [{ employeeId, contractId: null, instanceKey: null, validFrom: { lte: day } }, { OR: [{ validTo: null }, { validTo: { gte: day } }] }, this.knownAt(asOf)] },
+      include: { dataItem: { select: { code: true } } },
+    });
+    return Object.fromEntries(rows.map((r) => [r.dataItem.code, this.reading(r.dataItem.code, r)]));
+  }
+
+  /**
    * Instante de corte de un proceso: el último cálculo registrado o, en su defecto,
    * el cierre. Leer con este `asOf` reproduce lo que la nómina conoció, aunque
    * después se integren novedades retroactivas.

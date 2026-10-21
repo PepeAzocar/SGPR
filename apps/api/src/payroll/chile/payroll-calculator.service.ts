@@ -17,6 +17,8 @@ export interface ChileCalculationInput {
   // Código del catálogo ContractType (ej. 'INDEFINIDO', 'PLAZO_FIJO'), no un enum fijo.
   contractType: string;
   afpWorkerRatePct: number;
+  /** D8: la gratificación solo se aplica con modalidad pactada (por omisión, comportamiento previo). */
+  applyGratification?: boolean;
   isFonasa: boolean;
   isapreMonthlyPlanClp: number | null;
   indicators: {
@@ -56,7 +58,7 @@ export class PayrollCalculatorService {
     // con tope mensual de 4.75 ingresos mínimos / 12.
     const preGratificationTaxable = input.baseSalary + input.otherTaxableEarnings;
     const gratificacionCap = (4.75 * indicators.minWage) / 12;
-    const gratificacionLegal = Math.min(preGratificationTaxable * 0.25, gratificacionCap);
+    const gratificacionLegal = input.applyGratification === false ? 0 : Math.min(preGratificationTaxable * 0.25, gratificacionCap);
 
     const taxableEarnings = preGratificationTaxable + gratificacionLegal;
     const totalEarnings = taxableEarnings + input.nonTaxableEarnings;

@@ -491,6 +491,7 @@ model Contract {
   payrollRunItems      PayrollRunItem[]
   employeeEvents       EmployeeEvent[]
   payrollDataRecords   PayrollDataRecord[]
+  payrollResultContracts PayrollResultContract[]
 
   @@unique([legalEntityId, contractNumber])
 }
@@ -889,6 +890,7 @@ model PayrollProcess {
   events            PayrollProcessEvent[]
   results           PayrollResult[]
   integrationRetroactivities IntegrationRetroactivity[]
+  runs              PayrollRun[]
 
   @@index([payrollPeriodId, legalEntityId, laborRegimeId])
 }
@@ -1214,6 +1216,10 @@ model PayrollRun {
   selectedCount     Int              @default(0)
   calculatedCount   Int              @default(0)
   inconsistentCount Int              @default(0)
+  /// B6: proceso de nómina calculado y corte de lectura de las Clases de Datos.
+  processId         String?
+  process           PayrollProcess?  @relation(fields: [processId], references: [id], onDelete: Restrict)
+  dataAsOf          DateTime?
   results           PayrollResult[]
   parent            PayrollRun?      @relation("RunToParent", fields: [parentRunId], references: [id])
   children          PayrollRun[]     @relation("RunToParent")
@@ -1275,6 +1281,10 @@ model PayrollResult {
   differenceAmount     Decimal?                 @db.Decimal(18, 2)
   status               PayrollResultStatus      @default(CALCULATED)
   isCurrent            Boolean                  @default(true)
+  /// B6: instante de corte con que se leyeron las Clases de Datos (reproducibilidad).
+  dataAsOf             DateTime?
+  /// B6: contratos consolidados en esta liquidación (estamentos distintos, mismo proceso).
+  contracts            PayrollResultContract[]
   createdBy            String?                  @db.VarChar(150)
   createdAt            DateTime                 @default(now())
   contract             Contract                 @relation(fields: [contractId], references: [id])
@@ -1309,9 +1319,34 @@ model PayrollResultDetail {
   employerCost        Boolean              @default(false)
   origin              PayrollDetailOrigin?
   sourceRecordId      String?
+  /// B6: contrato del que proviene la línea (NULL en líneas calculadas sobre el total del colaborador).
+  contractId          String?
   createdAt           DateTime             @default(now())
   concept             PayrollConcept       @relation(fields: [conceptId], references: [id])
   payrollResult       PayrollResult        @relation(fields: [payrollResultId], references: [id], onDelete: Cascade)
+}
+
+/// B6: contrato consolidado en una liquidación, con sus antecedentes al corte.
+model PayrollResultContract {
+  id              String        @id @default(cuid())
+  payrollResultId String
+  contractId      String
+  staffCategoryId String?
+  costCenterId    String?
+  departmentId    String?
+  positionId      String?
+  contractTypeId  String?
+  baseSalary      Decimal       @db.Decimal(18, 2)
+  weeklyHours     Decimal?      @db.Decimal(8, 2)
+  validFrom       DateTime
+  validTo         DateTime?
+  isPrimary       Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  payrollResult   PayrollResult @relation(fields: [payrollResultId], references: [id], onDelete: Cascade)
+  contract        Contract      @relation(fields: [contractId], references: [id], onDelete: Restrict)
+
+  @@unique([payrollResultId, contractId])
+  @@index([contractId])
 }
 
 model PayrollResultEmployment {
@@ -2905,12 +2940,14 @@ enum PayrollRunScope {
   AREA
   COST_CENTER
   EMPLOYEE
+  STAFF_CATEGORY
 }
 
 enum PayrollRunItemStatus {
   PENDING
   CALCULATED
   INCONSISTENT
+  NOT_CALCULATED
 }
 
 enum PayrollResultStatus {

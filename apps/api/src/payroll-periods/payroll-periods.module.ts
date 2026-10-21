@@ -1,4 +1,4 @@
-import { PayrollDataModule } from '../payroll-data/payroll-data.module.js';
+import { PayrollRunModule } from '../payroll-run/payroll-run.module.js';
 import { Module } from '@nestjs/common';
 import { PayrollPeriodsService } from './payroll-periods.service.js';
 import { PayrollPeriodsController } from './payroll-periods.controller.js';
@@ -7,7 +7,7 @@ import { LegalParametersModule } from '../legal-parameters/legal-parameters.modu
 import { PayrollCalendarModule } from '../payroll-calendar/payroll-calendar.module.js';
 
 @Module({
-  imports: [PayrollModule, LegalParametersModule, PayrollCalendarModule, PayrollDataModule],
+  imports: [PayrollModule, LegalParametersModule, PayrollCalendarModule, PayrollRunModule],
   controllers: [PayrollPeriodsController],
   providers: [PayrollPeriodsService],
 })

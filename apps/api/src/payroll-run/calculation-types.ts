@@ -1,0 +1,85 @@
+import { Prisma } from '../generated/prisma/client.js';
+import type { PayrollDetailOrigin } from '../generated/prisma/enums.js';
+import type { DataReading } from '../payroll-data/data-class-reader.service.js';
+import type { Day } from '../payroll-data/timeline.js';
+
+export const Dec = Prisma.Decimal;
+export type Decimal = Prisma.Decimal;
+
+/** Contrato del colaborador dentro del proceso, con sus antecedentes al último día vigente del período. */
+export interface CalcContract {
+  contractId: string;
+  from: Day;
+  to: Day;
+  values: Record<string, DataReading>;
+}
+
+/** Contexto de cálculo de UN colaborador en UN proceso (sus contratos se consolidan). */
+export interface CalcContext {
+  process: { id: string; legalEntityId: string; laborRegimeId: string; type: 'REGULAR' | 'CORRECTION' };
+  laborRegime: { code: string; engineRegime: string | null };
+  period: { payrollPeriodId: string; year: number; month: number; start: Day; end: Day };
+  employeeId: string;
+  contracts: CalcContract[];
+  employee: Record<string, DataReading>;
+  /** Corte de lectura de las Clases de Datos. */
+  asOf: Date;
+}
+
+export interface OutLine {
+  conceptCode: string;
+  /** Para conceptos de imputaciones (HAB/DES) el concepto ya viene identificado. */
+  conceptId?: string;
+  amount: Decimal;
+  contractId: string | null;
+  origin: PayrollDetailOrigin;
+  sourceRecordId?: string | null;
+  taxable?: boolean;
+  pensionable?: boolean;
+  healthTaxable?: boolean;
+  unemploymentTaxable?: boolean;
+  incomeTaxable?: boolean;
+}
+
+export interface Totals {
+  totalEarnings: Decimal;
+  taxableEarnings: Decimal;
+  nonTaxableEarnings: Decimal;
+  totalDeductions: Decimal;
+  totalLegalDeductions: Decimal;
+  totalOtherDeductions: Decimal;
+  totalTaxable: Decimal;
+  totalPensionable: Decimal;
+  totalHealthBase: Decimal;
+  netAmount: Decimal;
+}
+
+export interface ContractSnapshot {
+  contractId: string;
+  isPrimary: boolean;
+  staffCategoryId: string | null;
+  costCenterId: string | null;
+  departmentId: string | null;
+  positionId: string | null;
+  contractTypeId: string | null;
+  baseSalary: Decimal;
+  weeklyHours: Decimal | null;
+  from: Day;
+  to: Day;
+}
+
+export type Outcome =
+  | { kind: 'CALCULATED'; lines: OutLine[]; totals: Totals; contracts: ContractSnapshot[]; trace: Prisma.InputJsonValue }
+  | { kind: 'NOT_CALCULATED'; code: string; message: string }
+  | { kind: 'ERROR'; code: string; message: string };
+
+/** Paso de cálculo de un colaborador: B6 lo orquesta; C1 lo implementa con el motor. */
+export interface EmployeeCalculator {
+  calculate(ctx: CalcContext): Promise<Outcome>;
+}
+
+export const EMPLOYEE_CALCULATOR = Symbol('EMPLOYEE_CALCULATOR');
+
+export const ref = (v: Record<string, DataReading>, code: string) => (v[code]?.value.kind === 'ref' ? (v[code].value.value as string) : null);
+export const num = (v: Record<string, DataReading>, code: string) => (v[code]?.value.kind === 'numeric' ? new Dec(v[code].value.value as string) : null);
+export const text = (v: Record<string, DataReading>, code: string) => (v[code]?.value.kind === 'text' ? (v[code].value.value as string) : null);
