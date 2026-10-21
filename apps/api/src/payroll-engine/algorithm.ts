@@ -19,6 +19,8 @@ export interface EngineState {
   contracts: ContractSnapshot[];
   /** Valores intermedios nombrados (p. ej. BASE_IMPONIBLE) para algoritmos dependientes. */
   values: Map<string, Decimal>;
+  /** Antecedentes de texto derivados (p. ej. tipo de contrato) para algoritmos dependientes. */
+  info: Map<string, string>;
   totals: Totals | null;
   notes: string[];
 }

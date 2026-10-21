@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { PayrollGateService } from './payroll-gate.service.js';
 import { canTransition, dayOf, STATUS_LABELS, type ProcessStatus } from './gates.js';
+import { assertNoBlockedResults } from '../payroll-run/blocks.js';
 import { CreateRegularProcessDto, TransitionProcessDto } from './dto/payroll-calendar.dto.js';
 
 const include = {
@@ -151,6 +152,7 @@ export class PayrollProcessesService {
     if (p.type !== 'REGULAR') throw new BadRequestException('Las correcciones se cierran en su propio flujo (B7)');
     const { gates } = await this.gate.gatesOf(p);
     this.gate.assertGate(gates, 'close', 'Cierre definitivo');
+    await assertNoBlockedResults(this.prisma, id, 'Cierre definitivo');
     await guarded(() =>
       this.prisma.$transaction(async (tx) => {
         const locked = await tx.$queryRaw<Array<{ status: string; activeRunId: string | null }>>`SELECT "status", "activeRunId" FROM "PayrollProcess" WHERE "id" = ${id} FOR UPDATE`;

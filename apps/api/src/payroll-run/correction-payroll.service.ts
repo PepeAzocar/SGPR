@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
 import { RegularPayrollService } from './regular-payroll.service.js';
 import { ensureSystemConcepts } from './system-concepts.js';
+import { assertNoBlockedResults } from './blocks.js';
 import { diffLines, diffTotals, sumTotals, zeroTotals, type PriorLine } from './correction-diff.js';
 import type { Outcome } from './calculation-types.js';
 import type { EmployeeOutcome } from './regular-payroll.service.js';
@@ -39,7 +40,7 @@ export class CorrectionPayrollService {
     const open = earlier.find((c) => !['APPROVED', 'CLOSED'].includes(c.process!.status));
     if (open) throw new ConflictException(`la corrección anterior N° ${open.process?.correctionNumber} del colaborador aún no está aprobada`);
     const results = [...(regularResult ? [regularResult] : []), ...earlier];
-    const lines: PriorLine[] = results.flatMap((r) => r.details.map((d) => ({ conceptCode: d.conceptCode, conceptId: d.conceptId, contractId: d.contractId, amount: new Prisma.Decimal(d.amount.toString()) })));
+    const lines: PriorLine[] = results.flatMap((r) => r.details.map((d) => ({ conceptCode: d.conceptCode, conceptId: d.conceptId, contractId: d.contractId, amount: new Prisma.Decimal(d.amount.toString()), employerCost: d.employerCost })));
     return { regularResult, results, lines, totals: sumTotals(results) };
   }
 
@@ -82,6 +83,8 @@ export class CorrectionPayrollService {
             outcome = {
               kind: 'CALCULATED', lines, totals,
               contracts: calc?.contracts ?? [],
+              employerCost: lines.filter((l) => l.employerCost).reduce((s, l) => s.plus(l.amount), new Prisma.Decimal(0)),
+              blocks: calc?.blocks,
               trace: { mode: 'DIFFERENCE', regularResultId: parentResultId, priorResultIds: p.results.map((r) => r.id), retroactivityIds: pending.filter((x) => x.employeeId === employeeId).map((x) => x.id), shouldTrace: (calc?.trace ?? null) as Prisma.InputJsonValue },
             };
           }
@@ -146,6 +149,7 @@ export class CorrectionPayrollService {
     const process = await this.prisma.payrollProcess.findUnique({ where: { id: correctionId } });
     if (!process || process.type !== 'CORRECTION' || !process.regularProcessId) throw new BadRequestException('El proceso no es una nómina de corrección');
     if (process.status !== 'APPROVED') throw new ConflictException('Solo se cierra una corrección aprobada');
+    await assertNoBlockedResults(this.prisma, correctionId, 'Cierre de la corrección');
     await this.prisma.$transaction(async (tx) => {
       const [locked] = await tx.$queryRaw<Array<{ status: string; activeRunId: string | null }>>`SELECT "status"::text AS "status", "activeRunId" FROM "PayrollProcess" WHERE "id" = ${correctionId} FOR UPDATE`;
       if (locked.status !== 'APPROVED' || locked.activeRunId) throw new ConflictException('La corrección cambió de estado; vuelva a intentarlo');

@@ -351,6 +351,8 @@ export interface Contract {
   _count?: { annexes: number };
   /** Vigencia calculada por el backend a partir de las fechas. */
   validity?: AgreementValidity;
+  /** C2 (D8): modalidad de gratificación pactada. */
+  gratificationMode?: 'ART_47' | 'ART_50' | null;
   /** B4: sueldo base y jornada vigentes hoy (contrato + anexos + eventos con fecha). */
   effectiveTerms?: ContractEffectiveTerms | null;
 }

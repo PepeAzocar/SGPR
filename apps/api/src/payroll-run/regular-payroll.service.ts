@@ -163,6 +163,9 @@ export class RegularPayrollService {
         previousNetAmount: args.previousNet ?? previous?.netAmount ?? null,
         differenceAmount: args.mode === 'DIFFERENCE' ? t.netAmount : previous ? t.netAmount.minus(previous.netAmount) : null,
         status: 'CALCULATED', isCurrent: true, createdBy: args.user,
+        totalEmployerCost: outcome.employerCost ?? 0,
+        isBlocked: (outcome.blocks?.length ?? 0) > 0,
+        calculationBlocks: outcome.blocks?.length ? outcome.blocks : undefined,
         details: {
           create: outcome.lines.map((l, i) => {
             const concept = l.conceptId ? byId.get(l.conceptId)! : conceptIds.get(l.conceptCode)!;
@@ -171,7 +174,7 @@ export class RegularPayrollService {
               conceptId: concept.id, conceptCode: concept.code, conceptName: concept.name, conceptType: concept.type, sequence: (i + 1) * 10,
               amount: l.amount, taxable: l.taxable ?? false, pensionable: l.pensionable ?? false, healthTaxable: l.healthTaxable ?? false,
               unemploymentTaxable: l.unemploymentTaxable ?? false, incomeTaxable: l.incomeTaxable ?? false, origin: l.origin,
-              sourceRecordId: l.sourceRecordId ?? null, contractId: l.contractId,
+              sourceRecordId: l.sourceRecordId ?? null, contractId: l.contractId, employerCost: l.employerCost ?? false,
             };
           }),
         },

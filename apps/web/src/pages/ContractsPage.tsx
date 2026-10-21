@@ -307,6 +307,7 @@ const emptyForm = {
   costCenterId: '',
   matrixId: '',
   eventReasonId: '',
+  gratificationMode: '',
 };
 
 function contractToForm(c: Contract): typeof emptyForm {
@@ -327,6 +328,7 @@ function contractToForm(c: Contract): typeof emptyForm {
     costCenterId: c.costCenterId ?? '',
     matrixId: c.matrixId ?? '',
     eventReasonId: c.eventReasonId ?? '',
+    gratificationMode: c.gratificationMode ?? '',
   };
 }
 
@@ -481,6 +483,7 @@ export function ContractsPage() {
       costCenterId: form.costCenterId,
       matrixId: matrixLocked ? undefined : form.matrixId || undefined,
       eventReasonId: form.eventReasonId || undefined,
+      gratificationMode: form.gratificationMode || null,
     };
     try {
       let created: Contract | null = null;
@@ -759,6 +762,14 @@ export function ContractsPage() {
               disabled={readOnly}
               onChange={(e) => setForm({ ...form, weeklyHours: e.target.value })}
             />
+          </label>
+          <label>
+            Modalidad de gratificación
+            <select value={form.gratificationMode} disabled={readOnly} onChange={(e) => setForm({ ...form, gratificationMode: e.target.value })}>
+              <option value="">No configurada (no se calcula)</option>
+              <option value="ART_50">Art. 50 — 25 % mensual con tope 4,75 IMM</option>
+              <option value="ART_47">Art. 47 — 30 % de la utilidad (anual)</option>
+            </select>
           </label>
           <label>
             Secuencia

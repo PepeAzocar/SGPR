@@ -1,17 +1,26 @@
 /**
- * Ruta del Código del Trabajo (C1). Algoritmos registrados mientras CT-01..CT-10 se
- * implementan en C2:
- *  - CORE-ANTECEDENTES: antecedentes del colaborador desde Clases de Datos (sueldo base
- *    por contrato consolidado, imputaciones aprobadas HAB/DES, previsión y salud).
- *  - CT-TRANSITORIO: calculador vigente SIN cambios de fórmulas (gratificación según D8,
- *    AFP, salud, AFC, impuesto único); declarado transitorio en la traza.
- *  - CORE-TOTALES: totales y líquido en Decimal, incluidos los descuentos variables.
+ * Ruta del Código del Trabajo (C2): algoritmos legales CT-01..CT-10 sobre antecedentes
+ * de Clases de Datos y parámetros de LegalParameter (nunca valores supuestos: un
+ * parámetro obligatorio faltante bloquea el definitivo con su motivo). Decimal exacto
+ * y redondeo a pesos por concepto.
+ *
+ *  CORE-ANTECEDENTES  contratos consolidados, imputaciones HAB/DES, previsión y salud
+ *  CT-01  Sueldo devengado: prorrateo por tramos de vigencia (mes comercial de 30 días)
+ *  CT-02  Gratificación según modalidad contractual (art. 50 mensual con tope; art. 47 anual)
+ *  CT-03  Remuneración imponible y tributable, topes AFP/salud y AFC
+ *  CT-04  AFP: cotización obligatoria y comisión de la AFP, sobre el imponible topado
+ *  CT-05  Salud: 7 % legal (Fonasa) o plan Isapre pactado (adicional sobre el 7 %)
+ *  CT-06  Seguro de cesantía según tipo de contrato y antigüedad (trabajador y empleador)
+ *  CT-07  APV régimen A y B, depósitos y ahorro voluntario con descuento por planilla
+ *  CT-08  Impuesto Único de Segunda Categoría
+ *  CT-09  Totales y remuneración líquida
+ *  CT-10  Cotizaciones de cargo del empleador: SIS, Ley 21.735, Ley 16.744 y SANNA
  */
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { DataClassReader } from '../payroll-data/data-class-reader.service.js';
-import type { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.service.js';
-import { Dec, num, ref, text, type OutLine } from '../payroll-run/calculation-types.js';
+import { Dec, num, ref, text, type Decimal, type OutLine } from '../payroll-run/calculation-types.js';
 import type { PayrollAlgorithm } from './algorithm.js';
+import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTax, peso, prorate } from './ct-rules.js';
 
 /** Error de datos de un colaborador (no técnico): queda como INCONSISTENTE en la ejecución. */
 export class CalculationDataError extends Error {
@@ -21,110 +30,325 @@ export class CalculationDataError extends Error {
 }
 
 const EARNING_FLAGS = { taxable: true, pensionable: true, healthTaxable: true, unemploymentTaxable: true, incomeTaxable: true };
+const pct = (base: Decimal, rate: Decimal) => peso(base.times(rate).dividedBy(100));
+const ZERO = () => new Dec(0);
+const isEarning = (l: OutLine, codes: Set<string>) => !l.employerCost && codes.has(l.conceptCode);
 
-export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader; calculator: PayrollCalculatorService }): PayrollAlgorithm[] {
+export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }): PayrollAlgorithm[] {
+  const CT = ['CODIGO_TRABAJO'];
+  const employer = (conceptCode: string, amount: Decimal, contractId: string | null = null): OutLine => ({ conceptCode, amount, contractId, origin: 'SYSTEM_CALCULATION', employerCost: true });
+  const legal = (conceptCode: string, amount: Decimal, contractId: string | null = null): OutLine => ({ conceptCode, amount, contractId, origin: 'SYSTEM_CALCULATION' });
+
   const antecedentes: PayrollAlgorithm = {
-    code: 'CORE-ANTECEDENTES', version: 1, regimes: ['CODIGO_TRABAJO'], dependsOn: [],
+    code: 'CORE-ANTECEDENTES', version: 2, regimes: CT, dependsOn: [],
     description: 'Antecedentes desde Clases de Datos: contratos consolidados, imputaciones aprobadas, previsión y salud',
     async run({ ctx, state }) {
+      const earningCodes = new Set<string>(['SUELDO_BASE', 'GRATIFICACION']);
       const contracts = [...ctx.contracts].sort((a, b) => (a.from === b.from ? (a.contractId < b.contractId ? -1 : 1) : a.from < b.from ? -1 : 1));
       const primary = contracts[0];
-      let base = new Dec(0), taxable = new Dec(0), nonTaxable = new Dec(0), other = new Dec(0);
       for (const c of contracts) {
         const salary = num(c.values, 'CTR.SUELDO_BASE');
         if (!salary) throw new CalculationDataError('CONTRACT_DATA', `El contrato ${c.contractId} no tiene sueldo base vigente en las Clases de Datos`);
-        base = base.plus(salary);
-        state.lines.push({ conceptCode: 'SUELDO_BASE', amount: salary, contractId: c.contractId, origin: 'CONTRACT', ...EARNING_FLAGS });
+        const typeId = ref(c.values, 'CTR.CALIDAD');
+        const type = typeId ? await deps.prisma.contractType.findUnique({ where: { id: typeId }, select: { code: true } }) : null;
+        state.info.set(`TIPO:${c.contractId}`, type?.code ?? '');
         state.contracts.push({
           contractId: c.contractId, isPrimary: c === primary, staffCategoryId: ref(c.values, 'CTR.ESTAMENTO'), costCenterId: ref(c.values, 'CTR.CENTRO_COSTO'),
-          departmentId: ref(c.values, 'CTR.AREA'), positionId: ref(c.values, 'CTR.POSICION'), contractTypeId: ref(c.values, 'CTR.CALIDAD'),
+          departmentId: ref(c.values, 'CTR.AREA'), positionId: ref(c.values, 'CTR.POSICION'), contractTypeId: typeId,
           baseSalary: salary, weeklyHours: num(c.values, 'CTR.JORNADA_SEMANAL'), from: c.from, to: c.to,
         });
-        for (const input of await deps.reader.payrollInputs({ contractId: c.contractId, payrollPeriodId: ctx.period.payrollPeriodId, kind: 'HAB' })) {
-          if (input.amount === null) throw new CalculationDataError('INPUT_NOT_VALUED', `La imputación ${input.id} (${input.concept.code}) está aprobada sin monto valorizado`);
-          const flags = [input.concept.pensionTaxable, input.concept.healthTaxable, input.concept.afcTaxable, input.concept.incomeTaxable];
-          const all = flags.every(Boolean);
-          if (!all && flags.some(Boolean)) throw new CalculationDataError('INPUT_MIXED', `El concepto ${input.concept.code} tiene imponibilidad mixta; requiere regla previsional explícita (C2)`);
-          const amount = new Dec(input.amount.toString());
-          if (all) taxable = taxable.plus(amount); else nonTaxable = nonTaxable.plus(amount);
-          state.lines.push({
-            conceptCode: input.concept.code, conceptId: input.concept.id, amount, contractId: c.contractId, origin: 'VARIABLE_MOVEMENT', sourceRecordId: input.id,
-            taxable: all, pensionable: input.concept.pensionTaxable, healthTaxable: input.concept.healthTaxable, unemploymentTaxable: input.concept.afcTaxable, incomeTaxable: input.concept.incomeTaxable,
-          });
-        }
-        for (const input of await deps.reader.payrollInputs({ contractId: c.contractId, payrollPeriodId: ctx.period.payrollPeriodId, kind: 'DES' })) {
-          if (input.amount === null) throw new CalculationDataError('INPUT_NOT_VALUED', `La imputación ${input.id} (${input.concept.code}) está aprobada sin monto valorizado`);
-          const amount = new Dec(input.amount.toString());
-          other = other.plus(amount);
-          state.lines.push({ conceptCode: input.concept.code, conceptId: input.concept.id, amount, contractId: c.contractId, origin: 'VARIABLE_MOVEMENT', sourceRecordId: input.id });
+        for (const kind of ['HAB', 'DES'] as const) {
+          for (const input of await deps.reader.payrollInputs({ contractId: c.contractId, payrollPeriodId: ctx.period.payrollPeriodId, kind })) {
+            if (input.amount === null) throw new CalculationDataError('INPUT_NOT_VALUED', `La imputación ${input.id} (${input.concept.code}) está aprobada sin monto valorizado`);
+            const amount = new Dec(input.amount.toString());
+            if (kind === 'HAB') earningCodes.add(input.concept.code);
+            state.lines.push({
+              conceptCode: input.concept.code, conceptId: input.concept.id, amount, contractId: c.contractId, origin: 'VARIABLE_MOVEMENT', sourceRecordId: input.id,
+              ...(kind === 'HAB' ? {
+                taxable: input.concept.incomeTaxable, pensionable: input.concept.pensionTaxable, healthTaxable: input.concept.healthTaxable,
+                unemploymentTaxable: input.concept.afcTaxable, incomeTaxable: input.concept.incomeTaxable,
+              } : {}),
+            });
+          }
         }
       }
       if (!ref(ctx.employee, 'PRE.AFP')) throw new CalculationDataError('AFP_MISSING', 'Sin afiliación AFP vigente en las Clases de Datos al cierre del período');
       if (!ref(ctx.employee, 'SAL.INSTITUCION')) throw new CalculationDataError('HEALTH_MISSING', 'Sin afiliación de salud vigente en las Clases de Datos al cierre del período');
-      state.values.set('BASE_CONTRATOS', base);
-      state.values.set('HABERES_IMPONIBLES', taxable);
-      state.values.set('HABERES_NO_IMPONIBLES', nonTaxable);
-      state.values.set('DESCUENTOS_VARIABLES', other);
+      state.info.set('EARNING_CODES', [...earningCodes].join(','));
     },
   };
 
-  const transitorio: PayrollAlgorithm = {
-    code: 'CT-TRANSITORIO', version: 1, regimes: ['CODIGO_TRABAJO'], dependsOn: ['CORE-ANTECEDENTES'], transitional: true,
-    description: 'Calculador vigente sin cambios de fórmulas (gratificación D8, AFP, salud, AFC, impuesto único). Reemplazo: CT-01..CT-10 en C2',
+  const ct01: PayrollAlgorithm = {
+    code: 'CT-01', version: 1, regimes: CT, dependsOn: ['CORE-ANTECEDENTES'],
+    description: 'Sueldo base devengado: prorrateo por tramos de vigencia del sueldo y del contrato (mes comercial de 30 días)',
+    async run({ ctx, state }) {
+      let maxDays = 0;
+      for (const c of ctx.contracts) {
+        const segments = await deps.reader.segments('CTR.SUELDO_BASE', { contractId: c.contractId }, c.from, c.to, ctx.asOf);
+        let days = 0;
+        for (const s of segments) {
+          const from = s.validFrom > c.from ? s.validFrom : c.from;
+          const to = s.validTo && s.validTo < c.to ? s.validTo : c.to;
+          const d = commercialDays(from, to);
+          if (d <= 0) continue;
+          days += d;
+          const monthly = new Dec(s.value.value as string);
+          state.lines.push({ conceptCode: 'SUELDO_BASE', amount: peso(prorate(monthly, d)), contractId: c.contractId, origin: 'CONTRACT', sourceRecordId: s.recordId, ...EARNING_FLAGS });
+          if (d < COMMERCIAL_MONTH_DAYS) state.notes.push(`Contrato ${c.contractId}: sueldo ${monthly.toFixed(0)} por ${d} días (${from} a ${to})`);
+        }
+        state.values.set(`DIAS:${c.contractId}`, new Dec(days));
+        maxDays = Math.max(maxDays, days);
+      }
+      state.values.set('DIAS_TRABAJADOS', new Dec(Math.min(maxDays, COMMERCIAL_MONTH_DAYS)));
+    },
+  };
+
+  const ct02: PayrollAlgorithm = {
+    code: 'CT-02', version: 1, regimes: CT, dependsOn: ['CT-01'],
+    description: 'Gratificación según la modalidad pactada (D8): art. 50 mensual (25 % con tope de 4,75 IMM anual); art. 47 se liquida anualmente',
     async run({ ctx, state, params }) {
       const primary = state.contracts.find((c) => c.isPrimary)!;
-      const primaryValues = ctx.contracts.find((c) => c.contractId === primary.contractId)!.values;
-      const contractType = primary.contractTypeId ? await deps.prisma.contractType.findUnique({ where: { id: primary.contractTypeId }, select: { code: true } }) : null;
-      const healthId = ref(ctx.employee, 'SAL.INSTITUCION')!;
-      const health = await deps.prisma.healthInstitution.findUnique({ where: { id: healthId }, select: { type: true } });
-      const { start, end } = ctx.period;
-      const [uf, utm, minWage, cap, afpMandatory, commission, table] = await Promise.all([
-        params.number('UF', end), params.number('UTM', start), params.number('IMM_GENERAL', end), params.number('TOPE_IMPONIBLE_AFP_SALUD_UF', end),
-        params.number('AFP_COTIZACION_OBLIGATORIA_PCT', end), params.number('AFP_COMISION_PCT', end, ref(ctx.employee, 'PRE.AFP')), params.taxTable(start),
+      const mode = text(ctx.contracts.find((c) => c.contractId === primary.contractId)!.values, 'CTR.GRATIF_MODALIDAD');
+      if (mode !== 'ART_50') {
+        state.notes.push(mode === 'ART_47' ? 'Gratificación art. 47: se determina con la utilidad líquida del ejercicio (anual); sin anticipo mensual pactado' : 'Gratificación no calculada: modalidad no configurada en el contrato (D8)');
+        return;
+      }
+      const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
+      const base = state.lines.filter((l) => isEarning(l, codes) && l.pensionable).reduce((s, l) => s.plus(l.amount), ZERO());
+      const [rate, topImm, imm] = await Promise.all([
+        params.required('GRATIF_ART50_PCT', ctx.period.end, 'Gratificación art. 50'),
+        params.required('GRATIF_ART50_TOPE_IMM', ctx.period.end, 'Gratificación art. 50'),
+        params.required('IMM_GENERAL', ctx.period.end, 'Gratificación art. 50 (tope)'),
       ]);
-      const planUf = num(ctx.employee, 'SAL.PLAN_UF');
-      const gratification = text(primaryValues, 'CTR.GRATIF_MODALIDAD');
-      // Frontera con el calculador vigente (number); fuera de él todo es Decimal.
-      const calc = deps.calculator.calculate({
-        baseSalary: state.values.get('BASE_CONTRATOS')!.toNumber(),
-        otherTaxableEarnings: state.values.get('HABERES_IMPONIBLES')!.toNumber(),
-        nonTaxableEarnings: state.values.get('HABERES_NO_IMPONIBLES')!.toNumber(),
-        contractType: contractType?.code ?? '',
-        afpWorkerRatePct: afpMandatory.plus(commission).toNumber(),
-        applyGratification: gratification === 'ART_50',
-        isFonasa: health?.type === 'FONASA',
-        isapreMonthlyPlanClp: planUf ? planUf.times(uf).toNumber() : null,
-        indicators: { ufValue: uf.toNumber(), utmValue: utm.toNumber(), minWage: minWage.toNumber(), afpHealthCapUf: cap.toNumber() },
-        taxBrackets: table.brackets.map((b) => ({ fromUtm: Number(b.fromUtm), toUtm: b.toUtm === null ? null : Number(b.toUtm), factor: Number(b.factor), deductionUtm: Number(b.deductionUtm) })),
+      if (!rate || !topImm || !imm) return;
+      const days = state.values.get(`DIAS:${primary.contractId}`)!.toNumber();
+      const cap = prorate(topImm.times(imm).dividedBy(12), days);
+      const amount = peso(Dec.min(base.times(rate).dividedBy(100), cap));
+      state.lines.push({ conceptCode: 'GRATIFICACION', amount, contractId: primary.contractId, origin: 'SYSTEM_CALCULATION', ...EARNING_FLAGS });
+      state.notes.push(`Gratificación art. 50: ${rate.toString()} % de ${base.toFixed(0)}, tope mensual ${peso(cap).toFixed(0)} (4,75 IMM / 12${days < 30 ? `, ${days} días` : ''})`);
+    },
+  };
+
+  const ct03: PayrollAlgorithm = {
+    code: 'CT-03', version: 1, regimes: CT, dependsOn: ['CT-02'],
+    description: 'Remuneración imponible y tributable; topes imponibles AFP/salud y AFC en UF',
+    async run({ ctx, state, params }) {
+      const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
+      const earn = state.lines.filter((l) => isEarning(l, codes));
+      const sum = (pick: (l: OutLine) => boolean | undefined) => earn.filter(pick).reduce((s, l) => s.plus(l.amount), ZERO());
+      const pension = sum((l) => l.pensionable), health = sum((l) => l.healthTaxable), afc = sum((l) => l.unemploymentTaxable), income = sum((l) => l.incomeTaxable);
+      const [uf, capAfpUf, capAfcUf] = await Promise.all([
+        params.required('UF', ctx.period.end, 'Topes imponibles'),
+        params.required('TOPE_IMPONIBLE_AFP_SALUD_UF', ctx.period.end, 'Tope imponible AFP y salud'),
+        params.required('TOPE_IMPONIBLE_AFC_UF', ctx.period.end, 'Tope imponible seguro de cesantía'),
+      ]);
+      const capAfp = uf && capAfpUf ? peso(capAfpUf.times(uf)) : null;
+      const capAfc = uf && capAfcUf ? peso(capAfcUf.times(uf)) : null;
+      state.values.set('IMPONIBLE', pension);
+      state.values.set('IMPONIBLE_TOPADO', capAfp ? Dec.min(pension, capAfp) : pension);
+      state.values.set('SALUD_BASE', capAfp ? Dec.min(health, capAfp) : health);
+      state.values.set('TRIBUTABLE_BRUTO', income);
+      if (uf) state.values.set('UF', uf);
+      // Base AFC por contrato (para su tipo de contrato), con el tope repartido proporcionalmente.
+      const parts = state.contracts.map((c) => earn.filter((l) => l.unemploymentTaxable && l.contractId === c.contractId).reduce((s, l) => s.plus(l.amount), ZERO()));
+      const unassigned = afc.minus(parts.reduce((s, p) => s.plus(p), ZERO()));
+      if (unassigned.greaterThan(0)) parts[0] = parts[0].plus(unassigned); // gratificación y otros del total: contrato principal
+      const capped = capAfc ? allocateCap(parts, capAfc) : parts;
+      state.contracts.forEach((c, i) => state.values.set(`AFC_BASE:${c.contractId}`, capped[i]));
+      if (capAfp && pension.greaterThan(capAfp)) state.notes.push(`Imponible ${pension.toFixed(0)} topado en ${capAfp.toFixed(0)} (${capAfpUf!.toString()} UF)`);
+    },
+  };
+
+  const ct04: PayrollAlgorithm = {
+    code: 'CT-04', version: 1, regimes: CT, dependsOn: ['CT-03'],
+    description: 'AFP: cotización obligatoria y comisión de la AFP sobre el imponible topado',
+    async run({ ctx, state, params }) {
+      const afpId = ref(ctx.employee, 'PRE.AFP')!;
+      if (ctx.employee['PRE.TRABAJO_PESADO']?.value.value === true) {
+        params.block('Trabajo pesado: la sobrecotización (Ley 19.404) no tiene parámetro en el catálogo legal; no se calcula sin su tasa oficial');
+      }
+      const base = state.values.get('IMPONIBLE_TOPADO')!;
+      const [rate, commission] = await Promise.all([
+        params.required('AFP_COTIZACION_OBLIGATORIA_PCT', ctx.period.end, 'Cotización AFP'),
+        params.required('AFP_COMISION_PCT', ctx.period.end, 'Comisión AFP', afpId),
+      ]);
+      const afp = rate ? pct(base, rate) : ZERO();
+      const com = commission ? pct(base, commission) : ZERO();
+      state.lines.push(legal('AFP', afp), legal('AFP_COMISION', com));
+      state.values.set('AFP_TRABAJADOR', afp.plus(com));
+    },
+  };
+
+  const ct05: PayrollAlgorithm = {
+    code: 'CT-05', version: 1, regimes: CT, dependsOn: ['CT-03'],
+    description: 'Salud: 7 % legal sobre el imponible topado (Fonasa); Isapre: el mayor entre el 7 % y el plan pactado en UF (adicional voluntario)',
+    async run({ ctx, state, params }) {
+      const base = state.values.get('SALUD_BASE')!;
+      const rate = await params.required('SALUD_COTIZACION_PCT', ctx.period.end, 'Cotización de salud');
+      const legalAmount = rate ? pct(base, rate) : ZERO();
+      const inst = await deps.prisma.healthInstitution.findUnique({ where: { id: ref(ctx.employee, 'SAL.INSTITUCION')! }, select: { type: true } });
+      state.lines.push(legal('SALUD', legalAmount));
+      state.values.set('SALUD_LEGAL', legalAmount);
+      if (inst?.type === 'ISAPRE') {
+        const planUf = num(ctx.employee, 'SAL.PLAN_UF');
+        const uf = state.values.get('UF');
+        if (!planUf) { state.notes.push('Isapre sin plan pactado en UF: se aplica el 7 % legal'); return; }
+        if (!uf) return;
+        const extra = peso(planUf.times(uf)).minus(legalAmount);
+        if (extra.greaterThan(0)) state.lines.push(legal('SALUD_ADICIONAL', extra));
+      }
+    },
+  };
+
+  const ct06: PayrollAlgorithm = {
+    code: 'CT-06', version: 1, regimes: CT, dependsOn: ['CT-03'],
+    description: 'Seguro de cesantía (Ley 19.728) por contrato: tasa según tipo de contrato y antigüedad (11 años), trabajador y empleador',
+    async run({ ctx, state, params }) {
+      let worker = ZERO();
+      for (const c of state.contracts) {
+        const base = state.values.get(`AFC_BASE:${c.contractId}`)!;
+        const type = state.info.get(`TIPO:${c.contractId}`);
+        const start = (ctx.contracts.find((x) => x.contractId === c.contractId)!.values['CTR.FECHA_INICIO']?.value.value as string | undefined) ?? c.from;
+        let w: string, e: string;
+        if (type === 'INDEFINIDO') {
+          const eleven = completedYears(start, ctx.period.end) >= 11;
+          w = eleven ? 'AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT' : 'AFC_TRABAJADOR_INDEFINIDO_PCT';
+          e = eleven ? 'AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT' : 'AFC_EMPLEADOR_INDEFINIDO_PCT';
+        } else if (type === 'PLAZO_FIJO' || type === 'POR_OBRA_O_FAENA') {
+          w = 'AFC_TRABAJADOR_PLAZO_FIJO_PCT';
+          e = 'AFC_EMPLEADOR_PLAZO_FIJO_PCT';
+        } else {
+          params.block(`Seguro de cesantía: el tipo de contrato ${type || '(sin tipo)'} no tiene regla de cotización`);
+          continue;
+        }
+        const [wr, er] = await Promise.all([
+          params.required(w, ctx.period.end, 'Seguro de cesantía (trabajador)'),
+          params.required(e, ctx.period.end, 'Seguro de cesantía (empleador)'),
+        ]);
+        const wa = wr ? pct(base, wr) : ZERO();
+        if (wa.greaterThan(0)) state.lines.push(legal('AFC', wa, c.contractId));
+        if (er) state.lines.push(employer('AFC_EMPLEADOR', pct(base, er), c.contractId));
+        worker = worker.plus(wa);
+      }
+      state.values.set('AFC_TRABAJADOR', worker);
+    },
+  };
+
+  const ct07: PayrollAlgorithm = {
+    code: 'CT-07', version: 1, regimes: CT, dependsOn: ['CT-03'],
+    description: 'Ahorro previsional voluntario con descuento por planilla: APV/cotización voluntaria régimen A o B, cuenta 2; depósitos convenidos no se descuentan',
+    async run({ ctx, state, params }) {
+      const products = await deps.reader.pensionSavings({ employeeId: ctx.employeeId, on: ctx.period.end, asOf: ctx.asOf });
+      let regimeB = ZERO();
+      for (const p of products) {
+        const v = p.items;
+        const t = (code: string) => (v[code]?.value.value as string | undefined) ?? null;
+        const type = t('APV.PRODUCTO');
+        if (type === 'DEPOSITO_CONVENIDO') { state.notes.push(`Depósito convenido ${p.productId}: aporte del empleador, no se descuenta al trabajador`); continue; }
+        let amount: Decimal | null = null;
+        if (t('APV.MODALIDAD') === 'PORCENTAJE') {
+          const rate = v['APV.PORCENTAJE'] ? new Dec(t('APV.PORCENTAJE')!) : null;
+          amount = rate ? pct(state.values.get('IMPONIBLE_TOPADO')!, rate) : null;
+        } else {
+          const raw = v['APV.MONTO'] ? new Dec(t('APV.MONTO')!) : null;
+          const currency = (t('APV.MONEDA') ?? 'CLP').toUpperCase();
+          if (raw && currency === 'UF') {
+            const uf = state.values.get('UF');
+            amount = uf ? peso(raw.times(uf)) : null;
+          } else if (raw && ['CLP', '$', 'PESOS'].includes(currency)) amount = peso(raw);
+          else if (raw) params.block(`APV ${p.productId}: moneda ${currency} sin conversión definida`);
+        }
+        if (!amount || amount.lessThanOrEqualTo(0)) { if (!amount) state.notes.push(`APV ${p.productId}: sin monto o porcentaje vigente`); continue; }
+        if (type === 'CAV') { state.lines.push({ conceptCode: 'AHORRO_VOLUNTARIO', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId }); continue; }
+        const regime = t('APV.REGIMEN_TRIBUTARIO');
+        if (regime !== 'A' && regime !== 'B') { params.block(`APV ${p.productId}: sin régimen tributario (A o B) registrado`); continue; }
+        state.lines.push({ conceptCode: regime === 'A' ? 'APV_A' : 'APV_B', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId });
+        if (regime === 'B') regimeB = regimeB.plus(amount);
+      }
+      state.values.set('APV_B', regimeB);
+    },
+  };
+
+  const ct08: PayrollAlgorithm = {
+    code: 'CT-08', version: 1, regimes: CT, dependsOn: ['CT-04', 'CT-05', 'CT-06', 'CT-07'],
+    description: 'Impuesto Único: tributable menos cotizaciones obligatorias (AFP y comisión, salud legal, AFC) y APV régimen B con tope mensual',
+    async run({ ctx, state, params }) {
+      const v = (k: string) => state.values.get(k) ?? ZERO();
+      let apvB = v('APV_B');
+      if (apvB.greaterThan(0)) {
+        const top = await params.required('APV_B_TOPE_MENSUAL_UF', ctx.period.end, 'APV régimen B (tope tributario)');
+        const uf = state.values.get('UF');
+        if (top && uf) apvB = Dec.min(apvB, peso(top.times(uf)));
+      }
+      const base = Dec.max(ZERO(), v('TRIBUTABLE_BRUTO').minus(v('AFP_TRABAJADOR')).minus(v('SALUD_LEGAL')).minus(v('AFC_TRABAJADOR')).minus(apvB));
+      state.values.set('BASE_TRIBUTABLE', base);
+      const [utm, table] = await Promise.all([params.required('UTM', ctx.period.start, 'Impuesto Único'), params.taxTable(ctx.period.start)]);
+      const tax = utm && table ? incomeTax(base, utm, table.brackets) : ZERO();
+      state.lines.push(legal('IMPUESTO_UNICO', tax));
+    },
+  };
+
+  const ct10: PayrollAlgorithm = {
+    code: 'CT-10', version: 1, regimes: CT, dependsOn: ['CT-03'],
+    description: 'Cotizaciones de cargo del empleador: SIS, Ley 21.735 (CCI, CEV, rentabilidad protegida), Ley 16.744 (básica, extraordinaria, adicional) y SANNA',
+    async run({ ctx, state, params }) {
+      const base = state.values.get('IMPONIBLE_TOPADO')!;
+      const end = ctx.period.end;
+      const [sis, cci, cev, crp] = await Promise.all([
+        params.required('SIS_TASA_PCT', end, 'SIS (empleador)'),
+        params.required('APORTE_EMPLEADOR_21735_CCI_PCT', end, 'Ley 21.735 cuenta individual'),
+        params.required('APORTE_EMPLEADOR_21735_CEV_PCT', end, 'Ley 21.735 compensación expectativa de vida'),
+        params.required('APORTE_EMPLEADOR_21735_CRP_PCT', end, 'Ley 21.735 rentabilidad protegida'),
+      ]);
+      // El total de control no se usa en cálculos (B2): solo verifica que los componentes lo igualen.
+      const at = new Date(`${end}T00:00:00.000Z`);
+      const total = await deps.prisma.legalParameter.findFirst({
+        where: { parameterCode: 'APORTE_EMPLEADOR_21735_TOTAL_PCT', status: 'APPROVED', isExample: false, effectiveFrom: { lte: at }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }] },
+        orderBy: { effectiveFrom: 'desc' }, select: { numericValue: true },
       });
-      const sys = (conceptCode: string, amount: number, earning = false): OutLine => ({ conceptCode, amount: new Dec(amount), contractId: null, origin: 'SYSTEM_CALCULATION', ...(earning ? EARNING_FLAGS : {}) });
-      if (calc.gratificacionLegal > 0) state.lines.push(sys('GRATIFICACION', calc.gratificacionLegal, true));
-      state.lines.push(sys('AFP', calc.afpDeduction), sys('SALUD', calc.healthDeduction));
-      if (contractType?.code === 'INDEFINIDO') state.lines.push(sys('AFC', calc.afcDeduction));
-      state.lines.push(sys('IMPUESTO_UNICO', calc.incomeTax));
-      for (const [k, v] of Object.entries({
-        TOTAL_HABERES: calc.totalEarnings, HABERES_TRIBUTABLES: calc.taxableEarnings, DESCUENTOS_LEGALES: calc.totalDeductions,
-        BASE_TRIBUTABLE: calc.taxableIncomeAfterSocialSecurity, BASE_IMPONIBLE_TOPADA: calc.taxableBaseCapped, LIQUIDO_LEGAL: calc.netPay,
-      })) state.values.set(k, new Dec(v));
-      state.notes.push(gratification === 'ART_50' ? 'Gratificación art. 50 aplicada' : `Gratificación no aplicada: modalidad ${gratification ?? 'no configurada'} (D8)`);
-      state.notes.push('Sueldo vigente al último día del contrato en el período; prorrateo en C2');
+      const sum = sis && cci && cev && crp ? sis.plus(cci).plus(cev).plus(crp) : null;
+      if (sum && total?.numericValue && !sum.equals(total.numericValue)) {
+        params.block(`Ley 21.735: los componentes (${sum.toString()} %) no suman el total de control (${total.numericValue.toString()} %)`);
+      }
+      for (const [code, rate] of [['SIS_EMPLEADOR', sis], ['APORTE_21735_CCI', cci], ['APORTE_21735_CEV', cev], ['APORTE_21735_CRP', crp]] as const) {
+        if (rate) state.lines.push(employer(code, pct(base, rate)));
+      }
+      const [basic, extra, sanna, additional] = await Promise.all([
+        params.required('MUTUAL_COTIZACION_BASICA_PCT', end, 'Ley 16.744 cotización básica'),
+        params.required('MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', end, 'Ley 16.744 cotización extraordinaria'),
+        params.required('MUTUAL_SANNA_PCT', end, 'Seguro SANNA (Ley 21.063)'),
+        params.required('MUTUAL_COTIZACION_ADICIONAL_PCT', end, 'Ley 16.744 cotización adicional diferenciada del empleador', ctx.process.legalEntityId),
+      ]);
+      for (const [code, rate] of [['MUTUAL_BASICA', basic], ['MUTUAL_EXTRAORDINARIA', extra], ['MUTUAL_SANNA', sanna], ['MUTUAL_ADICIONAL', additional]] as const) {
+        if (rate) state.lines.push(employer(code, pct(base, rate)));
+      }
     },
   };
 
-  const totales: PayrollAlgorithm = {
-    code: 'CORE-TOTALES', version: 1, regimes: ['CODIGO_TRABAJO'], dependsOn: ['CT-TRANSITORIO'],
-    description: 'Totales y líquido de la liquidación (Decimal), incluidos descuentos variables',
-    async run({ state }) {
-      const v = (k: string) => state.values.get(k) ?? new Dec(0);
-      const other = v('DESCUENTOS_VARIABLES');
+  const ct09: PayrollAlgorithm = {
+    code: 'CT-09', version: 1, regimes: CT, dependsOn: ['CT-08', 'CT-10'],
+    description: 'Totales y remuneración líquida (Decimal); el costo empleador no afecta el líquido',
+    async run({ state, params }) {
+      const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
+      const LEGAL = new Set(['AFP', 'AFP_COMISION', 'SALUD', 'SALUD_ADICIONAL', 'AFC', 'IMPUESTO_UNICO']);
+      const worker = state.lines.filter((l) => !l.employerCost);
+      const sum = (ls: OutLine[]) => ls.reduce((s, l) => s.plus(l.amount), ZERO());
+      const earnings = worker.filter((l) => codes.has(l.conceptCode));
+      const deductions = worker.filter((l) => !codes.has(l.conceptCode));
+      const legalDed = sum(deductions.filter((l) => LEGAL.has(l.conceptCode)));
+      const otherDed = sum(deductions.filter((l) => !LEGAL.has(l.conceptCode)));
+      const total = sum(earnings);
+      const v = (k: string) => state.values.get(k) ?? ZERO();
       state.totals = {
-        totalEarnings: v('TOTAL_HABERES'), taxableEarnings: v('HABERES_TRIBUTABLES'), nonTaxableEarnings: v('HABERES_NO_IMPONIBLES'),
-        totalDeductions: v('DESCUENTOS_LEGALES').plus(other), totalLegalDeductions: v('DESCUENTOS_LEGALES'), totalOtherDeductions: other,
-        totalTaxable: v('BASE_TRIBUTABLE'), totalPensionable: v('BASE_IMPONIBLE_TOPADA'), totalHealthBase: v('BASE_IMPONIBLE_TOPADA'),
-        netAmount: v('LIQUIDO_LEGAL').minus(other),
+        totalEarnings: total, taxableEarnings: sum(earnings.filter((l) => l.incomeTaxable)), nonTaxableEarnings: sum(earnings.filter((l) => !l.pensionable)),
+        totalDeductions: legalDed.plus(otherDed), totalLegalDeductions: legalDed, totalOtherDeductions: otherDed,
+        totalTaxable: v('BASE_TRIBUTABLE'), totalPensionable: v('IMPONIBLE_TOPADO'), totalHealthBase: v('SALUD_BASE'),
+        netAmount: total.minus(legalDed).minus(otherDed),
       };
+      state.values.set('COSTO_EMPLEADOR', sum(state.lines.filter((l) => l.employerCost)));
+      if (state.totals.netAmount.lessThan(0)) params.block(`Líquido negativo (${state.totals.netAmount.toFixed(0)}): los descuentos exceden los haberes`);
     },
   };
 
-  return [antecedentes, transitorio, totales];
+  return [antecedentes, ct01, ct02, ct03, ct04, ct05, ct06, ct07, ct08, ct10, ct09];
 }

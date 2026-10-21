@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsIn,
   IsDate,
   IsInt,
   IsNumber,
@@ -73,4 +74,9 @@ export class CreateContractDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /** C2 (D8): modalidad de gratificación pactada; null = no configurada (no se calcula). */
+  @IsOptional()
+  @IsIn(['ART_47', 'ART_50', null])
+  gratificationMode?: 'ART_47' | 'ART_50' | null;
 }

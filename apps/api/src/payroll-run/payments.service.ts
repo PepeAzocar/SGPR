@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DataClassReader } from '../payroll-data/data-class-reader.service.js';
 import { todayDay } from '../contracts/agreement-validity.js';
+import { assertNoBlockedResults } from './blocks.js';
 
 export interface ReconcileLine {
   instructionId: string;
@@ -36,6 +37,7 @@ export class PaymentsService {
     }
     if (process.paymentLockedAt) throw new ConflictException('El proceso ya tiene pagos autorizados');
     if (process.activeRunId) throw new ConflictException('Hay una ejecución de cálculo en curso para el proceso');
+    await assertNoBlockedResults(this.prisma, processId, 'Autorización de pagos');
 
     const results = await this.prisma.payrollResult.findMany({
       where: { processId, isCurrent: true, status: { in: ['CALCULATED', 'FINAL'] }, netAmount: { gt: 0 }, paymentInstruction: null },

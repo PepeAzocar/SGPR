@@ -69,7 +69,7 @@ export class PayrollDataSourcesService {
           id: c.id, employeeId: c.employeeId, legalEntityId: c.legalEntityId, laborRegimeId: c.laborRegimeId,
           contractTypeId: c.contractTypeId, staffCategoryId: c.staffCategoryId, positionId: c.positionId, costCenterId: c.costCenterId,
           startDate: dayOf(c.startDate), endDate: c.endDate ? dayOf(c.endDate) : null,
-          baseSalary: c.baseSalary.toString(), weeklyHours: c.weeklyHours,
+          baseSalary: c.baseSalary.toString(), weeklyHours: c.weeklyHours, gratificationMode: c.gratificationMode,
         },
         annexValues.filter((v) => v.contractAnnex?.contractId === c.id).map((v) => ({
           id: v.id, annexId: v.contractAnnexId!, imputationTarget: v.imputationTarget!, newValue: v.newValue, newReferenceId: v.newReferenceId,

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DataClassReader } from '../payroll-data/data-class-reader.service.js';
-import { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.service.js';
 import { LegalParameterResolutionError, LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { IMPLEMENTED_ENGINE_REGIMES, NOT_CALCULATED_REGIME, resolveEngineRegime } from '../payroll/regime-resolver.js';
 import type { PayrollEngineRegime } from '../generated/prisma/enums.js';
@@ -11,7 +10,7 @@ import { AlgorithmRegistry, type AlgorithmTrace, type EngineState } from './algo
 import { EngineParameters } from './engine-parameters.js';
 import { CalculationDataError, ctRoute } from './ct-route.js';
 
-export const ENGINE_VERSION = 'C1.1';
+export const ENGINE_VERSION = 'C2.1';
 
 /**
  * Selección del régimen del motor (D1/D2) para una liquidación: la familia del régimen
@@ -45,11 +44,10 @@ export class PayrollEngineService implements EmployeeCalculator {
   constructor(
     prisma: PrismaService,
     reader: DataClassReader,
-    calculator: PayrollCalculatorService,
     private readonly legal: LegalParameterResolverService,
     private readonly regimes: RegimeResolver,
   ) {
-    this.registry = new AlgorithmRegistry(ctRoute({ prisma, reader, calculator }));
+    this.registry = new AlgorithmRegistry(ctRoute({ prisma, reader }));
     for (const r of IMPLEMENTED_ENGINE_REGIMES) this.registry.plan(r); // valida el catálogo al iniciar
   }
 
@@ -58,7 +56,7 @@ export class PayrollEngineService implements EmployeeCalculator {
     if (!implemented || !regime) {
       return { kind: 'NOT_CALCULATED', code: NOT_CALCULATED_REGIME, message: `El régimen ${regime ?? ctx.laborRegime.code} no tiene cálculo implementado` };
     }
-    const state: EngineState = { lines: [], contracts: [], values: new Map(), totals: null, notes: [] };
+    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [] };
     const params = new EngineParameters(this.legal);
     const executed: AlgorithmTrace[] = [];
     try {
@@ -79,8 +77,11 @@ export class PayrollEngineService implements EmployeeCalculator {
     if (!state.totals) return { kind: 'ERROR', code: 'ENGINE_NO_TOTALS', message: 'El plan del régimen no produjo totales' };
     const trace = {
       engineVersion: ENGINE_VERSION, regime, dataAsOf: ctx.asOf.toISOString(),
-      transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes,
+      transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes, blocks: params.blocks,
     };
-    return { kind: 'CALCULATED', lines: state.lines, totals: state.totals, contracts: state.contracts, trace: trace as unknown as Prisma.InputJsonValue };
+    return {
+      kind: 'CALCULATED', lines: state.lines, totals: state.totals, contracts: state.contracts, trace: trace as unknown as Prisma.InputJsonValue,
+      employerCost: state.values.get('COSTO_EMPLEADOR'), blocks: params.blocks,
+    };
   }
 }

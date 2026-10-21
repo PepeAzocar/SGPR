@@ -39,6 +39,8 @@ export interface OutLine {
   healthTaxable?: boolean;
   unemploymentTaxable?: boolean;
   incomeTaxable?: boolean;
+  /** C2: cotización de cargo del empleador (no integra totales ni líquido). */
+  employerCost?: boolean;
 }
 
 export interface Totals {
@@ -69,7 +71,7 @@ export interface ContractSnapshot {
 }
 
 export type Outcome =
-  | { kind: 'CALCULATED'; lines: OutLine[]; totals: Totals; contracts: ContractSnapshot[]; trace: Prisma.InputJsonValue }
+  | { kind: 'CALCULATED'; lines: OutLine[]; totals: Totals; contracts: ContractSnapshot[]; trace: Prisma.InputJsonValue; employerCost?: Decimal; blocks?: string[] }
   | { kind: 'NOT_CALCULATED'; code: string; message: string }
   | { kind: 'ERROR'; code: string; message: string };
 

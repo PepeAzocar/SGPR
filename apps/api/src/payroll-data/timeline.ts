@@ -158,6 +158,8 @@ export interface ContractSource {
   endDate: Day | null;
   baseSalary: string;
   weeklyHours: number;
+  /** C2 (D8): modalidad de gratificación pactada (ART_47 / ART_50) o null. */
+  gratificationMode?: string | null;
 }
 
 export interface AnnexValueSource {
@@ -232,6 +234,7 @@ export function contractTimeline(
   whole('CTR.ESTAMENTO', { kind: 'ref', value: c.staffCategoryId });
   whole('CTR.FECHA_INICIO', { kind: 'date', value: c.startDate });
   if (c.endDate) whole('CTR.FECHA_TERMINO', { kind: 'date', value: c.endDate });
+  if (c.gratificationMode) whole('CTR.GRATIF_MODALIDAD', { kind: 'text', value: c.gratificationMode });
 
   const overrides: Record<string, Layer[]> = {};
   for (const v of annexValues) {

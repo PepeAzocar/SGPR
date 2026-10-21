@@ -473,6 +473,8 @@ model Contract {
   /// "Contract_no_overlap_same_staff_category" (ver migración b1_staff_category_honorarios).
   staffCategoryId      String
   staffCategory        StaffCategory         @relation(fields: [staffCategoryId], references: [id], onDelete: Restrict)
+  /// C2 (D8): modalidad de gratificación pactada. NULL: no configurada (no se calcula gratificación).
+  gratificationMode    GratificationMode?
   costCenter           CostCenter?           @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   matrix               ContractMatrix?       @relation(fields: [matrixId], references: [id], onDelete: Restrict)
   eventReason          EventReason?          @relation(fields: [eventReasonId], references: [id], onDelete: Restrict)
@@ -1375,6 +1377,11 @@ model PayrollResult {
   /// C1: versión del motor y traza de los algoritmos ejecutados (código, versión, parámetros).
   engineVersion        String?                  @db.VarChar(40)
   engineTrace          Json?
+  /// C2: cotizaciones de cargo del empleador (no afectan el líquido).
+  totalEmployerCost    Decimal                  @default(0) @db.Decimal(18, 2)
+  /// C2: falta un parámetro legal obligatorio u otro antecedente: no admite cierre ni pago.
+  isBlocked            Boolean                  @default(false)
+  calculationBlocks    Json?
   /// B6: contratos consolidados en esta liquidación (estamentos distintos, mismo proceso).
   contracts            PayrollResultContract[]
   paymentInstruction   PaymentInstruction?
@@ -2783,6 +2790,12 @@ enum PayrollEngineRegime {
   ASISTENTES_EDUCACION
   APS_19378
   HONORARIOS
+}
+
+/// C2 (D8): mecanismo de gratificación del Código del Trabajo pactado en el contrato.
+enum GratificationMode {
+  ART_47
+  ART_50
 }
 
 enum PaymentBatchStatus {
