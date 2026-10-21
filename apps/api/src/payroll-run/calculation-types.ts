@@ -41,6 +41,16 @@ export interface OutLine {
   incomeTaxable?: boolean;
   /** C2: cotización de cargo del empleador (no integra totales ni líquido). */
   employerCost?: boolean;
+  // Trazabilidad del cálculo (detalle del cálculo / anexo de auditoría).
+  dataItemCode?: string | null;
+  dataRecordIds?: string[];
+  base?: Decimal | null;
+  rate?: Decimal | null;
+  quantity?: Decimal | null;
+  formula?: string | null;
+  algorithmCode?: string;
+  algorithmVersion?: number;
+  parameters?: Array<{ code: string; id: string; version: number; scope?: string | null }>;
 }
 
 export interface Totals {

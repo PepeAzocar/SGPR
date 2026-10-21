@@ -615,6 +615,7 @@ export interface PayrollResult {
   resultType: PayrollRunType;
   parentResultId?: string | null;
   parent?: PayrollResult | null;
+  process?: { id: string; type: "REGULAR" | "CORRECTION"; correctionNumber: number | null; status: string } | null;
 
   effectiveDate?: string | null;
   calculationDate: string;

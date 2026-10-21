@@ -64,9 +64,16 @@ export class PayrollEngineService implements EmployeeCalculator {
         const t0 = Date.now();
         const before = state.lines.length;
         await a.run({ ctx, state, params });
+        const used = params.takeUsed();
+        // Cada línea conserva el algoritmo que la produjo y los parámetros legales que usó.
+        for (const l of state.lines.slice(before)) {
+          l.algorithmCode = a.code;
+          l.algorithmVersion = a.version;
+          l.parameters ??= used;
+        }
         executed.push({
           code: a.code, version: a.version, transitional: !!a.transitional, startedAt: new Date(t0).toISOString(), durationMs: Date.now() - t0,
-          linesAdded: state.lines.slice(before).map((l) => l.conceptCode), parameters: params.takeUsed(),
+          linesAdded: state.lines.slice(before).map((l) => l.conceptCode), parameters: used,
         });
       }
     } catch (err) {

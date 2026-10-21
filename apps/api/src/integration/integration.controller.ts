@@ -112,8 +112,11 @@ export class IntegrationController {
   /** Ejecuta un ciclo ahora, reevaluando también lo retenido. */
   @Roles('ADMIN')
   @Post('process-now')
-  processNow() {
-    return this.processor.runCycle(true);
+  async processNow() {
+    // Mismo servicio y test de consistencia que la ejecución automática.
+    const recheck = await this.processor.recheckExceptions();
+    const cycle = await this.processor.runCycle(true);
+    return { cycle, recheck };
   }
 
   @Roles('ADMIN')

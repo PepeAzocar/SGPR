@@ -50,6 +50,7 @@ interface ExceptionRow {
   firstSeenAt: string;
   lastSeenAt: string;
   resolvedAt: string | null;
+  resolutionReason: string | null;
 }
 
 interface TracedRecord {
@@ -119,13 +120,29 @@ const SOURCE_LABEL: Record<string, string> = {
   EXCEPTION_RECHECK: 'Reevaluación de incidencia',
 };
 
+/** Resultado del test de consistencia por evento (mismo servicio en automático y «Procesar ahora»). */
+function eventResult(ev: { status: EventStatus; classification: string | null }): { label: string; badge: string } {
+  if (ev.status === 'HELD' && ev.classification === 'INVALID') return { label: 'Retenido por inconsistencia', badge: 'inactive' };
+  if (ev.status === 'HELD') return { label: 'En espera por ventana', badge: 'open' };
+  if (ev.status === 'RETRY' || ev.status === 'FAILED') return { label: 'Error técnico', badge: 'inactive' };
+  if (ev.status === 'INTEGRATED') return { label: 'Integrado', badge: 'active' };
+  return { label: STATUS_LABEL[ev.status], badge: STATUS_BADGE[ev.status] };
+}
+
 const OPERATION_LABEL: Record<string, string> = { CREATE: 'Alta', UPDATE: 'Modificación', DELETE: 'Eliminación', CANCEL: 'Anulación', RECONCILE: 'Conciliación' };
 
 const EXCEPTION_LABEL: Record<string, string> = {
   BANK_PRIMARY_OVERLAP: 'Cuentas bancarias principales traslapadas',
   SOURCE_OVERLAP: 'Vigencias traslapadas en el origen',
   INVALID_VALUE: 'Valor fuera de las reglas del elemento',
+  CONSISTENCY: 'Inconsistencia del antecedente (identidad, referencia o coherencia contractual)',
 };
+
+const EXCEPTION_TABS = [
+  { key: 'OPEN', label: 'Activas' },
+  { key: 'RESOLVED', label: 'Resueltas' },
+  { key: 'ALL', label: 'Historial' },
+];
 
 const day = (v: string | null) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
 const instant = (v: string | null) => (v ? new Date(v).toLocaleString('es-CL', { timeZone: 'America/Santiago' }) : '—');
@@ -143,6 +160,8 @@ export function IntegrationInboxPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [events, setEvents] = useState<IntegrationEventRow[]>([]);
   const [exceptions, setExceptions] = useState<ExceptionRow[]>([]);
+  const [exTab, setExTab] = useState('OPEN');
+  const [lastRun, setLastRun] = useState<string | null>(null);
   const [retro, setRetro] = useState<RetroRow[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [traced, setTraced] = useState<Record<string, TracedRecord[]>>({});
@@ -166,7 +185,7 @@ export function IntegrationInboxPage() {
       const [s, ev, ex, rt] = await Promise.all([
         api.get<Summary>('/integration/summary'),
         api.get<IntegrationEventRow[]>(`/integration/events?tray=${tray}&limit=300`),
-        api.get<ExceptionRow[]>('/integration/exceptions'),
+        api.get<ExceptionRow[]>(`/integration/exceptions?status=${exTab}`),
         api.get<RetroRow[]>('/integration/retroactive'),
       ]);
       setSummary(s);
@@ -177,7 +196,7 @@ export function IntegrationInboxPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo cargar la bandeja de integración');
     }
-  }, [tray]);
+  }, [tray, exTab]);
 
   useEffect(() => {
     void load();
@@ -188,7 +207,10 @@ export function IntegrationInboxPage() {
   async function processNow() {
     setBusy(true);
     try {
-      await api.post('/integration/process-now', {});
+      const r = await api.post<{ cycle?: { aggregates: number; integrated: number; held: number; errors: number } | null; recheck?: { open: number; enqueued: number } | null }>('/integration/process-now', {});
+      const rc = r?.recheck;
+      const c = r?.cycle;
+      setLastRun(`Procesado: ${c?.aggregates ?? 0} agregado(s), integrados ${c?.integrated ?? 0}, retenidos ${c?.held ?? 0}, errores ${c?.errors ?? 0}${rc ? ` · incidencias activas tras reevaluar: ${rc.open}` : ''}`);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo ejecutar el procesador');
@@ -227,6 +249,7 @@ export function IntegrationInboxPage() {
         Datos respetando las ventanas de integración. Lo que no puede integrarse queda en cola, con su motivo.
       </p>
       {error && <p className="error">{error}</p>}
+      {lastRun && <p className="hint">{lastRun}</p>}
 
       {summary && (
         <div className="card">
@@ -293,7 +316,7 @@ export function IntegrationInboxPage() {
                   </td>
                   <td>{range(ev.effectiveFrom, ev.effectiveTo)}</td>
                   <td>
-                    <span className={`badge ${STATUS_BADGE[ev.status]}`}>{STATUS_LABEL[ev.status]}</span>
+                    <span className={`badge ${eventResult(ev).badge}`}>{eventResult(ev).label}</span>
                     {ev.retroactive && <div className="hint">Retroactivo</div>}
                     {ev.attempts > 0 && <div className="hint">{ev.attempts} intento(s)</div>}
                   </td>
@@ -341,18 +364,24 @@ export function IntegrationInboxPage() {
         </table>
       </div>
 
-      <h2>Incidencias de origen por regularizar</h2>
+      <h2>Incidencias de origen</h2>
       <p className="hint">
         Antecedentes que no se integran porque el origen es inconsistente. No se elige un valor de forma arbitraria: se
-        regularizan en Gestión de Personas y se integran en la siguiente novedad o conciliación.
+        regularizan en Gestión de Personas; el sistema las reevalúa periódicamente y con «Procesar ahora», y al corregirse
+        quedan resueltas con fecha y motivo (se conservan en el historial).
       </p>
+      <div className="tabs">
+        {EXCEPTION_TABS.map((t) => (
+          <button key={t.key} className={exTab === t.key ? 'active' : ''} onClick={() => setExTab(t.key)}>{t.label}</button>
+        ))}
+      </div>
       <div style={{ overflowX: 'auto' }}>
         <table className="table">
           <thead>
-            <tr><th>Incidencia</th><th>Colaborador / empleador</th><th>Antecedente</th><th>Detalle</th><th>Desde</th><th>Última revisión</th></tr>
+            <tr><th>Incidencia</th><th>Colaborador / empleador</th><th>Antecedente</th><th>Detalle</th><th>Desde</th><th>Última revisión</th><th>Estado</th></tr>
           </thead>
           <tbody>
-            {exceptions.length === 0 && <tr><td colSpan={6} className="hint">Sin incidencias abiertas</td></tr>}
+            {exceptions.length === 0 && <tr><td colSpan={7} className="hint">{exTab === 'OPEN' ? 'Sin incidencias activas' : 'Sin registros'}</td></tr>}
             {exceptions.map((x) => (
               <tr key={x.id}>
                 <td><span className="badge inactive">{EXCEPTION_LABEL[x.kind] ?? x.kind}</span></td>
@@ -361,6 +390,11 @@ export function IntegrationInboxPage() {
                 <td style={{ maxWidth: 380 }}>{x.message}</td>
                 <td>{instant(x.firstSeenAt)}</td>
                 <td>{instant(x.lastSeenAt)} · {x.occurrences} vez(ces)</td>
+                <td>
+                  {x.status === 'OPEN' ? <span className="badge open">Activa</span> : <span className="badge active">Resuelta</span>}
+                  {x.resolvedAt && <div className="hint">{instant(x.resolvedAt)}</div>}
+                  {x.resolutionReason && <div className="hint" style={{ maxWidth: 280 }}>{x.resolutionReason}</div>}
+                </td>
               </tr>
             ))}
           </tbody>

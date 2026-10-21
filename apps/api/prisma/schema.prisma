@@ -1431,6 +1431,14 @@ model PayrollResultDetail {
   sourceRecordId      String?
   /// B6: contrato del que proviene la línea (NULL en líneas calculadas sobre el total del colaborador).
   contractId          String?
+  /// Trazabilidad del cálculo: algoritmo y versión, elemento de Clase de Datos y registros
+  /// integrados de origen, fórmula y parámetros legales aplicados (base/tasa/cantidad arriba).
+  algorithmCode         String?          @db.VarChar(40)
+  algorithmVersion      Int?
+  dataItemCode          String?          @db.VarChar(40)
+  dataRecordIds         String[]         @default([])
+  formula               String?          @db.VarChar(300)
+  calculationParameters Json?
   createdAt           DateTime             @default(now())
   concept             PayrollConcept       @relation(fields: [conceptId], references: [id])
   payrollResult       PayrollResult        @relation(fields: [payrollResultId], references: [id], onDelete: Cascade)

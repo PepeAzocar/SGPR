@@ -175,6 +175,10 @@ export class RegularPayrollService {
               amount: l.amount, taxable: l.taxable ?? false, pensionable: l.pensionable ?? false, healthTaxable: l.healthTaxable ?? false,
               unemploymentTaxable: l.unemploymentTaxable ?? false, incomeTaxable: l.incomeTaxable ?? false, origin: l.origin,
               sourceRecordId: l.sourceRecordId ?? null, contractId: l.contractId, employerCost: l.employerCost ?? false,
+              baseAmount: l.base ?? null, rate: l.rate ?? null, quantity: l.quantity ?? null,
+              algorithmCode: l.algorithmCode ?? null, algorithmVersion: l.algorithmVersion ?? null, dataItemCode: l.dataItemCode ?? null,
+              dataRecordIds: l.dataRecordIds ?? (l.sourceRecordId ? [l.sourceRecordId] : []), formula: l.formula?.slice(0, 300) ?? null,
+              calculationParameters: l.parameters?.length ? (l.parameters as unknown as Prisma.InputJsonValue) : undefined,
             };
           }),
         },

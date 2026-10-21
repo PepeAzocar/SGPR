@@ -36,8 +36,10 @@ const isEarning = (l: OutLine, codes: Set<string>) => !l.employerCost && codes.h
 
 export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }): PayrollAlgorithm[] {
   const CT = ['CODIGO_TRABAJO'];
-  const employer = (conceptCode: string, amount: Decimal, contractId: string | null = null): OutLine => ({ conceptCode, amount, contractId, origin: 'SYSTEM_CALCULATION', employerCost: true });
-  const legal = (conceptCode: string, amount: Decimal, contractId: string | null = null): OutLine => ({ conceptCode, amount, contractId, origin: 'SYSTEM_CALCULATION' });
+  type Trace = Pick<OutLine, 'dataItemCode' | 'dataRecordIds' | 'base' | 'rate' | 'quantity' | 'formula'>;
+  const employer = (conceptCode: string, amount: Decimal, contractId: string | null = null, t: Trace = {}): OutLine => ({ conceptCode, amount, contractId, origin: 'SYSTEM_CALCULATION', employerCost: true, ...t });
+  const legal = (conceptCode: string, amount: Decimal, contractId: string | null = null, t: Trace = {}): OutLine => ({ conceptCode, amount, contractId, origin: 'SYSTEM_CALCULATION', ...t });
+  const rec = (v: Record<string, { recordId: string } | undefined>, ...codes: string[]) => codes.map((c) => v[c]?.recordId).filter((x): x is string => !!x);
 
   const antecedentes: PayrollAlgorithm = {
     code: 'CORE-ANTECEDENTES', version: 2, regimes: CT, dependsOn: [],
@@ -64,6 +66,9 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
             if (kind === 'HAB') earningCodes.add(input.concept.code);
             state.lines.push({
               conceptCode: input.concept.code, conceptId: input.concept.id, amount, contractId: c.contractId, origin: 'VARIABLE_MOVEMENT', sourceRecordId: input.id,
+              dataItemCode: kind === 'HAB' ? 'HAB.NOVEDAD' : 'DES.NOVEDAD', dataRecordIds: [input.id],
+              quantity: input.quantity ? new Dec(input.quantity.toString()) : null, rate: input.unitAmount ? new Dec(input.unitAmount.toString()) : null,
+              formula: input.quantity && input.unitAmount ? 'cantidad × valor unitario (imputación aprobada)' : 'monto de la imputación aprobada',
               ...(kind === 'HAB' ? {
                 taxable: input.concept.incomeTaxable, pensionable: input.concept.pensionTaxable, healthTaxable: input.concept.healthTaxable,
                 unemploymentTaxable: input.concept.afcTaxable, incomeTaxable: input.concept.incomeTaxable,
@@ -93,7 +98,11 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           if (d <= 0) continue;
           days += d;
           const monthly = new Dec(s.value.value as string);
-          state.lines.push({ conceptCode: 'SUELDO_BASE', amount: peso(prorate(monthly, d)), contractId: c.contractId, origin: 'CONTRACT', sourceRecordId: s.recordId, ...EARNING_FLAGS });
+          state.lines.push({
+            conceptCode: 'SUELDO_BASE', amount: peso(prorate(monthly, d)), contractId: c.contractId, origin: 'CONTRACT', sourceRecordId: s.recordId, ...EARNING_FLAGS,
+            dataItemCode: 'CTR.SUELDO_BASE', dataRecordIds: [s.recordId], base: monthly, quantity: new Dec(d),
+            formula: d >= COMMERCIAL_MONTH_DAYS ? 'sueldo base mensual (mes completo)' : `sueldo base mensual × ${d} / 30 días (${from} a ${to})`,
+          });
           if (d < COMMERCIAL_MONTH_DAYS) state.notes.push(`Contrato ${c.contractId}: sueldo ${monthly.toFixed(0)} por ${d} días (${from} a ${to})`);
         }
         state.values.set(`DIAS:${c.contractId}`, new Dec(days));
@@ -124,7 +133,12 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       const days = state.values.get(`DIAS:${primary.contractId}`)!.toNumber();
       const cap = prorate(topImm.times(imm).dividedBy(12), days);
       const amount = peso(Dec.min(base.times(rate).dividedBy(100), cap));
-      state.lines.push({ conceptCode: 'GRATIFICACION', amount, contractId: primary.contractId, origin: 'SYSTEM_CALCULATION', ...EARNING_FLAGS });
+      const modeValues = ctx.contracts.find((c) => c.contractId === primary.contractId)!.values;
+      state.lines.push({
+        conceptCode: 'GRATIFICACION', amount, contractId: primary.contractId, origin: 'SYSTEM_CALCULATION', ...EARNING_FLAGS,
+        dataItemCode: 'CTR.GRATIF_MODALIDAD', dataRecordIds: rec(modeValues, 'CTR.GRATIF_MODALIDAD'), base, rate,
+        formula: `mín(${rate.toString()} % × remuneraciones devengadas; 4,75 IMM / 12 = ${peso(cap).toFixed(0)}) — art. 50`,
+      });
       state.notes.push(`Gratificación art. 50: ${rate.toString()} % de ${base.toFixed(0)}, tope mensual ${peso(cap).toFixed(0)} (4,75 IMM / 12${days < 30 ? `, ${days} días` : ''})`);
     },
   };
@@ -174,7 +188,11 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       ]);
       const afp = rate ? pct(base, rate) : ZERO();
       const com = commission ? pct(base, commission) : ZERO();
-      state.lines.push(legal('AFP', afp), legal('AFP_COMISION', com));
+      const afpRec = rec(ctx.employee, 'PRE.AFP');
+      state.lines.push(
+        legal('AFP', afp, null, { dataItemCode: 'PRE.AFP', dataRecordIds: afpRec, base, rate: rate ?? null, formula: 'imponible topado × cotización obligatoria' }),
+        legal('AFP_COMISION', com, null, { dataItemCode: 'PRE.AFP', dataRecordIds: afpRec, base, rate: commission ?? null, formula: 'imponible topado × comisión de la AFP' }),
+      );
       state.values.set('AFP_TRABAJADOR', afp.plus(com));
     },
   };
@@ -187,7 +205,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       const rate = await params.required('SALUD_COTIZACION_PCT', ctx.period.end, 'Cotización de salud');
       const legalAmount = rate ? pct(base, rate) : ZERO();
       const inst = await deps.prisma.healthInstitution.findUnique({ where: { id: ref(ctx.employee, 'SAL.INSTITUCION')! }, select: { type: true } });
-      state.lines.push(legal('SALUD', legalAmount));
+      state.lines.push(legal('SALUD', legalAmount, null, { dataItemCode: 'SAL.INSTITUCION', dataRecordIds: rec(ctx.employee, 'SAL.INSTITUCION'), base, rate: rate ?? null, formula: 'imponible topado × cotización legal de salud' }));
       state.values.set('SALUD_LEGAL', legalAmount);
       if (inst?.type === 'ISAPRE') {
         const planUf = num(ctx.employee, 'SAL.PLAN_UF');
@@ -195,7 +213,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         if (!planUf) { state.notes.push('Isapre sin plan pactado en UF: se aplica el 7 % legal'); return; }
         if (!uf) return;
         const extra = peso(planUf.times(uf)).minus(legalAmount);
-        if (extra.greaterThan(0)) state.lines.push(legal('SALUD_ADICIONAL', extra));
+        if (extra.greaterThan(0)) state.lines.push(legal('SALUD_ADICIONAL', extra, null, { dataItemCode: 'SAL.PLAN_UF', dataRecordIds: rec(ctx.employee, 'SAL.PLAN_UF'), base: planUf, rate: uf, formula: 'plan pactado en UF × valor UF − cotización legal' }));
       }
     },
   };
@@ -226,8 +244,10 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           params.required(e, ctx.period.end, 'Seguro de cesantía (empleador)'),
         ]);
         const wa = wr ? pct(base, wr) : ZERO();
-        if (wa.greaterThan(0)) state.lines.push(legal('AFC', wa, c.contractId));
-        if (er) state.lines.push(employer('AFC_EMPLEADOR', pct(base, er), c.contractId));
+        const cv = ctx.contracts.find((x) => x.contractId === c.contractId)!.values;
+        const tr = { dataItemCode: 'CTR.CALIDAD', dataRecordIds: rec(cv, 'CTR.CALIDAD', 'CTR.FECHA_INICIO'), base };
+        if (wa.greaterThan(0)) state.lines.push(legal('AFC', wa, c.contractId, { ...tr, rate: wr, formula: `base AFC × tasa trabajador (${type})` }));
+        if (er) state.lines.push(employer('AFC_EMPLEADOR', pct(base, er), c.contractId, { ...tr, rate: er, formula: `base AFC × tasa empleador (${type})` }));
         worker = worker.plus(wa);
       }
       state.values.set('AFC_TRABAJADOR', worker);
@@ -259,10 +279,11 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           else if (raw) params.block(`APV ${p.productId}: moneda ${currency} sin conversión definida`);
         }
         if (!amount || amount.lessThanOrEqualTo(0)) { if (!amount) state.notes.push(`APV ${p.productId}: sin monto o porcentaje vigente`); continue; }
-        if (type === 'CAV') { state.lines.push({ conceptCode: 'AHORRO_VOLUNTARIO', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId }); continue; }
+        const apvTrace = { dataItemCode: t('APV.MODALIDAD') === 'PORCENTAJE' ? 'APV.PORCENTAJE' : 'APV.MONTO', dataRecordIds: Object.values(v).map((x) => x.recordId), formula: t('APV.MODALIDAD') === 'PORCENTAJE' ? 'imponible topado × porcentaje pactado' : `monto pactado (${t('APV.MONEDA') ?? 'CLP'})` };
+        if (type === 'CAV') { state.lines.push({ conceptCode: 'AHORRO_VOLUNTARIO', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId, ...apvTrace }); continue; }
         const regime = t('APV.REGIMEN_TRIBUTARIO');
         if (regime !== 'A' && regime !== 'B') { params.block(`APV ${p.productId}: sin régimen tributario (A o B) registrado`); continue; }
-        state.lines.push({ conceptCode: regime === 'A' ? 'APV_A' : 'APV_B', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId });
+        state.lines.push({ conceptCode: regime === 'A' ? 'APV_A' : 'APV_B', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId, ...apvTrace });
         if (regime === 'B') regimeB = regimeB.plus(amount);
       }
       state.values.set('APV_B', regimeB);
@@ -284,7 +305,11 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       state.values.set('BASE_TRIBUTABLE', base);
       const [utm, table] = await Promise.all([params.required('UTM', ctx.period.start, 'Impuesto Único'), params.taxTable(ctx.period.start)]);
       const tax = utm && table ? incomeTax(base, utm, table.brackets) : ZERO();
-      state.lines.push(legal('IMPUESTO_UNICO', tax));
+      const bracket = utm && table ? table.brackets.find((b) => base.dividedBy(utm).greaterThan(b.fromUtm) && (b.toUtm === null || base.dividedBy(utm).lessThanOrEqualTo(b.toUtm))) : null;
+      state.lines.push(legal('IMPUESTO_UNICO', tax, null, {
+        base, rate: bracket?.factor ?? null,
+        formula: bracket ? `base tributable × ${bracket.factor.toString()} − ${bracket.deductionUtm.toString()} UTM (tramo ${bracket.fromUtm.toString()}–${bracket.toUtm?.toString() ?? 'más'} UTM)` : 'tabla del Impuesto Único no disponible',
+      }));
     },
   };
 
@@ -311,7 +336,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         params.block(`Ley 21.735: los componentes (${sum.toString()} %) no suman el total de control (${total.numericValue.toString()} %)`);
       }
       for (const [code, rate] of [['SIS_EMPLEADOR', sis], ['APORTE_21735_CCI', cci], ['APORTE_21735_CEV', cev], ['APORTE_21735_CRP', crp]] as const) {
-        if (rate) state.lines.push(employer(code, pct(base, rate)));
+        if (rate) state.lines.push(employer(code, pct(base, rate), null, { base, rate, formula: 'imponible topado × tasa (cargo del empleador)' }));
       }
       const [basic, extra, sanna, additional] = await Promise.all([
         params.required('MUTUAL_COTIZACION_BASICA_PCT', end, 'Ley 16.744 cotización básica'),
@@ -320,7 +345,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         params.required('MUTUAL_COTIZACION_ADICIONAL_PCT', end, 'Ley 16.744 cotización adicional diferenciada del empleador', ctx.process.legalEntityId),
       ]);
       for (const [code, rate] of [['MUTUAL_BASICA', basic], ['MUTUAL_EXTRAORDINARIA', extra], ['MUTUAL_SANNA', sanna], ['MUTUAL_ADICIONAL', additional]] as const) {
-        if (rate) state.lines.push(employer(code, pct(base, rate)));
+        if (rate) state.lines.push(employer(code, pct(base, rate), null, { base, rate, formula: 'imponible topado × tasa Ley 16.744 (cargo del empleador)' }));
       }
     },
   };

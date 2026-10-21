@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollDataSourcesService } from './payroll-data-sources.service.js';
+import { consistencyConflicts } from './consistency.js';
 import {
   dayOf,
   planReconcile,
@@ -89,7 +90,10 @@ export class PayrollDataLoaderService {
         maxLength: i.maxLength, allowedValues: i.allowedValues,
       };
     }
-    return { rules, ids, codeOf: Object.fromEntries(items.map((i) => [i.id, i.code])) as Record<string, string> };
+    return {
+      rules, ids, codeOf: Object.fromEntries(items.map((i) => [i.id, i.code])) as Record<string, string>,
+      referenceOf: Object.fromEntries(items.map((i) => [i.code, i.valueType === 'REFERENCE' ? i.referenceEntity : null])) as Record<string, string | null>,
+    };
   }
 
   private async existing(db: Db, where: Prisma.PayrollDataRecordWhereInput, codeOf: Record<string, string>): Promise<ExistingRecord[]> {
@@ -103,7 +107,7 @@ export class PayrollDataLoaderService {
 
   /** Plan de conciliación de un agregado (sin escribir), dentro de la transacción dada. */
   async planAggregate(db: Db, type: DataAggregateType, id: string): Promise<AggregatePlan> {
-    const { rules, codeOf } = await this.rules(db);
+    const { rules, codeOf, referenceOf } = await this.rules(db);
     let planned: PlannedSegment[];
     let existing: ExistingRecord[];
     if (type === 'EMPLOYEE') {
@@ -115,7 +119,9 @@ export class PayrollDataLoaderService {
       planned = await this.sources.legalEntitySegments(id, db);
       existing = await this.existing(db, { legalEntityId: id }, codeOf);
     }
-    return { plan: planReconcile(planned, existing, rules), existing, planned };
+    // Test de consistencia (identidad, referencias, coherencia contractual) antes de integrar.
+    const extra = await consistencyConflicts(db, planned, referenceOf);
+    return { plan: planReconcile(planned, existing, rules, extra), existing, planned };
   }
 
   /** Aplica un plan: supera lo reemplazado y registra lo nuevo. Devuelve los ids de destino. */

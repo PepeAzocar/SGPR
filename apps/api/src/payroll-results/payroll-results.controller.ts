@@ -22,6 +22,18 @@ export class PayrollResultsController {
     });
   }
 
+  /** Recibo de liquidación (legal, legible; sin antecedentes bancarios completos). */
+  @Get(':id/receipt')
+  receipt(@Param('id') id: string) {
+    return this.payrollResultsService.receipt(id);
+  }
+
+  /** «Detalle del cálculo»: anexo de trazabilidad hacia Clases de Datos, algoritmos y parámetros. */
+  @Get(':id/calculation-detail')
+  calculationDetail(@Param('id') id: string) {
+    return this.payrollResultsService.calculationDetail(id);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.payrollResultsService.findOne(id);

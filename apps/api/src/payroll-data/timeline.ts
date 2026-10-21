@@ -425,7 +425,11 @@ export function overlapConflicts(planned: PlannedSegment[]): Array<ReconcilePlan
   return conflicts;
 }
 
-export function planReconcile(planned: PlannedSegment[], existing: ExistingRecord[], rules: Record<string, ItemRules>): ReconcilePlan {
+/**
+ * `extra`: inconsistencias detectadas fuera de las reglas del elemento (identidad, integridad
+ * referencial, coherencia contractual). Su grupo (elemento + sujeto) no se integra.
+ */
+export function planReconcile(planned: PlannedSegment[], existing: ExistingRecord[], rules: Record<string, ItemRules>, extra: ReconcilePlan['conflicts'] = []): ReconcilePlan {
   const overlaps = overlapConflicts(planned);
   const plan: ReconcilePlan = { keep: [], supersede: [], insert: [], conflicts: overlaps.map(({ ambiguous: _a, ...c }) => c) };
   // Traslapes: cada tramo pierde solo los días ambiguos; el resto se integra (INT-001).
@@ -440,6 +444,7 @@ export function planReconcile(planned: PlannedSegment[], existing: ExistingRecor
     const errors = item ? valueErrors(item, p.value) : [`${p.itemCode} no existe en el catálogo`];
     if (errors.length) plan.conflicts.push({ itemCode: p.itemCode, subject: subjectKey(p), message: errors.join('; ') });
   }
+  plan.conflicts.push(...extra);
   // Un grupo con valores inválidos no se toca: se conserva lo registrado.
   const invalid = plan.conflicts.filter((c) => !ambiguousOf.has(`${c.itemCode}|${c.subject}`) || !c.message.startsWith('Vigencias traslapadas'));
   const blocked = new Set(invalid.map((c) => `${c.itemCode}|${c.subject}`));

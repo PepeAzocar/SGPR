@@ -45,6 +45,19 @@ function config(): Config {
   };
 }
 
+/** Clases de Datos que alimenta cada origen de evento ('*': conciliación de todo el agregado). */
+const SOURCE_CLASSES: Record<string, string[]> = {
+  CONTRACT: ['CTR.'], CONTRACT_ANNEX: ['CTR.'], EMPLOYEE_EVENT: ['CTR.'], POSITION: ['CTR.'],
+  EMPLOYEE_AFP: ['PRE.'], HEALTH_AFFILIATION: ['SAL.'], PENSION_SAVING: ['APV.'], BANK_ACCOUNT: ['BAN.'],
+  EMPLOYEE: ['TRI.'], LEGAL_ENTITY: ['EMP.'], MANUAL_RECONCILE: ['*'], EXCEPTION_RECHECK: ['*'],
+};
+
+function relatedToConflicts(sourceType: string, conflicts: Array<{ itemCode: string }>): boolean {
+  if (!conflicts.length) return false;
+  const classes = SOURCE_CLASSES[sourceType] ?? ['*'];
+  return conflicts.some((c) => classes.some((p) => p === '*' || c.itemCode.startsWith(p)));
+}
+
 /** Decisión retenida: se revierte la transacción y se registra la retención. */
 class HoldSignal extends Error {
   constructor(
@@ -136,8 +149,20 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
    * conciliación RECONCILE: el procesador la integra con las mismas puertas y resuelve
    * las incidencias con fecha y motivo. Sin cambios no se encola nada.
    */
+  private rechecking = false;
+
   async recheckExceptions(): Promise<ProcessorStatus['lastExceptionRecheck']> {
     if (!this.cfg.enabled) return null;
+    if (this.rechecking) return this.lastExceptionRecheck; // sin ejecuciones simultáneas
+    this.rechecking = true;
+    try {
+      return await this.recheckOnce();
+    } finally {
+      this.rechecking = false;
+    }
+  }
+
+  private async recheckOnce(): Promise<ProcessorStatus['lastExceptionRecheck']> {
     let enqueued = 0;
     const open = await this.prisma.integrationException.findMany({ where: { status: 'OPEN' } });
     const aggregates = new Map<string, { type: DataAggregateType; id: string; open: typeof open }>();
@@ -239,8 +264,8 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
 
   private async integrate(tx: Db, type: DataAggregateType, id: string, startedAt: Date, force: boolean): Promise<string | null> {
     await lockAggregate(tx, type, id);
-    const events = await tx.$queryRaw<Array<{ id: string; status: string; nextAttemptAt: Date | null; statusReason: string | null }>>`
-      SELECT "id", "status"::text AS "status", "nextAttemptAt", "statusReason" FROM "IntegrationEvent"
+    const events = await tx.$queryRaw<Array<{ id: string; status: string; nextAttemptAt: Date | null; statusReason: string | null; sourceType: string }>>`
+      SELECT "id", "status"::text AS "status", "nextAttemptAt", "statusReason", "sourceType" FROM "IntegrationEvent"
       WHERE "aggregateType" = ${type}::"IntegrationAggregateType" AND "aggregateId" = ${id}
         AND "status" IN ('PENDING', 'RETRY', 'HELD', 'FAILED')
       ORDER BY "sequence" FOR UPDATE`;
@@ -269,7 +294,12 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     if (!decision.apply) throw new HoldSignal(decision.reasons, decision.heldProcessIds, eventIds, plan.conflicts);
 
     const retro = this.mergeRetro(decision.retroHits);
+    // Resultado por evento: los vinculados a un antecedente inconsistente quedan RETENIDOS
+    // POR INCONSISTENCIA (no definitivo; se reevalúan hasta corregirse en el origen); el
+    // resto se integra. Lo inconsistente nunca entra a las Clases de Datos.
+    const heldIds = new Set(events.filter((e) => relatedToConflicts(e.sourceType, plan.conflicts)).map((e) => e.id));
     const outcome = plan.conflicts.length ? 'OBSERVED' : hasChanges ? 'INTEGRATED' : 'NOT_APPLICABLE';
+    const eventOutcome = hasChanges ? 'INTEGRATED' : 'NOT_APPLICABLE';
     const bounds = rangeBounds(ranges);
     const reason = [
       CLASSIFICATION_LABELS[decision.classification],
@@ -297,14 +327,28 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
       });
     }
     await this.syncExceptions(tx, type, id, plan.conflicts, runId);
-    await tx.integrationEvent.updateMany({
-      where: { id: { in: eventIds } },
-      data: {
-        status: outcome, classification: decision.classification, statusReason: reason.slice(0, 1000), processedAt: new Date(),
-        nextAttemptAt: null, lastError: null, impactFrom: dateOf(bounds.from), impactTo: dateOf(bounds.to),
-        retroactive: retro.length > 0, lastRunId: runId,
-      },
-    });
+    const resolvedIds = eventIds.filter((e) => !heldIds.has(e));
+    if (resolvedIds.length) {
+      await tx.integrationEvent.updateMany({
+        where: { id: { in: resolvedIds } },
+        data: {
+          status: eventOutcome, classification: plan.conflicts.length && decision.classification === 'INVALID' ? (hasChanges ? 'INTEGRABLE' : 'NO_PAYROLL_EFFECT') : decision.classification,
+          statusReason: reason.slice(0, 1000), processedAt: new Date(),
+          nextAttemptAt: null, lastError: null, impactFrom: dateOf(bounds.from), impactTo: dateOf(bounds.to),
+          retroactive: retro.length > 0, lastRunId: runId,
+        },
+      });
+    }
+    if (heldIds.size) {
+      await tx.integrationEvent.updateMany({
+        where: { id: { in: [...heldIds] } },
+        data: {
+          status: 'HELD', classification: 'INVALID', lastRunId: runId, lastError: null,
+          statusReason: `Retenido por inconsistencia hasta su corrección en Gestión de Personas: ${plan.conflicts.map((c) => c.message).join(' | ')}`.slice(0, 1000),
+          nextAttemptAt: new Date(Date.now() + this.cfg.holdRecheckMs),
+        },
+      });
+    }
     return outcome;
   }
 
@@ -381,7 +425,8 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     const scope = type === 'EMPLOYEE' ? { employeeId: id } : { legalEntityId: id };
     const open = await tx.integrationException.findMany({ where: { ...scope, status: 'OPEN' } });
     const kindOf = (c: { itemCode: string; message: string }) =>
-      /traslapad/i.test(c.message) ? (c.itemCode === 'BAN.CUENTA_PAGO' ? 'BANK_PRIMARY_OVERLAP' : 'SOURCE_OVERLAP') : 'INVALID_VALUE';
+      /traslapad/i.test(c.message) ? (c.itemCode === 'BAN.CUENTA_PAGO' ? 'BANK_PRIMARY_OVERLAP' : 'SOURCE_OVERLAP')
+        : /^(Identidad inválida|Referencia inválida|Estamento incoherente|Empleador fuera de vigencia)/.test(c.message) ? 'CONSISTENCY' : 'INVALID_VALUE';
     const seen = new Set<string>();
     const now = new Date();
     for (const c of conflicts) {
