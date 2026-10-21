@@ -448,53 +448,53 @@ model StaffCategory {
 }
 
 model Contract {
-  id                   String                @id @default(cuid())
-  employeeId           String
-  positionId           String
-  startDate            DateTime
-  endDate              DateTime?
-  baseSalary           Decimal               @db.Decimal(12, 2)
-  weeklyHours          Int                   @default(45)
-  isActive             Boolean               @default(true)
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
-  contractNumber       String                @db.VarChar(30)
-  contractTypeId       String
-  laborRegimeId        String
-  legalEntityId        String
-  sequenceNumber       Int                   @default(1)
+  id                     String                  @id @default(cuid())
+  employeeId             String
+  positionId             String
+  startDate              DateTime
+  endDate                DateTime?
+  baseSalary             Decimal                 @db.Decimal(12, 2)
+  weeklyHours            Int                     @default(45)
+  isActive               Boolean                 @default(true)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  contractNumber         String                  @db.VarChar(30)
+  contractTypeId         String
+  laborRegimeId          String
+  legalEntityId          String
+  sequenceNumber         Int                     @default(1)
   /// Obligatorio para contratos nuevos (validado en backend); NULL solo en contratos anteriores a la regla.
-  costCenterId         String?
+  costCenterId           String?
   /// Matriz contractual con la que se originó el contrato (trazabilidad documental).
-  matrixId             String?
+  matrixId               String?
   /// Motivo del evento contractual (catálogo EventType/EventReason).
-  eventReasonId        String?
+  eventReasonId          String?
   /// Estamento del contrato (D10). Restricción de exclusión en PostgreSQL:
   /// "Contract_no_overlap_same_staff_category" (ver migración b1_staff_category_honorarios).
-  staffCategoryId      String
-  staffCategory        StaffCategory         @relation(fields: [staffCategoryId], references: [id], onDelete: Restrict)
+  staffCategoryId        String
+  staffCategory          StaffCategory           @relation(fields: [staffCategoryId], references: [id], onDelete: Restrict)
   /// C2 (D8): modalidad de gratificación pactada. NULL: no configurada (no se calcula gratificación).
-  gratificationMode    GratificationMode?
-  costCenter           CostCenter?           @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
-  matrix               ContractMatrix?       @relation(fields: [matrixId], references: [id], onDelete: Restrict)
-  eventReason          EventReason?          @relation(fields: [eventReasonId], references: [id], onDelete: Restrict)
-  annexes              ContractAnnex[]
+  gratificationMode      GratificationMode?
+  costCenter             CostCenter?             @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  matrix                 ContractMatrix?         @relation(fields: [matrixId], references: [id], onDelete: Restrict)
+  eventReason            EventReason?            @relation(fields: [eventReasonId], references: [id], onDelete: Restrict)
+  annexes                ContractAnnex[]
   /// Versión de configuración del motivo con la que se creó el acuerdo.
-  eventReasonVersionId String?
-  eventReasonVersion   EventReasonVersion?   @relation(fields: [eventReasonVersionId], references: [id], onDelete: Restrict)
-  eventValues          AgreementEventValue[]
-  apsContractProfile   ApsContractProfile?
-  contractType         ContractType          @relation(fields: [contractTypeId], references: [id])
-  employee             Employee              @relation(fields: [employeeId], references: [id])
-  laborRegime          LaborRegime           @relation(fields: [laborRegimeId], references: [id])
-  legalEntity          LegalEntity           @relation(fields: [legalEntityId], references: [id])
-  position             Position              @relation(fields: [positionId], references: [id])
-  generatedDocuments   GeneratedDocument[]
-  payrollInputs        PayrollInput[]
-  payrollResults       PayrollResult[]
-  payrollRunItems      PayrollRunItem[]
-  employeeEvents       EmployeeEvent[]
-  payrollDataRecords   PayrollDataRecord[]
+  eventReasonVersionId   String?
+  eventReasonVersion     EventReasonVersion?     @relation(fields: [eventReasonVersionId], references: [id], onDelete: Restrict)
+  eventValues            AgreementEventValue[]
+  apsContractProfile     ApsContractProfile?
+  contractType           ContractType            @relation(fields: [contractTypeId], references: [id])
+  employee               Employee                @relation(fields: [employeeId], references: [id])
+  laborRegime            LaborRegime             @relation(fields: [laborRegimeId], references: [id])
+  legalEntity            LegalEntity             @relation(fields: [legalEntityId], references: [id])
+  position               Position                @relation(fields: [positionId], references: [id])
+  generatedDocuments     GeneratedDocument[]
+  payrollInputs          PayrollInput[]
+  payrollResults         PayrollResult[]
+  payrollRunItems        PayrollRunItem[]
+  employeeEvents         EmployeeEvent[]
+  payrollDataRecords     PayrollDataRecord[]
   payrollResultContracts PayrollResultContract[]
 
   @@unique([legalEntityId, contractNumber])
@@ -616,28 +616,48 @@ model PaymentMethod {
 }
 
 model EmployeeBankAccount {
-  id                String            @id @default(cuid())
+  id                String                      @id @default(cuid())
   employeeId        String
   bankId            String
   accountTypeId     String
   paymentMethodId   String
-  accountNumber     String            @db.VarChar(30)
-  accountHolderName String            @db.VarChar(150)
-  accountHolderRut  String            @db.VarChar(12)
-  currencyCode      String            @default("CLP") @db.VarChar(3)
-  isPrimary         Boolean           @default(true)
+  accountNumber     String                      @db.VarChar(30)
+  accountHolderName String                      @db.VarChar(150)
+  accountHolderRut  String                      @db.VarChar(12)
+  currencyCode      String                      @default("CLP") @db.VarChar(3)
+  isPrimary         Boolean                     @default(true)
   effectiveFrom     DateTime
   effectiveTo       DateTime?
-  status            AffiliationStatus @default(ACTIVE)
+  status            AffiliationStatus           @default(ACTIVE)
   employeeEventId   String?
-  notes             String?           @db.VarChar(500)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  accountType       BankAccountType   @relation(fields: [accountTypeId], references: [id])
-  bank              Bank              @relation(fields: [bankId], references: [id])
-  employeeEvent     EmployeeEvent?    @relation(fields: [employeeEventId], references: [id])
-  employee          Employee          @relation(fields: [employeeId], references: [id])
-  paymentMethod     PaymentMethod     @relation(fields: [paymentMethodId], references: [id])
+  notes             String?                     @db.VarChar(500)
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+  accountType       BankAccountType             @relation(fields: [accountTypeId], references: [id])
+  bank              Bank                        @relation(fields: [bankId], references: [id])
+  employeeEvent     EmployeeEvent?              @relation(fields: [employeeEventId], references: [id])
+  employee          Employee                    @relation(fields: [employeeId], references: [id])
+  paymentMethod     PaymentMethod               @relation(fields: [paymentMethodId], references: [id])
+  changes           EmployeeBankAccountChange[]
+}
+
+/// Bitácora de cambios del registro bancario (append-only): alta por cambio real de
+/// cuenta, cierre de la anterior y correcciones administrativas («Editar»), con
+/// usuario, fecha, valores anteriores y nuevos, y motivo.
+model EmployeeBankAccountChange {
+  id             String                        @id @default(cuid())
+  bankAccountId  String
+  employeeId     String
+  changeType     EmployeeBankAccountChangeType
+  reason         String?                       @db.VarChar(500)
+  previousValues Json?
+  newValues      Json
+  changedBy      String?                       @db.VarChar(150)
+  changedAt      DateTime                      @default(now())
+  bankAccount    EmployeeBankAccount           @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, changedAt])
+  @@index([bankAccountId])
 }
 
 model Leave {
@@ -867,123 +887,123 @@ model PayrollCalendar {
 /// CORRECTION numeradas. Estados y transiciones controlados por PayrollGateService y
 /// por el trigger "PayrollProcess_guard".
 model PayrollProcess {
-  id                String                @id @default(cuid())
-  legalEntityId     String
-  payrollPeriodId   String
-  laborRegimeId     String
-  type              PayrollProcessType
-  correctionNumber  Int?
-  regularProcessId  String?
-  status            PayrollProcessStatus
-  description       String?               @db.VarChar(300)
+  id                         String                                @id @default(cuid())
+  legalEntityId              String
+  payrollPeriodId            String
+  laborRegimeId              String
+  type                       PayrollProcessType
+  correctionNumber           Int?
+  regularProcessId           String?
+  status                     PayrollProcessStatus
+  description                String?                               @db.VarChar(300)
   /// Ejecución de cálculo en curso (impide ejecuciones simultáneas del mismo proceso).
-  activeRunId       String?               @db.VarChar(191)
+  activeRunId                String?                               @db.VarChar(191)
   /// Pagos autorizados o enviados: protege los resultados aunque la ventana siga abierta.
-  paymentLockedAt   DateTime?
-  paymentLockedBy   String?               @db.VarChar(150)
-  closedAt          DateTime?
-  closedBy          String?               @db.VarChar(150)
-  createdBy         String?               @db.VarChar(150)
-  createdAt         DateTime              @default(now())
-  updatedAt         DateTime              @updatedAt
-  legalEntity       LegalEntity           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
-  payrollPeriod     PayrollPeriod         @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
-  laborRegime       LaborRegime           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
-  regularProcess    PayrollProcess?       @relation("ProcessCorrections", fields: [regularProcessId], references: [id], onDelete: Restrict)
-  corrections       PayrollProcess[]      @relation("ProcessCorrections")
-  events            PayrollProcessEvent[]
-  results           PayrollResult[]
+  paymentLockedAt            DateTime?
+  paymentLockedBy            String?                               @db.VarChar(150)
+  closedAt                   DateTime?
+  closedBy                   String?                               @db.VarChar(150)
+  createdBy                  String?                               @db.VarChar(150)
+  createdAt                  DateTime                              @default(now())
+  updatedAt                  DateTime                              @updatedAt
+  legalEntity                LegalEntity                           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  payrollPeriod              PayrollPeriod                         @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  laborRegime                LaborRegime                           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  regularProcess             PayrollProcess?                       @relation("ProcessCorrections", fields: [regularProcessId], references: [id], onDelete: Restrict)
+  corrections                PayrollProcess[]                      @relation("ProcessCorrections")
+  events                     PayrollProcessEvent[]
+  results                    PayrollResult[]
   integrationRetroactivities IntegrationRetroactivity[]
-  runs              PayrollRun[]
-  paymentBatches    PaymentBatch[]
-  receivables       PayrollReceivable[]
-  retroApplications IntegrationRetroactivityApplication[]
+  runs                       PayrollRun[]
+  paymentBatches             PaymentBatch[]
+  receivables                PayrollReceivable[]
+  retroApplications          IntegrationRetroactivityApplication[]
 
   @@index([payrollPeriodId, legalEntityId, laborRegimeId])
 }
 
 /// Clase de Datos de Nómina (B4, D6): agrupación lógica de antecedentes.
 model PayrollDataClass {
-  id          String            @id @default(cuid())
-  code        String            @unique @db.VarChar(10)
-  name        String            @db.VarChar(150)
-  nature      String            @db.VarChar(300)
-  sortOrder   Int               @default(0)
-  isActive    Boolean           @default(true)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  items       PayrollDataItem[]
+  id        String            @id @default(cuid())
+  code      String            @unique @db.VarChar(10)
+  name      String            @db.VarChar(150)
+  nature    String            @db.VarChar(300)
+  sortOrder Int               @default(0)
+  isActive  Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  items     PayrollDataItem[]
 }
 
 /// Elemento de una Clase de Datos: qué antecedente es, su tipo, alcance, dónde se
 /// almacena (estructura común o tabla especializada) y sus reglas de validación.
 model PayrollDataItem {
-  id                String              @id @default(cuid())
-  code              String              @unique @db.VarChar(40)
-  classId           String
-  name              String              @db.VarChar(200)
-  description       String?             @db.VarChar(500)
-  valueType         PayrollDataValueType
-  scope             PayrollDataScope
-  storage           PayrollDataStorage
+  id              String               @id @default(cuid())
+  code            String               @unique @db.VarChar(40)
+  classId         String
+  name            String               @db.VarChar(200)
+  description     String?              @db.VarChar(500)
+  valueType       PayrollDataValueType
+  scope           PayrollDataScope
+  storage         PayrollDataStorage
   /// Naturaleza del antecedente (ATRIBUTO, HABER, DESCUENTO, AFILIACION, ...).
-  nature            String              @db.VarChar(40)
+  nature          String               @db.VarChar(40)
   /// Para REFERENCE: entidad referida. Para SPECIALIZED: tabla especializada de origen.
-  referenceEntity   String?             @db.VarChar(60)
-  required          Boolean             @default(false)
-  minValue          Decimal?            @db.Decimal(18, 6)
-  maxValue          Decimal?            @db.Decimal(18, 6)
-  maxLength         Int?
-  allowedValues     String[]            @default([])
+  referenceEntity String?              @db.VarChar(60)
+  required        Boolean              @default(false)
+  minValue        Decimal?             @db.Decimal(18, 6)
+  maxValue        Decimal?             @db.Decimal(18, 6)
+  maxLength       Int?
+  allowedValues   String[]             @default([])
   /// B5: admite varias instancias simultáneas del mismo sujeto (instanceKey), p. ej. productos APV.
-  multiInstance     Boolean             @default(false)
-  effectiveFrom     DateTime
-  effectiveTo       DateTime?
-  isActive          Boolean             @default(true)
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
-  dataClass         PayrollDataClass    @relation(fields: [classId], references: [id], onDelete: Restrict)
-  records           PayrollDataRecord[]
+  multiInstance   Boolean              @default(false)
+  effectiveFrom   DateTime
+  effectiveTo     DateTime?
+  isActive        Boolean              @default(true)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  dataClass       PayrollDataClass     @relation(fields: [classId], references: [id], onDelete: Restrict)
+  records         PayrollDataRecord[]
 }
 
 /// Antecedente de Nómina con vigencia (estructura común). Bitemporal: vigencia
 /// legal (validFrom/validTo) e instante de registro (recordedAt/supersededAt). Un
 /// registro no se modifica ni elimina: una corrección lo reemplaza (supersededBy).
 model PayrollDataRecord {
-  id              String             @id @default(cuid())
+  id              String              @id @default(cuid())
   dataItemId      String
   employeeId      String?
   contractId      String?
   legalEntityId   String?
   /// Instancia dentro del sujeto para elementos multiInstance (p. ej. id del producto APV).
-  instanceKey     String?            @db.VarChar(191)
+  instanceKey     String?             @db.VarChar(191)
   validFrom       DateTime
   validTo         DateTime?
-  numericValue    Decimal?           @db.Decimal(18, 6)
-  textValue       String?            @db.VarChar(300)
+  numericValue    Decimal?            @db.Decimal(18, 6)
+  textValue       String?             @db.VarChar(300)
   dateValue       DateTime?
   boolValue       Boolean?
-  refId           String?            @db.VarChar(191)
+  refId           String?             @db.VarChar(191)
   /// Origen del dato (tabla de Gestión de Personas o carga manual) y su registro.
   origin          PayrollDataOrigin
-  sourceTable     String?            @db.VarChar(60)
-  sourceId        String?            @db.VarChar(191)
+  sourceTable     String?             @db.VarChar(60)
+  sourceId        String?             @db.VarChar(191)
   /// Evento que originó la modificación (EmployeeEvent, anexo), si corresponde.
-  sourceEventType String?            @db.VarChar(40)
-  sourceEventId   String?            @db.VarChar(191)
+  sourceEventType String?             @db.VarChar(40)
+  sourceEventId   String?             @db.VarChar(191)
   /// Clave lógica estable del hecho cargado: base de la idempotencia de la carga.
-  sourceKey       String             @db.VarChar(300)
-  loadBatch       String?            @db.VarChar(80)
-  recordedAt      DateTime           @default(now())
-  recordedBy      String?            @db.VarChar(150)
+  sourceKey       String              @db.VarChar(300)
+  loadBatch       String?             @db.VarChar(80)
+  recordedAt      DateTime            @default(now())
+  recordedBy      String?             @db.VarChar(150)
   supersededAt    DateTime?
-  supersedeReason String?            @db.VarChar(300)
+  supersedeReason String?             @db.VarChar(300)
   /// Registro reemplazado por este (corrección o recarga con cambios), ya marcado como superado.
   replacesId      String?
-  dataItem        PayrollDataItem    @relation(fields: [dataItemId], references: [id], onDelete: Restrict)
-  employee        Employee?          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  contract        Contract?          @relation(fields: [contractId], references: [id], onDelete: Restrict)
-  legalEntity     LegalEntity?       @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  dataItem        PayrollDataItem     @relation(fields: [dataItemId], references: [id], onDelete: Restrict)
+  employee        Employee?           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  contract        Contract?           @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  legalEntity     LegalEntity?        @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
   replaces        PayrollDataRecord?  @relation("RecordReplacement", fields: [replacesId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   replacedBy      PayrollDataRecord[] @relation("RecordReplacement")
 
@@ -1063,22 +1083,22 @@ model IntegrationRun {
 /// Incidencia de datos de origen que impide integrar un antecedente (traslapes,
 /// valores fuera de regla). Se mantiene abierta hasta que el origen se regularice.
 model IntegrationException {
-  id            String                     @id @default(cuid())
-  kind          String                     @db.VarChar(40)
-  itemCode      String                     @db.VarChar(40)
-  subjectId     String                     @db.VarChar(191)
-  employeeId    String?                    @db.VarChar(191)
-  legalEntityId String?                    @db.VarChar(191)
-  message       String                     @db.VarChar(1000)
-  status        IntegrationExceptionStatus @default(OPEN)
-  occurrences   Int                        @default(1)
-  firstSeenAt   DateTime                   @default(now())
-  lastSeenAt    DateTime                   @default(now())
-  resolvedAt    DateTime?
+  id               String                     @id @default(cuid())
+  kind             String                     @db.VarChar(40)
+  itemCode         String                     @db.VarChar(40)
+  subjectId        String                     @db.VarChar(191)
+  employeeId       String?                    @db.VarChar(191)
+  legalEntityId    String?                    @db.VarChar(191)
+  message          String                     @db.VarChar(1000)
+  status           IntegrationExceptionStatus @default(OPEN)
+  occurrences      Int                        @default(1)
+  firstSeenAt      DateTime                   @default(now())
+  lastSeenAt       DateTime                   @default(now())
+  resolvedAt       DateTime?
   /// INT-001: motivo de la resolución (origen regularizado, con la ejecución que lo verificó).
-  resolutionReason String?                 @db.VarChar(500)
-  firstRunId    String?                    @db.VarChar(191)
-  lastRunId     String?                    @db.VarChar(191)
+  resolutionReason String?                    @db.VarChar(500)
+  firstRunId       String?                    @db.VarChar(191)
+  lastRunId        String?                    @db.VarChar(191)
 
   @@index([status, employeeId])
 }
@@ -1086,19 +1106,19 @@ model IntegrationException {
 /// Novedad integrada que afecta un proceso regular cerrado: se conserva identificada
 /// para su procesamiento por nómina de corrección (B7). La nómina cerrada no se toca.
 model IntegrationRetroactivity {
-  id         String         @id @default(cuid())
-  runId      String
-  processId  String
-  employeeId String?        @db.VarChar(191)
-  itemCode   String         @db.VarChar(40)
-  subjectId  String         @db.VarChar(191)
-  impactFrom DateTime
-  impactTo   DateTime?
-  eventIds   String[]       @default([])
-  status     String         @default("PENDING_CORRECTION") @db.VarChar(30)
-  createdAt  DateTime       @default(now())
-  run        IntegrationRun @relation(fields: [runId], references: [id], onDelete: Restrict)
-  process    PayrollProcess @relation(fields: [processId], references: [id], onDelete: Restrict)
+  id          String                               @id @default(cuid())
+  runId       String
+  processId   String
+  employeeId  String?                              @db.VarChar(191)
+  itemCode    String                               @db.VarChar(40)
+  subjectId   String                               @db.VarChar(191)
+  impactFrom  DateTime
+  impactTo    DateTime?
+  eventIds    String[]                             @default([])
+  status      String                               @default("PENDING_CORRECTION") @db.VarChar(30)
+  createdAt   DateTime                             @default(now())
+  run         IntegrationRun                       @relation(fields: [runId], references: [id], onDelete: Restrict)
+  process     PayrollProcess                       @relation(fields: [processId], references: [id], onDelete: Restrict)
   application IntegrationRetroactivityApplication?
 
   @@unique([runId, processId, itemCode, subjectId])
@@ -1163,32 +1183,32 @@ model PaymentBatch {
 
 /// B7: instrucción bancaria de UNA liquidación; el monto es su líquido autorizado.
 model PaymentInstruction {
-  id               String                   @id @default(cuid())
-  batchId          String
+  id              String                   @id @default(cuid())
+  batchId         String
   /// C4: una liquidación tiene a lo más UNA instrucción no rechazada (índice parcial en PostgreSQL).
-  payrollResultId  String
+  payrollResultId String
   /// C4: reemisión controlada de una instrucción rechazada (una sola vez).
-  reissueOfId      String?                  @unique
-  employeeId       String
-  amount           Decimal                  @db.Decimal(18, 2)
-  bankAccountId    String
-  bankId           String
-  bankCode         String                   @db.VarChar(20)
-  accountTypeName  String                   @db.VarChar(100)
-  accountNumber    String                   @db.VarChar(30)
-  holderName       String                   @db.VarChar(150)
-  holderRut        String                   @db.VarChar(12)
-  status           PaymentInstructionStatus @default(AUTHORIZED)
-  confirmedAmount  Decimal?                 @db.Decimal(18, 2)
-  bankReference    String?                  @db.VarChar(100)
-  confirmedAt      DateTime?
-  createdAt        DateTime                 @default(now())
-  updatedAt        DateTime                 @updatedAt
-  batch            PaymentBatch             @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  payrollResult    PayrollResult            @relation(fields: [payrollResultId], references: [id], onDelete: Restrict)
-  employee         Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  reissueOf        PaymentInstruction?      @relation("InstructionReissue", fields: [reissueOfId], references: [id], onDelete: Restrict)
-  reissuedBy       PaymentInstruction?      @relation("InstructionReissue")
+  reissueOfId     String?                  @unique
+  employeeId      String
+  amount          Decimal                  @db.Decimal(18, 2)
+  bankAccountId   String
+  bankId          String
+  bankCode        String                   @db.VarChar(20)
+  accountTypeName String                   @db.VarChar(100)
+  accountNumber   String                   @db.VarChar(30)
+  holderName      String                   @db.VarChar(150)
+  holderRut       String                   @db.VarChar(12)
+  status          PaymentInstructionStatus @default(AUTHORIZED)
+  confirmedAmount Decimal?                 @db.Decimal(18, 2)
+  bankReference   String?                  @db.VarChar(100)
+  confirmedAt     DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  batch           PaymentBatch             @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  payrollResult   PayrollResult            @relation(fields: [payrollResultId], references: [id], onDelete: Restrict)
+  employee        Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  reissueOf       PaymentInstruction?      @relation("InstructionReissue", fields: [reissueOfId], references: [id], onDelete: Restrict)
+  reissuedBy      PaymentInstruction?      @relation("InstructionReissue")
 
   @@index([batchId, status])
   @@index([payrollResultId])
@@ -1196,14 +1216,14 @@ model PaymentInstruction {
 
 /// Bitácora de transiciones de estado de un proceso.
 model PayrollProcessEvent {
-  id          String                @id @default(cuid())
-  processId   String
-  fromStatus  PayrollProcessStatus?
-  toStatus    PayrollProcessStatus
-  reason      String?               @db.VarChar(500)
-  createdBy   String?               @db.VarChar(150)
-  createdAt   DateTime              @default(now())
-  process     PayrollProcess        @relation(fields: [processId], references: [id], onDelete: Restrict)
+  id         String                @id @default(cuid())
+  processId  String
+  fromStatus PayrollProcessStatus?
+  toStatus   PayrollProcessStatus
+  reason     String?               @db.VarChar(500)
+  createdBy  String?               @db.VarChar(150)
+  createdAt  DateTime              @default(now())
+  process    PayrollProcess        @relation(fields: [processId], references: [id], onDelete: Restrict)
 
   @@index([processId, createdAt])
 }
@@ -1351,12 +1371,12 @@ model PayrollRunItem {
 }
 
 model PayrollResult {
-  id                   String                   @id @default(cuid())
+  id                   String                                @id @default(cuid())
   payrollRunId         String
   payrollPeriodId      String
   /// Proceso de nómina al que pertenece (B3). NULL en resultados anteriores a B3.
   processId            String?
-  process              PayrollProcess?          @relation(fields: [processId], references: [id], onDelete: Restrict)
+  process              PayrollProcess?                       @relation(fields: [processId], references: [id], onDelete: Restrict)
   employeeId           String
   contractId           String
   resultSequence       Int
@@ -1364,45 +1384,45 @@ model PayrollResult {
   parentResultId       String?
   effectiveDate        DateTime?
   calculationDate      DateTime
-  calculationMode      PayrollCalculationMode   @default(FULL)
-  currencyCode         String                   @default("CLP") @db.VarChar(3)
-  totalEarnings        Decimal                  @default(0) @db.Decimal(18, 2)
-  taxableEarnings      Decimal                  @default(0) @db.Decimal(18, 2)
-  nonTaxableEarnings   Decimal                  @default(0) @db.Decimal(18, 2)
-  totalDeductions      Decimal                  @default(0) @db.Decimal(18, 2)
-  totalLegalDeductions Decimal                  @default(0) @db.Decimal(18, 2)
-  totalOtherDeductions Decimal                  @default(0) @db.Decimal(18, 2)
-  totalTaxable         Decimal                  @default(0) @db.Decimal(18, 2)
-  totalPensionable     Decimal                  @default(0) @db.Decimal(18, 2)
-  totalHealthBase      Decimal                  @default(0) @db.Decimal(18, 2)
-  netAmount            Decimal                  @default(0) @db.Decimal(18, 2)
-  previousNetAmount    Decimal?                 @db.Decimal(18, 2)
-  differenceAmount     Decimal?                 @db.Decimal(18, 2)
-  status               PayrollResultStatus      @default(CALCULATED)
-  isCurrent            Boolean                  @default(true)
+  calculationMode      PayrollCalculationMode                @default(FULL)
+  currencyCode         String                                @default("CLP") @db.VarChar(3)
+  totalEarnings        Decimal                               @default(0) @db.Decimal(18, 2)
+  taxableEarnings      Decimal                               @default(0) @db.Decimal(18, 2)
+  nonTaxableEarnings   Decimal                               @default(0) @db.Decimal(18, 2)
+  totalDeductions      Decimal                               @default(0) @db.Decimal(18, 2)
+  totalLegalDeductions Decimal                               @default(0) @db.Decimal(18, 2)
+  totalOtherDeductions Decimal                               @default(0) @db.Decimal(18, 2)
+  totalTaxable         Decimal                               @default(0) @db.Decimal(18, 2)
+  totalPensionable     Decimal                               @default(0) @db.Decimal(18, 2)
+  totalHealthBase      Decimal                               @default(0) @db.Decimal(18, 2)
+  netAmount            Decimal                               @default(0) @db.Decimal(18, 2)
+  previousNetAmount    Decimal?                              @db.Decimal(18, 2)
+  differenceAmount     Decimal?                              @db.Decimal(18, 2)
+  status               PayrollResultStatus                   @default(CALCULATED)
+  isCurrent            Boolean                               @default(true)
   /// B6: instante de corte con que se leyeron las Clases de Datos (reproducibilidad).
   dataAsOf             DateTime?
   /// C1: versión del motor y traza de los algoritmos ejecutados (código, versión, parámetros).
-  engineVersion        String?                  @db.VarChar(40)
+  engineVersion        String?                               @db.VarChar(40)
   engineTrace          Json?
   /// C2: cotizaciones de cargo del empleador (no afectan el líquido).
-  totalEmployerCost    Decimal                  @default(0) @db.Decimal(18, 2)
+  totalEmployerCost    Decimal                               @default(0) @db.Decimal(18, 2)
   /// C2: falta un parámetro legal obligatorio u otro antecedente: no admite cierre ni pago.
-  isBlocked            Boolean                  @default(false)
+  isBlocked            Boolean                               @default(false)
   calculationBlocks    Json?
   /// B6: contratos consolidados en esta liquidación (estamentos distintos, mismo proceso).
   contracts            PayrollResultContract[]
   paymentInstructions  PaymentInstruction[]
   receivable           PayrollReceivable?
   retroApplications    IntegrationRetroactivityApplication[]
-  createdBy            String?                  @db.VarChar(150)
-  createdAt            DateTime                 @default(now())
-  contract             Contract                 @relation(fields: [contractId], references: [id])
-  employee             Employee                 @relation(fields: [employeeId], references: [id])
-  parent               PayrollResult?           @relation("ResultToParent", fields: [parentResultId], references: [id])
-  children             PayrollResult[]          @relation("ResultToParent")
-  payrollPeriod        PayrollPeriod            @relation(fields: [payrollPeriodId], references: [id])
-  payrollRun           PayrollRun               @relation(fields: [payrollRunId], references: [id])
+  createdBy            String?                               @db.VarChar(150)
+  createdAt            DateTime                              @default(now())
+  contract             Contract                              @relation(fields: [contractId], references: [id])
+  employee             Employee                              @relation(fields: [employeeId], references: [id])
+  parent               PayrollResult?                        @relation("ResultToParent", fields: [parentResultId], references: [id])
+  children             PayrollResult[]                       @relation("ResultToParent")
+  payrollPeriod        PayrollPeriod                         @relation(fields: [payrollPeriodId], references: [id])
+  payrollRun           PayrollRun                            @relation(fields: [payrollRunId], references: [id])
   details              PayrollResultDetail[]
   employment           PayrollResultEmployment?
 
@@ -1410,38 +1430,38 @@ model PayrollResult {
 }
 
 model PayrollResultDetail {
-  id                  String               @id @default(cuid())
-  payrollResultId     String
-  conceptId           String
-  conceptCode         String               @db.VarChar(30)
-  conceptName         String               @db.VarChar(200)
-  conceptType         ConceptType
-  sequence            Int?
-  quantity            Decimal?             @db.Decimal(18, 6)
-  rate                Decimal?             @db.Decimal(18, 6)
-  baseAmount          Decimal?             @db.Decimal(18, 2)
-  amount              Decimal              @db.Decimal(18, 2)
-  taxable             Boolean              @default(false)
-  pensionable         Boolean              @default(false)
-  healthTaxable       Boolean              @default(false)
-  unemploymentTaxable Boolean              @default(false)
-  incomeTaxable       Boolean              @default(false)
-  employerCost        Boolean              @default(false)
-  origin              PayrollDetailOrigin?
-  sourceRecordId      String?
+  id                    String               @id @default(cuid())
+  payrollResultId       String
+  conceptId             String
+  conceptCode           String               @db.VarChar(30)
+  conceptName           String               @db.VarChar(200)
+  conceptType           ConceptType
+  sequence              Int?
+  quantity              Decimal?             @db.Decimal(18, 6)
+  rate                  Decimal?             @db.Decimal(18, 6)
+  baseAmount            Decimal?             @db.Decimal(18, 2)
+  amount                Decimal              @db.Decimal(18, 2)
+  taxable               Boolean              @default(false)
+  pensionable           Boolean              @default(false)
+  healthTaxable         Boolean              @default(false)
+  unemploymentTaxable   Boolean              @default(false)
+  incomeTaxable         Boolean              @default(false)
+  employerCost          Boolean              @default(false)
+  origin                PayrollDetailOrigin?
+  sourceRecordId        String?
   /// B6: contrato del que proviene la línea (NULL en líneas calculadas sobre el total del colaborador).
-  contractId          String?
+  contractId            String?
   /// Trazabilidad del cálculo: algoritmo y versión, elemento de Clase de Datos y registros
   /// integrados de origen, fórmula y parámetros legales aplicados (base/tasa/cantidad arriba).
-  algorithmCode         String?          @db.VarChar(40)
+  algorithmCode         String?              @db.VarChar(40)
   algorithmVersion      Int?
-  dataItemCode          String?          @db.VarChar(40)
-  dataRecordIds         String[]         @default([])
-  formula               String?          @db.VarChar(300)
+  dataItemCode          String?              @db.VarChar(40)
+  dataRecordIds         String[]             @default([])
+  formula               String?              @db.VarChar(300)
   calculationParameters Json?
-  createdAt           DateTime             @default(now())
-  concept             PayrollConcept       @relation(fields: [conceptId], references: [id])
-  payrollResult       PayrollResult        @relation(fields: [payrollResultId], references: [id], onDelete: Cascade)
+  createdAt             DateTime             @default(now())
+  concept               PayrollConcept       @relation(fields: [conceptId], references: [id])
+  payrollResult         PayrollResult        @relation(fields: [payrollResultId], references: [id], onDelete: Cascade)
 }
 
 /// B6: contrato consolidado en una liquidación, con sus antecedentes al corte.
@@ -1865,58 +1885,58 @@ model AgreementEventValue {
 /// traslapadas, forma de la vigencia según periodicidad, inmutabilidad de lo
 /// aprobado y bloqueo de lo usado en un cálculo definitivo.
 model LegalParameter {
-  id                String                    @id @default(cuid())
+  id                String                        @id @default(cuid())
   laborRegimeId     String?
-  parameterCode     String                    @db.VarChar(80)
-  parameterName     String                    @db.VarChar(200)
-  numericValue      Decimal?                  @db.Decimal(18, 6)
-  textValue         String?                   @db.VarChar(300)
+  parameterCode     String                        @db.VarChar(80)
+  parameterName     String                        @db.VarChar(200)
+  numericValue      Decimal?                      @db.Decimal(18, 6)
+  textValue         String?                       @db.VarChar(300)
   booleanValue      Boolean?
-  category          String?                   @db.VarChar(60)
+  category          String?                       @db.VarChar(60)
   effectiveFrom     DateTime
   effectiveTo       DateTime?
-  legalReference    String?                   @db.VarChar(200)
-  articleNumber     String?                   @db.VarChar(20)
+  legalReference    String?                       @db.VarChar(200)
+  articleNumber     String?                       @db.VarChar(20)
   version           Int
-  isActive          Boolean                   @default(true)
+  isActive          Boolean                       @default(true)
   /// Ámbito del valor: GLOBAL, AFP:<id>, LEGAL_ENTITY:<id>.
-  scopeKey          String                    @default("GLOBAL") @db.VarChar(80)
-  unit              String?                   @db.VarChar(20)
-  periodicity       LegalParameterPeriodicity @default(RANGE)
-  status            LegalParameterStatus      @default(DRAFT)
+  scopeKey          String                        @default("GLOBAL") @db.VarChar(80)
+  unit              String?                       @db.VarChar(20)
+  periodicity       LegalParameterPeriodicity     @default(RANGE)
+  status            LegalParameterStatus          @default(DRAFT)
   /// Valor de ejemplo/demostración: nunca puede aprobarse ni usarse en cálculos.
-  isExample         Boolean                   @default(false)
-  sourceName        String?                   @db.VarChar(150)
-  sourceUrl         String?                   @db.VarChar(500)
-  sourceDocument    String?                   @db.VarChar(300)
+  isExample         Boolean                       @default(false)
+  sourceName        String?                       @db.VarChar(150)
+  sourceUrl         String?                       @db.VarChar(500)
+  sourceDocument    String?                       @db.VarChar(300)
   sourcePublishedAt DateTime?
   verifiedAt        DateTime?
-  verificationNotes String?                   @db.VarChar(1000)
-  approvedBy        String?                   @db.VarChar(150)
+  verificationNotes String?                       @db.VarChar(1000)
+  approvedBy        String?                       @db.VarChar(150)
   approvedAt        DateTime?
-  annulledBy        String?                   @db.VarChar(150)
+  annulledBy        String?                       @db.VarChar(150)
   annulledAt        DateTime?
-  annulReason       String?                   @db.VarChar(500)
+  annulReason       String?                       @db.VarChar(500)
   /// Bloqueo por uso en cálculo definitivo: el valor y el inicio quedan fijos y el
   /// término no puede quedar antes de lockedThrough.
   lockedAt          DateTime?
   lockedThrough     DateTime?
-  lockedBy          String?                   @db.VarChar(150)
+  lockedBy          String?                       @db.VarChar(150)
   /// Verificación normativa (valor contrastado con la fuente oficial), distinta de la aprobación.
   normativeStatus   LegalParameterNormativeStatus @default(UNVERIFIED)
-  verifiedBy        String?                   @db.VarChar(150)
+  verifiedBy        String?                       @db.VarChar(150)
   /// Origen de la aprobación: mantenedor (acto administrativo) o carga de implementación.
   approvalOrigin    LegalParameterApprovalOrigin?
   /// Lote de carga de implementación que registró/aprobó la versión.
-  loadBatch         String?                   @db.VarChar(80)
+  loadBatch         String?                       @db.VarChar(80)
   /// Ratificación por un responsable de una aprobación hecha en carga de implementación.
-  ratifiedBy        String?                   @db.VarChar(150)
+  ratifiedBy        String?                       @db.VarChar(150)
   ratifiedAt        DateTime?
-  createdBy         String?                   @db.VarChar(150)
-  updatedBy         String?                   @db.VarChar(150)
-  createdAt         DateTime                  @default(now())
-  updatedAt         DateTime                  @updatedAt
-  laborRegime       LaborRegime?              @relation(fields: [laborRegimeId], references: [id])
+  createdBy         String?                       @db.VarChar(150)
+  updatedBy         String?                       @db.VarChar(150)
+  createdAt         DateTime                      @default(now())
+  updatedAt         DateTime                      @updatedAt
+  laborRegime       LaborRegime?                  @relation(fields: [laborRegimeId], references: [id])
   taxBrackets       TaxBracket[]
 
   @@unique([parameterCode, scopeKey, version])
@@ -2999,6 +3019,14 @@ enum LeaveStatus {
 enum HealthInstitutionType {
   FONASA
   ISAPRE
+}
+
+/// ACCOUNT_CHANGE: cambio real de cuenta (nuevo registro); CLOSED_BY_NEW_ACCOUNT: cierre de la
+/// anterior por ese cambio; CORRECTION: corrección administrativa de un registro existente.
+enum EmployeeBankAccountChangeType {
+  ACCOUNT_CHANGE
+  CLOSED_BY_NEW_ACCOUNT
+  CORRECTION
 }
 
 enum AffiliationStatus {

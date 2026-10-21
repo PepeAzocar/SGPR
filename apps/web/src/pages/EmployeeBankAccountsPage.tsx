@@ -9,6 +9,44 @@ function maskAccountNumber(num: string): string {
   return num.length <= 4 ? num : `****${num.slice(-4)}`;
 }
 
+/**
+ * Fecha sin hora (vigencia) tal como está registrada: se lee el día 'AAAA-MM-DD' sin
+ * convertir a la zona horaria del navegador (en Chile, 2026-10-01 00:00 UTC se mostraba
+ * como 30-09-2026).
+ */
+function fmtDay(v?: string | null): string {
+  return v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '';
+}
+
+interface BankAccountChange {
+  id: string;
+  bankAccountId: string;
+  changeType: 'ACCOUNT_CHANGE' | 'CLOSED_BY_NEW_ACCOUNT' | 'CORRECTION';
+  reason: string | null;
+  previousValues: Record<string, unknown> | null;
+  newValues: Record<string, unknown>;
+  changedBy: string | null;
+  changedAt: string;
+}
+
+const CHANGE_LABEL: Record<BankAccountChange['changeType'], string> = {
+  ACCOUNT_CHANGE: 'Cambio de cuenta (registro nuevo)',
+  CLOSED_BY_NEW_ACCOUNT: 'Cierre por nueva cuenta',
+  CORRECTION: 'Corrección administrativa',
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  bankId: 'Banco', accountTypeId: 'Tipo de cuenta', paymentMethodId: 'Forma de pago', accountNumber: 'Cuenta', accountHolderName: 'Titular',
+  accountHolderRut: 'RUT titular', currencyCode: 'Moneda', effectiveFrom: 'Desde', effectiveTo: 'Hasta', isPrimary: 'Principal', notes: 'Observación', status: 'Estado',
+};
+
+function fmtValue(k: string, v: unknown): string {
+  if (v === null || v === undefined) return k === 'effectiveTo' ? 'vigente' : '—';
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+  if ((k === 'effectiveFrom' || k === 'effectiveTo') && typeof v === 'string') return fmtDay(v);
+  return String(v);
+}
+
 function emptyForm(employee?: Employee) {
   return {
     bankId: '',
@@ -20,7 +58,17 @@ function emptyForm(employee?: Employee) {
     currencyCode: 'CLP',
     isPrimary: true,
     effectiveFrom: '',
+    effectiveTo: '',
     notes: '',
+    reason: '',
+  };
+}
+
+function formOf(a: EmployeeBankAccount) {
+  return {
+    bankId: a.bankId, accountTypeId: a.accountTypeId, paymentMethodId: a.paymentMethodId, accountNumber: a.accountNumber,
+    accountHolderName: a.accountHolderName, accountHolderRut: a.accountHolderRut, currencyCode: a.currencyCode, isPrimary: a.isPrimary,
+    effectiveFrom: a.effectiveFrom.slice(0, 10), effectiveTo: a.effectiveTo ? a.effectiveTo.slice(0, 10) : '', notes: a.notes ?? '', reason: '',
   };
 }
 
@@ -35,6 +83,9 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
   const [accountTypes, setAccountTypes] = useState<BankAccountType[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [history, setHistory] = useState<EmployeeBankAccount[]>([]);
+  const [changes, setChanges] = useState<BankAccountChange[]>([]);
+  /** Registro en corrección («Editar»); null = alta de una cuenta nueva. */
+  const [editing, setEditing] = useState<EmployeeBankAccount | null>(null);
 
   const [employeeId, setEmployeeId] = useState(fixedEmployeeId ?? '');
   const [form, setForm] = useState(emptyForm());
@@ -60,13 +111,19 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
 
   async function loadHistory(empId: string) {
     if (!empId) return;
-    setHistory(await api.get<EmployeeBankAccount[]>(`/employee-bank-accounts?employeeId=${empId}`));
+    const [h, c] = await Promise.all([
+      api.get<EmployeeBankAccount[]>(`/employee-bank-accounts?employeeId=${empId}`),
+      api.get<BankAccountChange[]>(`/employee-bank-accounts/changes?employeeId=${empId}`),
+    ]);
+    setHistory(h);
+    setChanges(c);
   }
 
   const employee = employees.find((e) => e.id === employeeId);
 
   useEffect(() => {
     setShowForm(false);
+    setEditing(null);
     setForm(emptyForm(employee));
     if (employeeId) loadHistory(employeeId).catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar historial'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,6 +141,28 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
     if (!employeeId) return;
     setError(null);
     try {
+      if (editing) {
+        // Corrección administrativa: el servidor guarda solo lo que cambió, con el motivo.
+        await api.patch(`/employee-bank-accounts/${editing.id}`, {
+          bankId: form.bankId,
+          accountTypeId: form.accountTypeId,
+          paymentMethodId: form.paymentMethodId,
+          accountNumber: form.accountNumber,
+          accountHolderName: form.accountHolderName,
+          accountHolderRut: form.accountHolderRut,
+          currencyCode: form.currencyCode,
+          isPrimary: form.isPrimary,
+          effectiveFrom: form.effectiveFrom,
+          effectiveTo: form.effectiveTo || null,
+          notes: form.notes || undefined,
+          reason: form.reason,
+        });
+        setEditing(null);
+        setForm(emptyForm(employee));
+        setShowForm(false);
+        await loadHistory(employeeId);
+        return;
+      }
       await api.post('/employee-bank-accounts', {
         employeeId,
         bankId: form.bankId,
@@ -101,8 +180,27 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
       setShowForm(false);
       await loadHistory(employeeId);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo registrar la cuenta bancaria');
+      setError(err instanceof ApiError ? err.message : editing ? 'No se pudo corregir la cuenta bancaria' : 'No se pudo registrar la cuenta bancaria');
     }
+  }
+
+  function startEdit(a: EmployeeBankAccount) {
+    setError(null);
+    setEditing(a);
+    setForm(formOf(a));
+    setShowForm(true);
+  }
+
+  function toggleNew() {
+    setError(null);
+    if (showForm) {
+      setShowForm(false);
+      setEditing(null);
+      return;
+    }
+    setEditing(null);
+    setForm(emptyForm(employee));
+    setShowForm(true);
   }
 
   function handlePdf() {
@@ -110,10 +208,10 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
     downloadListPdf(
       `Registro bancario - ${employee.firstName} ${employee.lastName}`,
       [
-        { header: 'Desde', accessor: (r) => new Date((r as EmployeeBankAccount).effectiveFrom).toLocaleDateString('es-CL') },
+        { header: 'Desde', accessor: (r) => fmtDay((r as EmployeeBankAccount).effectiveFrom) },
         {
           header: 'Hasta',
-          accessor: (r) => { const d = (r as EmployeeBankAccount).effectiveTo; return d ? new Date(d).toLocaleDateString('es-CL') : 'Vigente'; },
+          accessor: (r) => { const d = (r as EmployeeBankAccount).effectiveTo; return d ? fmtDay(d) : 'Vigente'; },
         },
         { header: 'Banco', accessor: (r) => (r as EmployeeBankAccount).bank?.name ?? '-' },
         { header: 'Tipo cuenta', accessor: (r) => (r as EmployeeBankAccount).accountType?.name ?? '-' },
@@ -157,17 +255,24 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
               <span className="hint"> · RUT {employee.rut ?? employee.documentNumber}</span>
             </h2>
             <p className="hint">
-              Historial de cuentas bancarias. La cuenta principal vigente anterior se cierra automáticamente al
-              registrar una nueva cuenta principal — nunca se sobrescribe.
+              «Registrar cuenta bancaria» es un cambio real de cuenta: la principal vigente se cierra el día anterior
+              a la fecha «Desde» de la nueva (nunca se sobrescribe). «Editar» corrige un registro existente (datos o
+              vigencia) con motivo, y queda en la bitácora. No puede haber dos cuentas principales vigentes el mismo día.
             </p>
             <div className="row-actions">
               <button onClick={handlePdf}>Generar PDF</button>
-              <button onClick={() => setShowForm((v) => !v)}>{showForm ? 'Cancelar' : 'Registrar cuenta bancaria'}</button>
+              <button onClick={toggleNew}>{showForm ? 'Cancelar' : 'Registrar cuenta bancaria'}</button>
             </div>
           </div>
 
           {showForm && (
             <form className="card form-grid" onSubmit={handleSubmit}>
+              {editing && (
+                <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>
+                  Corrección administrativa de la cuenta {maskAccountNumber(editing.accountNumber)} ({fmtDay(editing.effectiveFrom)} a{' '}
+                  {editing.effectiveTo ? fmtDay(editing.effectiveTo) : 'vigente'}). Si la cuenta cambió, registre una cuenta nueva.
+                </p>
+              )}
               <label>
                 Banco
                 <select value={form.bankId} onChange={(e) => setForm({ ...form, bankId: e.target.value })} required>
@@ -255,6 +360,12 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
                   required
                 />
               </label>
+              {editing && (
+                <label>
+                  Fecha efectiva hasta (vacío = vigente)
+                  <input type="date" value={form.effectiveTo} min={form.effectiveFrom || undefined} onChange={(e) => setForm({ ...form, effectiveTo: e.target.value })} />
+                </label>
+              )}
               <label>
                 Cuenta principal
                 <select
@@ -269,8 +380,14 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
                 Observación
                 <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={500} />
               </label>
+              {editing && (
+                <label style={{ gridColumn: '1 / -1' }}>
+                  Motivo de la corrección
+                  <input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} minLength={5} maxLength={500} required />
+                </label>
+              )}
               <div className="form-actions">
-                <button type="submit">Guardar</button>
+                <button type="submit">{editing ? 'Guardar corrección' : 'Guardar'}</button>
               </div>
             </form>
           )}
@@ -286,13 +403,14 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
                 <th>Titular</th>
                 <th>Principal</th>
                 <th>Estado</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {history.map((h) => (
                 <tr key={h.id}>
-                  <td>{new Date(h.effectiveFrom).toLocaleDateString('es-CL')}</td>
-                  <td>{h.effectiveTo ? new Date(h.effectiveTo).toLocaleDateString('es-CL') : 'Vigente'}</td>
+                  <td>{fmtDay(h.effectiveFrom)}</td>
+                  <td>{h.effectiveTo ? fmtDay(h.effectiveTo) : 'Vigente'}</td>
                   <td>{h.bank?.name}</td>
                   <td>{h.accountType?.name}</td>
                   <td>
@@ -304,19 +422,63 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
                   <td>{h.accountHolderName}</td>
                   <td>{h.isPrimary ? 'Sí' : 'No'}</td>
                   <td>
-                    <span className={`badge ${h.status.toLowerCase()}`}>{h.status === 'ACTIVE' ? 'Activa' : h.status}</span>
+                    <span className={`badge ${h.status.toLowerCase()}`}>{h.status === 'ACTIVE' ? 'Activa' : h.status === 'FINISHED' ? 'Cerrada' : h.status}</span>
+                  </td>
+                  <td>
+                    <button type="button" onClick={() => startEdit(h)}>Editar</button>
                   </td>
                 </tr>
               ))}
               {history.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="empty">
+                  <td colSpan={9} className="empty">
                     Sin cuentas bancarias registradas.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+
+          {changes.length > 0 && (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Bitácora del registro bancario</h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Usuario</th>
+                    <th>Tipo</th>
+                    <th>Cuenta</th>
+                    <th>Cambios</th>
+                    <th>Motivo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {changes.map((c) => {
+                    const acc = history.find((h) => h.id === c.bankAccountId);
+                    return (
+                      <tr key={c.id}>
+                        <td>{new Date(c.changedAt).toLocaleString('es-CL')}</td>
+                        <td>{c.changedBy ?? '—'}</td>
+                        <td>{CHANGE_LABEL[c.changeType]}</td>
+                        <td>{acc ? maskAccountNumber(acc.accountNumber) : '—'}</td>
+                        <td>
+                          {Object.keys(c.newValues)
+                            .filter((k) => c.changeType !== 'ACCOUNT_CHANGE' || ['effectiveFrom', 'effectiveTo', 'isPrimary'].includes(k))
+                            .map((k) => (
+                              <div key={k}>
+                                {FIELD_LABEL[k] ?? k}: {c.previousValues ? `${fmtValue(k, c.previousValues[k])} → ` : ''}{fmtValue(k, c.newValues[k])}
+                              </div>
+                            ))}
+                        </td>
+                        <td>{c.reason ?? '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
     </div>

@@ -1,6 +1,7 @@
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { IsBoolean, IsDate, IsOptional, IsString, MaxLength } from 'class-validator';
 import { IsRut } from '../../common/validators/is-rut.decorator.js';
+import { toDateOnly } from '../../common/utils/date-only.js';
 
 export class CreateEmployeeBankAccountDto {
   @IsString()
@@ -35,14 +36,15 @@ export class CreateEmployeeBankAccountDto {
   @IsBoolean()
   isPrimary?: boolean;
 
-  @IsDate()
-  @Type(() => Date)
+  /** Fecha «Desde» informada por el operador (día exacto, sin zona horaria). */
+  @IsDate({ message: 'La fecha «Desde» debe ser una fecha válida (AAAA-MM-DD)' })
+  @Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]))
   effectiveFrom: Date;
 
   @IsOptional()
-  @IsDate()
-  @Type(() => Date)
-  effectiveTo?: Date;
+  @IsDate({ message: 'La fecha «Hasta» debe ser una fecha válida (AAAA-MM-DD)' })
+  @Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]))
+  effectiveTo?: Date | null;
 
   @IsOptional()
   @IsString()
