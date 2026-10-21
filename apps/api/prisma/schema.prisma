@@ -888,6 +888,7 @@ model PayrollProcess {
   corrections       PayrollProcess[]      @relation("ProcessCorrections")
   events            PayrollProcessEvent[]
   results           PayrollResult[]
+  integrationRetroactivities IntegrationRetroactivity[]
 
   @@index([payrollPeriodId, legalEntityId, laborRegimeId])
 }
@@ -925,6 +926,8 @@ model PayrollDataItem {
   maxValue          Decimal?            @db.Decimal(18, 6)
   maxLength         Int?
   allowedValues     String[]            @default([])
+  /// B5: admite varias instancias simultáneas del mismo sujeto (instanceKey), p. ej. productos APV.
+  multiInstance     Boolean             @default(false)
   effectiveFrom     DateTime
   effectiveTo       DateTime?
   isActive          Boolean             @default(true)
@@ -943,6 +946,8 @@ model PayrollDataRecord {
   employeeId      String?
   contractId      String?
   legalEntityId   String?
+  /// Instancia dentro del sujeto para elementos multiInstance (p. ej. id del producto APV).
+  instanceKey     String?            @db.VarChar(191)
   validFrom       DateTime
   validTo         DateTime?
   numericValue    Decimal?           @db.Decimal(18, 6)
@@ -979,6 +984,113 @@ model PayrollDataRecord {
   @@index([contractId])
   @@index([legalEntityId])
   @@index([replacesId])
+}
+
+/// B5 (D7): evento de integración (Transactional Outbox). Se registra en la MISMA
+/// transacción que el cambio de Gestión de Personas; el procesador lo integra a las
+/// Clases de Datos respetando las puertas del calendario. Orden: sequence por agregado.
+model IntegrationEvent {
+  id             String                   @id @default(cuid())
+  sequence       BigInt                   @unique @default(autoincrement())
+  aggregateType  IntegrationAggregateType
+  /// Colaborador (o empleador) cuyos antecedentes de nómina se ven afectados.
+  aggregateId    String                   @db.VarChar(191)
+  sourceType     String                   @db.VarChar(40)
+  sourceTable    String                   @db.VarChar(60)
+  sourceId       String                   @db.VarChar(191)
+  operation      IntegrationOperation
+  /// Fechas efectivas declaradas por el cambio de origen (se conservan tal cual).
+  effectiveFrom  DateTime?
+  effectiveTo    DateTime?
+  idempotencyKey String                   @unique @db.VarChar(300)
+  payload        Json?
+  occurredAt     DateTime                 @default(now())
+  recordedBy     String?                  @db.VarChar(150)
+  status         IntegrationEventStatus   @default(PENDING)
+  classification String?                  @db.VarChar(40)
+  statusReason   String?                  @db.VarChar(1000)
+  attempts       Int                      @default(0)
+  nextAttemptAt  DateTime?
+  lastError      String?                  @db.VarChar(2000)
+  processedAt    DateTime?
+  /// Rango de días cuyos antecedentes cambiaron efectivamente al integrar.
+  impactFrom     DateTime?
+  impactTo       DateTime?
+  /// Afecta un proceso regular cerrado: queda identificado para corrección (B7).
+  retroactive    Boolean                  @default(false)
+  lastRunId      String?
+  updatedAt      DateTime                 @updatedAt
+  lastRun        IntegrationRun?          @relation(fields: [lastRunId], references: [id], onDelete: Restrict)
+
+  @@index([aggregateType, aggregateId, sequence])
+  @@index([status, nextAttemptAt])
+  @@index([lastRunId])
+}
+
+/// Ejecución del procesador sobre un agregado: trazabilidad de origen (eventos) y
+/// destino (registros de Clases de Datos insertados y superados). Solo se agrega.
+model IntegrationRun {
+  id                    String                     @id @default(cuid())
+  aggregateType         IntegrationAggregateType
+  aggregateId           String                     @db.VarChar(191)
+  processorId           String                     @db.VarChar(120)
+  startedAt             DateTime
+  finishedAt            DateTime                   @default(now())
+  outcome               IntegrationRunOutcome
+  eventIds              String[]                   @default([])
+  insertedRecordIds     String[]                   @default([])
+  supersededRecordIds   String[]                   @default([])
+  affectedProcessIds    String[]                   @default([])
+  retroactiveProcessIds String[]                   @default([])
+  heldProcessIds        String[]                   @default([])
+  conflicts             Json?
+  message               String?                    @db.VarChar(2000)
+  events                IntegrationEvent[]
+  retroactivities       IntegrationRetroactivity[]
+
+  @@index([aggregateType, aggregateId, finishedAt])
+}
+
+/// Incidencia de datos de origen que impide integrar un antecedente (traslapes,
+/// valores fuera de regla). Se mantiene abierta hasta que el origen se regularice.
+model IntegrationException {
+  id            String                     @id @default(cuid())
+  kind          String                     @db.VarChar(40)
+  itemCode      String                     @db.VarChar(40)
+  subjectId     String                     @db.VarChar(191)
+  employeeId    String?                    @db.VarChar(191)
+  legalEntityId String?                    @db.VarChar(191)
+  message       String                     @db.VarChar(1000)
+  status        IntegrationExceptionStatus @default(OPEN)
+  occurrences   Int                        @default(1)
+  firstSeenAt   DateTime                   @default(now())
+  lastSeenAt    DateTime                   @default(now())
+  resolvedAt    DateTime?
+  firstRunId    String?                    @db.VarChar(191)
+  lastRunId     String?                    @db.VarChar(191)
+
+  @@index([status, employeeId])
+}
+
+/// Novedad integrada que afecta un proceso regular cerrado: se conserva identificada
+/// para su procesamiento por nómina de corrección (B7). La nómina cerrada no se toca.
+model IntegrationRetroactivity {
+  id         String         @id @default(cuid())
+  runId      String
+  processId  String
+  employeeId String?        @db.VarChar(191)
+  itemCode   String         @db.VarChar(40)
+  subjectId  String         @db.VarChar(191)
+  impactFrom DateTime
+  impactTo   DateTime?
+  eventIds   String[]       @default([])
+  status     String         @default("PENDING_CORRECTION") @db.VarChar(30)
+  createdAt  DateTime       @default(now())
+  run        IntegrationRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  process    PayrollProcess @relation(fields: [processId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, processId, itemCode, subjectId])
+  @@index([processId, status])
 }
 
 /// Bitácora de transiciones de estado de un proceso.
@@ -2543,6 +2655,45 @@ enum PayrollEngineRegime {
   HONORARIOS
 }
 
+enum IntegrationAggregateType {
+  EMPLOYEE
+  LEGAL_ENTITY
+}
+
+enum IntegrationOperation {
+  CREATE
+  UPDATE
+  DELETE
+  CANCEL
+  RECONCILE
+}
+
+/// PENDING por procesar; HELD retenido (ventana cerrada / orden); RETRY error técnico
+/// con reintento; INTEGRATED; OBSERVED integrado salvo antecedentes inválidos (con
+/// incidencia); NOT_APPLICABLE sin efecto en Nómina; FAILED agotó los reintentos.
+enum IntegrationEventStatus {
+  PENDING
+  HELD
+  RETRY
+  INTEGRATED
+  OBSERVED
+  NOT_APPLICABLE
+  FAILED
+}
+
+enum IntegrationRunOutcome {
+  INTEGRATED
+  OBSERVED
+  NOT_APPLICABLE
+  HELD
+  ERROR
+}
+
+enum IntegrationExceptionStatus {
+  OPEN
+  RESOLVED
+}
+
 enum PayrollDataValueType {
   DECIMAL
   INTEGER
@@ -2574,6 +2725,7 @@ enum PayrollDataOrigin {
   EMPLOYEE
   LEGAL_ENTITY
   MANUAL
+  PENSION_SAVING
 }
 
 enum PayrollProcessType {

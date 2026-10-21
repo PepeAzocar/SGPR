@@ -6,6 +6,7 @@ import { DOCUMENT_TYPES, MARITAL_STATUS_OPTIONS, SEX_OPTIONS, resolveIdentity, t
 import { formatRut } from '../common/validators/rut.util.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 
 const currentAfpInclude = {
   afpAffiliations: {
@@ -25,6 +26,7 @@ export class EmployeesService {
   constructor(
     private prisma: PrismaService,
     private payrollData: PayrollDataLoaderService,
+    private outbox: IntegrationOutboxService,
   ) {}
 
   options() {
@@ -51,7 +53,11 @@ export class EmployeesService {
   async create(dto: CreateEmployeeDto) {
     const identity = await this.identityFor(dto);
     try {
-      return await this.prisma.employee.create({ data: { ...dto, ...identity } });
+      return await this.prisma.$transaction(async (tx) => {
+        const created = await tx.employee.create({ data: { ...dto, ...identity } });
+        await this.outbox.record(tx, { aggregateId: created.id, sourceType: 'EMPLOYEE', sourceTable: 'Employee', sourceId: created.id, operation: 'CREATE', version: created.updatedAt, payload: { fields: Object.keys(dto) } });
+        return created;
+      });
     } catch (err) {
       rethrowAsHttpError(err);
     }
@@ -95,7 +101,11 @@ export class EmployeesService {
         )
       : {};
     try {
-      return await this.prisma.employee.update({ where: { id }, data: { ...dto, ...identity } });
+      return await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.employee.update({ where: { id }, data: { ...dto, ...identity } });
+        await this.outbox.record(tx, { aggregateId: id, sourceType: 'EMPLOYEE', sourceTable: 'Employee', sourceId: id, operation: 'UPDATE', version: updated.updatedAt, payload: { fields: Object.keys(dto) } });
+        return updated;
+      });
     } catch (err) {
       rethrowAsHttpError(err);
     }
@@ -138,6 +148,7 @@ export class EmployeesService {
     // Sin otros registros, sus antecedentes de nómina derivados (p. ej. TRI.RUT) se
     // eliminan con él en la misma transacción.
     return this.prisma.$transaction(async (tx) => {
+      await this.outbox.record(tx, { aggregateId: id, sourceType: 'EMPLOYEE', sourceTable: 'Employee', sourceId: id, operation: 'DELETE' });
       await this.payrollData.purgeDerived(tx, { employeeId: id });
       return tx.employee.delete({ where: { id } });
     });

@@ -26,7 +26,8 @@ export type DataOrigin =
   | 'BANK_ACCOUNT'
   | 'EMPLOYEE'
   | 'LEGAL_ENTITY'
-  | 'MANUAL';
+  | 'MANUAL'
+  | 'PENSION_SAVING';
 
 export interface Provenance {
   origin: DataOrigin;
@@ -40,6 +41,8 @@ export interface Subject {
   employeeId: string | null;
   contractId: string | null;
   legalEntityId: string | null;
+  /** Instancia dentro del sujeto (elementos multiInstance, p. ej. producto APV). */
+  instanceKey?: string | null;
 }
 
 export interface PlannedSegment extends Provenance, Subject {
@@ -80,7 +83,7 @@ export function sameValue(a: DataValue, b: DataValue): boolean {
   return a.value === b.value;
 }
 
-export const subjectKey = (s: Subject) => s.contractId ?? s.employeeId ?? s.legalEntityId ?? '';
+export const subjectKey = (s: Subject) => `${s.contractId ?? s.employeeId ?? s.legalEntityId ?? ''}${s.instanceKey ? `#${s.instanceKey}` : ''}`;
 
 export function sourceKeyOf(itemCode: string, subject: Subject, validFrom: Day, p: Provenance): string {
   return `${itemCode}|${subjectKey(subject)}|${validFrom}|${p.sourceTable}:${p.sourceId}`;
@@ -218,7 +221,7 @@ export function contractTimeline(
   positionDepartments: Record<string, string | null>,
 ): PlannedSegment[] {
   const range = { from: c.startDate, to: c.endDate };
-  const subject: Subject = { employeeId: c.employeeId, contractId: c.id, legalEntityId: null };
+  const subject: Subject = { employeeId: c.employeeId, contractId: c.id, legalEntityId: null, instanceKey: null };
   const contractProv: Provenance = { origin: 'CONTRACT', sourceTable: 'Contract', sourceId: c.id, sourceEventType: null, sourceEventId: null };
   const segments: Array<{ itemCode: string } & Segment> = [];
   const whole = (itemCode: string, value: DataValue) => segments.push({ itemCode, from: range.from, to: range.to, value, prov: contractProv });

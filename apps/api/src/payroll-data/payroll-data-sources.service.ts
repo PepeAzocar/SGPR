@@ -88,11 +88,13 @@ export class PayrollDataSourcesService {
   /** Tramos de las clases PRE, SAL, BAN y TRI del colaborador. */
   async employeeSegments(employeeId: string, db: Db = this.prisma): Promise<PlannedSegment[]> {
     const subject: Subject = { employeeId, contractId: null, legalEntityId: null };
-    const [employee, afps, healths, accounts] = await Promise.all([
+    const [employee, afps, healths, accounts, savings] = await Promise.all([
       db.employee.findUnique({ where: { id: employeeId }, select: { id: true, rut: true } }),
       db.employeeAfp.findMany({ where: { employeeId, status: { in: [...AFFILIATION_STATUSES] } } }),
       db.healthAffiliation.findMany({ where: { employeeId, status: { in: [...AFFILIATION_STATUSES] } } }),
       db.employeeBankAccount.findMany({ where: { employeeId, isPrimary: true, status: { in: [...AFFILIATION_STATUSES] } } }),
+      // APV con descuento por planilla (vigentes y su historia); los suspendidos no descuentan.
+      db.employeePensionSaving.findMany({ where: { employeeId, payrollDeduction: true, status: { in: ['ACTIVE', 'FINISHED'] } } }),
     ]);
     if (!employee) return [];
     const range = (r: { effectiveFrom: Date; effectiveTo: Date | null }) => [dayOf(r.effectiveFrom), r.effectiveTo ? dayOf(r.effectiveTo) : null] as const;
@@ -115,6 +117,22 @@ export class PayrollDataSourcesService {
     for (const b of accounts) {
       const [from, to] = range(b);
       segs.push(...rowSegment('BAN.CUENTA_PAGO', subject, from, to, { kind: 'ref', value: b.id }, prov('BANK_ACCOUNT', 'EmployeeBankAccount', b.id)));
+    }
+    // APV (B5): una instancia por producto, para que sus cambios también respeten las puertas.
+    for (const sv of savings) {
+      const [from, to] = range(sv);
+      const inst: Subject = { ...subject, instanceKey: sv.id };
+      const p = prov('PENSION_SAVING', 'EmployeePensionSaving', sv.id);
+      const num = (v: { toString(): string } | null) => (v === null ? null : canonicalNumber(v.toString()));
+      const amount = num(sv.amount);
+      const pct = num(sv.percentage);
+      segs.push(...rowSegment('APV.PRODUCTO', inst, from, to, { kind: 'text', value: sv.productType }, p));
+      segs.push(...rowSegment('APV.INSTITUCION', inst, from, to, { kind: 'ref', value: sv.institutionId }, p));
+      segs.push(...rowSegment('APV.REGIMEN_TRIBUTARIO', inst, from, to, sv.taxRegime?.trim() ? { kind: 'text', value: sv.taxRegime.trim() } : null, p));
+      segs.push(...rowSegment('APV.MODALIDAD', inst, from, to, { kind: 'text', value: sv.contributionMode }, p));
+      segs.push(...rowSegment('APV.MONTO', inst, from, to, amount ? { kind: 'numeric', value: amount } : null, p));
+      segs.push(...rowSegment('APV.PORCENTAJE', inst, from, to, pct ? { kind: 'numeric', value: pct } : null, p));
+      segs.push(...rowSegment('APV.MONEDA', inst, from, to, sv.currency?.trim() ? { kind: 'text', value: sv.currency.trim() } : null, p));
     }
     if (employee.rut?.trim()) {
       segs.push(...rowSegment('TRI.RUT', subject, ORIGIN_OF_TIME, null, { kind: 'text', value: employee.rut.trim() }, prov('EMPLOYEE', 'Employee', employee.id)));

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { GeneratedDocumentsService } from '../contract-documents/generated-documents.service.js';
 import { assertValidRange, toDay } from '../common/effective-dating/effective-dating.js';
 import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prisma-error.util.js';
@@ -44,7 +45,16 @@ export class ContractAnnexesService {
   constructor(
     private prisma: PrismaService,
     private documents: GeneratedDocumentsService,
+    private outbox: IntegrationOutboxService,
   ) {}
+
+  /** Evento de integración (B5): los anexos imputan atributos contractuales con vigencia. */
+  private emit(tx: Parameters<Parameters<PrismaService['$transaction']>[0]>[0], employeeId: string, annex: { id: string; effectiveFrom: Date; effectiveTo: Date | null; updatedAt: Date }, operation: 'CREATE' | 'UPDATE' | 'CANCEL', from?: Date) {
+    return this.outbox.record(tx, {
+      aggregateId: employeeId, sourceType: 'CONTRACT_ANNEX', sourceTable: 'ContractAnnex', sourceId: annex.id, operation,
+      effectiveFrom: from && from < annex.effectiveFrom ? from : annex.effectiveFrom, effectiveTo: annex.effectiveTo, version: annex.updatedAt,
+    });
+  }
 
   /** Todos los anexos del contrato (vigentes e históricos), incluidos los de solo lectura. */
   async list(contractId: string) {
@@ -58,7 +68,7 @@ export class ContractAnnexesService {
   }
 
   async create(contractId: string, dto: CreateContractAnnexDto, actor: string) {
-    await this.findContract(contractId);
+    const contract = await this.findContract(contractId);
     const type = await this.prisma.contractAnnexType.findUnique({ where: { id: dto.annexTypeId } });
     if (!type?.isActive) throw new BadRequestException('Tipo de anexo inexistente o inactivo');
     this.assertManagedHere(type);
@@ -66,9 +76,13 @@ export class ContractAnnexesService {
     assertValidRange(period.effectiveFrom, period.effectiveTo);
     await this.validateReferences({ ...dto, requiresCostCenter: type.requiresCostCenter });
     try {
-      const created = await this.prisma.contractAnnex.create({
-        data: { ...dto, ...period, contractId, createdBy: actor, updatedBy: actor },
-        include,
+      const created = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.contractAnnex.create({
+          data: { ...dto, ...period, contractId, createdBy: actor, updatedBy: actor },
+          include,
+        });
+        await this.emit(tx, contract.employeeId, row, 'CREATE');
+        return row;
       });
       return present(created);
     } catch (err) {
@@ -96,7 +110,12 @@ export class ContractAnnexesService {
       requiresCostCenter: current.annexType.requiresCostCenter,
     });
     try {
-      const updated = await this.prisma.contractAnnex.update({ where: { id }, data: { ...dto, ...period, updatedBy: actor }, include });
+      const contract = await this.findContract(contractId);
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.contractAnnex.update({ where: { id }, data: { ...dto, ...period, updatedBy: actor }, include });
+        await this.emit(tx, contract.employeeId, row, 'UPDATE', current.effectiveFrom);
+        return row;
+      });
       return present(updated);
     } catch (err) {
       rethrowAsHttpError(err);
@@ -107,7 +126,12 @@ export class ContractAnnexesService {
   async annul(contractId: string, id: string, actor: string) {
     const current = await this.findOwned(contractId, id);
     this.assertManagedHere(current.annexType);
-    const updated = await this.prisma.contractAnnex.update({ where: { id }, data: { status: 'INACTIVE', updatedBy: actor }, include });
+    const contract = await this.findContract(contractId);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.contractAnnex.update({ where: { id }, data: { status: 'INACTIVE', updatedBy: actor }, include });
+      await this.emit(tx, contract.employeeId, row, 'CANCEL');
+      return row;
+    });
     return present(updated);
   }
 

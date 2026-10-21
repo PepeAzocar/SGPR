@@ -1,0 +1,117 @@
+import { Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Roles } from '../common/decorators/roles.decorator.js';
+import { RolesGuard } from '../common/guards/roles.guard.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { IntegrationProcessorService } from './integration-processor.service.js';
+import { CLASSIFICATION_LABELS } from './impact.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+/** Bandejas: grupos de estados que se consultan juntos. */
+const TRAYS: Record<string, Prisma.IntegrationEventWhereInput['status']> = {
+  pending: { in: ['PENDING', 'HELD', 'RETRY'] },
+  integrated: { in: ['INTEGRATED', 'NOT_APPLICABLE'] },
+  observed: 'OBSERVED',
+  failed: 'FAILED',
+};
+
+const serialize = <T extends { sequence: bigint }>(e: T) => ({ ...e, sequence: e.sequence.toString() });
+
+@UseGuards(RolesGuard)
+@Controller('integration')
+export class IntegrationController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly processor: IntegrationProcessorService,
+  ) {}
+
+  /** Estado del servicio y conteos por estado. */
+  @Roles('ADMIN', 'RRHH')
+  @Get('summary')
+  async summary() {
+    const [byStatus, openExceptions, retroPending, oldestPending] = await Promise.all([
+      this.prisma.integrationEvent.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.integrationException.count({ where: { status: 'OPEN' } }),
+      this.prisma.integrationRetroactivity.count({ where: { status: 'PENDING_CORRECTION' } }),
+      this.prisma.integrationEvent.findFirst({ where: { status: { in: ['PENDING', 'HELD', 'RETRY'] } }, orderBy: { sequence: 'asc' }, select: { occurredAt: true } }),
+    ]);
+    return {
+      processor: this.processor.status(),
+      counts: Object.fromEntries(byStatus.map((s) => [s.status, s._count._all])),
+      openExceptions,
+      retroPending,
+      oldestPendingAt: oldestPending?.occurredAt ?? null,
+      classifications: CLASSIFICATION_LABELS,
+    };
+  }
+
+  @Roles('ADMIN', 'RRHH')
+  @Get('events')
+  async events(@Query('tray') tray?: string, @Query('employeeId') employeeId?: string, @Query('limit') limit?: string) {
+    const rows = await this.prisma.integrationEvent.findMany({
+      where: { ...(tray && TRAYS[tray] ? { status: TRAYS[tray] } : {}), ...(employeeId ? { aggregateId: employeeId } : {}) },
+      orderBy: { sequence: 'desc' },
+      take: Math.min(Number(limit) || 200, 1000),
+    });
+    const names = await this.names(rows.map((r) => r.aggregateId));
+    return rows.map((r) => ({ ...serialize(r), aggregateName: names.get(r.aggregateId) ?? null }));
+  }
+
+  @Roles('ADMIN', 'RRHH')
+  @Get('events/:id')
+  async event(@Param('id') id: string) {
+    const ev = await this.prisma.integrationEvent.findUnique({ where: { id } });
+    if (!ev) throw new NotFoundException('Evento de integración no encontrado');
+    const runs = await this.prisma.integrationRun.findMany({ where: { eventIds: { has: id } }, orderBy: { finishedAt: 'asc' } });
+    return { ...serialize(ev), runs };
+  }
+
+  @Roles('ADMIN', 'RRHH')
+  @Get('exceptions')
+  async exceptions(@Query('status') status?: string) {
+    const rows = await this.prisma.integrationException.findMany({
+      where: status === 'RESOLVED' ? { status: 'RESOLVED' } : status === 'ALL' ? {} : { status: 'OPEN' },
+      orderBy: [{ status: 'asc' }, { firstSeenAt: 'asc' }],
+    });
+    const names = await this.names(rows.map((r) => r.employeeId ?? r.legalEntityId ?? ''));
+    return rows.map((r) => ({ ...r, subjectName: names.get(r.employeeId ?? r.legalEntityId ?? '') ?? null }));
+  }
+
+  @Roles('ADMIN', 'RRHH')
+  @Get('retroactive')
+  async retroactive() {
+    const rows = await this.prisma.integrationRetroactivity.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      include: { process: { select: { id: true, status: true, legalEntityId: true, laborRegimeId: true, payrollPeriod: { select: { year: true, month: true } } } } },
+    });
+    const names = await this.names(rows.map((r) => r.employeeId ?? ''));
+    return rows.map((r) => ({ ...r, employeeName: names.get(r.employeeId ?? '') ?? null }));
+  }
+
+  /** Ejecuta un ciclo ahora, reevaluando también lo retenido. */
+  @Roles('ADMIN')
+  @Post('process-now')
+  processNow() {
+    return this.processor.runCycle(true);
+  }
+
+  @Roles('ADMIN')
+  @Post('events/:id/retry')
+  async retry(@Param('id') id: string) {
+    const ev = await this.processor.retry(id);
+    if (!ev) throw new NotFoundException('Solo se reintentan eventos FALLIDOS');
+    return serialize(ev);
+  }
+
+  private async names(ids: string[]) {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const [employees, entities] = await Promise.all([
+      this.prisma.employee.findMany({ where: { id: { in: unique } }, select: { id: true, firstName: true, lastName: true } }),
+      this.prisma.legalEntity.findMany({ where: { id: { in: unique } }, select: { id: true, name: true } }),
+    ]);
+    return new Map<string, string>([
+      ...employees.map((e) => [e.id, `${e.firstName} ${e.lastName}`] as [string, string]),
+      ...entities.map((l) => [l.id, l.name] as [string, string]),
+    ]);
+  }
+}

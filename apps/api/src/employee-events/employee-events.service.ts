@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateEmployeeEventDto } from './dto/create-employee-event.dto.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
-import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { canonicalNumber, dayOf, EVENT_CONTRACT_FIELDS } from '../payroll-data/timeline.js';
 
 const include = {
@@ -28,7 +28,7 @@ export interface EmployeeEventFilters {
 export class EmployeeEventsService {
   constructor(
     private prisma: PrismaService,
-    private payrollData: PayrollDataLoaderService,
+    private outbox: IntegrationOutboxService,
   ) {}
 
   /**
@@ -106,9 +106,13 @@ export class EmployeeEventsService {
 
         // B4: los cambios contractuales (sueldo base, jornada) ya no sobrescriben el
         // Contrato. Rigen desde la fecha efectiva del evento como información con
-        // vigencia en las Clases de Datos (CTR), conservando el valor anterior y su
-        // historia; anular el evento restituye el valor previo.
-        await this.payrollData.syncEmployee(tx, dto.employeeId, { loadBatch: `EVENT-${event.id}`, user: actingUserEmail });
+        // vigencia en las Clases de Datos (CTR); anular el evento restituye el valor
+        // previo. B5: la integración la realiza el procesador desde el outbox.
+        await this.outbox.record(tx, {
+          aggregateId: dto.employeeId, sourceType: 'EMPLOYEE_EVENT', sourceTable: 'EmployeeEvent', sourceId: event.id, operation: 'CREATE',
+          effectiveFrom: event.effectiveDate, version: event.createdAt, recordedBy: actingUserEmail,
+          payload: { fields: (dto.changes ?? []).map((c) => c.fieldCode), contractId: event.contractId },
+        });
         return event;
       });
     } catch (err) {
@@ -156,7 +160,10 @@ export class EmployeeEventsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const cancelled = await tx.employeeEvent.update({ where: { id }, data: { status: 'CANCELLED' }, include });
-        await this.payrollData.syncEmployee(tx, event.employeeId, { loadBatch: `EVENT-CANCEL-${id}`, user: actingUserEmail });
+        await this.outbox.record(tx, {
+          aggregateId: event.employeeId, sourceType: 'EMPLOYEE_EVENT', sourceTable: 'EmployeeEvent', sourceId: id, operation: 'CANCEL',
+          effectiveFrom: event.effectiveDate, version: 'cancel', recordedBy: actingUserEmail,
+        });
         return cancelled;
       });
     } catch (err) {

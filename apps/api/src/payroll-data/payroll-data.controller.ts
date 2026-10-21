@@ -7,6 +7,7 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DataClassReader } from './data-class-reader.service.js';
 import { PayrollDataLoaderService } from './payroll-data-loader.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 
 export class LoadPayrollDataDto {
   @IsOptional() @IsString() employeeId?: string;
@@ -35,6 +36,7 @@ export class PayrollDataController {
     private readonly prisma: PrismaService,
     private readonly loader: PayrollDataLoaderService,
     private readonly reader: DataClassReader,
+    private readonly outbox: IntegrationOutboxService,
   ) {}
 
   /** Catálogo de Clases de Datos con sus elementos y reglas. */
@@ -47,11 +49,22 @@ export class PayrollDataController {
     });
   }
 
-  /** Carga inicial / recarga controlada e idempotente desde Gestión de Personas. */
+  /**
+   * Herramienta administrativa y de recuperación (B5): con dryRun informa qué cambiaría;
+   * sin dryRun ENCOLA una conciliación por agregado (evento RECONCILE), que el
+   * procesador integra con las mismas puertas que cualquier novedad. No escribe directo.
+   */
   @Roles('ADMIN')
   @Post('load')
-  load(@Body() dto: LoadPayrollDataDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.loader.load({ employeeId: dto.employeeId, dryRun: dto.dryRun, user: user.email });
+  async load(@Body() dto: LoadPayrollDataDto, @CurrentUser() user: AuthenticatedUser) {
+    if (dto.dryRun) return this.loader.preview({ employeeId: dto.employeeId });
+    const loadBatch = `RECONCILE-${new Date().toISOString().replace(/[-:.Z]/g, '')}`;
+    const targets = await this.loader.targets(dto.employeeId);
+    const enqueued = await this.prisma.$transaction((tx) => this.outbox.record(tx, targets.map((t) => ({
+      aggregateType: t.type, aggregateId: t.id, sourceType: 'MANUAL_RECONCILE' as const, sourceTable: 'PayrollDataLoad', sourceId: loadBatch,
+      operation: 'RECONCILE' as const, idempotencyKey: `RECONCILE:${t.type}:${t.id}:${loadBatch}`, recordedBy: user.email,
+    }))));
+    return { dryRun: false, loadBatch, enqueued, message: 'Conciliación encolada: el procesador de integración la aplicará respetando las puertas del calendario' };
   }
 
   /** Antecedentes vigentes a una fecha, según lo conocido al instante de corte. */

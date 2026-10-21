@@ -63,6 +63,9 @@ export class DataClassReader {
     if (item.storage !== 'COMMON') {
       throw new BadRequestException(`${itemCode} se almacena en ${item.referenceEntity}: use su lector especializado`);
     }
+    if (item.multiInstance) {
+      throw new BadRequestException(`${itemCode} tiene varias instancias por sujeto: use el lector de su clase (p. ej. pensionSavings)`);
+    }
     return item;
   }
 
@@ -125,9 +128,11 @@ export class DataClassReader {
     });
     const contracts: Record<string, Record<string, DataReading>> = {};
     const employee: Record<string, DataReading> = {};
+    const employeeInstances: Record<string, Record<string, DataReading>> = {};
     for (const r of rows) {
       const code = codeOf.get(r.dataItemId)!.code;
       if (r.contractId) (contracts[r.contractId] ??= {})[code] = this.reading(code, r);
+      else if (r.instanceKey) (employeeInstances[r.instanceKey] ??= {})[code] = this.reading(code, r);
       else employee[code] = this.reading(code, r);
     }
     const legalEntities: Record<string, Record<string, DataReading>> = {};
@@ -141,7 +146,20 @@ export class DataClassReader {
         (legalEntities[r.legalEntityId!] ??= {})[code] = this.reading(code, r);
       }
     }
-    return { on: params.on, asOf: params.asOf ?? null, employeeId: params.employeeId, contracts, employee, legalEntities };
+    return { on: params.on, asOf: params.asOf ?? null, employeeId: params.employeeId, contracts, employee, employeeInstances, legalEntities };
+  }
+
+  /**
+   * Instante de corte de un proceso: el último cálculo registrado o, en su defecto,
+   * el cierre. Leer con este `asOf` reproduce lo que la nómina conoció, aunque
+   * después se integren novedades retroactivas.
+   */
+  async processCutoff(processId: string): Promise<Date | null> {
+    const [last, process] = await Promise.all([
+      this.prisma.payrollResult.findFirst({ where: { processId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+      this.prisma.payrollProcess.findUnique({ where: { id: processId }, select: { closedAt: true } }),
+    ]);
+    return last?.createdAt ?? process?.closedAt ?? null;
   }
 
   /** HAB/DES (especializado): imputaciones APROBADAS del período para el contrato. */
@@ -156,15 +174,24 @@ export class DataClassReader {
     });
   }
 
-  /** APV (especializado): productos activos con descuento por planilla vigentes a la fecha. */
-  async pensionSavings(params: { employeeId: string; on: Day }) {
+  /**
+   * APV (B5: estructura común, una instancia por producto): productos con descuento
+   * por planilla vigentes a la fecha según lo conocido al corte.
+   */
+  async pensionSavings(params: { employeeId: string; on: Day; asOf?: Date }) {
     const day = dateOf(params.on);
-    return this.prisma.employeePensionSaving.findMany({
+    const rows = await this.prisma.payrollDataRecord.findMany({
       where: {
-        employeeId: params.employeeId, status: 'ACTIVE', payrollDeduction: true, effectiveFrom: { lte: day },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gte: day } }],
+        AND: [
+          { employeeId: params.employeeId, contractId: null, instanceKey: { not: null }, dataItem: { code: { startsWith: 'APV.' } }, validFrom: { lte: day } },
+          { OR: [{ validTo: null }, { validTo: { gte: day } }] },
+          this.knownAt(params.asOf),
+        ],
       },
-      orderBy: { effectiveFrom: 'asc' },
+      include: { dataItem: { select: { code: true } } },
     });
+    const products: Record<string, Record<string, DataReading>> = {};
+    for (const r of rows) (products[r.instanceKey!] ??= {})[r.dataItem.code] = this.reading(r.dataItem.code, r);
+    return Object.entries(products).map(([productId, items]) => ({ productId, items }));
   }
 }

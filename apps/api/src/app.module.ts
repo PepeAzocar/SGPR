@@ -40,6 +40,8 @@ import { StaffCategoriesModule } from './staff-categories/staff-categories.modul
 import { LegalParametersModule } from './legal-parameters/legal-parameters.module.js';
 import { PayrollCalendarModule } from './payroll-calendar/payroll-calendar.module.js';
 import { PayrollDataModule } from './payroll-data/payroll-data.module.js';
+import { IntegrationOutboxModule } from './integration/integration-outbox.module.js';
+import { IntegrationModule } from './integration/integration.module.js';
 import { EventTypesModule } from './event-types/event-types.module.js';
 import { EventReasonsModule } from './event-reasons/event-reasons.module.js';
 import { EmployeeEventsModule } from './employee-events/employee-events.module.js';
@@ -99,6 +101,8 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     LegalParametersModule,
     PayrollCalendarModule,
     PayrollDataModule,
+    IntegrationOutboxModule,
+    IntegrationModule,
     EventTypesModule,
     EventReasonsModule,
     EmployeeEventsModule,

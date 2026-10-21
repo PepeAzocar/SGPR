@@ -7,6 +7,7 @@ import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prism
 import { GeneratedDocumentsService } from '../contract-documents/generated-documents.service.js';
 import { contractValidity, dayOf, todayDay } from './agreement-validity.js';
 import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { PayrollDataSourcesService } from '../payroll-data/payroll-data-sources.service.js';
 import { findOverlappingContract, type ContractPeriod } from './contract-overlap.js';
 import { ContractDocumentDto } from './dto/contract-document.dto.js';
@@ -41,6 +42,7 @@ export class ContractsService {
     private prisma: PrismaService,
     private documents: GeneratedDocumentsService,
     private payrollData: PayrollDataLoaderService,
+    private outbox: IntegrationOutboxService,
     private payrollDataSources: PayrollDataSourcesService,
   ) {}
 
@@ -151,7 +153,11 @@ export class ContractsService {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertNoOverlap(tx, { ...dto, endDate: dto.endDate ?? null, isActive });
         const created = await tx.contract.create({ data: dto, include });
-        await this.payrollData.syncEmployee(tx, created.employeeId, { loadBatch: `CONTRACT-${created.id}` });
+        // B5: el cambio se integra a las Clases de Datos por el procesador (outbox, D7).
+        await this.outbox.record(tx, {
+          aggregateId: created.employeeId, sourceType: 'CONTRACT', sourceTable: 'Contract', sourceId: created.id, operation: 'CREATE',
+          effectiveFrom: created.startDate, effectiveTo: created.endDate, version: created.updatedAt, payload: { fields: Object.keys(dto) },
+        });
         return withValidity(created);
       });
     } catch (err) {
@@ -214,12 +220,12 @@ export class ContractsService {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertNoOverlap(tx, next);
         const updated = await tx.contract.update({ where: { id }, data: dto, include });
-        // Si el contrato cambió de colaborador, primero se concilia el anterior
-        // (sus antecedentes de este contrato quedan superados).
-        if (updated.employeeId !== current.employeeId) {
-          await this.payrollData.syncEmployee(tx, current.employeeId, { loadBatch: `CONTRACT-${id}` });
-        }
-        await this.payrollData.syncEmployee(tx, updated.employeeId, { loadBatch: `CONTRACT-${id}` });
+        // Si el contrato cambió de colaborador, ambos agregados reciben el evento.
+        const from = updated.startDate < current.startDate ? updated.startDate : current.startDate;
+        await this.outbox.record(tx, [...new Set([current.employeeId, updated.employeeId])].map((employeeId) => ({
+          aggregateId: employeeId, sourceType: 'CONTRACT' as const, sourceTable: 'Contract', sourceId: id, operation: 'UPDATE' as const,
+          effectiveFrom: from, effectiveTo: updated.endDate, version: updated.updatedAt, payload: { fields: Object.keys(dto) },
+        })));
         return withValidity(updated);
       });
     } catch (err) {
@@ -233,6 +239,11 @@ export class ContractsService {
       // Un contrato eliminable (sin liquidaciones ni otros registros) arrastra sus
       // antecedentes de nómina derivados; si la eliminación falla, nada cambia.
       return await this.prisma.$transaction(async (tx) => {
+        const doomed = await tx.contract.findUniqueOrThrow({ where: { id } });
+        await this.outbox.record(tx, {
+          aggregateId: doomed.employeeId, sourceType: 'CONTRACT', sourceTable: 'Contract', sourceId: id, operation: 'DELETE',
+          effectiveFrom: doomed.startDate, effectiveTo: doomed.endDate,
+        });
         await this.payrollData.purgeDerived(tx, { contractId: id });
         return tx.contract.delete({ where: { id } });
       });
