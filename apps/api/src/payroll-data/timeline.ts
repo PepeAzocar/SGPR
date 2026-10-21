@@ -360,38 +360,89 @@ export interface ReconcilePlan {
 }
 
 /** Tramos de un mismo elemento y sujeto que se traslapan (deben corregirse en el origen). */
-export function overlapConflicts(planned: PlannedSegment[]): ReconcilePlan['conflicts'] {
+type Range = { from: Day; to: Day | null };
+const fmt = (r: Range) => `${r.from} a ${r.to ?? 'vigente'}`;
+const intersect = (a: Range, b: Range): Range | null => {
+  const from = a.from > b.from ? a.from : b.from;
+  const to = a.to === null ? b.to : b.to === null ? a.to : a.to < b.to ? a.to : b.to;
+  return to !== null && to < from ? null : { from, to };
+};
+
+/** Resta a un tramo los rangos ambiguos (ordenados y disjuntos): devuelve las partes sin conflicto. */
+function subtract(seg: Range, cuts: Range[]): Range[] {
+  let pieces: Range[] = [seg];
+  for (const c of cuts) {
+    pieces = pieces.flatMap((p) => {
+      if (!intersect(p, c)) return [p];
+      const out: Range[] = [];
+      if (p.from < c.from) out.push({ from: p.from, to: addDays(c.from, -1) });
+      if (c.to !== null && (p.to === null || p.to > c.to)) out.push({ from: addDays(c.to, 1), to: p.to });
+      return out;
+    });
+  }
+  return pieces;
+}
+
+/**
+ * Tramos de un mismo elemento y sujeto que se traslapan en el origen. Informa EXACTAMENTE
+ * qué registros, con qué vigencias, y qué días quedan ambiguos (INT-001). Esos días no
+ * reciben valor (nunca se elige un registro arbitrariamente); el resto de cada vigencia
+ * se integra normalmente.
+ */
+export function overlapConflicts(planned: PlannedSegment[]): Array<ReconcilePlan['conflicts'][number] & { ambiguous: Range[] }> {
   const groups = new Map<string, PlannedSegment[]>();
   for (const p of planned) {
     const k = `${p.itemCode}|${subjectKey(p)}`;
     groups.set(k, [...(groups.get(k) ?? []), p]);
   }
-  const conflicts: ReconcilePlan['conflicts'] = [];
+  const conflicts: Array<ReconcilePlan['conflicts'][number] & { ambiguous: Range[] }> = [];
   for (const rows of groups.values()) {
-    const sorted = [...rows].sort((a, b) => (a.validFrom < b.validFrom ? -1 : 1));
-    for (let i = 1; i < sorted.length; i++) {
-      const prev = sorted[i - 1];
-      if (prev.validTo === null || prev.validTo >= sorted[i].validFrom) {
-        conflicts.push({
-          itemCode: prev.itemCode, subject: subjectKey(prev),
-          message: `Vigencias traslapadas en el origen (${prev.sourceTable} ${prev.sourceId} y ${sorted[i].sourceTable} ${sorted[i].sourceId})`,
-        });
-        break;
+    const pairs: string[] = [];
+    const ranges: Range[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      for (let j = i + 1; j < rows.length; j++) {
+        const a = rows[i], b = rows[j];
+        const hit = intersect({ from: a.validFrom, to: a.validTo }, { from: b.validFrom, to: b.validTo });
+        if (!hit) continue;
+        ranges.push(hit);
+        pairs.push(`${a.sourceTable} ${a.sourceId} [${fmt({ from: a.validFrom, to: a.validTo })}] y ${b.sourceTable} ${b.sourceId} [${fmt({ from: b.validFrom, to: b.validTo })}] se superponen del ${fmt(hit)}`);
       }
     }
+    if (!pairs.length) continue;
+    // Unión ordenada de los rangos ambiguos.
+    const merged: Range[] = [];
+    for (const r of ranges.sort((x, y) => (x.from < y.from ? -1 : 1))) {
+      const last = merged[merged.length - 1];
+      if (last && (last.to === null || addDays(last.to, 1) >= r.from)) {
+        last.to = last.to === null || r.to === null ? null : last.to > r.to ? last.to : r.to;
+      } else merged.push({ ...r });
+    }
+    conflicts.push({
+      itemCode: rows[0].itemCode, subject: subjectKey(rows[0]), ambiguous: merged,
+      message: `Vigencias traslapadas en el origen: ${pairs.join('; ')}. Días sin valor hasta regularizar: ${merged.map(fmt).join(', ')}`,
+    });
   }
   return conflicts;
 }
 
 export function planReconcile(planned: PlannedSegment[], existing: ExistingRecord[], rules: Record<string, ItemRules>): ReconcilePlan {
-  const plan: ReconcilePlan = { keep: [], supersede: [], insert: [], conflicts: overlapConflicts(planned) };
+  const overlaps = overlapConflicts(planned);
+  const plan: ReconcilePlan = { keep: [], supersede: [], insert: [], conflicts: overlaps.map(({ ambiguous: _a, ...c }) => c) };
+  // Traslapes: cada tramo pierde solo los días ambiguos; el resto se integra (INT-001).
+  const ambiguousOf = new Map(overlaps.map((o) => [`${o.itemCode}|${o.subject}`, o.ambiguous]));
+  planned = planned.flatMap((p) => {
+    const cuts = ambiguousOf.get(`${p.itemCode}|${subjectKey(p)}`);
+    if (!cuts) return [p];
+    return subtract({ from: p.validFrom, to: p.validTo }, cuts).map((r) => ({ ...p, validFrom: r.from, validTo: r.to, sourceKey: sourceKeyOf(p.itemCode, p, r.from, p) }));
+  });
   for (const p of planned) {
     const item = rules[p.itemCode];
     const errors = item ? valueErrors(item, p.value) : [`${p.itemCode} no existe en el catálogo`];
     if (errors.length) plan.conflicts.push({ itemCode: p.itemCode, subject: subjectKey(p), message: errors.join('; ') });
   }
-  // Un grupo (elemento + sujeto) en conflicto no se toca: se conserva lo registrado.
-  const blocked = new Set(plan.conflicts.map((c) => `${c.itemCode}|${c.subject}`));
+  // Un grupo con valores inválidos no se toca: se conserva lo registrado.
+  const invalid = plan.conflicts.filter((c) => !ambiguousOf.has(`${c.itemCode}|${c.subject}`) || !c.message.startsWith('Vigencias traslapadas'));
+  const blocked = new Set(invalid.map((c) => `${c.itemCode}|${c.subject}`));
   const groupOf = (r: { itemCode: string } & Subject) => `${r.itemCode}|${subjectKey(r)}`;
 
   const byKey = new Map(existing.map((e) => [e.sourceKey, e]));

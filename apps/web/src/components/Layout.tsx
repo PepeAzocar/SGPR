@@ -289,7 +289,8 @@ export function Layout() {
 
   return (
     <div className={`app-shell ${collapsed ? 'collapsed' : ''}`}>
-      <aside className="sidebar">
+      {/* El menú es texto de la aplicación: no se traduce automáticamente ('Nómina' se mostraba como 'Nombre'). */}
+      <aside className="sidebar notranslate" translate="no">
         <div className="brand">
           <div className="brand-mark">GPR</div>
           <div className="brand-text">

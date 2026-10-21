@@ -116,6 +116,7 @@ const SOURCE_LABEL: Record<string, string> = {
   LEGAL_ENTITY: 'Empleador',
   POSITION: 'Posición',
   MANUAL_RECONCILE: 'Conciliación administrativa',
+  EXCEPTION_RECHECK: 'Reevaluación de incidencia',
 };
 
 const OPERATION_LABEL: Record<string, string> = { CREATE: 'Alta', UPDATE: 'Modificación', DELETE: 'Eliminación', CANCEL: 'Anulación', RECONCILE: 'Conciliación' };

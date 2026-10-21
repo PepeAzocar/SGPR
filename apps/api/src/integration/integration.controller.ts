@@ -102,6 +102,13 @@ export class IntegrationController {
     return rows.map((r) => ({ ...r, employeeName: names.get(r.employeeId ?? '') ?? null }));
   }
 
+  /** INT-001: reevalúa ahora las incidencias abiertas contra el origen. */
+  @Roles('ADMIN')
+  @Post('exceptions/recheck')
+  recheck() {
+    return this.processor.recheckExceptions();
+  }
+
   /** Ejecuta un ciclo ahora, reevaluando también lo retenido. */
   @Roles('ADMIN')
   @Post('process-now')

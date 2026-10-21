@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollDataLoaderService, lockAggregate, type DataAggregateType } from '../payroll-data/payroll-data-loader.service.js';
+import { IntegrationOutboxService } from './integration-outbox.service.js';
+import { createHash } from 'node:crypto';
 import { dayOf, subjectKey } from '../payroll-data/timeline.js';
 import { evaluateGates, resolveCalendar } from '../payroll-calendar/gates.js';
 import { todayDay } from '../contracts/agreement-validity.js';
@@ -28,6 +30,7 @@ interface Config {
   maxAttempts: number;
   retryBaseMs: number;
   holdRecheckMs: number;
+  exceptionRecheckMs: number;
 }
 
 function config(): Config {
@@ -38,12 +41,19 @@ function config(): Config {
     maxAttempts: n(process.env.INTEGRATION_MAX_ATTEMPTS, 5),
     retryBaseMs: n(process.env.INTEGRATION_RETRY_BASE_MS, 30_000),
     holdRecheckMs: n(process.env.INTEGRATION_HOLD_RECHECK_MS, 60_000),
+    exceptionRecheckMs: n(process.env.INTEGRATION_EXCEPTION_RECHECK_MS, 300_000),
   };
 }
 
 /** Decisión retenida: se revierte la transacción y se registra la retención. */
 class HoldSignal extends Error {
-  constructor(readonly reasons: string[], readonly heldProcessIds: string[], readonly eventIds: string[]) {
+  constructor(
+    readonly reasons: string[],
+    readonly heldProcessIds: string[],
+    readonly eventIds: string[],
+    /** INT-001: incidencias del origen evaluadas en el plan, aunque la integración quede retenida. */
+    readonly conflicts: Array<{ itemCode: string; subject: string; message: string }> = [],
+  ) {
     super('HOLD');
   }
 }
@@ -55,6 +65,8 @@ export interface ProcessorStatus {
   startedAt: Date | null;
   lastCycleAt: Date | null;
   lastCycle: { aggregates: number; integrated: number; held: number; errors: number } | null;
+  lastExceptionRecheckAt: Date | null;
+  lastExceptionRecheck: { open: number; enqueued: number } | null;
   config: Omit<Config, 'enabled'>;
 }
 
@@ -78,10 +90,14 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
   private startedAt: Date | null = null;
   private lastCycleAt: Date | null = null;
   private lastCycle: ProcessorStatus['lastCycle'] = null;
+  private recheckTimer: NodeJS.Timeout | null = null;
+  private lastExceptionRecheckAt: Date | null = null;
+  private lastExceptionRecheck: ProcessorStatus['lastExceptionRecheck'] = null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly loader: PayrollDataLoaderService,
+    private readonly outbox: IntegrationOutboxService,
   ) {}
 
   onApplicationBootstrap() {
@@ -93,16 +109,67 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     // Recuperación tras reinicio: el primer ciclo procesa todo lo pendiente.
     this.timer = setInterval(() => void this.runCycle(false), this.cfg.pollMs);
     setTimeout(() => void this.runCycle(true), 1_000);
+    // INT-001: las incidencias abiertas se reevalúan también sin eventos nuevos.
+    this.recheckTimer = setInterval(() => void this.recheckExceptions(), this.cfg.exceptionRecheckMs);
+    setTimeout(() => void this.recheckExceptions(), 5_000);
     this.logger.log(`Procesador de integración activo (${this.processorId}, cada ${this.cfg.pollMs} ms)`);
   }
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+    if (this.recheckTimer) clearInterval(this.recheckTimer);
   }
 
   status(): ProcessorStatus {
     const { enabled, ...rest } = this.cfg;
-    return { processorId: this.processorId, enabled, running: this.running, startedAt: this.startedAt, lastCycleAt: this.lastCycleAt, lastCycle: this.lastCycle, config: rest };
+    return {
+      processorId: this.processorId, enabled, running: this.running, startedAt: this.startedAt, lastCycleAt: this.lastCycleAt, lastCycle: this.lastCycle,
+      lastExceptionRecheckAt: this.lastExceptionRecheckAt, lastExceptionRecheck: this.lastExceptionRecheck, config: rest,
+    };
+  }
+
+  /**
+   * INT-001: conciliación periódica de incidencias abiertas. Para cada colaborador o
+   * empleador con incidencias abiertas y sin eventos en cola, recalcula (solo lectura)
+   * el plan desde el origen. Si alguna incidencia ya no se presenta, cambió su detalle
+   * o el origen difiere de lo integrado (p. ej. una corrección sin evento), encola una
+   * conciliación RECONCILE: el procesador la integra con las mismas puertas y resuelve
+   * las incidencias con fecha y motivo. Sin cambios no se encola nada.
+   */
+  async recheckExceptions(): Promise<ProcessorStatus['lastExceptionRecheck']> {
+    if (!this.cfg.enabled) return null;
+    let enqueued = 0;
+    const open = await this.prisma.integrationException.findMany({ where: { status: 'OPEN' } });
+    const aggregates = new Map<string, { type: DataAggregateType; id: string; open: typeof open }>();
+    for (const x of open) {
+      const type: DataAggregateType = x.employeeId ? 'EMPLOYEE' : 'LEGAL_ENTITY';
+      const id = (x.employeeId ?? x.legalEntityId)!;
+      const k = `${type}|${id}`;
+      aggregates.set(k, { type, id, open: [...(aggregates.get(k)?.open ?? []), x] });
+    }
+    for (const a of aggregates.values()) {
+      try {
+        const queued = await this.prisma.integrationEvent.count({ where: { aggregateType: a.type, aggregateId: a.id, status: { in: [...PENDING_STATUSES, 'FAILED'] } } });
+        if (queued) continue; // el procesamiento normal reevaluará al integrar esos eventos
+        const { plan } = await this.loader.planAggregate(this.prisma, a.type, a.id);
+        const current = new Map(plan.conflicts.map((c) => [`${c.itemCode}|${c.subject}`, c.message]));
+        const changed = a.open.some((x) => current.get(`${x.itemCode}|${x.subjectId}`) !== x.message);
+        const drift = plan.insert.length + plan.supersede.length > 0;
+        if (!changed && !drift) continue;
+        const signature = createHash('sha256').update(JSON.stringify([...current].sort()) + (drift ? `|${plan.insert.length}:${plan.supersede.length}` : '')).digest('hex').slice(0, 24);
+        enqueued += await this.prisma.$transaction((tx) => this.outbox.record(tx, {
+          aggregateType: a.type, aggregateId: a.id, sourceType: 'EXCEPTION_RECHECK', sourceTable: 'IntegrationException', sourceId: a.open.map((x) => x.id).sort().join(',').slice(0, 191),
+          operation: 'RECONCILE', idempotencyKey: `RECHECK:${a.type}:${a.id}:${signature}`, recordedBy: `integration:${this.processorId}`,
+          payload: { reason: changed ? 'incidencia sin vigencia o con detalle distinto en el origen' : 'origen distinto de lo integrado', openExceptions: a.open.map((x) => x.id) },
+        }));
+      } catch (err) {
+        this.logger.warn(`Reevaluación de incidencias de ${a.type}:${a.id} con error: ${(err as Error).message}`);
+      }
+    }
+    this.lastExceptionRecheckAt = new Date();
+    this.lastExceptionRecheck = { open: open.length, enqueued };
+    if (enqueued) void this.runCycle(false);
+    return this.lastExceptionRecheck;
   }
 
   /**
@@ -191,7 +258,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     const { hits, processes } = await this.affected(tx, type, id, ranges);
     const gate = await this.integrationGates(tx, [...processes.values()]);
     let decision = decide(hasChanges, plan.conflicts.length > 0, hits, processes, gate);
-    if (!decision.apply) throw new HoldSignal(decision.reasons, decision.heldProcessIds, eventIds);
+    if (!decision.apply) throw new HoldSignal(decision.reasons, decision.heldProcessIds, eventIds, plan.conflicts);
 
     // 3) Aplicación del plan (única vía de escritura de las Clases de Datos).
     const runId = randomUUID();
@@ -199,7 +266,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
 
     // 4) Verificación final de la autorización antes de confirmar (puede haber cambiado el día).
     decision = decide(hasChanges, plan.conflicts.length > 0, hits, processes, await this.integrationGates(tx, [...processes.values()]));
-    if (!decision.apply) throw new HoldSignal(decision.reasons, decision.heldProcessIds, eventIds);
+    if (!decision.apply) throw new HoldSignal(decision.reasons, decision.heldProcessIds, eventIds, plan.conflicts);
 
     const retro = this.mergeRetro(decision.retroHits);
     const outcome = plan.conflicts.length ? 'OBSERVED' : hasChanges ? 'INTEGRATED' : 'NOT_APPLICABLE';
@@ -305,7 +372,12 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
   }
 
   /** Incidencias de origen: se abren / actualizan las vigentes y se resuelven las superadas. */
-  private async syncExceptions(tx: Db, type: DataAggregateType, id: string, conflicts: Array<{ itemCode: string; subject: string; message: string }>, runId: string) {
+  /**
+   * Incidencias del origen: se abren / actualizan las vigentes y se resuelven las que ya
+   * no se presentan, con fecha y motivo. Refleja el ORIGEN, por lo que también se evalúa
+   * cuando la integración queda retenida por una puerta (no altera datos de Nómina).
+   */
+  private async syncExceptions(tx: Db, type: DataAggregateType, id: string, conflicts: Array<{ itemCode: string; subject: string; message: string }>, runId: string | null, heldNote?: string) {
     const scope = type === 'EMPLOYEE' ? { employeeId: id } : { legalEntityId: id };
     const open = await tx.integrationException.findMany({ where: { ...scope, status: 'OPEN' } });
     const kindOf = (c: { itemCode: string; message: string }) =>
@@ -319,7 +391,9 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
       seen.add(k);
       const cur = open.find((o) => `${o.kind}|${o.itemCode}|${o.subjectId}` === k);
       if (cur) {
-        await tx.integrationException.update({ where: { id: cur.id }, data: { message: c.message.slice(0, 1000), lastSeenAt: now, lastRunId: runId, occurrences: { increment: 1 } } });
+        // En revisiones de una retención sin cambios no se cuenta una nueva ocurrencia.
+        if (heldNote && cur.message === c.message.slice(0, 1000)) continue;
+        await tx.integrationException.update({ where: { id: cur.id }, data: { message: c.message.slice(0, 1000), lastSeenAt: now, lastRunId: runId ?? cur.lastRunId, occurrences: { increment: 1 } } });
       } else {
         await tx.integrationException.create({
           data: { kind, itemCode: c.itemCode, subjectId: c.subject, ...scope, message: c.message.slice(0, 1000), firstRunId: runId, lastRunId: runId },
@@ -328,7 +402,15 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     }
     const resolved = open.filter((o) => !seen.has(`${o.kind}|${o.itemCode}|${o.subjectId}`));
     if (resolved.length) {
-      await tx.integrationException.updateMany({ where: { id: { in: resolved.map((r) => r.id) } }, data: { status: 'RESOLVED', resolvedAt: now, lastRunId: runId } });
+      await tx.integrationException.updateMany({
+        where: { id: { in: resolved.map((r) => r.id) } },
+        data: {
+          status: 'RESOLVED', resolvedAt: now, ...(runId ? { lastRunId: runId } : {}),
+          resolutionReason: (heldNote
+            ? `Origen regularizado: el conflicto ya no se presenta en el origen. La integración del antecedente corregido queda retenida: ${heldNote}`
+            : `Origen regularizado: el conflicto ya no se presenta al conciliar (ejecución ${runId})`).slice(0, 500),
+        },
+      });
     }
   }
 
@@ -348,6 +430,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
         where: { id: { in: events.map((e) => e.id) } },
         data: { status: 'HELD', classification: 'HELD_WINDOW_CLOSED', statusReason: reason, nextAttemptAt: new Date(Date.now() + this.cfg.holdRecheckMs) },
       });
+      await this.syncExceptions(tx, type, id, hold.conflicts, null, hold.reasons.join('; '));
     });
     return 'HELD';
   }

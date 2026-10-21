@@ -1075,6 +1075,8 @@ model IntegrationException {
   firstSeenAt   DateTime                   @default(now())
   lastSeenAt    DateTime                   @default(now())
   resolvedAt    DateTime?
+  /// INT-001: motivo de la resolución (origen regularizado, con la ejecución que lo verificó).
+  resolutionReason String?                 @db.VarChar(500)
   firstRunId    String?                    @db.VarChar(191)
   lastRunId     String?                    @db.VarChar(191)
 

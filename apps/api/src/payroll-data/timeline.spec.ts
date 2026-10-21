@@ -122,7 +122,7 @@ describe('conciliación idempotente', () => {
     expect(plan.insert.map((i) => [i.validFrom, i.validTo, i.value.value])).toEqual([['2026-01-01', null, '1000000']]);
   });
 
-  it('vigencias traslapadas en el origen se informan y ese grupo no se modifica', () => {
+  it('vigencias traslapadas: se informan con sus vigencias y los días ambiguos quedan sin valor', () => {
     const prov = (id: string): Provenance => ({ origin: 'AFP_AFFILIATION', sourceTable: 'EmployeeAfp', sourceId: id, sourceEventType: null, sourceEventId: null });
     const subject = { employeeId: 'E1', contractId: null, legalEntityId: null };
     const planned = [
@@ -130,8 +130,35 @@ describe('conciliación idempotente', () => {
       ...rowSegment('PRE.AFP', subject, '2026-06-01', null, { kind: 'ref', value: 'AFP2' }, prov('a2')),
     ];
     const plan = planReconcile(planned, [], rules);
-    expect(plan.conflicts[0].message).toMatch(/traslapadas/);
-    expect(plan.insert).toEqual([]);
+    expect(plan.conflicts[0].message).toMatch(/EmployeeAfp a1 \[2026-01-01 a vigente\] y EmployeeAfp a2 \[2026-06-01 a vigente\] se superponen del 2026-06-01 a vigente/);
+    // Desde el 01-06 ambas rigen: ninguna se elige. Antes, solo a1 es válida y se integra.
+    expect(plan.insert.map((i) => [i.sourceId, i.validFrom, i.validTo])).toEqual([['a1', '2026-01-01', '2026-05-31']]);
+  });
+
+  it('INT-001: un traslape de un día no impide integrar la cuenta corregida', () => {
+    // Cuenta antigua 01-01..01-01, segunda 01-01..30-09 (traslapan el 01-01) y la corregida desde 01-10.
+    const prov = (id: string): Provenance => ({ origin: 'BANK_ACCOUNT', sourceTable: 'EmployeeBankAccount', sourceId: id, sourceEventType: null, sourceEventId: null });
+    const s = { employeeId: 'E1', contractId: null, legalEntityId: null };
+    const planned = [
+      ...rowSegment('PRE.AFP', s, '2026-01-01', '2026-01-01', { kind: 'ref', value: 'old' }, prov('old')),
+      ...rowSegment('PRE.AFP', s, '2026-01-01', '2026-09-30', { kind: 'ref', value: 'second' }, prov('second')),
+      ...rowSegment('PRE.AFP', s, '2026-10-01', null, { kind: 'ref', value: 'fixed' }, prov('fixed')),
+    ];
+    const plan = planReconcile(planned, [], rules);
+    expect(plan.conflicts).toHaveLength(1);
+    expect(plan.conflicts[0].message).toMatch(/se superponen del 2026-01-01 a 2026-01-01.*Días sin valor hasta regularizar: 2026-01-01 a 2026-01-01/);
+    expect(plan.insert.map((i) => [i.sourceId, i.validFrom, i.validTo])).toEqual([['second', '2026-01-02', '2026-09-30'], ['fixed', '2026-10-01', null]]);
+  });
+
+  it('INT-001: sin traslapes no hay incidencia (origen regularizado)', () => {
+    const prov = (id: string): Provenance => ({ origin: 'BANK_ACCOUNT', sourceTable: 'EmployeeBankAccount', sourceId: id, sourceEventType: null, sourceEventId: null });
+    const s = { employeeId: 'E1', contractId: null, legalEntityId: null };
+    const plan = planReconcile([
+      ...rowSegment('PRE.AFP', s, '2026-01-01', '2026-09-30', { kind: 'ref', value: 'second' }, prov('second')),
+      ...rowSegment('PRE.AFP', s, '2026-10-01', null, { kind: 'ref', value: 'fixed' }, prov('fixed')),
+    ], [], rules);
+    expect(plan.conflicts).toEqual([]);
+    expect(plan.insert).toHaveLength(2);
   });
 
   it('un valor que no cumple las reglas del elemento se informa y no se carga', () => {
