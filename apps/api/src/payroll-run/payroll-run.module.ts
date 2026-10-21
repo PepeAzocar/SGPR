@@ -5,20 +5,21 @@ import { PayrollCalendarModule } from '../payroll-calendar/payroll-calendar.modu
 import { PayrollDataModule } from '../payroll-data/payroll-data.module.js';
 import { PayrollRunController } from './payroll-run.controller.js';
 import { RegularPayrollService } from './regular-payroll.service.js';
-import { TransitionalCalculatorService } from './transitional-calculator.service.js';
+import { PayrollEngineModule } from '../payroll-engine/payroll-engine.module.js';
+import { PayrollEngineService } from '../payroll-engine/payroll-engine.service.js';
 import { EMPLOYEE_CALCULATOR } from './calculation-types.js';
 import { CorrectionPayrollService } from './correction-payroll.service.js';
 import { PaymentsService } from './payments.service.js';
 
 @Module({
-  imports: [PayrollModule, LegalParametersModule, PayrollCalendarModule, PayrollDataModule],
+  imports: [PayrollModule, LegalParametersModule, PayrollCalendarModule, PayrollDataModule, PayrollEngineModule],
   controllers: [PayrollRunController],
   providers: [
     RegularPayrollService,
     CorrectionPayrollService,
     PaymentsService,
-    TransitionalCalculatorService,
-    { provide: EMPLOYEE_CALCULATOR, useExisting: TransitionalCalculatorService },
+    // C1: el paso de cálculo de cada colaborador lo realiza el motor (registro de algoritmos).
+    { provide: EMPLOYEE_CALCULATOR, useExisting: PayrollEngineService },
   ],
   exports: [RegularPayrollService, EMPLOYEE_CALCULATOR],
 })

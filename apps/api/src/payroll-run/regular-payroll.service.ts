@@ -155,6 +155,8 @@ export class RegularPayrollService {
         payrollRunId: args.runId, payrollPeriodId: process.payrollPeriodId, processId: process.id, employeeId, contractId: primary.contractId,
         resultSequence: (seq._max.resultSequence ?? 0) + 1, resultType: args.resultType, parentResultId: args.parentResultId ?? previous?.id ?? null,
         calculationDate: new Date(), calculationMode: args.mode, dataAsOf: args.asOf,
+        engineVersion: ((outcome.trace as { engineVersion?: string } | null)?.engineVersion ?? (outcome.trace as { shouldTrace?: { engineVersion?: string } } | null)?.shouldTrace?.engineVersion) ?? null,
+        engineTrace: outcome.trace,
         totalEarnings: t.totalEarnings, taxableEarnings: t.taxableEarnings, nonTaxableEarnings: t.nonTaxableEarnings, totalDeductions: t.totalDeductions,
         totalLegalDeductions: t.totalLegalDeductions, totalOtherDeductions: t.totalOtherDeductions, totalTaxable: t.totalTaxable,
         totalPensionable: t.totalPensionable, totalHealthBase: t.totalHealthBase, netAmount: t.netAmount,

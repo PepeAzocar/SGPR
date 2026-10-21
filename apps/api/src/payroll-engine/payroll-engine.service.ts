@@ -1,0 +1,86 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { DataClassReader } from '../payroll-data/data-class-reader.service.js';
+import { PayrollCalculatorService } from '../payroll/chile/payroll-calculator.service.js';
+import { LegalParameterResolutionError, LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
+import { IMPLEMENTED_ENGINE_REGIMES, NOT_CALCULATED_REGIME, resolveEngineRegime } from '../payroll/regime-resolver.js';
+import type { PayrollEngineRegime } from '../generated/prisma/enums.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { ref, type CalcContext, type EmployeeCalculator, type Outcome } from '../payroll-run/calculation-types.js';
+import { AlgorithmRegistry, type AlgorithmTrace, type EngineState } from './algorithm.js';
+import { EngineParameters } from './engine-parameters.js';
+import { CalculationDataError, ctRoute } from './ct-route.js';
+
+export const ENGINE_VERSION = 'C1.1';
+
+/**
+ * Selección del régimen del motor (D1/D2) para una liquidación: la familia del régimen
+ * jurídico del proceso; un contrato del tipo antiguo Código del Trabajo/Honorarios se
+ * trata como HONORARIOS. Solo las familias implementadas tienen ruta de cálculo.
+ */
+@Injectable()
+export class RegimeResolver {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async resolve(ctx: CalcContext): Promise<{ regime: PayrollEngineRegime | null; implemented: boolean }> {
+    const primary = [...ctx.contracts].sort((a, b) => (a.from === b.from ? (a.contractId < b.contractId ? -1 : 1) : a.from < b.from ? -1 : 1))[0];
+    const typeId = primary ? ref(primary.values, 'CTR.CALIDAD') : null;
+    const type = typeId ? await this.prisma.contractType.findUnique({ where: { id: typeId }, select: { code: true } }) : null;
+    const regime = resolveEngineRegime({ laborRegime: { code: ctx.laborRegime.code, engineRegime: ctx.laborRegime.engineRegime as PayrollEngineRegime | null }, contractType: { code: type?.code ?? '' } });
+    return { regime, implemented: !!regime && IMPLEMENTED_ENGINE_REGIMES.has(regime) };
+  }
+}
+
+/**
+ * Motor de cálculo (C1). Resuelve el régimen; los no implementados quedan
+ * NO_CALCULADO_REGIMEN_NO_IMPLEMENTADO (sin liquidación, por lo tanto nunca
+ * autorizable para pago). Para el Código del Trabajo ejecuta el plan del registro en
+ * orden de dependencias y deja la traza de cada algoritmo (código, versión, si es
+ * transitorio, duración, líneas y parámetros legales usados).
+ */
+@Injectable()
+export class PayrollEngineService implements EmployeeCalculator {
+  readonly registry: AlgorithmRegistry;
+
+  constructor(
+    prisma: PrismaService,
+    reader: DataClassReader,
+    calculator: PayrollCalculatorService,
+    private readonly legal: LegalParameterResolverService,
+    private readonly regimes: RegimeResolver,
+  ) {
+    this.registry = new AlgorithmRegistry(ctRoute({ prisma, reader, calculator }));
+    for (const r of IMPLEMENTED_ENGINE_REGIMES) this.registry.plan(r); // valida el catálogo al iniciar
+  }
+
+  async calculate(ctx: CalcContext): Promise<Outcome> {
+    const { regime, implemented } = await this.regimes.resolve(ctx);
+    if (!implemented || !regime) {
+      return { kind: 'NOT_CALCULATED', code: NOT_CALCULATED_REGIME, message: `El régimen ${regime ?? ctx.laborRegime.code} no tiene cálculo implementado` };
+    }
+    const state: EngineState = { lines: [], contracts: [], values: new Map(), totals: null, notes: [] };
+    const params = new EngineParameters(this.legal);
+    const executed: AlgorithmTrace[] = [];
+    try {
+      for (const a of this.registry.plan(regime)) {
+        const t0 = Date.now();
+        const before = state.lines.length;
+        await a.run({ ctx, state, params });
+        executed.push({
+          code: a.code, version: a.version, transitional: !!a.transitional, startedAt: new Date(t0).toISOString(), durationMs: Date.now() - t0,
+          linesAdded: state.lines.slice(before).map((l) => l.conceptCode), parameters: params.takeUsed(),
+        });
+      }
+    } catch (err) {
+      if (err instanceof CalculationDataError) return { kind: 'ERROR', code: err.code, message: err.message };
+      if (err instanceof LegalParameterResolutionError) return { kind: 'ERROR', code: 'LEGAL_PARAMETER', message: err.message };
+      throw err;
+    }
+    if (!state.totals) return { kind: 'ERROR', code: 'ENGINE_NO_TOTALS', message: 'El plan del régimen no produjo totales' };
+    const trace = {
+      engineVersion: ENGINE_VERSION, regime, dataAsOf: ctx.asOf.toISOString(),
+      transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes,
+    };
+    return { kind: 'CALCULATED', lines: state.lines, totals: state.totals, contracts: state.contracts, trace: trace as unknown as Prisma.InputJsonValue };
+  }
+}
