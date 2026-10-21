@@ -15,6 +15,7 @@ import {
   type PlannedSegment,
   type Provenance,
 } from './timeline.js';
+import { withoutSameDayReplaced } from './payroll-data-sources.service.js';
 
 const contract = (over: Partial<ContractSource> = {}): ContractSource => ({
   id: 'K1', employeeId: 'E1', legalEntityId: 'LE1', laborRegimeId: 'CT', contractTypeId: 'IND', staffCategoryId: 'ADM',
@@ -186,5 +187,24 @@ describe('consulta histórica (vigente a la fecha y conocido al corte)', () => {
   });
   it('en el instante exacto del reemplazo rige el registro nuevo, nunca ambos', () => {
     expect(validOn(knownAt(rows, t('2026-03-20T09:00:00Z')), '2026-03-31').map((r) => r.id)).toEqual(['v2b']);
+  });
+});
+
+describe('reemplazo en el registro (INT-001)', () => {
+  const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+  const row = (id: string, status: string, from: string, to: string | null, created: string) => ({ id, status, effectiveFrom: d(from), effectiveTo: to ? d(to) : null, createdAt: new Date(created) });
+
+  it('excluye la anterior cerrada [D a D] por una registrada después que rige desde D', () => {
+    const rows = [row('old', 'FINISHED', '2026-01-01', '2026-01-01', '2026-09-02T21:18:41Z'), row('new', 'FINISHED', '2026-01-01', '2026-09-30', '2026-09-02T21:19:15Z'), row('oct', 'ACTIVE', '2026-10-01', null, '2026-10-21T15:26:33Z')];
+    expect(withoutSameDayReplaced(rows).map((r) => r.id)).toEqual(['new', 'oct']);
+  });
+
+  it('conserva los traslapes reales y las vigencias de un día que nadie reemplazó', () => {
+    const overlap = [row('a', 'ACTIVE', '2026-01-01', null, '2026-01-01T10:00:00Z'), row('b', 'ACTIVE', '2026-03-01', null, '2026-03-01T10:00:00Z')];
+    expect(withoutSameDayReplaced(overlap)).toHaveLength(2);
+    const oneDay = [row('a', 'FINISHED', '2026-01-01', '2026-01-01', '2026-01-01T10:00:00Z'), row('b', 'ACTIVE', '2026-01-02', null, '2026-01-02T10:00:00Z')];
+    expect(withoutSameDayReplaced(oneDay)).toHaveLength(2);
+    const olderSuccessor = [row('a', 'FINISHED', '2026-01-01', '2026-01-01', '2026-02-01T10:00:00Z'), row('b', 'ACTIVE', '2026-01-01', null, '2026-01-01T10:00:00Z')];
+    expect(withoutSameDayReplaced(olderSuccessor)).toHaveLength(2);
   });
 });

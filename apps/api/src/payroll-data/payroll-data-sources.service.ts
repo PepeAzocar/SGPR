@@ -26,6 +26,22 @@ const prov = (origin: Provenance['origin'], sourceTable: string, sourceId: strin
 const AFFILIATION_STATUSES = ['ACTIVE', 'FINISHED'] as const;
 const FUND_TYPES = new Set(['A', 'B', 'C', 'D', 'E']);
 
+/**
+ * Reemplazo en el registro (INT-001): al registrar en Gestión de Personas una nueva
+ * afiliación o cuenta principal que rige desde el MISMO día que la vigente, el servicio
+ * cierra la anterior en ese mismo día (closingDayFor no puede cerrarla antes de su
+ * inicio). Esa anterior queda FINISHED con vigencia [D a D] y la registrada después
+ * rige desde D: fue reemplazada al registrarse y nunca rigió sola, así que no es historia
+ * aplicable ni un traslape del origen. Se excluye sin modificar los antecedentes.
+ * Cualquier otro traslape (registros independientes) sigue siendo incidencia.
+ */
+export function withoutSameDayReplaced<T extends { id: string; status: string; effectiveFrom: Date; effectiveTo: Date | null; createdAt: Date }>(rows: T[]): T[] {
+  return rows.filter((a) => !(
+    a.status === 'FINISHED' && a.effectiveTo !== null && a.effectiveTo.getTime() === a.effectiveFrom.getTime()
+    && rows.some((b) => b.id !== a.id && b.effectiveFrom.getTime() === a.effectiveFrom.getTime() && b.createdAt.getTime() > a.createdAt.getTime())
+  ));
+}
+
 export interface ContractTerms {
   on: Day;
   baseSalary: string | null;
@@ -88,7 +104,7 @@ export class PayrollDataSourcesService {
   /** Tramos de las clases PRE, SAL, BAN y TRI del colaborador. */
   async employeeSegments(employeeId: string, db: Db = this.prisma): Promise<PlannedSegment[]> {
     const subject: Subject = { employeeId, contractId: null, legalEntityId: null };
-    const [employee, afps, healths, accounts, savings] = await Promise.all([
+    const [employee, afpRows, healthRows, accountRows, savings] = await Promise.all([
       db.employee.findUnique({ where: { id: employeeId }, select: { id: true, rut: true } }),
       db.employeeAfp.findMany({ where: { employeeId, status: { in: [...AFFILIATION_STATUSES] } } }),
       db.healthAffiliation.findMany({ where: { employeeId, status: { in: [...AFFILIATION_STATUSES] } } }),
@@ -97,7 +113,8 @@ export class PayrollDataSourcesService {
       db.employeePensionSaving.findMany({ where: { employeeId, payrollDeduction: true, status: { in: ['ACTIVE', 'FINISHED'] } } }),
     ]);
     if (!employee) return [];
-    const range = (r: { effectiveFrom: Date; effectiveTo: Date | null }) => [dayOf(r.effectiveFrom), r.effectiveTo ? dayOf(r.effectiveTo) : null] as const;
+    const afps = withoutSameDayReplaced(afpRows), healths = withoutSameDayReplaced(healthRows), accounts = withoutSameDayReplaced(accountRows);
+    const range =(r: { effectiveFrom: Date; effectiveTo: Date | null }) => [dayOf(r.effectiveFrom), r.effectiveTo ? dayOf(r.effectiveTo) : null] as const;
     const segs: PlannedSegment[] = [];
     for (const a of afps) {
       const [from, to] = range(a);
