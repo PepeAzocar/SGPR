@@ -12,7 +12,31 @@ import type {
   PayrollTable,
 } from '../api/types';
 
-type Tab = 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
+type Tab = 'algorithms' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
+
+/** Catálogo del motor (GET /payroll-engine/algorithms): fuente única de algoritmos y aplicación de fórmulas. */
+interface EngineCatalog {
+  engineVersion: string;
+  on: string;
+  formulaStep: string;
+  legalConcepts: string[];
+  regimes: Array<{
+    id: string; code: string; name: string; engineRegime: string | null; implemented: boolean;
+    steps: Array<{
+      sequence: number; code: string; version: number; kind: 'LEGAL' | 'CORE' | 'CONFIGURABLE'; description: string; dependsOn: string[]; concepts: string[];
+      parameters: Array<{ code: string; approved: boolean; version: number | null; scope: string | null; scopes: number; from: string | null; to: string | null }>;
+    }>;
+    formulas: Array<{ id: string; conceptCode: string; conceptName: string; version: number; expression: string; from: string | null; to: string | null; kind: string; appliesInEngine: boolean; reason: string | null }>;
+  }>;
+  variables: {
+    engine: Array<{ code: string; description: string; source: string }>;
+    maintainer: Array<{ code: string; name: string; source: string; providedByEngine: boolean }>;
+    parameters: string[];
+    tables: string[];
+  };
+}
+
+const KIND_LABEL: Record<string, string> = { LEGAL: 'Legal obligatorio', CORE: 'Antecedentes', CONFIGURABLE: 'Fórmulas configurables' };
 
 const STATUS_LABEL: Record<PayrollFormulaStatus, string> = {
   DRAFT: 'Borrador',
@@ -24,8 +48,9 @@ const STATUS_LABEL: Record<PayrollFormulaStatus, string> = {
   REJECTED: 'Rechazada',
 };
 
+/** Fecha sin hora: se muestra el día registrado, sin convertir a la zona horaria del navegador. */
 function fmtDate(v?: string | null): string {
-  return v ? new Date(v).toLocaleDateString('es-CL') : '-';
+  return v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '-';
 }
 
 // Extracción heurística de variables en el cliente, sólo para mostrar chips
@@ -40,18 +65,22 @@ function extractVariablesClientSide(expression: string): string[] {
 export function PayrollFormulasPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [tab, setTab] = useState<Tab>('formulas');
+  const [tab, setTab] = useState<Tab>('algorithms');
 
   return (
     <div>
       <h1>Define Cálculo Nómina</h1>
       <p className="hint">
-        Motor de reglas de remuneraciones: los conceptos, variables, parámetros, tablas y fórmulas se administran
-        aquí como configuración versionada — el motor de cálculo interpreta un lenguaje de expresiones limitado y
-        seguro (sin código arbitrario). Una fórmula nunca se edita una vez que sale de borrador: los cambios crean
-        una nueva versión.
+        Un solo motor de cálculo. Los <strong>algoritmos legales</strong> (CT-01 a CT-10) calculan los conceptos
+        normativos y no se modifican aquí. Las <strong>fórmulas configurables</strong> se administran como
+        configuración versionada para conceptos no legales y el motor las evalúa en su paso CORE-FORMULAS (tras el
+        sueldo devengado, antes de la gratificación y las cotizaciones), con un lenguaje de expresiones limitado y
+        seguro. Una fórmula nunca se edita una vez que sale de borrador: los cambios crean una nueva versión.
       </p>
       <div className="tabs">
+        <button className={tab === 'algorithms' ? 'active' : ''} onClick={() => setTab('algorithms')}>
+          Algoritmos legales
+        </button>
         <button className={tab === 'concepts' ? 'active' : ''} onClick={() => setTab('concepts')}>
           Conceptos
         </button>
@@ -69,6 +98,7 @@ export function PayrollFormulasPage() {
         </button>
       </div>
 
+      {tab === 'algorithms' && <AlgorithmsTab />}
       {tab === 'concepts' && <ConceptsTab isAdmin={isAdmin} />}
       {tab === 'variables' && <VariablesTab isAdmin={isAdmin} />}
       {tab === 'parameters' && <ParametersTab isAdmin={isAdmin} />}
@@ -513,12 +543,131 @@ const emptyFormulaForm = {
   effectiveTo: '',
 };
 
+function AlgorithmsTab() {
+  const [on, setOn] = useState(new Date().toISOString().slice(0, 10));
+  const [catalog, setCatalog] = useState<EngineCatalog | null>(null);
+  const [regimeId, setRegimeId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.get<EngineCatalog>(`/payroll-engine/algorithms?on=${on}`)
+      .then((c) => {
+        setCatalog(c);
+        setRegimeId((id) => id || c.regimes.find((r) => r.implemented)?.id || c.regimes[0]?.id || '');
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo cargar el catálogo del motor'));
+  }, [on]);
+
+  const regime = catalog?.regimes.find((r) => r.id === regimeId);
+  return (
+    <div>
+      {error && <p className="error">{error}</p>}
+      <div className="card form-grid">
+        <label>
+          Régimen jurídico
+          <select value={regimeId} onChange={(e) => setRegimeId(e.target.value)}>
+            {catalog?.regimes.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}{r.implemented ? '' : ' (sin cálculo implementado)'}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Vigencia al
+          <input type="date" value={on} onChange={(e) => e.target.value && setOn(e.target.value)} />
+        </label>
+        <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>
+          Motor {catalog?.engineVersion}. Solo lectura: los algoritmos legales forman parte del motor versionado; sus parámetros se
+          administran en Parámetros legales.
+        </p>
+      </div>
+      {regime && !regime.implemented && <p className="hint">Este régimen no tiene ruta de cálculo implementada: sus liquidaciones quedan como no calculadas.</p>}
+      {regime && regime.implemented && (
+        <>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Algoritmo</th>
+                <th>Tipo</th>
+                <th>Descripción</th>
+                <th>Depende de</th>
+                <th>Conceptos</th>
+                <th>Parámetros legales (vigencia al {fmtDate(on)})</th>
+              </tr>
+            </thead>
+            <tbody>
+              {regime.steps.map((s) => (
+                <tr key={s.code}>
+                  <td>{s.sequence}</td>
+                  <td><strong>{s.code}</strong> v{s.version}</td>
+                  <td><span className={`badge ${s.kind === 'LEGAL' ? 'active' : s.kind === 'CONFIGURABLE' ? 'open' : ''}`}>{KIND_LABEL[s.kind]}</span></td>
+                  <td style={{ maxWidth: 320 }}>{s.description}</td>
+                  <td>{s.dependsOn.join(', ') || '—'}</td>
+                  <td>{s.concepts.join(', ') || '—'}</td>
+                  <td>
+                    {s.parameters.map((p) => (
+                      <div key={p.code} className={p.approved ? 'hint' : 'error'}>
+                        {p.code}: {p.approved ? `v${p.version} ${fmtDate(p.from)} a ${p.to ? fmtDate(p.to) : 'vigente'}${p.scopes > 1 ? ` (${p.scopes} alcances)` : ''}` : 'sin versión aprobada'}
+                      </div>
+                    ))}
+                    {s.parameters.length === 0 && '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h3>Fórmulas configurables activas para este régimen</h3>
+          <table className="table">
+            <thead>
+              <tr><th>Concepto</th><th>Versión</th><th>Expresión</th><th>Vigencia</th><th>En el motor</th></tr>
+            </thead>
+            <tbody>
+              {regime.formulas.map((f) => (
+                <tr key={f.id}>
+                  <td>{f.conceptName} ({f.conceptCode})</td>
+                  <td>{f.version}</td>
+                  <td style={{ fontFamily: 'monospace' }}>{f.expression}</td>
+                  <td>{fmtDate(f.from)} — {f.to ? fmtDate(f.to) : 'vigente'}</td>
+                  <td>{f.appliesInEngine ? <span className="badge active">Se aplica ({catalog?.formulaStep})</span> : <span className="badge inactive">No se aplica</span>}
+                    {f.reason && <div className="hint">{f.reason}</div>}</td>
+                </tr>
+              ))}
+              {regime.formulas.length === 0 && <tr><td colSpan={5} className="empty">Sin fórmulas configurables activas.</td></tr>}
+            </tbody>
+          </table>
+        </>
+      )}
+      {catalog && (
+        <>
+          <h3>Variables que el motor entrega a las fórmulas</h3>
+          <table className="table">
+            <thead><tr><th>Variable</th><th>Origen</th><th>Descripción</th></tr></thead>
+            <tbody>
+              {catalog.variables.engine.map((v) => (
+                <tr key={v.code}><td><code>{v.code}</code></td><td>{v.source}</td><td>{v.description}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="hint">
+            Además: parámetros configurables ({catalog.variables.parameters.join(', ') || 'ninguno'}) y tablas para LOOKUP
+            ({catalog.variables.tables.join(', ') || 'ninguna'}). Variables del mantenedor que el motor no entrega (una fórmula
+            que las use no se puede activar):{' '}
+            {catalog.variables.maintainer.filter((v) => !v.providedByEngine).map((v) => v.code).join(', ') || 'ninguna'}.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
   const [concepts, setConcepts] = useState<PayrollConcept[]>([]);
   const [laborRegimes, setLaborRegimes] = useState<LaborRegime[]>([]);
   const [legalEntities, setLegalEntities] = useState<LegalEntity[]>([]);
   const [formulas, setFormulas] = useState<PayrollFormula[]>([]);
   const [filterConceptId, setFilterConceptId] = useState('');
+  /** Conceptos legales (los calcula el motor): sus fórmulas no se aplican. */
+  const [legalConcepts, setLegalConcepts] = useState<Set<string>>(new Set());
 
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyFormulaForm);
@@ -530,6 +679,8 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
 
   async function loadFormulas() {
     setFormulas(await api.get<PayrollFormula[]>('/payroll-formulas'));
+    const c = await api.get<EngineCatalog>('/payroll-engine/algorithms').catch(() => null);
+    if (c) setLegalConcepts(new Set(c.legalConcepts));
   }
 
   useEffect(() => {
@@ -772,6 +923,7 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
             <th>Prioridad</th>
             <th>Vigencia</th>
             <th>Estado</th>
+            <th>En el motor</th>
             <th>Aprobado por</th>
             <th>Acciones</th>
           </tr>
@@ -788,6 +940,11 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
               </td>
               <td>
                 <span className={`badge ${f.status.toLowerCase()}`}>{STATUS_LABEL[f.status]}</span>
+              </td>
+              <td>
+                {f.concept && (legalConcepts.has(f.concept.code) || f.concept.isSystem)
+                  ? <span className="badge inactive" title="Concepto legal: lo calcula un algoritmo del régimen">No se aplica: concepto legal</span>
+                  : f.status === 'ACTIVE' ? <span className="badge active">Se aplica</span> : '—'}
               </td>
               <td>{f.approvedBy ?? '-'}</td>
               <td className="row-actions">
@@ -822,7 +979,7 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
           ))}
           {filteredFormulas.length === 0 && (
             <tr>
-              <td colSpan={8} className="empty">
+              <td colSpan={9} className="empty">
                 Sin fórmulas registradas.
               </td>
             </tr>

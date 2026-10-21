@@ -3,7 +3,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePayrollFormulaDto } from './dto/create-payroll-formula.dto.js';
 import { UpdatePayrollFormulaDto } from './dto/update-payroll-formula.dto.js';
 import { EvaluateFormulaDto } from './dto/evaluate-formula.dto.js';
-import { evaluateFormula, FormulaError, parseFormula } from './formula-engine.js';
+import { evaluateFormula, extractVariables, FormulaError, parseFormula } from './formula-engine.js';
+import { ENGINE_FORMULA_VARIABLES, isLegalConcept } from '../payroll-engine/configurable-formulas.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { PayrollFormulaStatus } from '../generated/prisma/enums.js';
 
@@ -23,8 +24,31 @@ function assertValidSyntax(formulaExpression: string, condition?: string | null)
 export class PayrollFormulasService {
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * Los conceptos legales los calcula el motor (algoritmos CT): una fórmula del operador
+   * no los reemplaza. Las fórmulas configurables son para conceptos no legales.
+   */
+  private async assertConfigurableConcept(conceptId: string) {
+    const concept = await this.prisma.payrollConcept.findUnique({ where: { id: conceptId }, select: { code: true, isSystem: true } });
+    if (!concept) throw new BadRequestException('Concepto no encontrado');
+    if (isLegalConcept(concept)) {
+      throw new BadRequestException(`${concept.code} es un concepto legal calculado por los algoritmos del régimen (Def. Proc. Cálculo → Algoritmos legales); no admite fórmula configurable`);
+    }
+  }
+
+  /** Al activar: toda variable debe provenir del motor o de un parámetro configurable vigente. */
+  private async assertKnownVariables(formulaExpression: string, condition: string | null) {
+    const names = [...new Set([...extractVariables(formulaExpression), ...(condition ? extractVariables(condition) : [])])];
+    const params = new Set((await this.prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } })).map((p) => p.code));
+    const unknown = names.filter((n) => !ENGINE_FORMULA_VARIABLES[n] && !params.has(n));
+    if (unknown.length) {
+      throw new BadRequestException(`Variables que el motor no provee: ${unknown.join(', ')}. Disponibles: ${Object.keys(ENGINE_FORMULA_VARIABLES).join(', ')} y los parámetros configurables`);
+    }
+  }
+
   async create(dto: CreatePayrollFormulaDto, createdBy?: string) {
     assertValidSyntax(dto.formulaExpression, dto.condition);
+    await this.assertConfigurableConcept(dto.conceptId);
 
     const last = await this.prisma.payrollFormula.findFirst({
       where: { conceptId: dto.conceptId },
@@ -66,6 +90,7 @@ export class PayrollFormulasService {
     if (current.status !== 'DRAFT') {
       throw new BadRequestException('Sólo se puede editar una fórmula en estado BORRADOR; cree una nueva versión en su lugar');
     }
+    if (dto.conceptId) await this.assertConfigurableConcept(dto.conceptId);
     if (dto.formulaExpression || dto.condition) {
       assertValidSyntax(dto.formulaExpression ?? current.formulaExpression, dto.condition ?? current.condition);
     }
@@ -121,6 +146,8 @@ export class PayrollFormulasService {
     if (formula.status !== 'APPROVED') {
       throw new BadRequestException(`No se puede activar una fórmula en estado "${formula.status}"; debe estar APROBADA`);
     }
+    await this.assertConfigurableConcept(formula.conceptId);
+    await this.assertKnownVariables(formula.formulaExpression, formula.condition);
     return this.prisma.$transaction(async (tx) => {
       await tx.payrollFormula.updateMany({
         where: {

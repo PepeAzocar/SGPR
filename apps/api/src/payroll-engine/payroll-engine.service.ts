@@ -9,8 +9,9 @@ import { ref, type CalcContext, type EmployeeCalculator, type Outcome } from '..
 import { AlgorithmRegistry, type AlgorithmTrace, type EngineState } from './algorithm.js';
 import { EngineParameters } from './engine-parameters.js';
 import { CalculationDataError, ctRoute } from './ct-route.js';
+import { formulaAlgorithm } from './configurable-formulas.js';
 
-export const ENGINE_VERSION = 'C2.1';
+export const ENGINE_VERSION = 'C2.2';
 
 /**
  * Selección del régimen del motor (D1/D2) para una liquidación: la familia del régimen
@@ -47,7 +48,8 @@ export class PayrollEngineService implements EmployeeCalculator {
     private readonly legal: LegalParameterResolverService,
     private readonly regimes: RegimeResolver,
   ) {
-    this.registry = new AlgorithmRegistry(ctRoute({ prisma, reader }));
+    // Un solo motor: los algoritmos legales de la ruta y el paso de fórmulas configurables.
+    this.registry = new AlgorithmRegistry([...ctRoute({ prisma, reader }), formulaAlgorithm({ prisma })]);
     for (const r of IMPLEMENTED_ENGINE_REGIMES) this.registry.plan(r); // valida el catálogo al iniciar
   }
 

@@ -5,6 +5,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { LegalParameterResolutionError, LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { IMPLEMENTED_ENGINE_REGIMES, NOT_CALCULATED_REGIME } from '../payroll/regime-resolver.js';
 import { ENGINE_VERSION, PayrollEngineService } from './payroll-engine.service.js';
+import { ENGINE_FORMULA_VARIABLES, FORMULA_ALGORITHM, isLegalConcept } from './configurable-formulas.js';
+import { SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
+import type { PayrollEngineRegime } from '../generated/prisma/enums.js';
 
 /** Parámetros que la ruta CT exige para un período (de alcance global). */
 const CT_REQUIRED = [
@@ -25,17 +28,78 @@ export class PayrollEngineController {
     private readonly prisma: PrismaService,
   ) {}
 
-  /** Registro de algoritmos y plan de ejecución por régimen implementado. */
+  /**
+   * Registro de algoritmos y plan de ejecución (fuente única: el registro del motor).
+   * Por régimen jurídico: secuencia, dependencias, versión y tipo de cada algoritmo
+   * (legal obligatorio / lectura de antecedentes / fórmulas configurables), los
+   * parámetros legales que consulta con la versión vigente al día `on`, y las fórmulas
+   * configurables activas indicando si el motor las aplica.
+   */
   @Roles('ADMIN', 'RRHH')
   @Get('algorithms')
-  algorithms() {
+  async algorithms(@Query('on') onQ?: string) {
+    const on = /^d{4}-d{2}-d{2}$/.test(onQ ?? '') ? onQ! : new Date().toISOString().slice(0, 10);
+    const onDate = new Date(`${on}T00:00:00.000Z`);
     const describe = (a: { code: string; version: number; description: string; regimes: string[]; dependsOn: string[]; transitional?: boolean }) =>
       ({ code: a.code, version: a.version, description: a.description, regimes: a.regimes, dependsOn: a.dependsOn, transitional: !!a.transitional });
+    const all = this.engine.registry.list();
+    const codes = [...new Set(all.flatMap((a) => a.parameterCodes ?? []))];
+    const [regimes, legalParams, formulas, maintainerVars, parameters, tables] = await Promise.all([
+      this.prisma.laborRegime.findMany({ select: { id: true, code: true, name: true, engineRegime: true }, orderBy: { code: 'asc' } }),
+      this.prisma.legalParameter.findMany({
+        where: { parameterCode: { in: codes }, status: 'APPROVED', effectiveFrom: { lte: onDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: onDate } }] },
+        select: { parameterCode: true, scopeKey: true, version: true, effectiveFrom: true, effectiveTo: true },
+        orderBy: { effectiveFrom: 'desc' },
+      }),
+      this.prisma.payrollFormula.findMany({ where: { status: 'ACTIVE' }, include: { concept: true }, orderBy: [{ conceptId: 'asc' }, { version: 'desc' }] }),
+      this.prisma.payrollVariable.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } }),
+      this.prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } }),
+      this.prisma.payrollTable.findMany({ where: { isActive: true }, select: { code: true } }),
+    ]);
+    const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+    const vigencia = (code: string) => {
+      const rows = legalParams.filter((p) => p.parameterCode === code);
+      const global = rows.find((p) => p.scopeKey === 'GLOBAL') ?? rows[0];
+      return global
+        ? { code, approved: true, version: global.version, scope: global.scopeKey, scopes: rows.length, from: day(global.effectiveFrom), to: day(global.effectiveTo) }
+        : { code, approved: false, version: null, scope: null, scopes: 0, from: null, to: null };
+    };
+    const formulaView = (f: (typeof formulas)[number]) => {
+      const legal = isLegalConcept(f.concept);
+      const reason = legal
+        ? `${f.concept.code} es un concepto legal: lo calcula el algoritmo ${all.find((a) => a.concepts?.includes(f.concept.code))?.code ?? 'del régimen'}; esta fórmula no se aplica`
+        : !f.concept.isActive ? 'Concepto inactivo' : f.concept.calculationMode !== 'FORMULA' ? `Concepto en modo ${f.concept.calculationMode}` : null;
+      return {
+        id: f.id, conceptCode: f.concept.code, conceptName: f.concept.name, version: f.version, expression: f.formulaExpression, condition: f.condition,
+        laborRegimeId: f.laborRegimeId, legalEntityId: f.legalEntityId, from: day(f.effectiveFrom), to: day(f.effectiveTo),
+        kind: legal ? 'LEGAL_CONCEPT' : 'CONFIGURABLE', appliesInEngine: !reason, reason,
+      };
+    };
     return {
       engineVersion: ENGINE_VERSION,
+      on,
       notImplementedStatus: NOT_CALCULATED_REGIME,
-      algorithms: this.engine.registry.list().map(describe),
+      algorithms: all.map(describe),
       plans: Object.fromEntries([...IMPLEMENTED_ENGINE_REGIMES].map((r) => [r, this.engine.registry.plan(r).map((a) => `${a.code}@${a.version}`)])),
+      regimes: regimes.map((r) => {
+        const implemented = !!r.engineRegime && IMPLEMENTED_ENGINE_REGIMES.has(r.engineRegime as PayrollEngineRegime);
+        return {
+          id: r.id, code: r.code, name: r.name, engineRegime: r.engineRegime, implemented,
+          steps: implemented ? this.engine.registry.plan(r.engineRegime!).map((a, i) => ({
+            sequence: i + 1, code: a.code, version: a.version, kind: a.kind ?? 'LEGAL', description: a.description, dependsOn: a.dependsOn,
+            concepts: a.concepts ?? [], parameters: (a.parameterCodes ?? []).map(vigencia),
+          })) : [],
+          formulas: formulas.filter((f) => !f.laborRegimeId || f.laborRegimeId === r.id).map((f) => ({ ...formulaView(f), appliesInEngine: implemented && formulaView(f).appliesInEngine })),
+        };
+      }),
+      formulaStep: FORMULA_ALGORITHM,
+      legalConcepts: [...SYSTEM_CONCEPT_CODES],
+      variables: {
+        engine: Object.entries(ENGINE_FORMULA_VARIABLES).map(([code, v]) => ({ code, ...v })),
+        maintainer: maintainerVars.map((v) => ({ code: v.code, name: v.name, source: v.source, providedByEngine: !!ENGINE_FORMULA_VARIABLES[v.code] })),
+        parameters: parameters.map((p) => p.code),
+        tables: tables.map((t) => t.code),
+      },
     };
   }
 

@@ -6,6 +6,7 @@
  *
  *  CORE-ANTECEDENTES  contratos consolidados, imputaciones HAB/DES, previsión y salud
  *  CT-01  Sueldo devengado: prorrateo por tramos de vigencia (mes comercial de 30 días)
+ *  CORE-FORMULAS  fórmulas configurables de conceptos no legales (configurable-formulas.ts)
  *  CT-02  Gratificación según modalidad contractual (art. 50 mensual con tope; art. 47 anual)
  *  CT-03  Remuneración imponible y tributable, topes AFP/salud y AFC
  *  CT-04  AFP: cotización obligatoria y comisión de la AFP, sobre el imponible topado
@@ -113,7 +114,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   };
 
   const ct02: PayrollAlgorithm = {
-    code: 'CT-02', version: 1, regimes: CT, dependsOn: ['CT-01'],
+    code: 'CT-02', version: 1, regimes: CT, dependsOn: ['CT-01', 'CORE-FORMULAS'],
     description: 'Gratificación según la modalidad pactada (D8): art. 50 mensual (25 % con tope de 4,75 IMM anual); art. 47 se liquida anualmente',
     async run({ ctx, state, params }) {
       const primary = state.contracts.find((c) => c.isPrimary)!;
@@ -375,5 +376,22 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     },
   };
 
-  return [antecedentes, ct01, ct02, ct03, ct04, ct05, ct06, ct07, ct08, ct10, ct09];
+  const route = [antecedentes, ct01, ct02, ct03, ct04, ct05, ct06, ct07, ct08, ct10, ct09];
+  for (const a of route) Object.assign(a, CT_CATALOG[a.code]);
+  return route;
 }
+
+/** Catálogo administrativo de la ruta CT: tipo, conceptos producidos y parámetros legales. */
+const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'parameterCodes'>> = {
+  'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas'], parameterCodes: [] },
+  'CT-01': { kind: 'LEGAL', concepts: ['SUELDO_BASE'], parameterCodes: [] },
+  'CT-02': { kind: 'LEGAL', concepts: ['GRATIFICACION'], parameterCodes: ['GRATIF_ART50_PCT', 'GRATIF_ART50_TOPE_IMM', 'IMM_GENERAL'] },
+  'CT-03': { kind: 'LEGAL', concepts: [], parameterCodes: ['UF', 'TOPE_IMPONIBLE_AFP_SALUD_UF', 'TOPE_IMPONIBLE_AFC_UF'] },
+  'CT-04': { kind: 'LEGAL', concepts: ['AFP', 'AFP_COMISION'], parameterCodes: ['AFP_COTIZACION_OBLIGATORIA_PCT', 'AFP_COMISION_PCT'] },
+  'CT-05': { kind: 'LEGAL', concepts: ['SALUD', 'SALUD_ADICIONAL'], parameterCodes: ['SALUD_COTIZACION_PCT', 'UF'] },
+  'CT-06': { kind: 'LEGAL', concepts: ['AFC', 'AFC_EMPLEADOR'], parameterCodes: ['AFC_TRABAJADOR_INDEFINIDO_PCT', 'AFC_TRABAJADOR_PLAZO_FIJO_PCT', 'AFC_EMPLEADOR_INDEFINIDO_PCT', 'AFC_EMPLEADOR_PLAZO_FIJO_PCT', 'AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT', 'AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT'] },
+  'CT-07': { kind: 'LEGAL', concepts: ['APV_A', 'APV_B', 'AHORRO_VOLUNTARIO'], parameterCodes: ['APV_B_TOPE_MENSUAL_UF', 'UF'] },
+  'CT-08': { kind: 'LEGAL', concepts: ['IMPUESTO_UNICO'], parameterCodes: ['UTM', 'IUSC_TABLA_MENSUAL'] },
+  'CT-10': { kind: 'LEGAL', concepts: ['SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL'], parameterCodes: ['SIS_TASA_PCT', 'APORTE_EMPLEADOR_21735_CCI_PCT', 'APORTE_EMPLEADOR_21735_CEV_PCT', 'APORTE_EMPLEADOR_21735_CRP_PCT', 'MUTUAL_COTIZACION_BASICA_PCT', 'MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', 'MUTUAL_SANNA_PCT', 'MUTUAL_COTIZACION_ADICIONAL_PCT'] },
+  'CT-09': { kind: 'LEGAL', concepts: ['Totales y líquido'], parameterCodes: [] },
+};

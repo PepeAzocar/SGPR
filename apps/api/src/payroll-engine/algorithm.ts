@@ -39,6 +39,14 @@ export interface PayrollAlgorithm {
   dependsOn: string[];
   /** Algoritmo provisional (será reemplazado; no es definitivo para el régimen). */
   transitional?: boolean;
+  /**
+   * LEGAL: algoritmo normativo obligatorio (no lo modifica el operador); CORE: lectura de
+   * antecedentes; CONFIGURABLE: evalúa las fórmulas del operador (Def. Proc. Cálculo).
+   */
+  kind?: 'LEGAL' | 'CORE' | 'CONFIGURABLE';
+  /** Conceptos que produce y parámetros legales que consulta (catálogo administrativo). */
+  concepts?: string[];
+  parameterCodes?: string[];
   run(input: AlgorithmRun): Promise<void>;
 }
 

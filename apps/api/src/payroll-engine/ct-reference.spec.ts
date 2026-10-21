@@ -46,6 +46,8 @@ function engine(missing: string[] = []) {
     contractType: { findUnique: async ({ where }: { where: { id: string } }) => ({ code: where.id === PF ? 'PLAZO_FIJO' : 'INDEFINIDO' }) },
     healthInstitution: { findUnique: async ({ where }: { where: { id: string } }) => ({ type: where.id === ISAPRE ? 'ISAPRE' : 'FONASA' }) },
     legalParameter: { findFirst: async () => ({ numericValue: D('3.5') }) },
+    // Sin fórmulas configurables activas: el resultado legal debe ser idéntico al de C3.
+    payrollFormula: { findMany: async () => [] },
   };
   return { prisma, legal };
 }
