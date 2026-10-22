@@ -5,7 +5,7 @@
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { extractCalls, extractVariables, FormulaError, parseFormula } from './formula-engine.js';
 import { DATA_FUNCTIONS, TEMPORAL_VARIABLES } from '../payroll-engine/data-functions.js';
-import { ENGINE_FORMULA_VARIABLES, isLegalConcept } from '../payroll-engine/configurable-formulas.js';
+import { doubleProportionality, ENGINE_FORMULA_VARIABLES, isLegalConcept, THEORETICAL_SUFFIX } from '../payroll-engine/configurable-formulas.js';
 
 export interface ConditionDef { code: string; label: string; expression: string }
 export interface CoverageDef {
@@ -33,6 +33,8 @@ export interface DefinitionInput {
   adjustment?: AdjustmentDef | null;
   rounding?: string | null;
   dependsOn?: string[] | null;
+  /** BIE-003: monto calculado = teórico × DIAS_TRABAJADOS / 30. */
+  proportional?: boolean | null;
   /** Fórmula que se valida (para excluirla al buscar ciclos). */
   formulaId?: string;
 }
@@ -56,7 +58,7 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
 
   const params = new Set((await prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } })).map((p) => p.code));
   const deps = (d.dependsOn ?? []).filter(Boolean);
-  const allowed = new Set<string>([...Object.keys(ENGINE_FORMULA_VARIABLES), ...Object.keys(TEMPORAL_VARIABLES), ...params, ...deps, ...(d.adjustment ? ['MONTO_BASE'] : [])]);
+  const allowed = new Set<string>([...Object.keys(ENGINE_FORMULA_VARIABLES), ...Object.keys(TEMPORAL_VARIABLES), ...params, ...deps, ...deps.map((x) => `${x}${THEORETICAL_SUFFIX}`), ...(d.adjustment ? ['MONTO_BASE'] : [])]);
   const variables = new Set<string>(), functions = new Set<string>();
   for (const e of expressions) {
     try {
@@ -73,7 +75,7 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
       else functions.add(call.name);
     }
     for (const v of extractVariables(e.text)) {
-      if (!allowed.has(v)) errors.push(`${e.where}: variable ${v} no disponible (variables del motor, palabras temporales, parámetros configurables${d.adjustment ? ', MONTO_BASE' : ''} y conceptos de los que depende)`);
+      if (!allowed.has(v)) errors.push(`${e.where}: variable ${v} no disponible (variables del motor, palabras temporales, parámetros configurables${d.adjustment ? ', MONTO_BASE' : ''} y conceptos de los que depende, calculados o con sufijo ${THEORETICAL_SUFFIX})`);
       else variables.add(v);
     }
   }
@@ -114,6 +116,11 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
     graph.set(concept.code, deps);
     const cycle = findCycle(graph);
     if (cycle) errors.push(`Dependencia circular entre conceptos: ${cycle.join(' → ')}`);
+  }
+  // Doble proporcionalidad: una versión proporcional usa montos teóricos.
+  if (d.proportional) {
+    const depFormulas = deps.length ? await prisma.payrollFormula.findMany({ where: { status: 'ACTIVE', proportional: true, concept: { code: { in: deps } } }, select: { concept: { select: { code: true } } } }) : [];
+    errors.push(...doubleProportionality([...variables], new Set(depFormulas.map((x) => x.concept.code))).map((m) => `Fórmula: ${m}`));
   }
   return { errors, variables: [...variables], functions: [...functions] };
 }

@@ -1654,6 +1654,8 @@ model PayrollFormula {
   /// PESO | NINGUNO | DECENA | CENTENA
   rounding          String                     @default("PESO") @db.VarChar(20)
   dependsOn         String[]                   @default([])
+  /// BIE-003: monto calculado = teórico × DIAS_TRABAJADOS / 30, aplicado una sola vez por el motor.
+  proportional      Boolean                    @default(false)
   notes             String?                    @db.VarChar(500)
   concept           PayrollConcept             @relation(fields: [conceptId], references: [id])
   laborRegime       LaborRegime?               @relation(fields: [laborRegimeId], references: [id])

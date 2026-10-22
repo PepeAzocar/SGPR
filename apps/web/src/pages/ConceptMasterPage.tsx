@@ -17,7 +17,7 @@ interface Adjustment { mode: 'FIXED' | 'PERCENT_SUELDO' | 'UF' | 'UTM' | 'IMM'; 
 export interface FormulaVersion {
   id: string; conceptId: string; version: number; formulaExpression: string; condition: string | null; status: string; effectiveFrom: string; effectiveTo: string | null;
   laborRegimeId: string | null; priority: number; conditions: Condition[] | null; coverage: Coverage | null; adjustment: Adjustment | null; rounding: string; dependsOn: string[];
-  notes: string | null; approvedBy: string | null; approvedAt: string | null; createdBy: string | null;
+  proportional: boolean; notes: string | null; approvedBy: string | null; approvedAt: string | null; createdBy: string | null;
 }
 interface Position { id: string; title: string }
 interface Catalogs {
@@ -32,7 +32,7 @@ const OPERATORS = ['+', '-', '*', '/', '(', ')', '=', '<>', '>', '>=', '<', '<='
 const nature = (c: Concept) => (c.isEmployerContribution ? 'Aporte institucional' : c.type === 'EARNING' ? 'Haber' : 'Descuento');
 const classif = (c: Concept) => (c.type === 'EARNING' ? (c.pensionTaxable ? (c.incomeTaxable ? 'Imponible y tributable' : 'Imponible') : 'No imponible') : c.category === 'LEGAL_DEDUCTION' ? 'Descuento legal' : 'Otro descuento');
 const emptyConcept = { code: '', name: '', type: 'EARNING', category: 'TAXABLE', description: '', periodicity: 'MENSUAL', benefitOrigin: 'POLITICA_INSTITUCIONAL', legalInstrument: '', responsible: '', projectedAmount: '', budgetAmount: '', fundingSource: '', budgetCostCenterId: '', isEmployerContribution: false, dataClassCode: '', laborRegimeIds: [] as string[], effectiveFrom: '', effectiveTo: '' };
-const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], notes: null });
+const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null });
 
 /** Selector múltiple compacto. */
 function Multi({ label, options, value, onChange }: { label: string; options: Array<{ id: string; label: string }>; value: string[] | undefined; onChange: (v: string[]) => void }) {
@@ -113,7 +113,7 @@ export function ConceptMasterPage() {
   const versionBody = () => ({
     conceptId: selected!.id, formulaExpression: draft.formulaExpression, laborRegimeId: draft.laborRegimeId || undefined, priority: draft.priority,
     effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || undefined, conditions: (draft.conditions ?? []).filter((c) => c.expression.trim()),
-    coverage: draft.coverage ?? {}, adjustment: draft.adjustment ?? undefined, rounding: draft.rounding, dependsOn: draft.dependsOn, notes: draft.notes || undefined,
+    coverage: draft.coverage ?? {}, adjustment: draft.adjustment ?? undefined, rounding: draft.rounding, dependsOn: draft.dependsOn, proportional: draft.proportional, notes: draft.notes || undefined,
   });
 
   async function validate() {
@@ -169,7 +169,10 @@ export function ConceptMasterPage() {
     ...(cat?.functions?.temporal ?? []).map((t) => ({ code: t.code, hint: t.description })),
     ...(draft.adjustment ? [{ code: 'MONTO_BASE', hint: 'Monto base según la reajustabilidad' }] : []),
     ...(cat?.parameters ?? []).map((p) => ({ code: p, hint: 'Parámetro configurable' })),
-    ...draft.dependsOn.map((d) => ({ code: d, hint: 'Resultado del concepto del que depende' })),
+    ...draft.dependsOn.flatMap((d) => [
+      { code: d, hint: 'Monto calculado del concepto del que depende (con su proporcionalidad)' },
+      { code: `${d}_TEORICO`, hint: 'Monto teórico (mes completo) del concepto del que depende: úselo en fórmulas proporcionales' },
+    ]),
   ], [cat, draft.adjustment, draft.dependsOn]);
 
   return (
@@ -337,6 +340,10 @@ export function ConceptMasterPage() {
               <div className="form-grid">
                 <label style={{ gridColumn: '1 / -1' }}>Fórmula económica<textarea rows={2} value={draft.formulaExpression} style={{ fontFamily: 'monospace' }} onFocus={() => setFocus({ field: 'formula' })} onChange={(e) => setDraft({ ...draft, formulaExpression: e.target.value })} /></label>
                 <Multi label="Depende de los conceptos" options={configurable.map((c) => ({ id: c.code, label: `${c.code} — ${c.name}` }))} value={draft.dependsOn} onChange={(v) => setDraft({ ...draft, dependsOn: v })} />
+                <label title="El motor aplica una sola vez DIAS_TRABAJADOS / 30 al monto teórico de la fórmula">
+                  <span><input type="checkbox" checked={draft.proportional} onChange={(e) => setDraft({ ...draft, proportional: e.target.checked })} /> Proporcional a días trabajados</span>
+                  <span className="hint">La fórmula define el monto teórico mensual; no use SUELDO_DEVENGADO, DIAS_TRABAJADOS ni el calculado de otro concepto proporcional (use CODIGO_TEORICO).</span>
+                </label>
                 <label>Redondeo
                   <select value={draft.rounding} onChange={(e) => setDraft({ ...draft, rounding: e.target.value })}>
                     <option value="PESO">Al peso (0,5 sube)</option><option value="DECENA">A la decena</option><option value="CENTENA">A la centena</option><option value="NINGUNO">Sin redondeo adicional</option>

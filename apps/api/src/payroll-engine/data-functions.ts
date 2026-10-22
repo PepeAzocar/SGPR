@@ -36,7 +36,11 @@ export interface DataSnapshot {
   /** Catálogos organizacionales para traducir códigos: id → código. */
   laborRegimeCodes: Record<string, string>;
   costCenterCodes: Record<string, string>;
+  /** BIE-001: tablas de factores de bienios ACTIVAS (configuración de Nómina, no Gestión de Personas). */
+  bienniumFactors?: BienniumFactorVersion[];
 }
+
+export interface BienniumFactorVersion { id: string; regimeCode: string; version: number; from: Day; to: Day | null; factors: Record<number, string> }
 
 export interface FunctionCallTrace {
   function: string;
@@ -44,6 +48,8 @@ export interface FunctionCallTrace {
   result: FormulaValue | 'NO VERIFICABLE';
   reason?: string;
   records: Array<{ recordId: string; itemCode: string; value: SnapshotRecord['value']; validFrom: Day; validTo: Day | null }>;
+  /** Tablas de configuración consultadas (p. ej. factores de bienios). */
+  tables?: Array<{ table: string; id: string; version: number; key: string; value: string }>;
 }
 
 type ParamType = 'FECHA' | 'PERIODO' | 'CODIGO';
@@ -75,6 +81,7 @@ export const DATA_FUNCTIONS: DataFunctionDef[] = [
   { code: 'HORAS_EXTRA', description: 'Horas extraordinarias declaradas en el período', dataClass: 'ASI', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Declaración mensual de asistencia', validations: 'Período AAAA-MM; todos los contratos vigentes con declaración', missing: NV_MISSING },
   { code: 'DIAS_TRABAJADOS', description: 'Días del mes comercial con contrato, menos ausencias y licencias del período', dataClass: 'CTR, ASI, LIC', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'DIAS_CONTRATO − DIAS_AUSENCIA − DIAS_LICENCIA (mínimo 0)', validations: 'Requiere la declaración de ausencias del período', missing: NV_MISSING },
   { code: 'BIENIOS_RECONOCIDOS', description: 'Bienios completos reconocidos a la fecha (Control de Bienios, todas las instituciones)', dataClass: 'BIE', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Tramo de bienios vigente a la fecha (el siguiente bienio rige desde su cumplimiento)', validations: 'Fecha AAAA-MM-DD', missing: NV_MISSING },
+  { code: 'FACTOR_BIENIOS', description: 'Factor de bienios del régimen jurídico para los bienios reconocidos a la fecha (tabla de factores vigente)', dataClass: 'BIE, CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Régimen y tramo de bienios vigentes a la fecha; versión ACTIVA de la tabla de factores que cubre la fecha', validations: 'Requiere contrato vigente, bienios integrados y tabla de factores activa para el régimen (posición máxima 15)', missing: NV_MISSING },
   { code: 'CARGAS_RECONOCIDAS', description: 'Cargas familiares reconocidas a la fecha', dataClass: 'AFA', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Reconocimiento vigente a la fecha', validations: 'Fecha AAAA-MM-DD', missing: NV_MISSING },
   { code: 'HORAS_CAPACITACION', description: 'Horas de capacitación registradas en el período', dataClass: 'CAP', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Cursos cuya vigencia intersecta el período', validations: 'Período AAAA-MM', missing: NV_MISSING },
   { code: 'CURSO_APROBADO', description: 'Indica si el curso fue aprobado en el período', dataClass: 'CAP', params: [{ name: 'codigo', type: 'CODIGO' }, { name: 'periodo', type: 'PERIODO' }], result: 'BOOLEANO', temporal: 'Registro del curso cuya vigencia intersecta el período', validations: 'Código del curso', missing: NV_MISSING },
@@ -140,14 +147,14 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
   const vigentAt = (d: Day) => contracts().filter((c) => { const r = contractRange(c); return r && r[0] <= d && (r[1] === null || r[1] >= d); });
   const vigentIn = (from: Day, to: Day) => contracts().filter((c) => { const r = contractRange(c); return r && r[0] <= to && (r[1] === null || r[1] >= from); });
 
-  const wrap = (code: string, impl: (args: FormulaValue[], used: SnapshotRecord[]) => FormulaValue): ExternalFunction => (args) => {
+  const wrap = (code: string, impl: (args: FormulaValue[], used: SnapshotRecord[], entry: FunctionCallTrace) => FormulaValue): ExternalFunction => (args) => {
     const def = DATA_FUNCTIONS.find((f) => f.code === code)!;
     const used: SnapshotRecord[] = [];
     const entry: FunctionCallTrace = { function: code, args, result: 'NO VERIFICABLE', records: [] };
     trace.push(entry);
     try {
       if (args.length !== def.params.length) throw new NotVerifiableError(code, `${code} requiere ${def.params.length} argumento(s): ${def.params.map((p) => p.name).join(', ')}`);
-      const v = impl(args, used);
+      const v = impl(args, used, entry);
       entry.result = v;
       return v;
     } catch (err) {
@@ -251,6 +258,22 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
       if (!r) throw nv('BIENIOS_RECONOCIDOS', `sin bienios integrados al ${day}`);
       used.push(r);
       return Number(r.value);
+    }),
+    FACTOR_BIENIOS: wrap('FACTOR_BIENIOS', ([d], used, entry) => {
+      const day = asDay(d, 'FACTOR_BIENIOS');
+      const reg = contractValueAt('CTR.REGIMEN', primaryAt(day, 'FACTOR_BIENIOS', used), day, 'FACTOR_BIENIOS', used);
+      const regime = snap.laborRegimeCodes[String(reg.value)];
+      if (!regime) throw nv('FACTOR_BIENIOS', 'régimen referido inexistente en el catálogo');
+      const b = of('BIE.BIENIOS').find((x) => covers(x, day));
+      if (!b) throw nv('FACTOR_BIENIOS', `sin bienios integrados al ${day}`);
+      used.push(b);
+      const t = (snap.bienniumFactors ?? []).find((x) => x.regimeCode === regime && x.from <= day && (x.to === null || x.to >= day));
+      if (!t) throw nv('FACTOR_BIENIOS', `sin tabla de factores de bienios activa para ${regime} al ${day}`);
+      const position = Math.min(15, Math.max(0, Math.trunc(Number(b.value))));
+      const factor = t.factors[position];
+      if (factor === undefined) throw nv('FACTOR_BIENIOS', `la tabla v${t.version} de ${regime} no tiene la posición ${position}`);
+      entry.tables = [{ table: `FACTOR_BIENIOS:${regime}`, id: t.id, version: t.version, key: String(position), value: factor }];
+      return Number(factor);
     }),
     CARGAS_RECONOCIDAS: wrap('CARGAS_RECONOCIDAS', ([d], used) => {
       const day = asDay(d, 'CARGAS_RECONOCIDAS');

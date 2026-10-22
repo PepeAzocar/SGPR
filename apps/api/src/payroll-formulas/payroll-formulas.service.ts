@@ -42,10 +42,10 @@ export class PayrollFormulasService {
    * CONC-001: validación integral de la definición (fórmula, condiciones, funciones del
    * catálogo, variables, cobertura, reajustabilidad, redondeo y dependencias sin ciclos).
    */
-  async validate(d: { conceptId: string; formulaExpression: string; condition?: string | null; conditions?: unknown; coverage?: unknown; adjustment?: unknown; rounding?: string | null; dependsOn?: string[] | null }, formulaId?: string) {
+  async validate(d: { conceptId: string; formulaExpression: string; condition?: string | null; conditions?: unknown; coverage?: unknown; adjustment?: unknown; rounding?: string | null; dependsOn?: string[] | null; proportional?: boolean | null }, formulaId?: string) {
     return validateDefinition(this.prisma, {
       conceptId: d.conceptId, formulaExpression: d.formulaExpression, condition: d.condition, conditions: (d.conditions ?? null) as ConditionDef[] | null,
-      coverage: (d.coverage ?? null) as CoverageDef | null, adjustment: (d.adjustment ?? null) as AdjustmentDef | null, rounding: d.rounding, dependsOn: d.dependsOn, formulaId,
+      coverage: (d.coverage ?? null) as CoverageDef | null, adjustment: (d.adjustment ?? null) as AdjustmentDef | null, rounding: d.rounding, dependsOn: d.dependsOn, proportional: d.proportional, formulaId,
     });
   }
 
@@ -106,7 +106,7 @@ export class PayrollFormulasService {
     await this.assertValid({
       conceptId: dto.conceptId ?? current.conceptId, formulaExpression: dto.formulaExpression ?? current.formulaExpression, condition: dto.condition ?? current.condition,
       conditions: dto.conditions ?? current.conditions, coverage: dto.coverage ?? current.coverage, adjustment: dto.adjustment ?? current.adjustment,
-      rounding: dto.rounding ?? current.rounding, dependsOn: dto.dependsOn ?? current.dependsOn,
+      rounding: dto.rounding ?? current.rounding, dependsOn: dto.dependsOn ?? current.dependsOn, proportional: dto.proportional ?? current.proportional,
     }, id);
     try {
       return await this.prisma.payrollFormula.update({

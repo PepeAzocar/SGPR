@@ -12,6 +12,12 @@
  *     liquidación definitiva incompleta).
  *  2. Cálculo: monto base (reajustabilidad), variables del motor, parámetros, tablas,
  *     consultas especializadas y conceptos de los que depende; redondeo configurado.
+ *     Bases compuestas (BIE-003): un concepto usa el resultado de otros conceptos de los
+ *     que depende, en orden de dependencias y sin ciclos. Cada concepto tiene un monto
+ *     TEÓRICO (la fórmula, mes completo) y un monto CALCULADO: si la versión es
+ *     proporcional, teórico × DIAS_TRABAJADOS / 30, aplicado una sola vez por el motor.
+ *     Una dependencia se usa por su código (calculado) o por CODIGO_TEORICO (teórico):
+ *     una fórmula proporcional debe usar los teóricos para no proporcionar dos veces.
  *
  * Los conceptos legales (del sistema) los calculan solo los algoritmos CT: una fórmula
  * sobre ellos no se aplica ni se puede activar. La evaluación completa (condiciones,
@@ -54,10 +60,30 @@ export interface ConceptEvaluation {
   checks: EligibilityCheck[];
   formula: string; variables: Record<string, string>; calls: FunctionCallTrace[]; montoBase: string | null;
   raw: string | null; rounding: string; amount: string | null; reason: string | null;
+  /** BIE-003: monto teórico (fórmula) y proporcionalidad aplicada por el motor. */
+  theoretical?: string | null; proportionality?: string | null;
   contractId: string | null; costCenterId: string | null; fundingSource: string | null;
 }
 
 const dayStart = (d: string) => new Date(`${d}T00:00:00.000Z`);
+
+/** Sufijo de la variable con el monto teórico de un concepto del que se depende. */
+export const THEORETICAL_SUFFIX = '_TEORICO';
+/** Variables ya proporcionadas a los días trabajados (no admisibles en una fórmula proporcional). */
+export const PRORATED_VARIABLES = ['SUELDO_DEVENGADO', 'DIAS_TRABAJADOS'];
+
+/**
+ * Doble proporcionalidad de una versión proporcional: no usa variables ya proporcionadas
+ * ni el monto calculado de un concepto proporcional (debe usar su teórico).
+ */
+export function doubleProportionality(names: string[], proportionalDeps: Set<string>): string[] {
+  const errors: string[] = [];
+  for (const n of names) {
+    if (PRORATED_VARIABLES.includes(n)) errors.push(`${n} ya está proporcionado a los días trabajados: una fórmula proporcional usa montos teóricos (p. ej. SUELDO_BASE)`);
+    if (proportionalDeps.has(n)) errors.push(`${n} es proporcional: use ${n}${THEORETICAL_SUFFIX} para no proporcionar dos veces`);
+  }
+  return errors;
+}
 
 /** Redondeo configurado del concepto (mitad hacia arriba). */
 export function roundAmount(v: Decimal, mode: string): Decimal {
@@ -157,7 +183,9 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
 
       const { ordered, cyclic } = dependencyOrder([...byConcept.values()]);
       for (const f of cyclic) params.block(`Concepto ${f.concept.code} v${f.version}: dependencia circular entre conceptos; no se calcula`);
-      const computed = new Map<string, Decimal | null>(); // null: no verificable o bloqueado
+      const computed = new Map<string, Decimal | null>(); // calculado; null: no verificable o bloqueado
+      const theoretical = new Map<string, Decimal | null>(); // teórico (antes de la proporcionalidad)
+      const proportionalCodes = new Set([...byConcept.values()].filter((x) => x.proportional).map((x) => x.concept.code));
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
       const evaluations: ConceptEvaluation[] = (state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : []) as ConceptEvaluation[];
 
@@ -169,7 +197,10 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
           costCenterId: ref(primaryValues, 'CTR.CENTRO_COSTO'), fundingSource: c.fundingSource,
         };
         evaluations.push(ev);
-        const finish = (outcome: ConceptEvaluation['outcome'], reason: string | null) => { ev.outcome = outcome; ev.reason = reason; if (outcome !== 'ELEGIBLE') computed.set(c.code, outcome === 'NO ELEGIBLE' ? new Dec(0) : null); };
+        const finish = (outcome: ConceptEvaluation['outcome'], reason: string | null) => {
+          ev.outcome = outcome; ev.reason = reason;
+          if (outcome !== 'ELEGIBLE') { const v = outcome === 'NO ELEGIBLE' ? new Dec(0) : null; computed.set(c.code, v); theoretical.set(c.code, v); }
+        };
 
         if (state.lines.some((l) => l.conceptCode === c.code && l.origin === 'VARIABLE_MOVEMENT')) {
           finish('NO ELEGIBLE', 'Existe una imputación aprobada del concepto en el período: prevalece la imputación');
@@ -224,10 +255,12 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             if (!v) { unavailable = true; continue; }
           } else if (engine[n]) { v = engine[n].value; records.push(...engine[n].records); }
           else if (paramValue.has(n)) { const p = paramValue.get(n)!; v = new Dec(p.value.toString()); trace.push({ code: `PARAM:${n}`, id: p.id, version: 1, scope: 'PAYROLL_PARAMETER' }); }
-          else if (f.dependsOn.includes(n)) {
-            if (!computed.has(n)) { missing.push(n); continue; }
-            v = computed.get(n);
-            if (v === null) { finish('NO VERIFICABLE', `Depende de ${n}, que no pudo calcularse`); break; }
+          else if (f.dependsOn.includes(n) || (n.endsWith(THEORETICAL_SUFFIX) && f.dependsOn.includes(n.slice(0, -THEORETICAL_SUFFIX.length)))) {
+            const dep = f.dependsOn.includes(n) ? n : n.slice(0, -THEORETICAL_SUFFIX.length);
+            const source = dep === n ? computed : theoretical;
+            if (!source.has(dep)) { missing.push(n); continue; }
+            v = source.get(dep);
+            if (v === null) { finish('NO VERIFICABLE', `Depende de ${dep}, que no pudo calcularse`); break; }
           }
           if (v === undefined) { missing.push(n); continue; }
           variables[n] = v!.toNumber();
@@ -236,6 +269,10 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         if (ev.outcome !== 'ELEGIBLE') { params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
         if (missing.length) { finish('BLOQUEADO', `Variables no disponibles en el motor (${missing.join(', ')}); no se suponen valores`); params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
         if (unavailable) { finish('BLOQUEADO', 'Falta un parámetro legal requerido (ver bloqueos)'); continue; }
+        if (f.proportional) {
+          const dbl = doubleProportionality(names, proportionalCodes);
+          if (dbl.length) { finish('BLOQUEADO', `Doble proporcionalidad: ${dbl.join('; ')}`); params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
+        }
         ev.variables = Object.fromEntries(used.map((u) => u.split('=') as [string, string]));
 
         // Etapa 1b: condiciones de aplicación (consultas especializadas sobre Clases de Datos).
@@ -264,11 +301,23 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         }
 
         // Etapa 2: cálculo.
-        let amount: Decimal;
+        let amount: Decimal, theory: Decimal;
         try {
           const raw = new Dec(evaluateFormula(f.formulaExpression, { variables, tables, functions }));
-          ev.raw = raw.toString();
-          amount = roundAmount(raw, f.rounding);
+          theory = roundAmount(raw, f.rounding);
+          ev.theoretical = theory.toString();
+          if (f.proportional) {
+            // Única proporcionalidad: teórico × días trabajados / 30 (mes comercial), luego redondeo.
+            const days = engine.DIAS_TRABAJADOS.value;
+            const prorated = raw.times(days).dividedBy(COMMERCIAL_MONTH_DAYS);
+            ev.raw = prorated.toString();
+            ev.proportionality = `${raw.toString()} × ${days.toString()} / ${COMMERCIAL_MONTH_DAYS}`;
+            records.push(...engine.DIAS_TRABAJADOS.records);
+            amount = roundAmount(prorated, f.rounding);
+          } else {
+            ev.raw = raw.toString();
+            amount = theory;
+          }
         } catch (err) {
           if (err instanceof NotVerifiableError) { finish('NO VERIFICABLE', err.message); params.block(`Concepto ${c.code} v${f.version}: ${err.message}`); continue; }
           if (err instanceof FormulaError) { finish('BLOQUEADO', err.message); params.block(`Concepto ${c.code} v${f.version}: ${err.message}`); continue; }
@@ -277,14 +326,18 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         if (amount.isNegative()) { finish('BLOQUEADO', `Resultado negativo (${amount.toFixed(0)})`); params.block(`Concepto ${c.code} v${f.version}: resultado negativo (${amount.toFixed(0)})`); continue; }
         ev.amount = amount.toString();
         computed.set(c.code, amount);
+        theoretical.set(c.code, theory);
         if (amount.isZero()) continue;
         for (const t of names.filter((n) => tables[n])) trace.push({ code: `TABLE:${t}`, id: t, version: 1, scope: 'PAYROLL_TABLE' });
+        for (const t of [...ev.calls, ...ev.checks.flatMap((x) => x.calls ?? [])].flatMap((x) => x.tables ?? [])) {
+          if (!trace.some((x) => x.id === t.id)) trace.push({ code: t.table, id: t.id, version: t.version, scope: 'BIENNIUM_FACTOR_TABLE' });
+        }
         if (c.type === 'EARNING') codes.add(c.code);
         const callRecords = [...ev.calls, ...ev.checks.flatMap((x) => x.calls ?? [])].flatMap((x) => x.records.map((r) => r.recordId));
         state.lines.push({
           conceptCode: c.code, conceptId: c.id, amount, contractId: primary.contractId, origin: 'SYSTEM_CALCULATION',
           dataItemCode: c.dataClassCode ?? (records.length ? 'CTR.SUELDO_BASE' : null), dataRecordIds: [...new Set([...records, ...callRecords])],
-          formula: `Concepto configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}`.slice(0, 300),
+          formula: `Concepto configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}${f.proportional ? ` · teórico ${theory.toString()} × días trabajados / 30` : ''}`.slice(0, 300),
           parameters: [...trace, ...params.takeUsed()],
           ...(c.isEmployerContribution ? { employerCost: true } : {}),
           ...(c.type === 'EARNING' && !c.isEmployerContribution ? {

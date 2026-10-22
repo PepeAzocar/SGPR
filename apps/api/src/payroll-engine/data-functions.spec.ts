@@ -90,3 +90,30 @@ describe('consultas especializadas a Clases de Datos', () => {
     expect(() => run('DIAS_LICENCIA(FIN_PERIODO)')).toThrow(/Período inválido/);
   });
 });
+
+describe('factor de bienios (BIE-003)', () => {
+  const factors = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [i, (i * 0.0625).toFixed(4)]));
+  const withTables = (records: SnapshotRecord[], tables: DataSnapshot['bienniumFactors']) =>
+    (expr: string, trace: FunctionCallTrace[] = []) => evaluateFormula(expr, { variables: temporalValues('2026-10'), functions: bindDataFunctions({ ...snap(records), bienniumFactors: tables }, trace) });
+  const t1 = { id: 'T1', regimeCode: 'CODIGO_TRABAJO', version: 1, from: '2026-01-01', to: '2026-09-30', factors };
+  const t2 = { id: 'T2', regimeCode: 'CODIGO_TRABAJO', version: 2, from: '2026-10-01', to: null, factors: { ...factors, 3: '0.2000' } };
+  const bie = (n: number) => [...base(), rec('BIE.BIENIOS', n, '2026-01-01', null, { contractId: null })];
+
+  it('régimen, bienios y versión vigentes a la fecha; traza de la tabla', () => {
+    const trace: FunctionCallTrace[] = [];
+    expect(withTables(bie(3), [t1, t2])('FACTOR_BIENIOS(FIN_PERIODO)', trace)).toBe(0.2);
+    expect(trace[0].tables).toEqual([{ table: 'FACTOR_BIENIOS:CODIGO_TRABAJO', id: 'T2', version: 2, key: '3', value: '0.2000' }]);
+    expect(trace[0].records.map((r) => r.itemCode)).toEqual(expect.arrayContaining(['CTR.REGIMEN', 'BIE.BIENIOS']));
+    expect(withTables(bie(3), [t1, t2])("FACTOR_BIENIOS('2026-09-30')")).toBe(0.1875);
+    expect(withTables(bie(3), [t1, t2])('SUELDO_BASE(FIN_PERIODO) * FACTOR_BIENIOS(FIN_PERIODO)')).toBe(180000);
+  });
+  it('más de 15 bienios usa la posición 15', () => {
+    expect(withTables(bie(17), [t2])('FACTOR_BIENIOS(FIN_PERIODO)')).toBe(0.9375);
+  });
+  it('sin bienios, sin tabla activa o de otro régimen: NO VERIFICABLE', () => {
+    expect(() => withTables(base(), [t2])('FACTOR_BIENIOS(FIN_PERIODO)')).toThrow(/sin bienios integrados/);
+    expect(() => withTables(bie(2), [t1])('FACTOR_BIENIOS(FIN_PERIODO)')).toThrow(/sin tabla de factores de bienios activa para CODIGO_TRABAJO/);
+    expect(() => withTables(bie(2), [{ ...t2, regimeCode: 'LEY_19070' }])('FACTOR_BIENIOS(FIN_PERIODO)')).toThrow(NotVerifiableError);
+    expect(() => withTables(bie(2), undefined)('FACTOR_BIENIOS(FIN_PERIODO)')).toThrow(NotVerifiableError);
+  });
+});

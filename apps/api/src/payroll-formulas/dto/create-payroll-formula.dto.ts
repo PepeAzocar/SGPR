@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsDate, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 
 /** Condición de aplicación (elegibilidad) evaluada antes de la fórmula económica. */
 export class FormulaConditionDto {
@@ -69,6 +69,10 @@ export class CreatePayrollFormulaDto {
   /** Códigos de conceptos configurables cuyo resultado usa esta fórmula. */
   @IsOptional() @IsArray() @IsString({ each: true })
   dependsOn?: string[];
+
+  /** BIE-003: el motor aplica una vez DIAS_TRABAJADOS / 30 al monto teórico. */
+  @IsOptional() @IsBoolean()
+  proportional?: boolean;
 
   @IsOptional() @IsString() @MaxLength(500)
   notes?: string;

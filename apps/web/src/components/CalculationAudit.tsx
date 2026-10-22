@@ -45,6 +45,7 @@ export interface CalculationAuditData {
 export interface ConfigurableEvaluation {
   conceptCode: string; conceptName: string; version: number; outcome: string; reason: string | null; formula: string; variables: Record<string, string>;
   montoBase: string | null; raw: string | null; rounding: string; amount: string | null;
+  theoretical?: string | null; proportionality?: string | null;
   checks: Array<{ kind: string; code: string; label: string; expression?: string; result: string; detail: string; calls?: Array<{ function: string; args: unknown[]; result: unknown; reason?: string; records: Array<{ itemCode: string; value: unknown; validFrom: string; validTo: string | null }> }> }>;
 }
 
@@ -80,6 +81,7 @@ export function EligibilityDetail({ ev }: { ev: ConfigurableEvaluation }) {
         <p className="hint">
           Fórmula v{ev.version}: <code>{ev.formula}</code>{ev.montoBase ? ` · MONTO_BASE = ${ev.montoBase}` : ''}
           {Object.keys(ev.variables).length ? ` · variables: ${Object.entries(ev.variables).map(([k, v]) => `${k} = ${v}`).join(', ')}` : ''}
+          {ev.proportionality ? ` · teórico ${ev.theoretical} · proporcional ${ev.proportionality}` : ''}
           {ev.raw ? ` · resultado ${ev.raw} → redondeo ${ev.rounding.toLowerCase()} = ${ev.amount}` : ''}
         </p>
       )}
