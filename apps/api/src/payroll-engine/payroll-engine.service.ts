@@ -11,7 +11,7 @@ import { EngineParameters } from './engine-parameters.js';
 import { CalculationDataError, ctRoute } from './ct-route.js';
 import { formulaAlgorithm } from './configurable-formulas.js';
 
-export const ENGINE_VERSION = 'C2.2';
+export const ENGINE_VERSION = 'C2.3';
 
 /**
  * Selección del régimen del motor (D1/D2) para una liquidación: la familia del régimen
@@ -49,7 +49,7 @@ export class PayrollEngineService implements EmployeeCalculator {
     private readonly regimes: RegimeResolver,
   ) {
     // Un solo motor: los algoritmos legales de la ruta y el paso de fórmulas configurables.
-    this.registry = new AlgorithmRegistry([...ctRoute({ prisma, reader }), formulaAlgorithm({ prisma })]);
+    this.registry = new AlgorithmRegistry([...ctRoute({ prisma, reader }), formulaAlgorithm({ prisma, reader })]);
     for (const r of IMPLEMENTED_ENGINE_REGIMES) this.registry.plan(r); // valida el catálogo al iniciar
   }
 
@@ -87,6 +87,9 @@ export class PayrollEngineService implements EmployeeCalculator {
     const trace = {
       engineVersion: ENGINE_VERSION, regime, dataAsOf: ctx.asOf.toISOString(),
       transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes, blocks: params.blocks,
+      // Fase 14: elegibilidad y cálculo de cada concepto configurable evaluado (aplique o no).
+      eligibility: state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : [],
+      ...(ctx.simulation ? { simulation: ctx.simulation } : {}),
     };
     return {
       kind: 'CALCULATED', lines: state.lines, totals: state.totals, contracts: state.contracts, trace: trace as unknown as Prisma.InputJsonValue,

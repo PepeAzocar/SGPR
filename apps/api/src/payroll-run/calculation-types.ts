@@ -24,6 +24,8 @@ export interface CalcContext {
   employee: Record<string, DataReading>;
   /** Corte de lectura de las Clases de Datos. */
   asOf: Date;
+  /** Fase 14: simulación de una versión de concepto configurable (sin escribir resultados). */
+  simulation?: { formulaId: string };
 }
 
 export interface OutLine {

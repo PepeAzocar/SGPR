@@ -15,7 +15,9 @@ const day = (d: Date | null | undefined) => (d ? `${d.toISOString().slice(8, 10)
 
 type ParamRef = { code: string; id: string; version: number; scope?: string | null };
 type TraceAlg = { code: string; version: number; parameters?: ParamRef[] };
-type EngineTrace = { engineVersion?: string; mode?: string; priorResultIds?: string[]; regularResultId?: string; shouldTrace?: EngineTrace; algorithms?: TraceAlg[]; notes?: string[]; blocks?: string[] };
+type EngineTrace = { engineVersion?: string; mode?: string; priorResultIds?: string[]; regularResultId?: string; shouldTrace?: EngineTrace; algorithms?: TraceAlg[]; notes?: string[]; blocks?: string[]; eligibility?: Eligibility[] };
+/** Fase 14: evaluación de un concepto configurable registrada por CORE-FORMULAS. */
+type Eligibility = { conceptCode: string; conceptName: string; version: number; outcome: string; reason: string | null; checks: Array<{ kind: string; code: string; label: string; expression?: string; result: string; detail: string; calls?: Array<{ function: string; args: unknown[]; result: unknown; reason?: string; records: Array<{ itemCode: string; value: unknown; validFrom: string; validTo: string | null }> }> }>; formula: string; variables: Record<string, string>; montoBase: string | null; raw: string | null; rounding: string; amount: string | null };
 
 const SOURCE_LABEL: Record<string, string> = {
   Contract: 'Contrato', ContractAnnex: 'Anexo de contrato', EmployeeEvent: 'Evento del colaborador', EmployeeAfp: 'Afiliación AFP', HealthAffiliation: 'Afiliación de salud',
@@ -195,6 +197,8 @@ export class PayrollAuditService {
       mode: difference ? 'Por diferencias' : 'Completa', status: r.status, isCurrent: r.isCurrent, closed: r.process?.status === 'CLOSED',
       engineVersion: r.engineVersion, calculatedAt: r.calculationDate, dataAsOf: r.dataAsOf, rounding: ROUNDING_RULE,
       blocked: r.isBlocked, blocks, notes: (difference ? trace?.shouldTrace?.notes : trace?.notes) ?? [],
+      // Fase 14: conceptos configurables evaluados (elegibles o no), con condiciones y antecedentes consultados.
+      configurable: ((difference ? trace?.shouldTrace?.eligibility : trace?.eligibility) ?? []),
       steps: algTrace.map((a, i) => ({ sequence: i + 1, code: a.code, version: a.version, kind: KIND_LABEL[catalog.get(a.code)?.kind ?? 'LEGAL'], description: catalog.get(a.code)?.description ?? null, parameters: (a.parameters ?? []).map(paramView) })),
       concepts, reconciliation: checks,
       verified: {

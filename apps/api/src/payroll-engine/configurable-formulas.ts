@@ -1,21 +1,31 @@
 /**
- * Fórmulas configurables del operador (Utilidades → Def. Proc. Cálculo) dentro del MISMO
- * motor: el algoritmo CORE-FORMULAS evalúa, tras el sueldo devengado (CT-01) y antes de
- * la gratificación y las cotizaciones (CT-02 en adelante), las fórmulas ACTIVAS de
- * conceptos configurables. Los conceptos legales (del sistema) los calculan solo los
- * algoritmos CT: una fórmula sobre ellos no se aplica ni se puede activar.
+ * Conceptos configurables del operador (Maestro de conceptos / Def. Proc. Cálculo) dentro
+ * del MISMO motor: el algoritmo CORE-FORMULAS, tras el sueldo devengado (CT-01) y antes de
+ * la gratificación y las cotizaciones (CT-02 en adelante), ejecuta cada concepto activo en
+ * dos etapas:
  *
- * Variables: solo las que el motor provee en esta etapa (ENGINE_FORMULA_VARIABLES), los
- * parámetros configurables (PayrollParameter) y las tablas (PayrollTable) vigentes al
- * cierre del período. Una variable no disponible bloquea el definitivo con su motivo:
- * nunca se suponen valores.
+ *  1. Elegibilidad: cobertura (empleador, régimen, estamento, área, cargo, centro de costo,
+ *     colaboradores y exclusiones) leída de Clases de Datos, y condiciones de aplicación
+ *     (expresiones con las consultas especializadas). Cada una CUMPLE, NO CUMPLE o es NO
+ *     VERIFICABLE. Con alguna NO CUMPLE el concepto no aplica; con alguna NO VERIFICABLE el
+ *     concepto no se calcula y la liquidación queda bloqueada para cierre y pago (nunca una
+ *     liquidación definitiva incompleta).
+ *  2. Cálculo: monto base (reajustabilidad), variables del motor, parámetros, tablas,
+ *     consultas especializadas y conceptos de los que depende; redondeo configurado.
+ *
+ * Los conceptos legales (del sistema) los calculan solo los algoritmos CT: una fórmula
+ * sobre ellos no se aplica ni se puede activar. La evaluación completa (condiciones,
+ * antecedentes consultados, variables y operación) queda en la traza del motor.
  */
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { Dec, num, type Decimal } from '../payroll-run/calculation-types.js';
+import type { DataClassReader } from '../payroll-data/data-class-reader.service.js';
+import { Dec, num, ref, type Decimal } from '../payroll-run/calculation-types.js';
 import { SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
-import { evaluateFormula, extractVariables, FormulaError, type TableRow } from '../payroll-formulas/formula-engine.js';
+import { evaluateFormula, extractVariables, FormulaError, NotVerifiableError, type TableRow } from '../payroll-formulas/formula-engine.js';
 import type { PayrollAlgorithm } from './algorithm.js';
 import { COMMERCIAL_MONTH_DAYS, peso } from './ct-rules.js';
+import { bindDataFunctions, temporalValues, type DataSnapshot, type FunctionCallTrace } from './data-functions.js';
+import { loadDataSnapshot } from './data-functions.service.js';
 
 export const FORMULA_ALGORITHM = 'CORE-FORMULAS';
 
@@ -36,36 +46,83 @@ const SYSTEM = new Set<string>(SYSTEM_CONCEPT_CODES);
 /** Concepto legal: lo calcula un algoritmo CT; una fórmula configurable no lo reemplaza. */
 export const isLegalConcept = (c: { code: string; isSystem: boolean }) => c.isSystem || SYSTEM.has(c.code);
 
+export type Verdict = 'CUMPLE' | 'NO CUMPLE' | 'NO VERIFICABLE';
+export interface EligibilityCheck { kind: 'COBERTURA' | 'CONDICION'; code: string; label: string; expression?: string; result: Verdict; detail: string; calls?: FunctionCallTrace[] }
+export interface ConceptEvaluation {
+  conceptCode: string; conceptName: string; formulaId: string; version: number; simulated: boolean;
+  outcome: 'ELEGIBLE' | 'NO ELEGIBLE' | 'NO VERIFICABLE' | 'BLOQUEADO';
+  checks: EligibilityCheck[];
+  formula: string; variables: Record<string, string>; calls: FunctionCallTrace[]; montoBase: string | null;
+  raw: string | null; rounding: string; amount: string | null; reason: string | null;
+  contractId: string | null; costCenterId: string | null; fundingSource: string | null;
+}
+
 const dayStart = (d: string) => new Date(`${d}T00:00:00.000Z`);
 
-export function formulaAlgorithm(deps: { prisma: PrismaService }): PayrollAlgorithm {
+/** Redondeo configurado del concepto (mitad hacia arriba). */
+export function roundAmount(v: Decimal, mode: string): Decimal {
+  if (mode === 'NINGUNO') return v.toDecimalPlaces(2, Dec.ROUND_HALF_UP);
+  if (mode === 'DECENA') return v.dividedBy(10).toDecimalPlaces(0, Dec.ROUND_HALF_UP).times(10);
+  if (mode === 'CENTENA') return v.dividedBy(100).toDecimalPlaces(0, Dec.ROUND_HALF_UP).times(100);
+  return peso(v);
+}
+
+const COVERAGE: Array<[key: string, label: string, item: string]> = [
+  ['legalEntityIds', 'Empleador', 'CTR.EMPLEADOR'], ['laborRegimeIds', 'Régimen jurídico', 'CTR.REGIMEN'], ['staffCategoryIds', 'Estamento', 'CTR.ESTAMENTO'],
+  ['departmentIds', 'Área', 'CTR.AREA'], ['positionIds', 'Cargo', 'CTR.POSICION'], ['costCenterIds', 'Centro de costo', 'CTR.CENTRO_COSTO'],
+];
+
+/** Orden por dependencias; los conceptos en un ciclo se informan aparte. */
+function dependencyOrder<T extends { concept: { code: string }; dependsOn: string[] }>(list: T[]): { ordered: T[]; cyclic: T[] } {
+  const byCode = new Map(list.map((f) => [f.concept.code, f]));
+  const state = new Map<string, 'visiting' | 'done'>();
+  const ordered: T[] = [], cyclic = new Set<T>();
+  const visit = (f: T, path: string[]): boolean => {
+    const s = state.get(f.concept.code);
+    if (s === 'done') return true;
+    if (s === 'visiting') { path.slice(path.indexOf(f.concept.code)).forEach((c) => cyclic.add(byCode.get(c)!)); return false; }
+    state.set(f.concept.code, 'visiting');
+    let ok = true;
+    for (const d of f.dependsOn) { const g = byCode.get(d); if (g && !visit(g, [...path, f.concept.code])) ok = false; }
+    state.set(f.concept.code, 'done');
+    if (ok && !cyclic.has(f)) ordered.push(f);
+    return ok;
+  };
+  for (const f of [...list].sort((a, b) => a.concept.code.localeCompare(b.concept.code))) visit(f, []);
+  return { ordered: ordered.filter((f) => !cyclic.has(f)), cyclic: [...cyclic] };
+}
+
+export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataClassReader }): PayrollAlgorithm {
   return {
-    code: FORMULA_ALGORITHM, version: 1, regimes: ['CODIGO_TRABAJO'], dependsOn: ['CT-01'], kind: 'CONFIGURABLE',
-    description: 'Fórmulas configurables ACTIVAS de conceptos no legales (Def. Proc. Cálculo), con variables del motor, parámetros y tablas configurables',
+    code: FORMULA_ALGORITHM, version: 2, regimes: ['CODIGO_TRABAJO'], dependsOn: ['CT-01'], kind: 'CONFIGURABLE',
+    description: 'Conceptos configurables activos: elegibilidad (cobertura y condiciones sobre Clases de Datos: cumple, no cumple o no verificable) y cálculo (monto base, fórmula, dependencias y redondeo)',
     async run({ ctx, state, params }) {
       const end = dayStart(ctx.period.end);
+      const sim = ctx.simulation?.formulaId;
       const formulas = await deps.prisma.payrollFormula.findMany({
         where: {
-          status: 'ACTIVE', effectiveFrom: { lte: end }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }],
-          AND: [{ OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }],
-          concept: { isActive: true, calculationMode: 'FORMULA' },
+          OR: [
+            {
+              status: 'ACTIVE', effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }],
+              concept: { isActive: true, calculationMode: 'FORMULA' },
+            },
+            ...(sim ? [{ id: sim }] : []),
+          ],
         },
         include: { concept: true },
         orderBy: [{ priority: 'asc' }, { version: 'desc' }],
       });
-      const configurable = formulas.filter((f) => !isLegalConcept(f.concept));
       for (const f of formulas.filter((x) => isLegalConcept(x.concept))) {
         state.notes.push(`Fórmula ${f.concept.code} v${f.version} no aplicada: ${f.concept.code} es un concepto legal calculado por los algoritmos del régimen`);
       }
-      if (!configurable.length) return;
-
-      // Una fórmula por concepto: la de alcance más específico (empleador > régimen > general).
-      const spec = (f: (typeof configurable)[number]) => (f.legalEntityId ? 2 : 0) + (f.laborRegimeId ? 1 : 0);
-      const byConcept = new Map<string, (typeof configurable)[number]>();
-      for (const f of configurable) {
+      // Una versión por concepto: la simulada, o la de alcance más específico (empleador > régimen > general).
+      const spec = (f: (typeof formulas)[number]) => (f.id === sim ? 10 : 0) + (f.legalEntityId ? 2 : 0) + (f.laborRegimeId ? 1 : 0);
+      const byConcept = new Map<string, (typeof formulas)[number]>();
+      for (const f of formulas.filter((x) => !isLegalConcept(x.concept))) {
         const prev = byConcept.get(f.conceptId);
         if (!prev || spec(f) > spec(prev)) byConcept.set(f.conceptId, f);
       }
+      if (!byConcept.size) return;
 
       const primary = state.contracts.find((c) => c.isPrimary)!;
       const primaryValues = ctx.contracts.find((c) => c.contractId === primary.contractId)!.values;
@@ -77,6 +134,8 @@ export function formulaAlgorithm(deps: { prisma: PrismaService }): PayrollAlgori
         DIAS_TRABAJADOS: { value: state.values.get('DIAS_TRABAJADOS') ?? new Dec(0), records: baseLines.flatMap((l) => l.dataRecordIds ?? []) },
         HORAS_SEMANALES: { value: num(primaryValues, 'CTR.JORNADA_SEMANAL') ?? new Dec(0), records: primaryValues['CTR.JORNADA_SEMANAL'] ? [primaryValues['CTR.JORNADA_SEMANAL']!.recordId] : [] },
       };
+      const period = `${ctx.period.year}-${String(ctx.period.month).padStart(2, '0')}`;
+      const temporal = temporalValues(period);
 
       // Parámetros y tablas configurables vigentes al cierre del período.
       const parameters = await deps.prisma.payrollParameterValue.findMany({
@@ -92,69 +151,150 @@ export function formulaAlgorithm(deps: { prisma: PrismaService }): PayrollAlgori
       const tables: Record<string, TableRow[]> = {};
       for (const r of tableRows) (tables[r.table.code] ??= []).push({ from: r.fromValue.toNumber(), to: r.toValue?.toNumber() ?? null, value: r.resultValue.toNumber() });
 
+      // Instantánea de Clases de Datos para las consultas especializadas (solo si hay lector).
+      let snapshot: DataSnapshot | null = null;
+      const snap = async () => (snapshot ??= deps.reader ? await loadDataSnapshot(deps.prisma, deps.reader, ctx.employeeId, period, ctx.asOf) : { records: [], laborRegimeCodes: {}, costCenterCodes: {} });
+
+      const { ordered, cyclic } = dependencyOrder([...byConcept.values()]);
+      for (const f of cyclic) params.block(`Concepto ${f.concept.code} v${f.version}: dependencia circular entre conceptos; no se calcula`);
+      const computed = new Map<string, Decimal | null>(); // null: no verificable o bloqueado
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
-      for (const f of byConcept.values()) {
+      const evaluations: ConceptEvaluation[] = (state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : []) as ConceptEvaluation[];
+
+      for (const f of ordered) {
         const c = f.concept;
+        const ev: ConceptEvaluation = {
+          conceptCode: c.code, conceptName: c.name, formulaId: f.id, version: f.version, simulated: f.id === sim, outcome: 'ELEGIBLE', checks: [], formula: f.formulaExpression,
+          variables: {}, calls: [], montoBase: null, raw: null, rounding: f.rounding, amount: null, reason: null, contractId: primary.contractId,
+          costCenterId: ref(primaryValues, 'CTR.CENTRO_COSTO'), fundingSource: c.fundingSource,
+        };
+        evaluations.push(ev);
+        const finish = (outcome: ConceptEvaluation['outcome'], reason: string | null) => { ev.outcome = outcome; ev.reason = reason; if (outcome !== 'ELEGIBLE') computed.set(c.code, outcome === 'NO ELEGIBLE' ? new Dec(0) : null); };
+
         if (state.lines.some((l) => l.conceptCode === c.code && l.origin === 'VARIABLE_MOVEMENT')) {
-          state.notes.push(`Fórmula ${c.code} v${f.version} no aplicada: existe una imputación aprobada del concepto en el período (prevalece la imputación)`);
+          finish('NO ELEGIBLE', 'Existe una imputación aprobada del concepto en el período: prevalece la imputación');
           continue;
         }
-        const names = [...new Set([...extractVariables(f.formulaExpression), ...(f.condition ? extractVariables(f.condition) : [])])];
-        const variables: Record<string, number> = {};
+
+        // Etapa 1a: cobertura desde Clases de Datos.
+        const cov = (f.coverage ?? {}) as Record<string, unknown>;
+        for (const [key, label, item] of COVERAGE) {
+          const list = (cov[key] as string[] | undefined) ?? [];
+          if (!list.length) continue;
+          const value = ref(primaryValues, item);
+          ev.checks.push(value === null
+            ? { kind: 'COBERTURA', code: key, label, result: 'NO VERIFICABLE', detail: `Sin ${item} integrado en Clases de Datos al cierre del período` }
+            : { kind: 'COBERTURA', code: key, label, result: list.includes(value) ? 'CUMPLE' : 'NO CUMPLE', detail: list.includes(value) ? `${label} incluido en la cobertura` : `${label} fuera de la cobertura` });
+        }
+        const employees = (cov.employeeIds as string[] | undefined) ?? [];
+        if (employees.length) ev.checks.push({ kind: 'COBERTURA', code: 'employeeIds', label: 'Colaborador', result: employees.includes(ctx.employeeId) ? 'CUMPLE' : 'NO CUMPLE', detail: employees.includes(ctx.employeeId) ? 'Beneficiario individual' : 'No figura entre los beneficiarios individuales' });
+        if (((cov.excludedEmployeeIds as string[] | undefined) ?? []).includes(ctx.employeeId)) {
+          ev.checks.push({ kind: 'COBERTURA', code: 'excludedEmployeeIds', label: 'Exclusión autorizada', result: 'NO CUMPLE', detail: `Excluido: ${String(cov.exclusionReason ?? 'exclusión autorizada')}` });
+        }
+
+        // Variables y funciones disponibles para condiciones y fórmula.
+        const variables: Record<string, number | string> = { ...temporal };
         const used: string[] = [];
-        const records: string[] = [];
         const trace: Array<{ code: string; id: string; version: number; scope?: string | null }> = [{ code: `FORMULA:${c.code}`, id: f.id, version: f.version, scope: 'PAYROLL_FORMULA' }];
+        const records: string[] = [];
+        const conditions = [...(f.condition ? [{ code: 'CONDICION', label: 'Condición de la fórmula', expression: f.condition }] : []), ...(((f.conditions ?? []) as Array<{ code: string; label: string; expression: string }>))];
+        const allExpr = [f.formulaExpression, ...conditions.map((x) => x.expression)];
+        const names = [...new Set(allExpr.flatMap((e) => extractVariables(e)))];
         const missing: string[] = [];
-        for (const n of names) {
-          let v: Decimal | null = null;
-          const meta = ENGINE_FORMULA_VARIABLES[n];
-          if (meta?.legalParameter) {
-            v = await params.required(meta.legalParameter, ctx.period.end, `Fórmula ${c.code} v${f.version} (variable ${n})`);
-            if (!v) continue; // bloqueado con su motivo por params.required
-          } else if (engine[n]) {
-            v = engine[n].value;
-            records.push(...engine[n].records);
-          } else if (paramValue.has(n)) {
-            const p = paramValue.get(n)!;
-            v = new Dec(p.value.toString());
-            trace.push({ code: `PARAM:${n}`, id: p.id, version: 1, scope: 'PAYROLL_PARAMETER' });
+        let unavailable = false;
+        // Monto base según la reajustabilidad.
+        const adj = f.adjustment as { mode: string; amount: number } | null;
+        if (adj) {
+          let base: Decimal | null = new Dec(adj.amount);
+          if (adj.mode === 'PERCENT_SUELDO') base = engine.SUELDO_BASE.value.times(adj.amount).dividedBy(100);
+          if (adj.mode === 'UF' || adj.mode === 'UTM' || adj.mode === 'IMM') {
+            const code = adj.mode === 'IMM' ? 'IMM_GENERAL' : adj.mode;
+            const v = await params.required(code, adj.mode === 'UTM' ? ctx.period.start : ctx.period.end, `Concepto ${c.code} (monto base en ${adj.mode})`);
+            base = v ? v.times(adj.amount) : null;
           }
-          if (v === null) { missing.push(n); continue; }
-          variables[n] = v.toNumber();
-          used.push(`${n}=${v.toString()}`);
+          if (base === null) unavailable = true;
+          else { variables.MONTO_BASE = base.toNumber(); ev.montoBase = base.toString(); used.push(`MONTO_BASE=${base.toString()}`); }
         }
-        if (missing.length) {
-          params.block(`Fórmula ${c.code} v${f.version}: variables no disponibles en el motor (${missing.join(', ')}); no se suponen valores`);
+        for (const n of names) {
+          if (n in temporal || n === 'MONTO_BASE') continue;
+          const meta = ENGINE_FORMULA_VARIABLES[n];
+          let v: Decimal | null | undefined;
+          if (meta?.legalParameter) {
+            v = await params.required(meta.legalParameter, ctx.period.end, `Concepto ${c.code} (variable ${n})`);
+            if (!v) { unavailable = true; continue; }
+          } else if (engine[n]) { v = engine[n].value; records.push(...engine[n].records); }
+          else if (paramValue.has(n)) { const p = paramValue.get(n)!; v = new Dec(p.value.toString()); trace.push({ code: `PARAM:${n}`, id: p.id, version: 1, scope: 'PAYROLL_PARAMETER' }); }
+          else if (f.dependsOn.includes(n)) {
+            if (!computed.has(n)) { missing.push(n); continue; }
+            v = computed.get(n);
+            if (v === null) { finish('NO VERIFICABLE', `Depende de ${n}, que no pudo calcularse`); break; }
+          }
+          if (v === undefined) { missing.push(n); continue; }
+          variables[n] = v!.toNumber();
+          used.push(`${n}=${v!.toString()}`);
+        }
+        if (ev.outcome !== 'ELEGIBLE') { params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
+        if (missing.length) { finish('BLOQUEADO', `Variables no disponibles en el motor (${missing.join(', ')}); no se suponen valores`); params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
+        if (unavailable) { finish('BLOQUEADO', 'Falta un parámetro legal requerido (ver bloqueos)'); continue; }
+        ev.variables = Object.fromEntries(used.map((u) => u.split('=') as [string, string]));
+
+        // Etapa 1b: condiciones de aplicación (consultas especializadas sobre Clases de Datos).
+        const functions = bindDataFunctions(await snap(), ev.calls);
+        let definitionError: string | null = null;
+        for (const cond of conditions) {
+          const calls: FunctionCallTrace[] = [];
+          const fns = bindDataFunctions(await snap(), calls);
+          try {
+            const v = evaluateFormula(cond.expression, { variables, tables, functions: fns });
+            ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: v !== 0 ? 'CUMPLE' : 'NO CUMPLE', detail: v !== 0 ? 'Se cumple' : 'No se cumple', calls });
+          } catch (err) {
+            if (err instanceof NotVerifiableError) ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: 'NO VERIFICABLE', detail: err.message, calls });
+            else if (err instanceof FormulaError) { definitionError = `Condición ${cond.code}: ${err.message}`; break; }
+            else throw err;
+          }
+        }
+        if (definitionError) { finish('BLOQUEADO', definitionError); params.block(`Concepto ${c.code} v${f.version}: ${definitionError}`); continue; }
+        const failed = ev.checks.filter((x) => x.result === 'NO CUMPLE');
+        const unknown = ev.checks.filter((x) => x.result === 'NO VERIFICABLE');
+        if (failed.length) { finish('NO ELEGIBLE', `No cumple: ${failed.map((x) => x.label).join(', ')}`); continue; }
+        if (unknown.length) {
+          finish('NO VERIFICABLE', `No verificable: ${unknown.map((x) => `${x.label} (${x.detail})`).join('; ')}`);
+          params.block(`Concepto ${c.code} v${f.version}: elegibilidad no verificable — ${unknown.map((x) => x.detail).join('; ')}`);
           continue;
         }
-        if (names.some((n) => ENGINE_FORMULA_VARIABLES[n]?.legalParameter && variables[n] === undefined)) continue;
+
+        // Etapa 2: cálculo.
         let amount: Decimal;
         try {
-          if (f.condition && evaluateFormula(f.condition, { variables, tables }) === 0) {
-            state.notes.push(`Fórmula ${c.code} v${f.version}: condición no cumplida (${f.condition})`);
-            continue;
-          }
-          amount = peso(new Dec(evaluateFormula(f.formulaExpression, { variables, tables })));
+          const raw = new Dec(evaluateFormula(f.formulaExpression, { variables, tables, functions }));
+          ev.raw = raw.toString();
+          amount = roundAmount(raw, f.rounding);
         } catch (err) {
-          if (err instanceof FormulaError) { params.block(`Fórmula ${c.code} v${f.version}: ${err.message}`); continue; }
+          if (err instanceof NotVerifiableError) { finish('NO VERIFICABLE', err.message); params.block(`Concepto ${c.code} v${f.version}: ${err.message}`); continue; }
+          if (err instanceof FormulaError) { finish('BLOQUEADO', err.message); params.block(`Concepto ${c.code} v${f.version}: ${err.message}`); continue; }
           throw err;
         }
-        if (amount.isNegative()) { params.block(`Fórmula ${c.code} v${f.version}: resultado negativo (${amount.toFixed(0)})`); continue; }
+        if (amount.isNegative()) { finish('BLOQUEADO', `Resultado negativo (${amount.toFixed(0)})`); params.block(`Concepto ${c.code} v${f.version}: resultado negativo (${amount.toFixed(0)})`); continue; }
+        ev.amount = amount.toString();
+        computed.set(c.code, amount);
         if (amount.isZero()) continue;
         for (const t of names.filter((n) => tables[n])) trace.push({ code: `TABLE:${t}`, id: t, version: 1, scope: 'PAYROLL_TABLE' });
         if (c.type === 'EARNING') codes.add(c.code);
+        const callRecords = [...ev.calls, ...ev.checks.flatMap((x) => x.calls ?? [])].flatMap((x) => x.records.map((r) => r.recordId));
         state.lines.push({
           conceptCode: c.code, conceptId: c.id, amount, contractId: primary.contractId, origin: 'SYSTEM_CALCULATION',
-          dataItemCode: records.length ? 'CTR.SUELDO_BASE' : null, dataRecordIds: [...new Set(records)],
-          formula: `Fórmula configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}`.slice(0, 300),
+          dataItemCode: c.dataClassCode ?? (records.length ? 'CTR.SUELDO_BASE' : null), dataRecordIds: [...new Set([...records, ...callRecords])],
+          formula: `Concepto configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}`.slice(0, 300),
           parameters: [...trace, ...params.takeUsed()],
-          ...(c.type === 'EARNING' ? {
+          ...(c.isEmployerContribution ? { employerCost: true } : {}),
+          ...(c.type === 'EARNING' && !c.isEmployerContribution ? {
             taxable: c.incomeTaxable, pensionable: c.pensionTaxable, healthTaxable: c.healthTaxable,
             unemploymentTaxable: c.afcTaxable, incomeTaxable: c.incomeTaxable,
           } : {}),
         });
       }
       state.info.set('EARNING_CODES', [...codes].join(','));
+      state.info.set('ELIGIBILITY', JSON.stringify(evaluations));
     },
   };
 }

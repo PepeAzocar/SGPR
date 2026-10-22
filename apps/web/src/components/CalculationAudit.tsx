@@ -38,6 +38,53 @@ export interface CalculationAuditData {
   reconciliation: Array<{ label: string; operation: string; expected: string; registered: string; ok: boolean | null; components?: Array<{ label: string; amount: string }>; note?: string }>;
   verified: { concepts: number; notVerifiable: number; mismatches: string[]; reconciliationFailures: string[] };
   limitations: string[];
+  /** Fase 14: conceptos configurables evaluados (aplicados o no) con su elegibilidad. */
+  configurable?: ConfigurableEvaluation[];
+}
+
+export interface ConfigurableEvaluation {
+  conceptCode: string; conceptName: string; version: number; outcome: string; reason: string | null; formula: string; variables: Record<string, string>;
+  montoBase: string | null; raw: string | null; rounding: string; amount: string | null;
+  checks: Array<{ kind: string; code: string; label: string; expression?: string; result: string; detail: string; calls?: Array<{ function: string; args: unknown[]; result: unknown; reason?: string; records: Array<{ itemCode: string; value: unknown; validFrom: string; validTo: string | null }> }> }>;
+}
+
+const VERDICT_BADGE: Record<string, string> = { CUMPLE: 'active', 'NO CUMPLE': 'inactive', 'NO VERIFICABLE': 'open', ELEGIBLE: 'active', 'NO ELEGIBLE': 'inactive', BLOQUEADO: 'cancelled' };
+
+/** Elegibilidad y cálculo de un concepto configurable: condiciones, antecedentes y operación. */
+export function EligibilityDetail({ ev }: { ev: ConfigurableEvaluation }) {
+  return (
+    <div className="card">
+      <p style={{ marginTop: 0 }}>
+        <strong>{ev.conceptName}</strong> ({ev.conceptCode} v{ev.version}) — <span className={`badge ${VERDICT_BADGE[ev.outcome] ?? ''}`}>{ev.outcome}</span>
+        {ev.reason ? <span className="hint"> {ev.reason}</span> : null}
+      </p>
+      <table className="table nested">
+        <thead><tr><th>Condición / cobertura</th><th>Expresión</th><th>Resultado</th><th>Antecedentes consultados (Clases de Datos)</th></tr></thead>
+        <tbody>
+          {ev.checks.map((c) => (
+            <tr key={`${c.kind}-${c.code}`}>
+              <td>{c.label}<div className="hint">{c.kind === 'COBERTURA' ? 'Cobertura' : 'Condición'}</div></td>
+              <td style={{ fontFamily: 'monospace' }}>{c.expression ?? '—'}</td>
+              <td><span className={`badge ${VERDICT_BADGE[c.result] ?? ''}`}>{c.result}</span><div className="hint">{c.detail}</div></td>
+              <td>{(c.calls ?? []).map((k, i) => (
+                <div key={i} className="hint">{k.function}({k.args.join(', ')}) = {String(k.result)}{k.reason ? ` — ${k.reason}` : ''}
+                  {k.records.map((r, j) => <div key={j}>· {r.itemCode} = {String(r.value)} [{r.validFrom} a {r.validTo ?? 'vigente'}]</div>)}
+                </div>
+              ))}</td>
+            </tr>
+          ))}
+          {ev.checks.length === 0 && <tr><td colSpan={4} className="hint">Sin condiciones de cobertura ni de aplicación (aplica a todos).</td></tr>}
+        </tbody>
+      </table>
+      {ev.outcome === 'ELEGIBLE' && (
+        <p className="hint">
+          Fórmula v{ev.version}: <code>{ev.formula}</code>{ev.montoBase ? ` · MONTO_BASE = ${ev.montoBase}` : ''}
+          {Object.keys(ev.variables).length ? ` · variables: ${Object.entries(ev.variables).map(([k, v]) => `${k} = ${v}`).join(', ')}` : ''}
+          {ev.raw ? ` · resultado ${ev.raw} → redondeo ${ev.rounding.toLowerCase()} = ${ev.amount}` : ''}
+        </p>
+      )}
+    </div>
+  );
 }
 
 const SECTION_ORDER = ['Haber imponible', 'Haber no imponible', 'Descuento legal y previsional', 'Otro descuento', 'Aporte del empleador'];
@@ -173,6 +220,13 @@ export function CalculationAudit({ audit }: { audit: CalculationAuditData }) {
           ))}
         </tbody>
       </table>
+
+      {audit.configurable && audit.configurable.length > 0 && (
+        <>
+          <h3>Conceptos configurables evaluados (elegibilidad y cálculo)</h3>
+          {audit.configurable.map((ev) => <EligibilityDetail key={ev.conceptCode} ev={ev} />)}
+        </>
+      )}
 
       {audit.notes.length > 0 && (
         <>

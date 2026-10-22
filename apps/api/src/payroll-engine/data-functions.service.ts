@@ -5,6 +5,28 @@ import { evaluateFormula, extractCalls, FormulaError, NotVerifiableError } from 
 import { bindDataFunctions, DATA_FUNCTIONS, temporalValues, type DataSnapshot, type FunctionCallTrace, type Period } from './data-functions.js';
 
 /**
+ * Instantánea de Clases de Datos de un colaborador para las consultas especializadas.
+ * Ventana: desde el inicio del mes anterior hasta el fin del período (PERIODO_ANTERIOR
+ * incluido), según lo conocido al instante de corte.
+ */
+export async function loadDataSnapshot(prisma: PrismaService, reader: DataClassReader, employeeId: string, period: Period, asOf?: Date): Promise<DataSnapshot> {
+  const t = temporalValues(period);
+  const from = `${t.PERIODO_ANTERIOR}-01`;
+  const employerIds = (await reader.window({ employeeId, legalEntityIds: [], from, to: t.FIN_PERIODO, asOf }))
+    .filter((r) => r.itemCode === 'CTR.EMPLEADOR').map((r) => String(r.value));
+  const [records, regimes, centers] = await Promise.all([
+    reader.window({ employeeId, legalEntityIds: [...new Set(employerIds)], from, to: t.FIN_PERIODO, asOf }),
+    prisma.laborRegime.findMany({ select: { id: true, code: true } }),
+    prisma.costCenter.findMany({ select: { id: true, code: true } }),
+  ]);
+  return {
+    records,
+    laborRegimeCodes: Object.fromEntries(regimes.map((r) => [r.id, r.code])),
+    costCenterCodes: Object.fromEntries(centers.map((c) => [c.id, c.code])),
+  };
+}
+
+/**
  * Instantánea de Clases de Datos para las consultas especializadas y prueba de
  * expresiones por colaborador. Lee solo por DataClassReader (registros integrados).
  */
@@ -15,22 +37,8 @@ export class DataFunctionsService {
     private readonly reader: DataClassReader,
   ) {}
 
-  /** Ventana: desde el inicio del mes anterior hasta el fin del período (PERIODO_ANTERIOR incluido). */
-  async snapshot(employeeId: string, period: Period, asOf?: Date): Promise<DataSnapshot> {
-    const t = temporalValues(period);
-    const from = `${t.PERIODO_ANTERIOR}-01`;
-    const employerIds = (await this.reader.window({ employeeId, legalEntityIds: [], from, to: t.FIN_PERIODO, asOf }))
-      .filter((r) => r.itemCode === 'CTR.EMPLEADOR').map((r) => String(r.value));
-    const [records, regimes, centers] = await Promise.all([
-      this.reader.window({ employeeId, legalEntityIds: [...new Set(employerIds)], from, to: t.FIN_PERIODO, asOf }),
-      this.prisma.laborRegime.findMany({ select: { id: true, code: true } }),
-      this.prisma.costCenter.findMany({ select: { id: true, code: true } }),
-    ]);
-    return {
-      records,
-      laborRegimeCodes: Object.fromEntries(regimes.map((r) => [r.id, r.code])),
-      costCenterCodes: Object.fromEntries(centers.map((c) => [c.id, c.code])),
-    };
+  snapshot(employeeId: string, period: Period, asOf?: Date): Promise<DataSnapshot> {
+    return loadDataSnapshot(this.prisma, this.reader, employeeId, period, asOf);
   }
 
   /** Valida aridad y existencia de las funciones del catálogo usadas por una expresión. */
