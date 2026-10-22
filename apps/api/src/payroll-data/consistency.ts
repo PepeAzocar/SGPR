@@ -82,7 +82,11 @@ export async function consistencyConflicts(db: Db, planned: PlannedSegment[], re
     const start = segs.find((s) => s.itemCode === 'CTR.FECHA_INICIO')?.value.value as string | undefined;
     const end = segs.find((s) => s.itemCode === 'CTR.FECHA_TERMINO')?.value.value as string | undefined;
     for (const p of segs.filter((x) => x.origin === 'SUPPLEMENTAL')) {
-      const outside = (start && p.validFrom < start) || (end && (p.validTo === null || p.validTo > end));
+      // Las declaraciones mensuales de asistencia basta con que intersecten el contrato (ingreso o
+      // término dentro del mes); el resto debe quedar dentro de su vigencia.
+      const outside = p.itemCode.startsWith('ASI.')
+        ? (start && p.validTo !== null && p.validTo < start) || (end && p.validFrom > end)
+        : (start && p.validFrom < start) || (end && (p.validTo === null || p.validTo > end));
       if (outside) push(p, `Antecedente fuera de la vigencia del contrato: ${p.itemCode} [${p.validFrom} a ${p.validTo ?? 'vigente'}] y contrato [${start ?? '?'} a ${end ?? 'vigente'}] (${p.sourceTable} ${p.sourceId})`);
     }
   }
