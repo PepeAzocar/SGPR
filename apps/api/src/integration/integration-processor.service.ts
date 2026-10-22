@@ -427,7 +427,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     const open = await tx.integrationException.findMany({ where: { ...scope, status: 'OPEN' } });
     const kindOf = (c: { itemCode: string; message: string }) =>
       /traslapad/i.test(c.message) ? (c.itemCode === 'BAN.CUENTA_PAGO' ? 'BANK_PRIMARY_OVERLAP' : 'SOURCE_OVERLAP')
-        : /^(Identidad inválida|Referencia inválida|Estamento incoherente|Empleador fuera de vigencia)/.test(c.message) ? 'CONSISTENCY' : 'INVALID_VALUE';
+        : /^(Identidad inválida|Referencia inválida|Estamento incoherente|Empleador fuera de vigencia|Fechas incoherentes|Antecedente fuera de la vigencia|Licencias médicas traslapadas|Período incoherente|Información incompleta)/.test(c.message) ? 'CONSISTENCY' : 'INVALID_VALUE';
     const seen = new Set<string>();
     const now = new Date();
     for (const c of conflicts) {

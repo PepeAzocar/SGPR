@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { ManualIntegrationPanel } from '../components/ManualIntegrationPanel';
 
 type EventStatus = 'PENDING' | 'HELD' | 'RETRY' | 'INTEGRATED' | 'OBSERVED' | 'NOT_APPLICABLE' | 'FAILED';
 
@@ -365,6 +366,8 @@ export function IntegrationInboxPage() {
           </tbody>
         </table>
       </div>
+
+      {isAdmin && <ManualIntegrationPanel onDone={() => void load()} />}
 
       <h2>Incidencias de origen</h2>
       <p className="hint">

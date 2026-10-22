@@ -1,8 +1,24 @@
-import { Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { IsArray, IsBoolean, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationProcessorService } from './integration-processor.service.js';
+import { IntegrationManualService } from './integration-manual.service.js';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
+
+/** INT-003: selección de la integración manual. */
+class ManualIntegrationDto {
+  @IsOptional() @IsArray() @IsString({ each: true }) employeeIds?: string[];
+  @IsOptional() @IsString() legalEntityId?: string;
+  @IsOptional() @IsString() laborRegimeId?: string;
+  @IsOptional() @IsString() staffCategoryId?: string;
+  @IsOptional() @IsString() departmentId?: string;
+  @IsOptional() @IsString() costCenterId?: string;
+  @IsOptional() @IsBoolean() includeCollective?: boolean;
+  @IsOptional() @IsBoolean() reevaluatePending?: boolean;
+}
 import { CLASSIFICATION_LABELS } from './impact.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -22,6 +38,7 @@ export class IntegrationController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly processor: IntegrationProcessorService,
+    private readonly manual: IntegrationManualService,
   ) {}
 
   /** Estado del servicio y conteos por estado. */
@@ -107,6 +124,24 @@ export class IntegrationController {
   @Post('exceptions/recheck')
   recheck() {
     return this.processor.recheckExceptions();
+  }
+
+  /**
+   * INT-003: integración manual de uno o varios colaboradores o de un grupo, con el mismo
+   * motor que la automática. Devuelve lo procesado, integrado, retenido y fallido.
+   */
+  @Roles('ADMIN')
+  @Post('manual')
+  manualIntegration(@Body() dto: ManualIntegrationDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.manual.run(dto, user?.email ?? null);
+  }
+
+  /** INT-003: vista previa de los colaboradores alcanzados por una selección (sin procesar). */
+  @Roles('ADMIN', 'RRHH')
+  @Post('manual/preview')
+  async manualPreview(@Body() dto: ManualIntegrationDto) {
+    const targets = await this.manual.resolve(dto);
+    return { aggregates: targets.length, employees: targets.filter((t) => t.type === 'EMPLOYEE').length, legalEntities: targets.filter((t) => t.type === 'LEGAL_ENTITY').length };
   }
 
   /** Ejecuta un ciclo ahora, reevaluando también lo retenido. */
