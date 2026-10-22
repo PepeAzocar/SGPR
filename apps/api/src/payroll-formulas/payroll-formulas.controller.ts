@@ -19,6 +19,12 @@ export class PayrollFormulasController {
     return this.payrollFormulasService.create(dto, user.email);
   }
 
+  /** CONC-001: validación de la definición para el editor asistido (no guarda). */
+  @Post('validate')
+  validate(@Body() dto: CreatePayrollFormulaDto) {
+    return this.payrollFormulasService.validate(dto);
+  }
+
   @Post('evaluate')
   evaluate(@Body() dto: EvaluateFormulaDto) {
     return this.payrollFormulasService.evaluate(dto);

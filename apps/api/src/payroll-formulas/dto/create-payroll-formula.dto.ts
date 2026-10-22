@@ -1,5 +1,21 @@
 import { Type } from 'class-transformer';
-import { IsDate, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsArray, IsDate, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+
+/** Condición de aplicación (elegibilidad) evaluada antes de la fórmula económica. */
+export class FormulaConditionDto {
+  @IsString() @MaxLength(40) code: string;
+  @IsString() @MaxLength(200) label: string;
+  @IsString() @MaxLength(1000) expression: string;
+}
+
+/** Reajustabilidad: monto base disponible en la fórmula como MONTO_BASE. */
+export class FormulaAdjustmentDto {
+  @IsIn(['FIXED', 'PERCENT_SUELDO', 'UF', 'UTM', 'IMM']) mode: 'FIXED' | 'PERCENT_SUELDO' | 'UF' | 'UTM' | 'IMM';
+  @IsNumber() amount: number;
+  @IsOptional() @IsString() @MaxLength(30) periodicity?: string;
+  @IsOptional() @IsString() applicationDate?: string;
+  @IsOptional() @IsString() @MaxLength(300) rule?: string;
+}
 
 export class CreatePayrollFormulaDto {
   @IsString()
@@ -35,4 +51,25 @@ export class CreatePayrollFormulaDto {
   @IsDate()
   @Type(() => Date)
   effectiveTo?: Date;
+
+  /** CONC-001: condiciones de aplicación (todas deben cumplirse). */
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => FormulaConditionDto)
+  conditions?: FormulaConditionDto[];
+
+  /** CONC-001: cobertura (beneficiarios) y exclusiones autorizadas. */
+  @IsOptional() @IsObject()
+  coverage?: Record<string, unknown>;
+
+  @IsOptional() @ValidateNested() @Type(() => FormulaAdjustmentDto)
+  adjustment?: FormulaAdjustmentDto;
+
+  @IsOptional() @IsIn(['PESO', 'NINGUNO', 'DECENA', 'CENTENA'])
+  rounding?: string;
+
+  /** Códigos de conceptos configurables cuyo resultado usa esta fórmula. */
+  @IsOptional() @IsArray() @IsString({ each: true })
+  dependsOn?: string[];
+
+  @IsOptional() @IsString() @MaxLength(500)
+  notes?: string;
 }

@@ -81,7 +81,8 @@ const menuTree: NavNode[] = [
     // La ruta /bank-accounts se conserva para no romper enlaces existentes.
   ], 'people.view', 'people'),
   group('Nómina', [
-    link('/concept-creation', 'Maestro de infotipos', PAYROLL_ADMIN),
+    link('/concept-master', 'Maestro de conceptos de nómina', PAYROLL_ADMIN),
+    link('/concept-creation', 'Definición técnica de haberes', PAYROLL_ADMIN),
     link('/earnings-imputation', 'Ingreso de Haberes', PAYROLL_ADMIN),
     link('/deductions-imputation', 'Ingreso de Dctos', PAYROLL_ADMIN),
     link('/payroll-calendar', 'Calendario de nómina'),

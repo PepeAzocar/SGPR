@@ -4,7 +4,9 @@ import { CreatePayrollFormulaDto } from './dto/create-payroll-formula.dto.js';
 import { UpdatePayrollFormulaDto } from './dto/update-payroll-formula.dto.js';
 import { EvaluateFormulaDto } from './dto/evaluate-formula.dto.js';
 import { evaluateFormula, extractVariables, FormulaError, parseFormula } from './formula-engine.js';
-import { ENGINE_FORMULA_VARIABLES, isLegalConcept } from '../payroll-engine/configurable-formulas.js';
+import { isLegalConcept } from '../payroll-engine/configurable-formulas.js';
+import { validateDefinition, type AdjustmentDef, type ConditionDef, type CoverageDef } from './formula-validation.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { PayrollFormulaStatus } from '../generated/prisma/enums.js';
 
@@ -36,19 +38,26 @@ export class PayrollFormulasService {
     }
   }
 
-  /** Al activar: toda variable debe provenir del motor o de un parámetro configurable vigente. */
-  private async assertKnownVariables(formulaExpression: string, condition: string | null) {
-    const names = [...new Set([...extractVariables(formulaExpression), ...(condition ? extractVariables(condition) : [])])];
-    const params = new Set((await this.prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } })).map((p) => p.code));
-    const unknown = names.filter((n) => !ENGINE_FORMULA_VARIABLES[n] && !params.has(n));
-    if (unknown.length) {
-      throw new BadRequestException(`Variables que el motor no provee: ${unknown.join(', ')}. Disponibles: ${Object.keys(ENGINE_FORMULA_VARIABLES).join(', ')} y los parámetros configurables`);
-    }
+  /**
+   * CONC-001: validación integral de la definición (fórmula, condiciones, funciones del
+   * catálogo, variables, cobertura, reajustabilidad, redondeo y dependencias sin ciclos).
+   */
+  async validate(d: { conceptId: string; formulaExpression: string; condition?: string | null; conditions?: unknown; coverage?: unknown; adjustment?: unknown; rounding?: string | null; dependsOn?: string[] | null }, formulaId?: string) {
+    return validateDefinition(this.prisma, {
+      conceptId: d.conceptId, formulaExpression: d.formulaExpression, condition: d.condition, conditions: (d.conditions ?? null) as ConditionDef[] | null,
+      coverage: (d.coverage ?? null) as CoverageDef | null, adjustment: (d.adjustment ?? null) as AdjustmentDef | null, rounding: d.rounding, dependsOn: d.dependsOn, formulaId,
+    });
+  }
+
+  private async assertValid(d: Parameters<PayrollFormulasService['validate']>[0], formulaId?: string) {
+    const r = await this.validate(d, formulaId);
+    if (r.errors.length) throw new BadRequestException(r.errors.join(' · '));
   }
 
   async create(dto: CreatePayrollFormulaDto, createdBy?: string) {
     assertValidSyntax(dto.formulaExpression, dto.condition);
     await this.assertConfigurableConcept(dto.conceptId);
+    await this.assertValid(dto);
 
     const last = await this.prisma.payrollFormula.findFirst({
       where: { conceptId: dto.conceptId },
@@ -58,7 +67,7 @@ export class PayrollFormulasService {
 
     try {
       return await this.prisma.payrollFormula.create({
-        data: { ...dto, version, createdBy },
+        data: { ...dto, conditions: dto.conditions as unknown as Prisma.InputJsonValue, coverage: dto.coverage as Prisma.InputJsonValue | undefined, adjustment: dto.adjustment as unknown as Prisma.InputJsonValue, version, createdBy },
         include,
       });
     } catch (err) {
@@ -94,8 +103,17 @@ export class PayrollFormulasService {
     if (dto.formulaExpression || dto.condition) {
       assertValidSyntax(dto.formulaExpression ?? current.formulaExpression, dto.condition ?? current.condition);
     }
+    await this.assertValid({
+      conceptId: dto.conceptId ?? current.conceptId, formulaExpression: dto.formulaExpression ?? current.formulaExpression, condition: dto.condition ?? current.condition,
+      conditions: dto.conditions ?? current.conditions, coverage: dto.coverage ?? current.coverage, adjustment: dto.adjustment ?? current.adjustment,
+      rounding: dto.rounding ?? current.rounding, dependsOn: dto.dependsOn ?? current.dependsOn,
+    }, id);
     try {
-      return await this.prisma.payrollFormula.update({ where: { id }, data: dto, include });
+      return await this.prisma.payrollFormula.update({
+        where: { id },
+        data: { ...dto, conditions: dto.conditions as unknown as Prisma.InputJsonValue, coverage: dto.coverage as Prisma.InputJsonValue | undefined, adjustment: dto.adjustment as unknown as Prisma.InputJsonValue },
+        include,
+      });
     } catch (err) {
       rethrowAsHttpError(err);
     }
@@ -147,7 +165,7 @@ export class PayrollFormulasService {
       throw new BadRequestException(`No se puede activar una fórmula en estado "${formula.status}"; debe estar APROBADA`);
     }
     await this.assertConfigurableConcept(formula.conceptId);
-    await this.assertKnownVariables(formula.formulaExpression, formula.condition);
+    await this.assertValid(formula, formula.id);
     return this.prisma.$transaction(async (tx) => {
       await tx.payrollFormula.updateMany({
         where: {

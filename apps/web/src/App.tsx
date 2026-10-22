@@ -5,6 +5,7 @@ import { RequireRole } from "./components/RequireRole";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
 import { DataClassesPage } from "./pages/DataClassesPage";
+import { ConceptMasterPage } from "./pages/ConceptMasterPage";
 import { HrSupplementalPage } from "./pages/HrSupplementalPage";
 import { EmployeesPage } from "./pages/EmployeesPage";
 import { EmployeeDetailPage } from "./pages/EmployeeDetailPage";
@@ -141,6 +142,7 @@ export default function App() {
             <Route path="/geo-catalogs" element={<GeoCatalogsPage />} />
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />
             <Route path="/data-classes" element={<DataClassesPage />} />
+            <Route path="/concept-master" element={<ConceptMasterPage />} />
             <Route path="/hr-supplemental" element={<HrSupplementalPage />} />
             <Route
               path="/contract-documents"

@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePayrollConceptDto } from './dto/create-payroll-concept.dto.js';
 import { UpdatePayrollConceptDto } from './dto/update-payroll-concept.dto.js';
@@ -9,7 +10,17 @@ const include = { laborRegimes: { include: { laborRegime: true } } };
 export class PayrollConceptsService {
   constructor(private prisma: PrismaService) {}
 
-  create(dto: CreatePayrollConceptDto, actingUserEmail: string) {
+  /** Campos de un concepto legal que el operador no modifica: los define el algoritmo legal. */
+  private static readonly LEGAL_LOCKED = ['code', 'type', 'category', 'isSystem', 'isActive', 'calculationMode', 'pensionTaxable', 'healthTaxable', 'afcTaxable', 'incomeTaxable', 'isEmployerContribution', 'laborRegimeIds'];
+
+  private async assertCoherent(dto: Partial<CreatePayrollConceptDto>) {
+    if (dto.isEmployerContribution && dto.type && dto.type !== 'DEDUCTION') throw new BadRequestException('Un aporte institucional se registra como descuento de cargo del empleador (no afecta el líquido)');
+    if (dto.dataClassCode && !(await this.prisma.payrollDataClass.findUnique({ where: { code: dto.dataClassCode } }))) throw new BadRequestException(`Clase de Datos ${dto.dataClassCode} inexistente`);
+  }
+
+  async create(dto: CreatePayrollConceptDto, actingUserEmail: string) {
+    if (dto.isSystem || (SYSTEM_CONCEPT_CODES as readonly string[]).includes(dto.code)) throw new BadRequestException(`${dto.code} es un concepto legal del sistema: lo crea y calcula el motor`);
+    await this.assertCoherent(dto);
     const { laborRegimeIds = [], effectiveFrom, effectiveTo, ...data } = dto;
     return this.prisma.payrollConcept.create({
       data: {
@@ -35,7 +46,12 @@ export class PayrollConceptsService {
   }
 
   async update(id: string, dto: UpdatePayrollConceptDto, actingUserEmail: string) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+    if (current.isSystem || (SYSTEM_CONCEPT_CODES as readonly string[]).includes(current.code)) {
+      const locked = PayrollConceptsService.LEGAL_LOCKED.filter((k) => (dto as Record<string, unknown>)[k] !== undefined && (dto as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
+      if (locked.length) throw new BadRequestException(`${current.code} es un concepto legal: su naturaleza, clasificación y cálculo los define el algoritmo legal (${locked.join(', ')})`);
+    }
+    await this.assertCoherent({ ...current, ...dto } as Partial<CreatePayrollConceptDto>);
     const { laborRegimeIds, effectiveFrom, effectiveTo, ...data } = dto;
     return this.prisma.$transaction(async (tx) => {
       if (laborRegimeIds) {

@@ -121,6 +121,7 @@ model CostCenter {
   contracts             Contract[]
   contractAnnexes       ContractAnnex[]
   hrSupplementalRecords HrSupplementalRecord[]
+  budgetConcepts        PayrollConcept[]       @relation("ConceptBudgetCostCenter")
 }
 
 model Cargo {
@@ -1275,42 +1276,55 @@ model PayrollProcessEvent {
 }
 
 model PayrollConcept {
-  id                 String                        @id @default(cuid())
-  code               String                        @unique
-  name               String
-  type               ConceptType
-  category           ConceptCategory
-  isSystem           Boolean                       @default(false)
+  id                     String                        @id @default(cuid())
+  code                   String                        @unique
+  name                   String
+  type                   ConceptType
+  category               ConceptCategory
+  isSystem               Boolean                       @default(false)
   /// CD-001: Clase de Datos relacionada (código), p. ej. ASI para un bono de asistencia.
-  dataClassCode      String?                       @db.VarChar(10)
-  description        String?                       @db.VarChar(300)
-  isActive           Boolean                       @default(true)
-  inputMode          PayrollConceptInputMode       @default(NONE)
-  calculationMode    PayrollConceptCalculationMode @default(FORMULA)
-  allowsManualInput  Boolean                       @default(false)
-  allowsInstallments Boolean                       @default(false)
-  requiresValidity   Boolean                       @default(false)
-  pensionTaxable     Boolean                       @default(false)
-  healthTaxable      Boolean                       @default(false)
-  afcTaxable         Boolean                       @default(false)
-  incomeTaxable      Boolean                       @default(false)
-  debitAccount       String?                       @db.VarChar(50)
-  creditAccount      String?                       @db.VarChar(50)
-  clearingAccount    String?                       @db.VarChar(50)
-  requiresCostCenter Boolean                       @default(false)
-  budgetControlled   Boolean                       @default(false)
-  budgetAmount       Decimal?                      @db.Decimal(14, 2)
-  budgetCommitted    Decimal                       @default(0) @db.Decimal(14, 2)
-  effectiveFrom      DateTime?
-  effectiveTo        DateTime?
-  createdBy          String?                       @db.VarChar(150)
-  updatedBy          String?                       @db.VarChar(150)
-  createdAt          DateTime                      @default(now())
-  updatedAt          DateTime                      @default(now()) @updatedAt
-  laborRegimes       PayrollConceptLaborRegime[]
-  formulas           PayrollFormula[]
-  inputs             PayrollInput[]
-  details            PayrollResultDetail[]
+  dataClassCode          String?                       @db.VarChar(10)
+  description            String?                       @db.VarChar(300)
+  isActive               Boolean                       @default(true)
+  inputMode              PayrollConceptInputMode       @default(NONE)
+  calculationMode        PayrollConceptCalculationMode @default(FORMULA)
+  allowsManualInput      Boolean                       @default(false)
+  allowsInstallments     Boolean                       @default(false)
+  requiresValidity       Boolean                       @default(false)
+  pensionTaxable         Boolean                       @default(false)
+  healthTaxable          Boolean                       @default(false)
+  afcTaxable             Boolean                       @default(false)
+  incomeTaxable          Boolean                       @default(false)
+  debitAccount           String?                       @db.VarChar(50)
+  creditAccount          String?                       @db.VarChar(50)
+  clearingAccount        String?                       @db.VarChar(50)
+  requiresCostCenter     Boolean                       @default(false)
+  budgetControlled       Boolean                       @default(false)
+  budgetAmount           Decimal?                      @db.Decimal(14, 2)
+  budgetCommitted        Decimal                       @default(0) @db.Decimal(14, 2)
+  /// CONC-001: definición administrativa del concepto.
+  /// MENSUAL | TRIMESTRAL | SEMESTRAL | ANUAL | EVENTUAL
+  periodicity            String?                       @db.VarChar(20)
+  /// LEGAL | CONTRACTUAL | CONVENIO_COLECTIVO | POLITICA_INSTITUCIONAL
+  benefitOrigin          String?                       @db.VarChar(30)
+  legalInstrument        String?                       @db.VarChar(300)
+  responsible            String?                       @db.VarChar(150)
+  projectedAmount        Decimal?                      @db.Decimal(14, 2)
+  fundingSource          String?                       @db.VarChar(150)
+  budgetCostCenterId     String?
+  budgetCostCenter       CostCenter?                   @relation("ConceptBudgetCostCenter", fields: [budgetCostCenterId], references: [id], onDelete: Restrict)
+  /// Aporte institucional (costo del empleador): no afecta el líquido del trabajador.
+  isEmployerContribution Boolean                       @default(false)
+  effectiveFrom          DateTime?
+  effectiveTo            DateTime?
+  createdBy              String?                       @db.VarChar(150)
+  updatedBy              String?                       @db.VarChar(150)
+  createdAt              DateTime                      @default(now())
+  updatedAt              DateTime                      @default(now()) @updatedAt
+  laborRegimes           PayrollConceptLaborRegime[]
+  formulas               PayrollFormula[]
+  inputs                 PayrollInput[]
+  details                PayrollResultDetail[]
 }
 
 model PayrollConceptLaborRegime {
@@ -1626,6 +1640,17 @@ model PayrollFormula {
   updatedAt         DateTime             @updatedAt
   approvedBy        String?              @db.VarChar(150)
   approvedAt        DateTime?
+  /// CONC-001 (por versión): condiciones de aplicación [{code,label,expression}], cobertura
+  /// (empleador, régimen, estamento, área, cargo, centro de costo, colaboradores y
+  /// exclusiones), reajustabilidad (monto base: fijo, %, UF, UTM o IMM), redondeo y
+  /// dependencias de otros conceptos configurables.
+  conditions        Json?
+  coverage          Json?
+  adjustment        Json?
+  /// PESO | NINGUNO | DECENA | CENTENA
+  rounding          String               @default("PESO") @db.VarChar(20)
+  dependsOn         String[]             @default([])
+  notes             String?              @db.VarChar(500)
   concept           PayrollConcept       @relation(fields: [conceptId], references: [id])
   laborRegime       LaborRegime?         @relation(fields: [laborRegimeId], references: [id])
   legalEntity       LegalEntity?         @relation(fields: [legalEntityId], references: [id])
