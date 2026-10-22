@@ -1483,3 +1483,66 @@ a.kpi-card:hover {
   font-size: 0.72rem;
   color: var(--danger);
 }
+
+/* Recibo de liquidación: formato carta vertical, una página (márgenes de 10 mm). */
+@page payslip {
+  size: letter portrait;
+  margin: 10mm;
+}
+.payslip {
+  page: payslip;
+  width: 215.9mm;
+  min-height: 279.4mm;
+  box-sizing: border-box;
+  padding: 10mm;
+  margin: 0 auto 1rem;
+  background: #fff;
+  color: #000;
+  border: 1px solid var(--border);
+  font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif;
+  font-size: 9pt;
+  line-height: 1.2;
+}
+.payslip[data-overflow='true'] { outline: 2px solid #c0392b; }
+.payslip-content { display: flex; flex-direction: column; }
+.payslip-header { display: grid; grid-template-columns: 34mm 1fr 52mm; align-items: center; gap: 3mm; margin-bottom: 2mm; }
+.payslip-logo img { max-width: 34mm; max-height: 21mm; object-fit: contain; display: block; }
+.payslip-title { text-align: center; }
+.payslip-title h1 { font-size: 16pt; margin: 0; letter-spacing: 0.01em; }
+.payslip-title p { margin: 1mm 0 0; font-size: 10.5pt; }
+.payslip-employer { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: 8pt; gap: 0.3mm; }
+.payslip-section { font-size: 10pt; font-weight: 700; margin: 2.5mm 0 1mm; }
+/* Antecedentes: distribución dinámica. Cada etiqueta/valor ocupa el ancho que necesita; caben
+   tantos por línea como permita el espacio y cada línea se completa (sin columnas rígidas). */
+.payslip-fields { display: flex; flex-wrap: wrap; border-top: 0.6pt solid #000; border-left: 0.6pt solid #000; }
+.payslip-field { flex: 1 1 auto; min-width: 52mm; display: flex; border-right: 0.6pt solid #000; border-bottom: 0.6pt solid #000; break-inside: avoid; }
+.payslip-label, .payslip-value { padding: 0.4mm 1.5mm; overflow-wrap: anywhere; }
+.payslip-label { flex: 0 0 auto; border-right: 0.6pt solid #000; white-space: nowrap; }
+.payslip-value { flex: 1 1 auto; }
+.payslip-lines { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.payslip-lines col.amount { width: 24mm; }
+.payslip-lines th, .payslip-lines td { border: 0.6pt solid #000; padding: 0.35mm 1.5mm; vertical-align: top; overflow-wrap: anywhere; height: 4mm; }
+.payslip-lines tbody td { border-top-color: #bbb; border-bottom-color: #bbb; }
+.payslip-lines thead th { font-size: 12pt; text-align: center; padding: 0.8mm; }
+.payslip-lines tr { break-inside: avoid; }
+.payslip-lines .num { text-align: right; white-space: nowrap; }
+.payslip-code { font-size: 7.5pt; color: #444; }
+.payslip-total th, .payslip-total td { border-color: #000 !important; font-weight: 700; }
+.payslip-total th { text-align: center; }
+.payslip-net th, .payslip-net td { border-color: #000 !important; font-size: 13pt; font-weight: 700; padding: 1.2mm 1.5mm; }
+.payslip-net td:first-child { border-right: 0.6pt solid #000; }
+.payslip-words { margin: 2.5mm 0 0; text-align: justify; }
+.payslip-note { margin: 1.5mm 0 0; font-size: 8.5pt; }
+.payslip-messages { border: 0.6pt solid #000; min-height: 12mm; }
+.payslip-signature { display: flex; flex-direction: column; align-items: flex-end; text-align: right; margin-top: 3mm; gap: 0.4mm; break-inside: avoid; }
+.payslip-signature-space { height: 14mm; }
+.payslip-signature-line { width: 70mm; border-top: 0.6pt solid #000; margin-bottom: 1mm; }
+.payslip-legal { margin: 3mm 0 0; font-size: 7.5pt; color: #333; text-align: center; }
+
+@media print {
+  /* Al imprimir un recibo, solo se imprime el documento (sin reducirlo ni ocultar contenido). */
+  body.printing-payslip .content *:not(:has(.payslip)):not(.payslip):not(.payslip *) { display: none !important; }
+  body.printing-payslip .content, body.printing-payslip .content *:has(.payslip) { padding: 0 !important; margin: 0 !important; border: none !important; box-shadow: none !important; }
+  body.printing-payslip .payslip { margin: 0; border: none; padding: 0; width: auto; min-height: 0; }
+  body.printing-payslip .payslip[data-overflow='true'] { outline: none; }
+}

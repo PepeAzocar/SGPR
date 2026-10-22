@@ -3,9 +3,10 @@ import { PayrollResultsService } from './payroll-results.service.js';
 import { PayrollResultsController } from './payroll-results.controller.js';
 import { PayrollAuditService } from './payroll-audit.service.js';
 import { PayrollEngineModule } from '../payroll-engine/payroll-engine.module.js';
+import { PayrollDataModule } from '../payroll-data/payroll-data.module.js';
 
 @Module({
-  imports: [PayrollEngineModule],
+  imports: [PayrollEngineModule, PayrollDataModule],
   controllers: [PayrollResultsController],
   providers: [PayrollResultsService, PayrollAuditService],
 })

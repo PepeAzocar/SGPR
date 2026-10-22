@@ -1,6 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { displayValue, paymentConsistency, receiptSections } from './payroll-receipt.js';
+import { displayValue, maskAccount, paymentConsistency, receiptSections, type ReceiptField } from './payroll-receipt.js';
+import { DataClassReader, type DataReading } from '../payroll-data/data-class-reader.service.js';
+import { pesosInWords } from './amount-in-words.js';
+
+type Money = { toFixed: (n: number) => string };
+const CLP = (v: Money | string) => '$' + Number(typeof v === 'string' ? v : v.toFixed(0)).toLocaleString('es-CL');
+const dmy = (d: string) => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+const val = (v: Record<string, DataReading>, code: string) => v[code]?.value.value ?? null;
+const refId = (v: Record<string, DataReading>, code: string) => (v[code]?.value.kind === 'ref' ? (v[code].value.value as string) : null);
 
 const listInclude = {
   employee: true, contract: true, payrollRun: true, employment: true,
@@ -18,7 +26,62 @@ const detailInclude = {
 
 @Injectable()
 export class PayrollResultsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private reader: DataClassReader,
+  ) {}
+
+  /**
+   * Antecedentes de identificación del recibo, leídos de las Clases de Datos tal como se
+   * conocían al corte del cálculo (dataAsOf) y al cierre del período: solo los disponibles y
+   * aplicables, sin valores supuestos. Lista abierta: los nuevos antecedentes del colaborador
+   * se agregan aquí. La cuenta bancaria se muestra enmascarada.
+   */
+  private async identification(
+    r: { employeeId: string; contractId: string; dataAsOf: Date | null; calculationDate: Date; totalPensionable: Money; totalTaxable: Money; employee: { rut: string | null }; contract: { contractNumber: string }; contracts: Array<{ contract: { contractNumber: string } }> },
+    periodEnd: string, employerLines: Array<{ name: string; amount: string }>, name: string,
+  ): Promise<ReceiptField[]> {
+    const asOf = r.dataAsOf ?? r.calculationDate;
+    const [cv, ev] = await Promise.all([this.reader.contractValues(r.contractId, periodEnd, asOf), this.reader.employeeValues(r.employeeId, periodEnd, asOf)]);
+    const pick = <T>(id: string | null, find: (id: string) => Promise<T>) => (id ? find(id) : Promise.resolve(null));
+    const [regime, category, costCenter, position, contractType, afp, health, account] = await Promise.all([
+      pick(refId(cv, 'CTR.REGIMEN'), (id) => this.prisma.laborRegime.findUnique({ where: { id }, select: { name: true } })),
+      pick(refId(cv, 'CTR.ESTAMENTO'), (id) => this.prisma.staffCategory.findUnique({ where: { id }, select: { name: true } })),
+      pick(refId(cv, 'CTR.CENTRO_COSTO'), (id) => this.prisma.costCenter.findUnique({ where: { id }, select: { name: true } })),
+      pick(refId(cv, 'CTR.POSICION'), (id) => this.prisma.position.findUnique({ where: { id }, select: { title: true } })),
+      pick(refId(cv, 'CTR.CALIDAD'), (id) => this.prisma.contractType.findUnique({ where: { id }, select: { name: true } })),
+      pick(refId(ev, 'PRE.AFP'), (id) => this.prisma.afpEntity.findUnique({ where: { id }, select: { name: true } })),
+      pick(refId(ev, 'SAL.INSTITUCION'), (id) => this.prisma.healthInstitution.findUnique({ where: { id }, select: { name: true } })),
+      pick(refId(ev, 'BAN.CUENTA_PAGO'), (id) => this.prisma.employeeBankAccount.findUnique({ where: { id }, select: { accountNumber: true, bank: { select: { name: true } } } })),
+    ]);
+    const start = val(cv, 'CTR.FECHA_INICIO'), end = val(cv, 'CTR.FECHA_TERMINO');
+    const plan = val(ev, 'SAL.PLAN_UF'), hours = val(cv, 'CTR.JORNADA_SEMANAL'), bienios = val(ev, 'BIE.BIENIOS');
+    const numbers = r.contracts.length > 1 ? r.contracts.map((c) => c.contract.contractNumber).join(', ') : r.contract.contractNumber;
+    const fields: Array<[string, string, string | null | undefined]> = [
+      ['collaborator', 'Colaborador', name],
+      ['rut', 'N° RUT', r.employee.rut],
+      ['regime', 'Reg. jurídico', regime?.name],
+      ['category', 'Estamento', category?.name],
+      ['costCenter', 'C. Costo', costCenter?.name],
+      ['start', 'Fec. inicio', typeof start === 'string' ? dmy(start) : null],
+      // Plazo indefinido: sin término o con la fecha centinela 9999-12-31.
+      ['end', 'Hasta', typeof end === 'string' && end < '9999-01-01' ? dmy(end) : start ? 'Indefinido' : null],
+      ['position', 'Cargo', position?.title],
+      ['contractNumber', r.contracts.length > 1 ? 'N° Contratos' : 'N° Contrato', numbers],
+      ['contractType', 'Tipo contrato', contractType?.name],
+      ['hours', 'Jornada', hours !== null ? Number(hours).toLocaleString('es-CL') + ' h semanales' : null],
+      ['afp', 'Inst. previsional', afp?.name],
+      ['health', 'Inst. salud', health?.name],
+      ['healthPlan', 'Pactado salud', plan !== null ? Number(plan).toLocaleString('es-CL', { maximumFractionDigits: 4 }) + ' (UF)' : null],
+      ['totalPensionable', 'Total imponible', CLP(r.totalPensionable)],
+      ['totalTaxable', 'Total tributable', CLP(r.totalTaxable)],
+      ...employerLines.map((l, i): [string, string, string] => ['employer' + i, l.name, CLP(l.amount)]),
+      ['bank', 'Inst. bancaria', account?.bank.name],
+      ['account', 'N° Cta.', account ? maskAccount(account.accountNumber) : null],
+      ['bienniums', 'N° Bienios', bienios !== null ? String(Number(bienios)) : null],
+    ];
+    return fields.filter(([, , v]) => v !== null && v !== undefined && v !== '').map(([key, label, value]) => ({ key, label, value: value! }));
+  }
 
   /**
    * Por defecto sólo trae el resultado vigente (isCurrent=true) por
@@ -59,7 +122,7 @@ export class PayrollResultsService {
         process: {
           select: {
             id: true, type: true, correctionNumber: true, status: true, closedAt: true,
-            legalEntity: { select: { name: true, legalName: true, rut: true, address: true, city: true } },
+            legalEntity: { select: { code: true, name: true, legalName: true, rut: true, address: true, city: true } },
           },
         },
         contracts: { select: { contractId: true, baseSalary: true, contract: { select: { contractNumber: true } } } },
@@ -73,14 +136,19 @@ export class PayrollResultsService {
     const { sections, subtotals, issues } = receiptSections(r.details, r);
     const payment = paymentConsistency(r.netAmount, r.paymentInstructions);
     const le = r.process?.legalEntity;
+    const name = [r.employee.firstName, r.employee.lastName, r.employee.secondLastName].filter(Boolean).join(' ');
+    const periodEnd = new Date(Date.UTC(r.payrollPeriod.year, r.payrollPeriod.month, 0)).toISOString().slice(0, 10);
+    const identification = await this.identification(r, periodEnd, sections.employerContributions, name);
     return {
       id: r.id,
       kind: isCorrection ? 'CORRECTION' : 'REGULAR',
       title: isCorrection ? `Liquidación de remuneraciones — Corrección N° ${r.process?.correctionNumber ?? r.resultSequence}` : 'Liquidación de remuneraciones',
       status: r.status, isCurrent: r.isCurrent, isBlocked: r.isBlocked, closed: r.process?.status === 'CLOSED',
       period: r.payrollPeriod, calculationDate: r.calculationDate, resultSequence: r.resultSequence,
-      employer: le ? { name: le.legalName ?? le.name, rut: le.rut, address: [le.address, le.city].filter(Boolean).join(', ') || null } : null,
-      employee: { id: r.employee.id, rut: r.employee.rut, name: [r.employee.firstName, r.employee.lastName, r.employee.secondLastName].filter(Boolean).join(' ') },
+      employer: le ? { code: le.code, name: le.legalName ?? le.name, rut: le.rut, address: [le.address, le.city].filter(Boolean).join(', ') || null, logoUrl: `/branding/legal-entities/${encodeURIComponent(le.code)}.png` } : null,
+      employee: { id: r.employee.id, rut: r.employee.rut, name },
+      identification,
+      netAmountInWords: pesosInWords(r.netAmount.toNumber()),
       contract: { number: r.contract.contractNumber, position: r.contract.position?.title ?? null, startDate: r.contract.startDate, endDate: r.contract.endDate },
       contracts: r.contracts.map((c) => ({ contractId: c.contractId, number: c.contract.contractNumber, baseSalary: c.baseSalary.toFixed(0) })),
       sections, subtotals,

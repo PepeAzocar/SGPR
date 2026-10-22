@@ -16,6 +16,9 @@ export function displayValue(itemCode: string, r: { numericValue: Dec | null; te
   return r.refId;
 }
 
+/** Antecedente de identificación del recibo (etiqueta y valor ya formateado). */
+export interface ReceiptField { key: string; label: string; value: string }
+
 export interface ReceiptLine {
   code: string; name: string; quantity: string | null; rate: string | null; base: string | null; amount: string;
 }
@@ -54,6 +57,8 @@ export function receiptSections(details: DetailRow[], totals: { totalEarnings: D
     sections: {
       taxableEarnings: taxableEarnings.map(line), nonTaxableEarnings: nonTaxableEarnings.map(line),
       legalDeductions: legalDeductions.map(line), otherDeductions: otherDeductions.map(line), employerContributions: employer.map(line),
+      // Formato carta: haberes y descuentos del trabajador en el orden de la liquidación (secuencia).
+      earnings: earnings.map(line), deductions: deductions.map(line),
     },
     subtotals: {
       taxableEarnings: sum(taxableEarnings).toFixed(0), nonTaxableEarnings: sum(nonTaxableEarnings).toFixed(0),

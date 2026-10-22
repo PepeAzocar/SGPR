@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { Employee, PayrollPeriod, PayrollResult } from '../api/types';
 import { CalculationAudit, type CalculationAuditData } from '../components/CalculationAudit';
+import { PayslipDocument, type PayslipField } from '../components/PayslipDocument';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -37,11 +38,13 @@ interface Receipt {
   period: { code: string | null; month: number; year: number; paymentDate: string | null };
   calculationDate: string;
   resultSequence: number;
-  employer: { name: string; rut: string | null; address: string | null } | null;
+  employer: { name: string; rut: string | null; address: string | null; logoUrl?: string } | null;
   employee: { rut: string | null; name: string };
+  identification?: PayslipField[];
+  netAmountInWords?: string;
   contract: { number: string; position: string | null; startDate: string; endDate: string | null };
   contracts: Array<{ contractId: string; number: string; baseSalary: string }>;
-  sections: Record<'taxableEarnings' | 'nonTaxableEarnings' | 'legalDeductions' | 'otherDeductions' | 'employerContributions', ReceiptLine[]>;
+  sections: Record<'taxableEarnings' | 'nonTaxableEarnings' | 'legalDeductions' | 'otherDeductions' | 'employerContributions', ReceiptLine[]> & { earnings?: ReceiptLine[]; deductions?: ReceiptLine[] };
   subtotals: Record<'taxableEarnings' | 'nonTaxableEarnings' | 'legalDeductions' | 'otherDeductions' | 'employerContributions', string>;
   totals: Record<'totalEarnings' | 'totalPensionable' | 'totalTaxable' | 'totalLegalDeductions' | 'totalOtherDeductions' | 'totalDeductions' | 'netAmount' | 'totalEmployerCost', string>;
   correction: { parentResultId: string | null; previousNetAmount: string | null; differenceAmount: string | null } | null;
@@ -83,37 +86,12 @@ function paramsText(p: unknown): string {
     .join(' · ');
 }
 
-function Section({ title, lines, subtotal }: { title: string; lines: ReceiptLine[]; subtotal: string }) {
-  if (lines.length === 0) return null;
-  return (
-    <>
-      <h3>{title}</h3>
-      <table className="table nested">
-        <thead>
-          <tr>
-            <th>Concepto</th>
-            <th>Cantidad</th>
-            <th>Tasa / valor</th>
-            <th>Monto</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => (
-            <tr key={`${l.code}-${i}`}>
-              <td>{l.name}</td>
-              <td>{fmtNum(l.quantity)}</td>
-              <td>{fmtNum(l.rate)}</td>
-              <td>{fmtMoney(l.amount)}</td>
-            </tr>
-          ))}
-          <tr>
-            <th colSpan={3}>Subtotal</th>
-            <td><strong>{fmtMoney(subtotal)}</strong></td>
-          </tr>
-        </tbody>
-      </table>
-    </>
-  );
+/** Imprime solo el recibo (formato carta), sin reducirlo. */
+function printPayslip() {
+  document.body.classList.add('printing-payslip');
+  const done = () => { document.body.classList.remove('printing-payslip'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
 }
 
 export function PayslipLookupPage() {
@@ -292,7 +270,7 @@ export function PayslipLookupPage() {
             </div>
             <div className="row-actions">
               <button onClick={toggleDetail}>{showDetail ? 'Ocultar detalle del cálculo' : 'Detalle del cálculo'}</button>
-              <button onClick={() => window.print()}>Imprimir / Guardar PDF</button>
+              <button onClick={printPayslip}>Imprimir / Guardar PDF</button>
             </div>
           </div>
 
@@ -302,94 +280,22 @@ export function PayslipLookupPage() {
             </div>
           )}
 
-          <div className="document-preview">
-            <h2 style={{ marginTop: 0, textAlign: 'center' }}>{r.title.toUpperCase()}</h2>
+          <PayslipDocument data={r} />
+
+          <div className="card no-print">
+            <h3 style={{ marginTop: 0 }}>Pago y aportes del empleador</h3>
             <table className="table nested">
               <tbody>
-                <tr>
-                  <th>Empleador</th>
-                  <td>{r.employer?.name ?? '-'}</td>
-                  <th>RUT empleador</th>
-                  <td>{r.employer?.rut ?? '-'}</td>
-                </tr>
-                <tr>
-                  <th>Colaborador</th>
-                  <td>{r.employee.name}</td>
-                  <th>RUT</th>
-                  <td>{r.employee.rut ?? '-'}</td>
-                </tr>
-                <tr>
-                  <th>Contrato</th>
-                  <td>{r.contracts.length > 1 ? r.contracts.map((c) => c.number).join(', ') : r.contract.number}</td>
-                  <th>Cargo</th>
-                  <td>{r.contract.position ?? '-'}</td>
-                </tr>
-                <tr>
-                  <th>Período</th>
-                  <td>{MONTHS[r.period.month - 1]} {r.period.year}</td>
-                  <th>Fecha de cálculo</th>
-                  <td>{fmtDateTime(r.calculationDate)}</td>
-                </tr>
-                <tr>
-                  <th>Tipo</th>
-                  <td>{r.kind === 'CORRECTION' ? 'Liquidación de corrección' : 'Liquidación regular'}</td>
-                  <th>Versión</th>
-                  <td>#{r.resultSequence}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <Section title="Haberes imponibles" lines={r.sections.taxableEarnings} subtotal={r.subtotals.taxableEarnings} />
-            <Section title="Haberes no imponibles" lines={r.sections.nonTaxableEarnings} subtotal={r.subtotals.nonTaxableEarnings} />
-            <Section title="Descuentos legales y previsionales" lines={r.sections.legalDeductions} subtotal={r.subtotals.legalDeductions} />
-            <Section title="Otros descuentos" lines={r.sections.otherDeductions} subtotal={r.subtotals.otherDeductions} />
-
-            <h3>Totales</h3>
-            <table className="table nested">
-              <tbody>
-                <tr><th>Total imponible</th><td>{fmtMoney(r.totals.totalPensionable)}</td></tr>
-                <tr><th>Total tributable</th><td>{fmtMoney(r.totals.totalTaxable)}</td></tr>
-                <tr><th>Total haberes</th><td>{fmtMoney(r.totals.totalEarnings)}</td></tr>
-                <tr><th>Total descuentos</th><td>{fmtMoney(r.totals.totalDeductions)}</td></tr>
-                <tr><th>Líquido a pagar</th><td><strong>{fmtMoney(r.totals.netAmount)}</strong></td></tr>
-                {r.correction && (
-                  <>
-                    <tr><th>Líquido anterior</th><td>{fmtMoney(r.correction.previousNetAmount)}</td></tr>
-                    <tr><th>Diferencia</th><td>{fmtMoney(r.correction.differenceAmount)}</td></tr>
-                  </>
+                <tr><th>Estado del pago</th><td>{PAYMENT_STATUS_LABEL[r.payment.status] ?? r.payment.status}</td></tr>
+                {r.payment.instructions.filter((i) => i.status !== 'REJECTED').map((i) => (
+                  <tr key={i.id}><th>Depósito</th><td>{fmtMoney(i.confirmedAmount ?? i.amount)} — {i.accountType} {i.account}</td></tr>
+                ))}
+                <tr><th>Versión</th><td>#{r.resultSequence} · calculada el {fmtDateTime(r.calculationDate)}</td></tr>
+                {r.sections.employerContributions.length > 0 && (
+                  <tr><th>Aportes del empleador (no afectan el líquido)</th><td>{fmtMoney(r.subtotals.employerContributions)}</td></tr>
                 )}
               </tbody>
             </table>
-
-            <h3>Pago</h3>
-            <table className="table nested">
-              <tbody>
-                <tr>
-                  <th>Estado</th>
-                  <td>{PAYMENT_STATUS_LABEL[r.payment.status] ?? r.payment.status}</td>
-                </tr>
-                {r.payment.instructions.filter((i) => i.status !== 'REJECTED').map((i) => (
-                  <tr key={i.id}>
-                    <th>Depósito</th>
-                    <td>{fmtMoney(i.confirmedAmount ?? i.amount)} — {i.accountType} {i.account}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {r.sections.employerContributions.length > 0 && (
-              <>
-                <h3>Aportes del empleador (informativo, no afectan el líquido)</h3>
-                <table className="table nested">
-                  <tbody>
-                    {r.sections.employerContributions.map((l, i) => (
-                      <tr key={`${l.code}-${i}`}><td>{l.name}</td><td>{fmtMoney(l.amount)}</td></tr>
-                    ))}
-                    <tr><th>Total aportes del empleador</th><td>{fmtMoney(r.subtotals.employerContributions)}</td></tr>
-                  </tbody>
-                </table>
-              </>
-            )}
           </div>
 
           {showDetail && audit && (
