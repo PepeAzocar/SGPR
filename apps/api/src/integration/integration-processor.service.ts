@@ -345,7 +345,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
         where: { id: { in: [...heldIds] } },
         data: {
           status: 'HELD', classification: 'INVALID', lastRunId: runId, lastError: null,
-          statusReason: `Retenido por inconsistencia hasta su corrección en Gestión de Personas: ${plan.conflicts.map((c) => c.message).join(' | ')}`.slice(0, 1000),
+          statusReason: `Retenido por inconsistencia hasta su corrección en Gestión de Personas: ${[...new Set(plan.conflicts.map((c) => c.message))].join(' | ')}`.slice(0, 1000),
           nextAttemptAt: new Date(Date.now() + this.cfg.holdRecheckMs),
         },
       });
@@ -427,7 +427,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     const open = await tx.integrationException.findMany({ where: { ...scope, status: 'OPEN' } });
     const kindOf = (c: { itemCode: string; message: string }) =>
       /traslapad/i.test(c.message) ? (c.itemCode === 'BAN.CUENTA_PAGO' ? 'BANK_PRIMARY_OVERLAP' : 'SOURCE_OVERLAP')
-        : /^(Identidad inválida|Referencia inválida|Estamento incoherente|Empleador fuera de vigencia|Fechas incoherentes|Antecedente fuera de la vigencia|Licencias médicas traslapadas|Período incoherente|Información incompleta)/.test(c.message) ? 'CONSISTENCY' : 'INVALID_VALUE';
+        : /^(Identidad inválida|Referencia inválida|Estamento incoherente|Empleador fuera de vigencia|Fechas incoherentes|Antecedente fuera de la vigencia|Licencias médicas traslapadas|Período incoherente|Información incompleta|Experiencia incoherente|Experiencia sin acreditación)/.test(c.message) ? 'CONSISTENCY' : 'INVALID_VALUE';
     const seen = new Set<string>();
     const now = new Date();
     for (const c of conflicts) {

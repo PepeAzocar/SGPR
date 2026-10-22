@@ -3,24 +3,34 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
-import { spanDays, summary } from './biennium-consolidation.js';
-import { resolvePolicy, servicePeriods } from './biennium-policy.js';
-import type { AddExperienceDocumentDto, CreateBienniumPolicyDto, CreateExperienceRecordDto, UpdateBienniumPolicyDto, UpdateExperienceRecordDto } from './dto/experience.dto.js';
+import { overlaps, spanDays, summary, type ServicePeriod } from './biennium-consolidation.js';
+import { bienniumIssues, resolvePolicy, servicePeriods } from './biennium-policy.js';
+import type { AddExperienceDocumentDto, ApproveExperienceRecordDto, CreateBienniumPolicyDto, CreateExperienceRecordDto, RejectExperienceRecordDto, UpdateBienniumPolicyDto, UpdateExperienceRecordDto } from './dto/experience.dto.js';
 
 type Tx = Prisma.TransactionClient;
+type ReviewAction = 'REGISTER' | 'CORRECT' | 'DOCUMENT' | 'CERTIFY' | 'APPROVE' | 'REJECT' | 'ANNUL';
 const include = {
   institution: { select: { id: true, name: true } },
   documents: { orderBy: { createdAt: 'asc' as const } },
 };
 const BIE_ITEMS = ['BIE.BIENIOS', 'BIE.FECHA_RECONOCIMIENTO', 'BIE.DIAS_RECONOCIDOS'];
 const trimOrNull = (v: string | undefined) => (v === undefined ? undefined : v.trim() || null);
+type RecordRow = { id: string; employeeId: string; institutionId: string; positionName: string | null; startDate: Date; endDate: Date; days: number; status: string; resolutionNumber: string | null; notes: string | null; approvalDocumentId: string | null; approvalReason: string | null; deletedAt: Date | null; updatedAt: Date };
+/** Estado del antecedente para la bitácora (sin datos personales del colaborador). */
+const stateOf = (r: RecordRow) => ({
+  institutionId: r.institutionId, positionName: r.positionName, startDate: dayOfDate(r.startDate), endDate: dayOfDate(r.endDate), days: r.days, status: r.status,
+  resolutionNumber: r.resolutionNumber, notes: r.notes, approvalDocumentId: r.approvalDocumentId, approvalReason: r.approvalReason, deleted: !!r.deletedAt,
+});
 
 /**
- * BIE-002 — Control de Bienios (Gestión de Personas). Antecedentes de experiencia acreditada
- * (registrado → certificado → aprobado), contratos de la empresa incorporados automáticamente
- * y consolidación sin duplicar días superpuestos. Solo los antecedentes APROBADOS cuentan.
- * Cada cambio relevante genera su evento de integración en la misma transacción: Nómina recibe
- * los bienios únicamente integrados en la Clase de Datos BIE, tras el test de consistencia.
+ * BIE-002 / BIE-005 — Control de Bienios (Gestión de Personas). Antecedentes de experiencia
+ * acreditada (registrado → certificado → aprobado o rechazado), contratos de la empresa
+ * incorporados automáticamente y consolidación sin duplicar días superpuestos (las lagunas no
+ * se cuentan; los traslapos se informan registro a registro). Solo los antecedentes
+ * APROBADOS cuentan, y su aprobación exige el documento revisado, la decisión y su motivo:
+ * el operador actúa como responsable de la acreditación administrativa (sin calidad de
+ * ministro de fe). Cada acción queda en una bitácora append-only con el estado anterior y
+ * los cambios relevantes generan su evento de integración en la misma transacción.
  */
 @Injectable()
 export class BienniumsService {
@@ -36,13 +46,26 @@ export class BienniumsService {
     });
   }
 
-  /** Vista del colaborador: antecedentes, contratos de la empresa, consolidación e integración. */
+  private log(tx: Tx, recordId: string, action: ReviewAction, user: string | null, e: { decision?: 'APROBADO' | 'RECHAZADO'; reason?: string | null; documentId?: string | null; previous?: RecordRow | null; next?: RecordRow | null } = {}) {
+    return tx.employeeExperienceReview.create({
+      data: {
+        recordId, action, decision: e.decision ?? null, reason: e.reason?.trim() || null, documentId: e.documentId ?? null, performedBy: user,
+        previousState: e.previous ? stateOf(e.previous) : undefined, newState: e.next ? stateOf(e.next) : undefined,
+      },
+    });
+  }
+
+  /**
+   * Vista del colaborador: antecedentes, contratos de la empresa, consolidación (solo lo
+   * reconocido), lagunas, traslapos exactos (también con antecedentes pendientes, marcados
+   * como no computados), incoherencias e integración.
+   */
   async overview(employeeId: string, asOf?: string) {
     if (!employeeId) throw new BadRequestException('Indique el colaborador');
     const employee = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { id: true, firstName: true, lastName: true } });
     if (!employee) throw new NotFoundException('Colaborador no encontrado');
     const on = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : dayOfDate(new Date());
-    const [records, sp, integrated] = await Promise.all([
+    const [records, sp, integrated, issues] = await Promise.all([
       this.prisma.employeeExperienceRecord.findMany({ where: { employeeId }, include, orderBy: [{ startDate: 'asc' }] }),
       servicePeriods(this.prisma, employeeId),
       this.prisma.payrollDataRecord.findMany({
@@ -50,21 +73,34 @@ export class BienniumsService {
         select: { validFrom: true, validTo: true, numericValue: true, dateValue: true, dataItem: { select: { code: true } } },
         orderBy: [{ validFrom: 'asc' }],
       }),
+      bienniumIssues(this.prisma, employeeId),
     ]);
     const policy = await resolvePolicy(this.prisma, sp.regimeId);
+    const counted = new Set(sp.periods.map((p) => p.ref));
+    const pending: ServicePeriod[] = records.filter((r) => !r.deletedAt && (r.status === 'REGISTERED' || r.status === 'CERTIFIED'))
+      .map((r) => ({ from: dayOfDate(r.startDate), to: dayOfDate(r.endDate), source: 'ANTECEDENTE', ref: r.id, label: `${r.institution.name} (pendiente de aprobación)` }));
+    const conflicts = overlaps([...sp.periods, ...pending], on).map((o) => ({ ...o, counted: counted.has(o.a.ref) && counted.has(o.b.ref) }));
     return {
       employee, asOf: on, policy, records,
       contracts: sp.contracts.map((c) => ({ id: c.id, contractNumber: c.contractNumber, legalEntity: c.legalEntity.name, startDate: dayOfDate(c.startDate), endDate: c.endDate ? dayOfDate(c.endDate) : null })),
       periods: sp.periods,
       consolidation: summary(sp.periods, policy, on),
+      conflicts, issues,
       integrated: integrated.map((r) => ({ itemCode: r.dataItem.code, validFrom: dayOfDate(r.validFrom), validTo: r.validTo ? dayOfDate(r.validTo) : null, value: r.dateValue ? dayOfDate(r.dateValue) : (r.numericValue?.toString() ?? null) })),
     };
+  }
+
+  /** Bitácora de revisión del antecedente (append-only). */
+  async history(id: string) {
+    const r = await this.prisma.employeeExperienceRecord.findUnique({ where: { id }, select: { id: true } });
+    if (!r) throw new NotFoundException('Antecedente no encontrado');
+    return this.prisma.employeeExperienceReview.findMany({ where: { recordId: id }, include: { document: { select: { id: true, documentType: true, name: true, number: true } } }, orderBy: { performedAt: 'asc' } });
   }
 
   private async load(id: string) {
     const r = await this.prisma.employeeExperienceRecord.findUnique({ where: { id }, include });
     if (!r) throw new NotFoundException('Antecedente no encontrado');
-    if (r.deletedAt) throw new BadRequestException('El antecedente está eliminado');
+    if (r.deletedAt) throw new BadRequestException('El antecedente está anulado');
     return r;
   }
 
@@ -74,46 +110,66 @@ export class BienniumsService {
     if (!i.active) throw new BadRequestException('La institución o empleador está inactiva');
   }
 
-  /** Duración en días calendario (inclusive); un antecedente acreditado es un período cerrado. */
-  private days(start: Date, end: Date) {
+  /**
+   * Coherencia cronológica del período ingresado: término no anterior al inicio, sin término
+   * futuro (un antecedente acreditado es un período cerrado) y no anterior al nacimiento del
+   * colaborador. Devuelve la duración en días calendario (inclusive).
+   */
+  private async days(employeeId: string, start: Date, end: Date) {
     if (end < start) throw new BadRequestException('La fecha «Hasta» no puede ser anterior a «Desde»');
     if (dayOfDate(end) > dayOfDate(new Date())) throw new BadRequestException('Un antecedente acreditado no puede terminar en una fecha futura');
+    const e = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { birthDate: true } });
+    if (e?.birthDate && dayOfDate(start) < dayOfDate(e.birthDate)) throw new BadRequestException('El período no puede comenzar antes del nacimiento del colaborador');
     return spanDays(dayOfDate(start), dayOfDate(end));
+  }
+
+  /** Traslapos del antecedente con los demás períodos del colaborador (informativo). */
+  private async overlapsOf(employeeId: string, recordId: string) {
+    const sp = await servicePeriods(this.prisma, employeeId);
+    return overlaps(sp.periods, dayOfDate(new Date())).filter((o) => o.a.ref === recordId || o.b.ref === recordId);
   }
 
   async create(dto: CreateExperienceRecordDto, user: string | null) {
     const e = await this.prisma.employee.findUnique({ where: { id: dto.employeeId }, select: { id: true } });
     if (!e) throw new BadRequestException('Colaborador inexistente');
     await this.checkInstitution(dto.institutionId);
-    const days = this.days(dto.startDate, dto.endDate);
+    const days = await this.days(dto.employeeId, dto.startDate, dto.endDate);
     // Un antecedente registrado aún no cuenta para los bienios: no genera evento hasta su aprobación.
-    return this.prisma.employeeExperienceRecord.create({
-      data: {
-        employeeId: dto.employeeId, institutionId: dto.institutionId, positionName: trimOrNull(dto.positionName) ?? null,
-        startDate: dto.startDate, endDate: dto.endDate, days, resolutionNumber: trimOrNull(dto.resolutionNumber) ?? null,
-        notes: trimOrNull(dto.notes) ?? null, createdBy: user, updatedBy: user,
-      },
-      include,
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.employeeExperienceRecord.create({
+        data: {
+          employeeId: dto.employeeId, institutionId: dto.institutionId, positionName: trimOrNull(dto.positionName) ?? null,
+          startDate: dto.startDate, endDate: dto.endDate, days, resolutionNumber: trimOrNull(dto.resolutionNumber) ?? null,
+          notes: trimOrNull(dto.notes) ?? null, createdBy: user, updatedBy: user,
+        },
+        include,
+      });
+      await this.log(tx, r.id, 'REGISTER', user, { next: r });
+      return r;
     });
   }
 
-  /** Edición: un antecedente certificado o aprobado vuelve a REGISTRADO (debe acreditarse de nuevo). */
+  /**
+   * Corrección con motivo: conserva el estado anterior en la bitácora; el antecedente vuelve a
+   * REGISTRADO (debe acreditarse de nuevo). Si estaba aprobado, deja de contar y BIE se
+   * actualiza con vigencia e historial (registros anteriores reemplazados, no borrados).
+   */
   async update(id: string, dto: UpdateExperienceRecordDto, user: string | null) {
     const cur = await this.load(id);
     if (dto.institutionId) await this.checkInstitution(dto.institutionId);
     const start = dto.startDate ?? cur.startDate, end = dto.endDate ?? cur.endDate;
-    const days = this.days(start, end);
+    const days = await this.days(cur.employeeId, start, end);
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.employeeExperienceRecord.update({
         where: { id },
         data: {
           institutionId: dto.institutionId ?? undefined, positionName: trimOrNull(dto.positionName), startDate: start, endDate: end, days,
           resolutionNumber: trimOrNull(dto.resolutionNumber), notes: trimOrNull(dto.notes),
-          status: 'REGISTERED', certifiedAt: null, certifiedBy: null, approvedAt: null, approvedBy: null, updatedBy: user,
+          status: 'REGISTERED', certifiedAt: null, certifiedBy: null, approvedAt: null, approvedBy: null, approvalDocumentId: null, approvalReason: null, updatedBy: user,
         },
         include,
       });
-      // Solo afecta a Nómina si estaba aprobado: deja de contar hasta su nueva aprobación.
+      await this.log(tx, id, 'CORRECT', user, { reason: dto.reason, previous: cur, next: r });
       if (cur.status === 'APPROVED') await this.emit(tx, r, 'UPDATE', user);
       return r;
     });
@@ -121,39 +177,76 @@ export class BienniumsService {
 
   async addDocument(id: string, dto: AddExperienceDocumentDto, user: string | null) {
     await this.load(id);
-    return this.prisma.employeeExperienceDocument.create({
-      data: { recordId: id, documentType: dto.documentType, name: dto.name.trim(), number: trimOrNull(dto.number) ?? null, issueDate: dto.issueDate ?? null, reference: trimOrNull(dto.reference) ?? null, createdBy: user },
+    return this.prisma.$transaction(async (tx) => {
+      const d = await tx.employeeExperienceDocument.create({
+        data: { recordId: id, documentType: dto.documentType, name: dto.name.trim(), number: trimOrNull(dto.number) ?? null, issueDate: dto.issueDate ?? null, reference: trimOrNull(dto.reference) ?? null, createdBy: user },
+      });
+      await this.log(tx, id, 'DOCUMENT', user, { documentId: d.id });
+      return d;
     });
   }
 
-  /** Certificado: el antecedente cuenta con documentación de respaldo revisada. */
-  async certify(id: string, user: string | null) {
+  /** Certificado: el antecedente cuenta con documentación de respaldo. */
+  async certify(id: string, reason: string | undefined, user: string | null) {
     const cur = await this.load(id);
     if (cur.status !== 'REGISTERED') throw new ConflictException('Solo un antecedente registrado puede certificarse');
     if (!cur.documents.length) throw new BadRequestException('Adjunte al menos un documento de respaldo antes de certificar');
-    return this.prisma.employeeExperienceRecord.update({ where: { id }, data: { status: 'CERTIFIED', certifiedAt: new Date(), certifiedBy: user, updatedBy: user }, include });
-  }
-
-  /** Aprobado: el antecedente se reconoce y entra en la consolidación de bienios. */
-  async approve(id: string, resolutionNumber: string | undefined, user: string | null) {
-    const cur = await this.load(id);
-    if (cur.status !== 'CERTIFIED') throw new ConflictException('Solo un antecedente certificado puede aprobarse');
     return this.prisma.$transaction(async (tx) => {
-      const r = await tx.employeeExperienceRecord.update({
-        where: { id },
-        data: { status: 'APPROVED', approvedAt: new Date(), approvedBy: user, updatedBy: user, ...(resolutionNumber?.trim() ? { resolutionNumber: resolutionNumber.trim() } : {}) },
-        include,
-      });
-      await this.emit(tx, r, 'UPDATE', user);
+      const r = await tx.employeeExperienceRecord.update({ where: { id }, data: { status: 'CERTIFIED', certifiedAt: new Date(), certifiedBy: user, updatedBy: user }, include });
+      await this.log(tx, id, 'CERTIFY', user, { reason, previous: cur, next: r });
       return r;
     });
   }
 
-  /** Eliminación lógica (conserva el registro, quién y el motivo). */
+  private documentOf(cur: { documents: Array<{ id: string }> }, documentId: string | undefined, required: boolean) {
+    if (!documentId) { if (required) throw new BadRequestException('Indique el documento de respaldo revisado'); return null; }
+    if (!cur.documents.some((d) => d.id === documentId)) throw new BadRequestException('El documento indicado no es un respaldo de este antecedente');
+    return documentId;
+  }
+
+  /**
+   * Aprobación administrativa: documento revisado, decisión y motivo. El antecedente se
+   * reconoce y entra en la consolidación; los días traslapados con otros períodos se
+   * informan y se cuentan una sola vez.
+   */
+  async approve(id: string, dto: ApproveExperienceRecordDto, user: string | null) {
+    const cur = await this.load(id);
+    if (cur.status !== 'CERTIFIED') throw new ConflictException('Solo un antecedente certificado puede aprobarse');
+    const documentId = this.documentOf(cur, dto.documentId, true)!;
+    const r = await this.prisma.$transaction(async (tx) => {
+      const r = await tx.employeeExperienceRecord.update({
+        where: { id },
+        data: {
+          status: 'APPROVED', approvedAt: new Date(), approvedBy: user, updatedBy: user, approvalDocumentId: documentId, approvalReason: dto.reason.trim(),
+          ...(dto.resolutionNumber?.trim() ? { resolutionNumber: dto.resolutionNumber.trim() } : {}),
+        },
+        include,
+      });
+      await this.log(tx, id, 'APPROVE', user, { decision: 'APROBADO', reason: dto.reason, documentId, previous: cur, next: r });
+      await this.emit(tx, r, 'UPDATE', user);
+      return r;
+    });
+    return { ...r, overlaps: await this.overlapsOf(r.employeeId, r.id) };
+  }
+
+  /** Rechazo administrativo con motivo: el antecedente no se reconoce (se conserva). */
+  async reject(id: string, dto: RejectExperienceRecordDto, user: string | null) {
+    const cur = await this.load(id);
+    if (cur.status !== 'REGISTERED' && cur.status !== 'CERTIFIED') throw new ConflictException('Solo un antecedente pendiente (registrado o certificado) puede rechazarse; uno aprobado se corrige o se anula');
+    const documentId = this.documentOf(cur, dto.documentId, false);
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.employeeExperienceRecord.update({ where: { id }, data: { status: 'REJECTED', updatedBy: user }, include });
+      await this.log(tx, id, 'REJECT', user, { decision: 'RECHAZADO', reason: dto.reason, documentId, previous: cur, next: r });
+      return r;
+    });
+  }
+
+  /** Anulación (eliminación lógica): conserva el registro, quién, cuándo y el motivo. */
   async remove(id: string, reason: string, user: string | null) {
     const cur = await this.load(id);
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.employeeExperienceRecord.update({ where: { id }, data: { deletedAt: new Date(), deletedBy: user, deleteReason: reason.trim(), updatedBy: user }, include });
+      await this.log(tx, id, 'ANNUL', user, { reason, previous: cur, next: r });
       if (cur.status === 'APPROVED') await this.emit(tx, r, 'DELETE', user);
       return r;
     });

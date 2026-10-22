@@ -11,11 +11,13 @@
  *  - Licencias médicas del colaborador sin traslapo entre sí.
  *  - Declaraciones de asistencia e indicadores por mes calendario completo.
  *  - Descuentos de terceros y de la empresa con su información requerida (cuota y tipo).
+ *  - BIE-005: experiencia (Clase BIE) solo reconocida, coherente y acreditada.
  * (Vigencias traslapadas, duplicados y valores fuera de regla los valida planReconcile.)
  */
 import type { Prisma } from '../generated/prisma/client.js';
 import { isValidRut } from '../common/validators/rut.util.js';
 import { dayOf, subjectKey, type PlannedSegment, type ReconcilePlan } from './timeline.js';
+import { bienniumIssues } from '../bienniums/biennium-policy.js';
 
 type Db = Prisma.TransactionClient;
 type Conflict = ReconcilePlan['conflicts'][number];
@@ -118,6 +120,13 @@ export async function consistencyConflicts(db: Db, planned: PlannedSegment[], re
       const typed = planned.some((p) => p.itemCode === `${cls}.TIPO` && p.instanceKey === cuota.instanceKey && p.validFrom <= cuota.validFrom && (p.validTo === null || (cuota.validTo !== null && p.validTo >= cuota.validTo)));
       if (!typed) push(cuota, `Información incompleta: la cuota ${cuota.instanceKey} (${cls}) no tiene su tipo de descuento vigente en el mismo período (${cuota.sourceTable} ${cuota.sourceId})`);
     }
+  }
+  // BIE-005: experiencia coherente y acreditada (retiene la Clase BIE del colaborador).
+  const bie = planned.filter((p) => p.sourceTable === 'BienniumConsolidation');
+  for (const employeeId of [...new Set(bie.map((p) => p.sourceId))]) {
+    const issues = await bienniumIssues(db, employeeId);
+    const firstByItem = [...new Map(bie.filter((p) => p.sourceId === employeeId).map((p) => [p.itemCode, p] as const)).values()];
+    for (const msg of issues) for (const p of firstByItem) push(p, msg);
   }
   return out;
 }

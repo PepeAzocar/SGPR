@@ -2,25 +2,30 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { ApsLaborInstitution, Employee } from '../api/types';
 
-type RecordStatus = 'REGISTERED' | 'CERTIFIED' | 'APPROVED';
+type RecordStatus = 'REGISTERED' | 'CERTIFIED' | 'APPROVED' | 'REJECTED';
 interface ExperienceDocument { id: string; documentType: string; name: string; number: string | null; issueDate: string | null; reference: string | null; createdBy: string | null }
 interface ExperienceRecord {
   id: string; institutionId: string; institution: { id: string; name: string }; positionName: string | null; startDate: string; endDate: string; days: number;
-  status: RecordStatus; certifiedBy: string | null; approvedBy: string | null; resolutionNumber: string | null; notes: string | null;
+  status: RecordStatus; certifiedBy: string | null; approvedBy: string | null; resolutionNumber: string | null; notes: string | null; approvalDocumentId: string | null; approvalReason: string | null;
   deletedAt: string | null; deletedBy: string | null; deleteReason: string | null; documents: ExperienceDocument[];
 }
 interface Completion { biennium: number; date: string; days: number }
+interface PeriodRef { source: 'CONTRATO' | 'ANTECEDENTE'; ref: string; label: string; from: string; to: string | null }
+interface Conflict { a: PeriodRef; b: PeriodRef; from: string; to: string | null; days: number; counted: boolean }
+interface Review { id: string; action: string; decision: string | null; reason: string | null; performedBy: string | null; performedAt: string; document: { documentType: string; name: string; number: string | null } | null; previousState: Record<string, unknown> | null; newState: Record<string, unknown> | null }
 interface Overview {
   asOf: string;
   policy: { id: string | null; scope: string; maxBienniums: number; daysPerBiennium: number };
   records: ExperienceRecord[];
   contracts: Array<{ id: string; contractNumber: string; legalEntity: string; startDate: string; endDate: string | null }>;
-  consolidation: { consolidatedDays: number; grossDays: number; overlappingDays: number; bienniums: number; lastCompletion: Completion | null; next: Completion | null; completions: Completion[]; maxReached: boolean; merged: Array<{ from: string; to: string | null }> };
+  consolidation: { consolidatedDays: number; grossDays: number; overlappingDays: number; bienniums: number; lastCompletion: Completion | null; next: Completion | null; completions: Completion[]; maxReached: boolean; merged: Array<{ from: string; to: string | null }>; gaps: Array<{ from: string; to: string; days: number }> };
+  conflicts: Conflict[]; issues: string[];
   integrated: Array<{ itemCode: string; validFrom: string; validTo: string | null; value: string | null }>;
 }
 interface Policy { id: string; laborRegimeId: string | null; maxBienniums: number; daysPerBiennium: number; notes: string | null; updatedBy: string | null; laborRegime: { code: string; name: string } | null }
 
-const STATUS: Record<RecordStatus, string> = { REGISTERED: 'Registrado', CERTIFIED: 'Certificado', APPROVED: 'Aprobado' };
+const STATUS: Record<RecordStatus, string> = { REGISTERED: 'Registrado', CERTIFIED: 'Certificado', APPROVED: 'Aprobado', REJECTED: 'Rechazado' };
+const ACTIONS: Record<string, string> = { REGISTER: 'Registro', CORRECT: 'Corrección', DOCUMENT: 'Documento agregado', CERTIFY: 'Certificación', APPROVE: 'Aprobación', REJECT: 'Rechazo', ANNUL: 'Anulación' };
 const DOC_TYPES = [['CERTIFICADO', 'Certificado de servicios'], ['CONTRATO', 'Contrato'], ['RESOLUCION', 'Resolución'], ['FINIQUITO', 'Finiquito'], ['OTRO', 'Otro']];
 const day = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : 'vigente');
 const emptyForm = () => ({ institutionId: '', positionName: '', startDate: '', endDate: '', resolutionNumber: '', notes: '' });
@@ -43,6 +48,8 @@ export function BienniumControlPage() {
   const [docFor, setDocFor] = useState<string | null>(null);
   const [doc, setDoc] = useState(emptyDoc());
   const [showDeleted, setShowDeleted] = useState(false);
+  const [review, setReview] = useState<{ id: string; documentId: string; reason: string; resolutionNumber: string } | null>(null);
+  const [history, setHistory] = useState<{ id: string; rows: Review[] } | null>(null);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -67,8 +74,10 @@ export function BienniumControlPage() {
   }
 
   const save = () => run(async () => {
+    const reason = editing ? window.prompt('Motivo de la corrección (queda en la bitácora con el estado anterior):') : null;
+    if (editing && !reason) throw new ApiError(400, 'La corrección requiere un motivo');
     const body = { institutionId: form.institutionId, positionName: form.positionName, startDate: form.startDate, endDate: form.endDate, resolutionNumber: form.resolutionNumber, notes: form.notes };
-    if (editing) await api.patch(`/employee-experience/${editing}`, body);
+    if (editing) await api.patch(`/employee-experience/${editing}`, { ...body, reason });
     else await api.post('/employee-experience', { ...body, employeeId });
     setForm(emptyForm()); setEditing(null);
   }, editing ? 'Antecedente actualizado: vuelve a «Registrado» y debe certificarse y aprobarse de nuevo.' : 'Antecedente registrado. Adjunte su respaldo, certifíquelo y apruébelo para que cuente.');
@@ -86,9 +95,16 @@ export function BienniumControlPage() {
     const reason = window.prompt('Motivo de la eliminación (queda registrado):');
     if (reason) void run(() => api.post(`/employee-experience/${r.id}/delete`, { reason }), 'Antecedente eliminado (lógicamente).');
   }
-  function approve(r: ExperienceRecord) {
-    const resolutionNumber = window.prompt('N.º de resolución o acto de reconocimiento (opcional):', r.resolutionNumber ?? '') ?? undefined;
-    void run(() => api.post(`/employee-experience/${r.id}/approve`, { resolutionNumber: resolutionNumber || undefined }), 'Antecedente aprobado: se integrará a la Clase de Datos BIE.');
+  const decide = (decision: 'approve' | 'reject') => review && run(async () => {
+    const body = decision === 'approve'
+      ? { documentId: review.documentId, reason: review.reason, resolutionNumber: review.resolutionNumber || undefined }
+      : { documentId: review.documentId || undefined, reason: review.reason };
+    const r = await api.post<{ overlaps?: Conflict[] }>(`/employee-experience/${review.id}/${decision}`, body);
+    setReview(null);
+    if (r.overlaps?.length) setInfo(`Aprobado. Traslapos con otros períodos (se cuentan una sola vez): ${r.overlaps.map((o) => `${o.a.label} / ${o.b.label}: ${o.days} días`).join('; ')}`);
+  }, decision === 'approve' ? 'Antecedente aprobado: se integrará a la Clase de Datos BIE.' : 'Antecedente rechazado: no se reconoce (queda en el historial).');
+  async function showHistory(id: string) {
+    try { setHistory({ id, rows: await api.get<Review[]>(`/employee-experience/${id}/history`) }); } catch (err) { fail(err, 'No se pudo cargar el historial'); }
   }
 
   async function savePolicy(p: Policy, maxBienniums: number, daysPerBiennium: number) {
@@ -176,8 +192,8 @@ export function BienniumControlPage() {
                       <td>{day(r.endDate)}</td>
                       <td>{r.days}</td>
                       <td>
-                        {r.deletedAt ? `Eliminado (${r.deleteReason ?? ''})` : STATUS[r.status]}
-                        {r.approvedBy && !r.deletedAt ? <div className="hint">Aprobado por {r.approvedBy}{r.resolutionNumber ? ` · Res. ${r.resolutionNumber}` : ''}</div> : null}
+                        {r.deletedAt ? `Anulado (${r.deleteReason ?? ''})` : STATUS[r.status]}
+                        {r.approvedBy && !r.deletedAt ? <div className="hint">Aprobado por {r.approvedBy}{r.resolutionNumber ? ` · Res. ${r.resolutionNumber}` : ''}{r.approvalReason ? ` · ${r.approvalReason}` : ''}</div> : null}
                       </td>
                       <td>
                         {r.documents.map((d) => <div key={d.id} className="hint">{d.documentType}: {d.name}{d.number ? ` N.º ${d.number}` : ''}</div>)}
@@ -189,16 +205,85 @@ export function BienniumControlPage() {
                             <button type="button" onClick={() => edit(r)}>Editar</button>
                             <button type="button" onClick={() => { setDocFor(r.id); setDoc(emptyDoc()); }}>Documento</button>
                             {r.status === 'REGISTERED' && <button type="button" disabled={!r.documents.length} onClick={() => run(() => api.post(`/employee-experience/${r.id}/certify`, {}), 'Antecedente certificado.')}>Certificar</button>}
-                            {r.status === 'CERTIFIED' && <button type="button" onClick={() => approve(r)}>Aprobar</button>}
-                            <button type="button" onClick={() => remove(r)}>Eliminar</button>
+                            {(r.status === 'REGISTERED' || r.status === 'CERTIFIED') && <button type="button" onClick={() => setReview({ id: r.id, documentId: r.documents[0]?.id ?? '', reason: '', resolutionNumber: r.resolutionNumber ?? '' })}>Revisar</button>}
+                            <button type="button" onClick={() => remove(r)}>Anular</button>
                           </>
                         )}
+                        <button type="button" onClick={() => showHistory(r.id)}>Historial</button>
                       </td>
                     </tr>
                   ))}
                   {records.length === 0 && <tr><td colSpan={8} className="empty">Sin antecedentes registrados.</td></tr>}
                 </tbody>
               </table>
+
+              {review && (() => {
+                const rec = data.records.find((x) => x.id === review.id);
+                return (
+                  <div className="card">
+                    <h3 style={{ marginTop: 0 }}>Revisión administrativa — {rec?.institution.name}</h3>
+                    <p className="hint">El operador actúa como responsable de la acreditación administrativa: revisa el respaldo y registra su decisión y motivo (no se le atribuye calidad de ministro de fe). Aprobar requiere que el antecedente esté certificado.</p>
+                    <div className="form-grid">
+                      <label>Documento revisado
+                        <select value={review.documentId} onChange={(e) => setReview({ ...review, documentId: e.target.value })}>
+                          <option value="">Seleccione…</option>
+                          {(rec?.documents ?? []).map((d) => <option key={d.id} value={d.id}>{d.documentType}: {d.name}{d.number ? ` N.º ${d.number}` : ''}</option>)}
+                        </select>
+                      </label>
+                      <label>Motivo de la decisión<input value={review.reason} maxLength={500} onChange={(e) => setReview({ ...review, reason: e.target.value })} /></label>
+                      <label>N.º de resolución (opcional)<input value={review.resolutionNumber} maxLength={60} onChange={(e) => setReview({ ...review, resolutionNumber: e.target.value })} /></label>
+                    </div>
+                    <div className="row-actions">
+                      <button type="button" disabled={rec?.status !== 'CERTIFIED' || !review.documentId || review.reason.trim().length < 5} onClick={() => decide('approve')}>Aprobar</button>
+                      <button type="button" disabled={review.reason.trim().length < 5} onClick={() => decide('reject')}>Rechazar</button>
+                      <button type="button" onClick={() => setReview(null)}>Cancelar</button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {history && (
+                <div className="card">
+                  <h3 style={{ marginTop: 0 }}>Historial del antecedente</h3>
+                  <table className="table">
+                    <thead><tr><th>Fecha</th><th>Acción</th><th>Decisión</th><th>Usuario</th><th>Documento</th><th>Motivo</th><th>Cambio</th></tr></thead>
+                    <tbody>
+                      {history.rows.map((h) => (
+                        <tr key={h.id}>
+                          <td>{new Date(h.performedAt).toLocaleString('es-CL')}</td><td>{ACTIONS[h.action] ?? h.action}</td><td>{h.decision ?? '—'}</td><td>{h.performedBy ?? '—'}</td>
+                          <td>{h.document ? `${h.document.documentType}: ${h.document.name}` : '—'}</td><td>{h.reason ?? '—'}</td>
+                          <td className="hint">{h.previousState && h.newState ? Object.keys(h.newState).filter((k) => JSON.stringify(h.previousState![k]) !== JSON.stringify(h.newState![k])).map((k) => `${k}: ${String(h.previousState![k] ?? '—')} → ${String(h.newState![k] ?? '—')}`).join(' · ') : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <button type="button" onClick={() => setHistory(null)}>Cerrar</button>
+                </div>
+              )}
+
+              <h3>Traslapos detectados</h3>
+              <p className="hint">Los empleos simultáneos se conservan como antecedentes; sus días comunes se cuentan una sola vez.</p>
+              <table className="table">
+                <thead><tr><th>Período A</th><th>Período B</th><th>Tramo común</th><th>Días comunes</th><th>Cómputo</th></tr></thead>
+                <tbody>
+                  {data.conflicts.map((o, i) => (
+                    <tr key={i}>
+                      <td>{o.a.label}<div className="hint">{day(o.a.from)} a {day(o.a.to)}</div></td>
+                      <td>{o.b.label}<div className="hint">{day(o.b.from)} a {day(o.b.to)}</div></td>
+                      <td>{day(o.from)} a {day(o.to)}</td><td>{o.days}</td>
+                      <td>{o.counted ? 'Contados una sola vez' : 'Antecedente pendiente: aún no se computa'}</td>
+                    </tr>
+                  ))}
+                  {data.conflicts.length === 0 && <tr><td colSpan={5} className="empty">Sin traslapos.</td></tr>}
+                </tbody>
+              </table>
+              {c.gaps.length > 0 && <p className="hint">Lagunas (válidas, no se cuentan): {c.gaps.map((g) => `${day(g.from)} a ${day(g.to)} (${g.days} días)`).join(' · ')}</p>}
+              {data.issues.length > 0 && (
+                <div className="error">
+                  <strong>Incoherencias: la Clase BIE queda retenida hasta corregirlas</strong>
+                  <ul>{data.issues.map((m, i) => <li key={i}>{m}</li>)}</ul>
+                </div>
+              )}
 
               {docFor && (
                 <div className="card">

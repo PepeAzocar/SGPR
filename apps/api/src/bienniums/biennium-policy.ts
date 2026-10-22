@@ -34,3 +34,34 @@ export async function bienniumPlan(db: Db, employeeId: string) {
   const policy = await resolvePolicy(db, regimeId);
   return { segments: bienniumSegments(periods, policy), policy };
 }
+
+/**
+ * BIE-005 — Test de consistencia de la experiencia (común a la integración automática y
+ * manual): solo se transfiere a BIE experiencia reconocida, consistente y aprobada.
+ *  - Fechas incoherentes de contratos o antecedentes (término anterior al inicio).
+ *  - Antecedente con término futuro o inicio anterior al nacimiento del colaborador.
+ *  - Antecedente aprobado sin documento de respaldo revisado ni decisión registrada.
+ * Una incoherencia retiene la Clase BIE del colaborador (la experiencia anterior integrada
+ * se conserva) hasta corregirla en el Control de Bienios.
+ */
+export async function bienniumIssues(db: Db, employeeId: string, today = day(new Date())): Promise<string[]> {
+  const [emp, { contracts, records }] = await Promise.all([
+    db.employee.findUnique({ where: { id: employeeId }, select: { birthDate: true } }),
+    servicePeriods(db, employeeId),
+  ]);
+  const issues: string[] = [];
+  const birth = emp?.birthDate ? day(emp.birthDate) : null;
+  for (const c of contracts) {
+    if (c.endDate && day(c.endDate) < day(c.startDate)) issues.push(`Experiencia incoherente: el contrato ${c.contractNumber} termina el ${day(c.endDate)} antes de comenzar el ${day(c.startDate)}`);
+    if (birth && day(c.startDate) < birth) issues.push(`Experiencia incoherente: el contrato ${c.contractNumber} comienza antes del nacimiento del colaborador`);
+  }
+  const approvals = records.length ? await db.employeeExperienceReview.findMany({ where: { recordId: { in: records.map((r) => r.id) }, action: 'APPROVE', decision: 'APROBADO', documentId: { not: null } }, select: { recordId: true } }) : [];
+  for (const r of records) {
+    const label = `${r.institution.name} [${day(r.startDate)} a ${day(r.endDate)}]`;
+    if (day(r.endDate) < day(r.startDate)) issues.push(`Experiencia incoherente: el antecedente ${label} termina antes de comenzar`);
+    if (day(r.endDate) > today) issues.push(`Experiencia incoherente: el antecedente ${label} termina en una fecha futura`);
+    if (birth && day(r.startDate) < birth) issues.push(`Experiencia incoherente: el antecedente ${label} comienza antes del nacimiento del colaborador`);
+    if (!r.approvalDocumentId || !approvals.some((a) => a.recordId === r.id)) issues.push(`Experiencia sin acreditación: el antecedente ${label} está aprobado sin documento de respaldo revisado ni decisión registrada`);
+  }
+  return issues;
+}

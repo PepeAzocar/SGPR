@@ -1729,8 +1729,11 @@ model EmployeeExperienceRecord {
   endDate          DateTime
   /// Duración en días calendario (desde y hasta inclusive).
   days             Int
-  /// REGISTERED | CERTIFIED | APPROVED
+  /// REGISTERED | CERTIFIED | APPROVED | REJECTED
   status           String                       @default("REGISTERED") @db.VarChar(20)
+  /// BIE-005: documento revisado y motivo de la aprobación administrativa.
+  approvalDocumentId String?
+  approvalReason   String?                      @db.VarChar(500)
   certifiedBy      String?                      @db.VarChar(150)
   certifiedAt      DateTime?
   approvedBy       String?                      @db.VarChar(150)
@@ -1746,7 +1749,9 @@ model EmployeeExperienceRecord {
   updatedAt        DateTime                     @updatedAt
   employee         Employee                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   institution      ApsLaborInstitution          @relation(fields: [institutionId], references: [id], onDelete: Restrict)
-  documents        EmployeeExperienceDocument[]
+  approvalDocument EmployeeExperienceDocument?  @relation("ExperienceApprovalDocument", fields: [approvalDocumentId], references: [id], onDelete: Restrict)
+  reviews          EmployeeExperienceReview[]
+  documents        EmployeeExperienceDocument[] @relation("ExperienceDocuments")
 
   @@index([employeeId])
 }
@@ -1763,7 +1768,29 @@ model EmployeeExperienceDocument {
   reference    String?                  @db.VarChar(500)
   createdBy    String?                  @db.VarChar(150)
   createdAt    DateTime                 @default(now())
-  record       EmployeeExperienceRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  record       EmployeeExperienceRecord @relation("ExperienceDocuments", fields: [recordId], references: [id], onDelete: Restrict)
+  approvals    EmployeeExperienceRecord[] @relation("ExperienceApprovalDocument")
+  reviews      EmployeeExperienceReview[]
+}
+
+/// BIE-005: bitácora append-only de la acreditación administrativa de experiencia.
+model EmployeeExperienceReview {
+  id            String                      @id @default(cuid())
+  recordId      String
+  /// REGISTER | CORRECT | DOCUMENT | CERTIFY | APPROVE | REJECT | ANNUL
+  action        String                      @db.VarChar(20)
+  /// APROBADO | RECHAZADO
+  decision      String?                     @db.VarChar(20)
+  reason        String?                     @db.VarChar(500)
+  documentId    String?
+  previousState Json?
+  newState      Json?
+  performedBy   String?                     @db.VarChar(150)
+  performedAt   DateTime                    @default(now())
+  record        EmployeeExperienceRecord    @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  document      EmployeeExperienceDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([recordId, performedAt])
 }
 
 /// Política de bienios (general o por régimen): máximo reconocible y días por bienio.

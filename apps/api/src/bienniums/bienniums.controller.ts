@@ -4,7 +4,7 @@ import { RolesGuard } from '../common/guards/roles.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { BienniumsService } from './bienniums.service.js';
-import { AddExperienceDocumentDto, ApproveExperienceRecordDto, CreateBienniumPolicyDto, CreateExperienceRecordDto, ReasonDto, UpdateBienniumPolicyDto, UpdateExperienceRecordDto } from './dto/experience.dto.js';
+import { AddExperienceDocumentDto, ApproveExperienceRecordDto, CertifyExperienceRecordDto, CreateBienniumPolicyDto, CreateExperienceRecordDto, ReasonDto, RejectExperienceRecordDto, UpdateBienniumPolicyDto, UpdateExperienceRecordDto } from './dto/experience.dto.js';
 
 @UseGuards(RolesGuard)
 @Roles('ADMIN', 'RRHH')
@@ -49,14 +49,24 @@ export class BienniumsController {
     return this.service.addDocument(id, dto, user?.email ?? null);
   }
 
+  @Get(':id/history')
+  history(@Param('id') id: string) {
+    return this.service.history(id);
+  }
+
   @Post(':id/certify')
-  certify(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.service.certify(id, user?.email ?? null);
+  certify(@Param('id') id: string, @Body() dto: CertifyExperienceRecordDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.certify(id, dto?.reason, user?.email ?? null);
+  }
+
+  @Post(':id/reject')
+  reject(@Param('id') id: string, @Body() dto: RejectExperienceRecordDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.reject(id, dto, user?.email ?? null);
   }
 
   @Post(':id/approve')
   approve(@Param('id') id: string, @Body() dto: ApproveExperienceRecordDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.service.approve(id, dto.resolutionNumber, user?.email ?? null);
+    return this.service.approve(id, dto, user?.email ?? null);
   }
 
   @Post(':id/delete')

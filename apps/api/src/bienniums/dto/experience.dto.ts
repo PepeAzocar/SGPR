@@ -16,6 +16,8 @@ export class CreateExperienceRecordDto {
 }
 
 export class UpdateExperienceRecordDto {
+  /** BIE-005: motivo de la corrección (queda en la bitácora con el estado anterior). */
+  @IsString() @MinLength(5, { message: 'Indique el motivo de la corrección (mínimo 5 caracteres)' }) @MaxLength(500) reason: string;
   @IsOptional() @IsString() institutionId?: string;
   @IsOptional() @IsString() @MaxLength(150) positionName?: string;
   @IsOptional() @IsDate({ message: 'La fecha «Desde» debe ser una fecha válida (AAAA-MM-DD)' }) @date() startDate?: Date;
@@ -34,12 +36,27 @@ export class AddExperienceDocumentDto {
   @IsOptional() @IsString() @MaxLength(500) reference?: string;
 }
 
+/**
+ * BIE-005: decisión administrativa del operador responsable de la acreditación (no le
+ * atribuye calidad de ministro de fe): documento revisado, decisión y motivo.
+ */
 export class ApproveExperienceRecordDto {
+  @IsString({ message: 'Indique el documento de respaldo revisado' }) documentId: string;
+  @IsString() @MinLength(5, { message: 'Indique el motivo de la aprobación (mínimo 5 caracteres)' }) @MaxLength(500) reason: string;
   @IsOptional() @IsString() @MaxLength(60) resolutionNumber?: string;
+}
+
+export class CertifyExperienceRecordDto {
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
 
 export class ReasonDto {
   @IsString() @MinLength(5, { message: 'Indique el motivo (mínimo 5 caracteres)' }) @MaxLength(300) reason: string;
+}
+
+export class RejectExperienceRecordDto {
+  @IsOptional() @IsString() documentId?: string;
+  @IsString() @MinLength(5, { message: 'Indique el motivo del rechazo (mínimo 5 caracteres)' }) @MaxLength(500) reason: string;
 }
 
 export class UpdateBienniumPolicyDto {
