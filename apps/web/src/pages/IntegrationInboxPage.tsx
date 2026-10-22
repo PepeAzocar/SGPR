@@ -118,6 +118,8 @@ const SOURCE_LABEL: Record<string, string> = {
   POSITION: 'Posición',
   MANUAL_RECONCILE: 'Conciliación administrativa',
   EXCEPTION_RECHECK: 'Reevaluación de incidencia',
+  LEAVE: 'Licencia médica',
+  SUPPLEMENTAL: 'Antecedente complementario',
 };
 
 /** Resultado del test de consistencia por evento (mismo servicio en automático y «Procesar ahora»). */

@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
+import type { Leave, Prisma } from '../generated/prisma/client.js';
 import { CreateLeafDto } from './dto/create-leaf.dto.js';
 import { UpdateLeafDto } from './dto/update-leaf.dto.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -9,9 +11,38 @@ type Decision = 'APPROVED' | 'REJECTED';
 
 @Injectable()
 export class LeavesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private outbox: IntegrationOutboxService,
+  ) {}
 
-  create(dto: CreateLeafDto) { return this.prisma.leave.create({ data: dto }); }
+  /**
+   * CD-001: las licencias médicas alimentan la Clase de Datos LIC. Todo cambio de una
+   * licencia médica (antes o después del cambio) genera su evento de integración.
+   */
+  private emit(tx: Prisma.TransactionClient, row: Leave, operation: 'CREATE' | 'UPDATE' | 'DELETE', before?: Leave) {
+    if (row.type !== 'SICK_LEAVE' && before?.type !== 'SICK_LEAVE') return Promise.resolve(0);
+    const from = before && before.startDate < row.startDate ? before.startDate : row.startDate;
+    const to = before && before.endDate > row.endDate ? before.endDate : row.endDate;
+    return this.outbox.record(tx, { aggregateId: row.employeeId, sourceType: 'LEAVE', sourceTable: 'Leave', sourceId: row.id, operation, effectiveFrom: from, effectiveTo: to, version: row.updatedAt, payload: { status: row.status } });
+  }
+
+  private write(id: string, data: Prisma.LeaveUpdateInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.leave.findUniqueOrThrow({ where: { id } });
+      const after = await tx.leave.update({ where: { id }, data });
+      await this.emit(tx, after, 'UPDATE', before);
+      return after;
+    });
+  }
+
+  create(dto: CreateLeafDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.leave.create({ data: dto });
+      await this.emit(tx, created, 'CREATE');
+      return created;
+    });
+  }
 
   findAll() { return this.prisma.leave.findMany({ include: { employee: true }, orderBy: { startDate: 'desc' } }); }
 
@@ -71,7 +102,7 @@ export class LeavesService {
     `;
     if (prior.length) throw new BadRequestException('La jefatura ya resolvió esta solicitud');
     await this.audit(id, 'MANAGER', status, user, comment);
-    if (status === 'REJECTED') return this.prisma.leave.update({ where: { id }, data: { status: 'REJECTED' } });
+    if (status === 'REJECTED') return this.write(id, { status: 'REJECTED' });
     return this.findOne(id);
   }
 
@@ -87,7 +118,7 @@ export class LeavesService {
       if (managerDecision[0].decision !== 'APPROVED') throw new BadRequestException('La solicitud fue rechazada por la jefatura');
     }
     await this.audit(id, 'HR', status, user, comment);
-    return this.prisma.leave.update({ where: { id }, data: { status } });
+    return this.write(id, { status });
   }
 
   async reviewHistory(id: string) {
@@ -99,6 +130,13 @@ export class LeavesService {
     `;
   }
 
-  async update(id: string, dto: UpdateLeafDto) { await this.findOne(id); return this.prisma.leave.update({ where: { id }, data: dto }); }
-  async remove(id: string) { await this.findOne(id); return this.prisma.leave.delete({ where: { id } }); }
+  async update(id: string, dto: UpdateLeafDto) { await this.findOne(id); return this.write(id, dto); }
+  async remove(id: string) {
+    await this.findOne(id);
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.leave.findUniqueOrThrow({ where: { id } });
+      await this.emit(tx, before, 'DELETE');
+      return tx.leave.delete({ where: { id } });
+    });
+  }
 }

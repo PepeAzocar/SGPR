@@ -13,6 +13,7 @@ import { DepartmentsModule } from './departments/departments.module.js';
 import { PositionsModule } from './positions/positions.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { LeavesModule } from './leaves/leaves.module.js';
+import { HrSupplementalModule } from './hr-supplemental/hr-supplemental.module.js';
 import { PayrollPeriodsModule } from './payroll-periods/payroll-periods.module.js';
 import { PayrollConceptsModule } from './payroll-concepts/payroll-concepts.module.js';
 import { PayrollResultsModule } from './payroll-results/payroll-results.module.js';
@@ -76,6 +77,7 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     PositionsModule,
     ContractsModule,
     LeavesModule,
+    HrSupplementalModule,
     PayrollPeriodsModule,
     PayrollConceptsModule,
     PayrollResultsModule,

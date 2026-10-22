@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PayrollEngineService } from '../payroll-engine/payroll-engine.service.js';
 import { displayValue } from './payroll-receipt.js';
+import { referenceNames } from '../payroll-data/reference-names.js';
 import { fmt, LEGAL_DEDUCTION_CODES, lineOperation, reconcile, ROUNDING_RULE, type CheckItem } from './payroll-audit.js';
 import { PayrollResultsService } from './payroll-results.service.js';
 
@@ -36,29 +37,6 @@ export class PayrollAuditService {
     private readonly engine: PayrollEngineService,
     private readonly results: PayrollResultsService,
   ) {}
-
-  /** Nombres legibles de los registros referidos por las Clases de Datos (datos bancarios enmascarados). */
-  private async referenceNames(refs: Array<{ entity: string; id: string }>) {
-    const ids = (e: string) => [...new Set(refs.filter((r) => r.entity === e).map((r) => r.id))];
-    const out = new Map<string, string>();
-    const put = (e: string, rows: Array<{ id: string; label: string }>) => rows.forEach((r) => out.set(`${e}|${r.id}`, r.label));
-    const named = async (e: string, q: (i: string[]) => Promise<Array<{ id: string; name: string }>>) => { const i = ids(e); if (i.length) put(e, (await q(i)).map((r) => ({ id: r.id, label: r.name }))); };
-    const w = (i: string[]) => ({ where: { id: { in: i } }, select: { id: true, name: true } });
-    await Promise.all([
-      named('AfpEntity', (i) => this.prisma.afpEntity.findMany(w(i))),
-      named('HealthInstitution', (i) => this.prisma.healthInstitution.findMany(w(i))),
-      named('ContractType', (i) => this.prisma.contractType.findMany(w(i))),
-      named('StaffCategory', (i) => this.prisma.staffCategory.findMany(w(i))),
-      named('LegalEntity', (i) => this.prisma.legalEntity.findMany(w(i))),
-      named('LaborRegime', (i) => this.prisma.laborRegime.findMany(w(i))),
-      named('CostCenter', (i) => this.prisma.costCenter.findMany(w(i))),
-      named('Department', (i) => this.prisma.department.findMany(w(i))),
-      (async () => { const i = ids('Position'); if (i.length) put('Position', (await this.prisma.position.findMany({ where: { id: { in: i } }, select: { id: true, title: true } })).map((p) => ({ id: p.id, label: p.title }))); })(),
-      (async () => { const i = ids('EmployeeBankAccount'); if (i.length) put('EmployeeBankAccount', (await this.prisma.employeeBankAccount.findMany({ where: { id: { in: i } }, select: { id: true, accountNumber: true } })).map((b) => ({ id: b.id, label: `Cuenta ••••${b.accountNumber.slice(-4)}` }))); })(),
-      (async () => { const i = ids('EmployeePensionSaving'); if (i.length) put('EmployeePensionSaving', (await this.prisma.employeePensionSaving.findMany({ where: { id: { in: i } }, select: { id: true, productType: true, taxRegime: true } })).map((p) => ({ id: p.id, label: `${p.productType}${p.taxRegime ? ` régimen ${p.taxRegime}` : ''}` }))); })(),
-    ]);
-    return out;
-  }
 
   async audit(id: string) {
     const r = await this.prisma.payrollResult.findUnique({
@@ -122,7 +100,7 @@ export class PayrollAuditService {
     // Antecedentes de Clases de Datos referidos.
     const recordIds = [...new Set(r.details.flatMap((d) => d.dataRecordIds))];
     const records = recordIds.length ? await this.prisma.payrollDataRecord.findMany({ where: { id: { in: recordIds } }, include: { dataItem: { select: { code: true, name: true, classId: true, referenceEntity: true } } } }) : [];
-    const refNames = await this.referenceNames(records.filter((x) => x.refId && x.dataItem.referenceEntity).map((x) => ({ entity: x.dataItem.referenceEntity!, id: x.refId! })));
+    const refNames = await referenceNames(this.prisma, records.filter((x) => x.refId && x.dataItem.referenceEntity).map((x) => ({ entity: x.dataItem.referenceEntity!, id: x.refId! })));
     const classes = await this.prisma.payrollDataClass.findMany({ select: { id: true, code: true, name: true } });
     const items = await this.prisma.payrollDataItem.findMany({ where: { code: { in: [...new Set(r.details.map((d) => d.dataItemCode).filter((x): x is string => !!x))] } }, select: { code: true, name: true, classId: true } });
     const recById = new Map(records.map((x) => [x.id, x]));

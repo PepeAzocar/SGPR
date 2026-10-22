@@ -10,6 +10,7 @@ import {
   ORIGIN_OF_TIME,
   rowSegment,
   valueOn,
+  type DataValue,
   type Day,
   type PlannedSegment,
   type Provenance,
@@ -21,6 +22,18 @@ type Db = Prisma.TransactionClient;
 const prov = (origin: Provenance['origin'], sourceTable: string, sourceId: string): Provenance => ({
   origin, sourceTable, sourceId, sourceEventType: null, sourceEventId: null,
 });
+
+/**
+ * CD-001: valor de un antecedente complementario según el tipo del elemento (sin valor,
+ * no se planifica: el test de consistencia lo informa al faltar la información).
+ */
+function supplementalValue(valueType: string, r: { numericValue: Prisma.Decimal | null; textValue: string | null; dateValue: Date | null; boolValue: boolean | null }): DataValue | null {
+  if (valueType === 'DECIMAL' || valueType === 'INTEGER') { const n = r.numericValue !== null ? canonicalNumber(r.numericValue.toString()) : null; return n !== null ? { kind: 'numeric', value: n } : null; }
+  if (valueType === 'TEXT') return r.textValue?.trim() ? { kind: 'text', value: r.textValue.trim() } : null;
+  if (valueType === 'DATE') return r.dateValue ? { kind: 'date', value: dayOf(r.dateValue) } : null;
+  if (valueType === 'BOOLEAN') return r.boolValue !== null ? { kind: 'bool', value: r.boolValue } : null;
+  return null;
+}
 
 /** Estados de afiliación que constituyen historia aplicable (PENDING aún no rige). */
 const AFFILIATION_STATUSES = ['ACTIVE', 'FINISHED'] as const;
@@ -154,6 +167,20 @@ export class PayrollDataSourcesService {
     if (employee.rut?.trim()) {
       segs.push(...rowSegment('TRI.RUT', subject, ORIGIN_OF_TIME, null, { kind: 'text', value: employee.rut.trim() }, prov('EMPLOYEE', 'Employee', employee.id)));
     }
+    // CD-001: licencias médicas aprobadas (módulo de Licencias), una instancia por licencia.
+    const leaves = await db.leave.findMany({ where: { employeeId, type: 'SICK_LEAVE', status: 'APPROVED' } });
+    for (const l of leaves) {
+      segs.push(...rowSegment('LIC.LICENCIA_MEDICA', { ...subject, instanceKey: l.id }, dayOf(l.startDate), dayOf(l.endDate), { kind: 'numeric', value: String(l.days) }, prov('LEAVE', 'Leave', l.id)));
+    }
+    // CD-001: antecedentes complementarios vigentes (no anulados) del colaborador y de sus contratos.
+    const supplemental = await db.hrSupplementalRecord.findMany({ where: { employeeId, status: 'ACTIVE' }, include: { dataItem: true } });
+    for (const r of supplemental) {
+      const item = r.dataItem;
+      const subj: Subject = item.scope === 'CONTRACT'
+        ? { employeeId, contractId: r.contractId, legalEntityId: null, instanceKey: item.multiInstance ? r.instanceKey : null }
+        : { ...subject, instanceKey: item.multiInstance ? r.instanceKey : null };
+      segs.push(...rowSegment(item.code, subj, dayOf(r.validFrom), r.validTo ? dayOf(r.validTo) : null, supplementalValue(item.valueType, r), prov('SUPPLEMENTAL', 'HrSupplementalRecord', r.id)));
+    }
     return segs;
   }
 
@@ -165,10 +192,18 @@ export class PayrollDataSourcesService {
     const from = dayOf(le.effectiveFrom);
     const to = le.effectiveTo ? dayOf(le.effectiveTo) : null;
     const p = prov('LEGAL_ENTITY', 'LegalEntity', le.id);
-    return [
+    const segs = [
       ...rowSegment('EMP.RUT', subject, from, to, le.rut?.trim() ? { kind: 'text', value: le.rut.trim() } : null, p),
       ...rowSegment('EMP.RAZON_SOCIAL', subject, from, to, le.legalName?.trim() ? { kind: 'text', value: le.legalName.trim() } : null, p),
     ];
+    // CD-001: indicadores institucionales y otros antecedentes colectivos; la instancia es el
+    // centro de costo o establecimiento al que se refieren.
+    const collective = await db.hrSupplementalRecord.findMany({ where: { legalEntityId, employeeId: null, status: 'ACTIVE' }, include: { dataItem: true } });
+    for (const r of collective) {
+      const instanceKey = r.dataItem.multiInstance ? (r.costCenterId ?? r.instanceKey) : null;
+      segs.push(...rowSegment(r.dataItem.code, { ...subject, instanceKey }, dayOf(r.validFrom), r.validTo ? dayOf(r.validTo) : null, supplementalValue(r.dataItem.valueType, r), prov('SUPPLEMENTAL', 'HrSupplementalRecord', r.id)));
+    }
+    return segs;
   }
 
   /**

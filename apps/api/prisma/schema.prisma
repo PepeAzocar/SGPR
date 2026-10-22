@@ -56,6 +56,7 @@ model LegalEntity {
   costCenters                    CostCenter[]
   payrollFormulas                PayrollFormula[]
   overtimeValuationRules         OvertimeValuationRule[]
+  hrSupplementalRecords          HrSupplementalRecord[]
 }
 
 model BusinessUnit {
@@ -97,28 +98,29 @@ model Division {
 }
 
 model CostCenter {
-  id                String          @id @default(cuid())
-  code              String          @unique @db.VarChar(50)
-  name              String          @db.VarChar(150)
-  description       String?         @db.VarChar(500)
-  effectiveFrom     DateTime
-  effectiveTo       DateTime?
-  status            OrgUnitStatus   @default(ACTIVE)
-  legalEntityId     String?
-  parentId          String?
-  managerEmployeeId String?
-  createdBy         String?         @db.VarChar(150)
-  updatedBy         String?         @db.VarChar(150)
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  legalEntity       LegalEntity?    @relation(fields: [legalEntityId], references: [id])
-  manager           Employee?       @relation("CostCenterManager", fields: [managerEmployeeId], references: [id])
-  parent            CostCenter?     @relation("CostCenterToParent", fields: [parentId], references: [id])
-  children          CostCenter[]    @relation("CostCenterToParent")
-  departments       Department[]
-  positions         Position[]
-  contracts         Contract[]
-  contractAnnexes   ContractAnnex[]
+  id                    String                 @id @default(cuid())
+  code                  String                 @unique @db.VarChar(50)
+  name                  String                 @db.VarChar(150)
+  description           String?                @db.VarChar(500)
+  effectiveFrom         DateTime
+  effectiveTo           DateTime?
+  status                OrgUnitStatus          @default(ACTIVE)
+  legalEntityId         String?
+  parentId              String?
+  managerEmployeeId     String?
+  createdBy             String?                @db.VarChar(150)
+  updatedBy             String?                @db.VarChar(150)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  legalEntity           LegalEntity?           @relation(fields: [legalEntityId], references: [id])
+  manager               Employee?              @relation("CostCenterManager", fields: [managerEmployeeId], references: [id])
+  parent                CostCenter?            @relation("CostCenterToParent", fields: [parentId], references: [id])
+  children              CostCenter[]           @relation("CostCenterToParent")
+  departments           Department[]
+  positions             Position[]
+  contracts             Contract[]
+  contractAnnexes       ContractAnnex[]
+  hrSupplementalRecords HrSupplementalRecord[]
 }
 
 model Cargo {
@@ -302,6 +304,7 @@ model Employee {
   user                             User?
   addresses                        EmployeeAddress[]
   phones                           EmployeePhone[]
+  hrSupplementalRecords            HrSupplementalRecord[]
 }
 
 // ---------------------------------------------------------------------------
@@ -496,6 +499,7 @@ model Contract {
   employeeEvents         EmployeeEvent[]
   payrollDataRecords     PayrollDataRecord[]
   payrollResultContracts PayrollResultContract[]
+  hrSupplementalRecords  HrSupplementalRecord[]
 
   @@unique([legalEntityId, contractNumber])
 }
@@ -928,6 +932,8 @@ model PayrollDataClass {
   code      String            @unique @db.VarChar(10)
   name      String            @db.VarChar(150)
   nature    String            @db.VarChar(300)
+  /// CD-001: módulo de Gestión de Personas que alimenta la clase (para el mantenedor).
+  source    String?           @db.VarChar(300)
   sortOrder Int               @default(0)
   isActive  Boolean           @default(true)
   createdAt DateTime          @default(now())
@@ -938,32 +944,72 @@ model PayrollDataClass {
 /// Elemento de una Clase de Datos: qué antecedente es, su tipo, alcance, dónde se
 /// almacena (estructura común o tabla especializada) y sus reglas de validación.
 model PayrollDataItem {
-  id              String               @id @default(cuid())
-  code            String               @unique @db.VarChar(40)
-  classId         String
-  name            String               @db.VarChar(200)
-  description     String?              @db.VarChar(500)
-  valueType       PayrollDataValueType
-  scope           PayrollDataScope
-  storage         PayrollDataStorage
+  id                  String                 @id @default(cuid())
+  code                String                 @unique @db.VarChar(40)
+  classId             String
+  name                String                 @db.VarChar(200)
+  description         String?                @db.VarChar(500)
+  valueType           PayrollDataValueType
+  scope               PayrollDataScope
+  storage             PayrollDataStorage
   /// Naturaleza del antecedente (ATRIBUTO, HABER, DESCUENTO, AFILIACION, ...).
-  nature          String               @db.VarChar(40)
+  nature              String                 @db.VarChar(40)
   /// Para REFERENCE: entidad referida. Para SPECIALIZED: tabla especializada de origen.
-  referenceEntity String?              @db.VarChar(60)
-  required        Boolean              @default(false)
-  minValue        Decimal?             @db.Decimal(18, 6)
-  maxValue        Decimal?             @db.Decimal(18, 6)
-  maxLength       Int?
-  allowedValues   String[]             @default([])
+  referenceEntity     String?                @db.VarChar(60)
+  required            Boolean                @default(false)
+  minValue            Decimal?               @db.Decimal(18, 6)
+  maxValue            Decimal?               @db.Decimal(18, 6)
+  maxLength           Int?
+  allowedValues       String[]               @default([])
   /// B5: admite varias instancias simultáneas del mismo sujeto (instanceKey), p. ej. productos APV.
-  multiInstance   Boolean              @default(false)
-  effectiveFrom   DateTime
-  effectiveTo     DateTime?
-  isActive        Boolean              @default(true)
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
-  dataClass       PayrollDataClass     @relation(fields: [classId], references: [id], onDelete: Restrict)
-  records         PayrollDataRecord[]
+  multiInstance       Boolean                @default(false)
+  effectiveFrom       DateTime
+  effectiveTo         DateTime?
+  isActive            Boolean                @default(true)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  dataClass           PayrollDataClass       @relation(fields: [classId], references: [id], onDelete: Restrict)
+  records             PayrollDataRecord[]
+  supplementalRecords HrSupplementalRecord[]
+}
+
+/// CD-001: antecedentes complementarios registrados en Gestión de Personas (bienios,
+/// descuentos de terceros y de la empresa, asistencia, asignación familiar, capacitación e
+/// indicadores institucionales). Tabla operativa de RR.HH.: Nómina los recibe solo a
+/// través del Servicio de Integración, como registros de Clases de Datos.
+model HrSupplementalRecord {
+  id            String          @id @default(cuid())
+  dataItemId    String
+  employeeId    String?
+  contractId    String?
+  legalEntityId String?
+  /// Indicadores colectivos: centro de costo o establecimiento (instancia del antecedente).
+  costCenterId  String?
+  instanceKey   String?         @db.VarChar(191)
+  validFrom     DateTime
+  validTo       DateTime?
+  numericValue  Decimal?        @db.Decimal(18, 6)
+  textValue     String?         @db.VarChar(300)
+  dateValue     DateTime?
+  boolValue     Boolean?
+  /// ACTIVE | CANCELLED (una anulación conserva el registro).
+  status        String          @default("ACTIVE") @db.VarChar(20)
+  document      String?         @db.VarChar(300)
+  notes         String?         @db.VarChar(500)
+  createdBy     String?         @db.VarChar(150)
+  cancelledAt   DateTime?
+  cancelledBy   String?         @db.VarChar(150)
+  cancelReason  String?         @db.VarChar(300)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  dataItem      PayrollDataItem @relation(fields: [dataItemId], references: [id], onDelete: Restrict)
+  employee      Employee?       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  contract      Contract?       @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  legalEntity   LegalEntity?    @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  costCenter    CostCenter?     @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, dataItemId])
+  @@index([legalEntityId, dataItemId])
 }
 
 /// Antecedente de Nómina con vigencia (estructura común). Bitemporal: vigencia
@@ -1235,6 +1281,8 @@ model PayrollConcept {
   type               ConceptType
   category           ConceptCategory
   isSystem           Boolean                       @default(false)
+  /// CD-001: Clase de Datos relacionada (código), p. ej. ASI para un bono de asistencia.
+  dataClassCode      String?                       @db.VarChar(10)
   description        String?                       @db.VarChar(300)
   isActive           Boolean                       @default(true)
   inputMode          PayrollConceptInputMode       @default(NONE)
@@ -2926,6 +2974,8 @@ enum PayrollDataOrigin {
   LEGAL_ENTITY
   MANUAL
   PENSION_SAVING
+  LEAVE
+  SUPPLEMENTAL
 }
 
 enum PayrollProcessType {

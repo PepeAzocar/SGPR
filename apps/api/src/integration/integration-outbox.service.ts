@@ -17,7 +17,9 @@ export type IntegrationSourceType =
   | 'LEGAL_ENTITY'
   | 'POSITION'
   | 'MANUAL_RECONCILE'
-  | 'EXCEPTION_RECHECK';
+  | 'EXCEPTION_RECHECK'
+  | 'LEAVE'
+  | 'SUPPLEMENTAL';
 
 export interface OutboxEntry {
   aggregateType?: DataAggregateType;

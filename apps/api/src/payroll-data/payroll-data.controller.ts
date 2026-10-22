@@ -1,3 +1,4 @@
+import { PayrollDataCatalogService } from './payroll-data-catalog.service.js';
 import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { IsBoolean, IsDateString, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator.js';
@@ -37,7 +38,22 @@ export class PayrollDataController {
     private readonly loader: PayrollDataLoaderService,
     private readonly reader: DataClassReader,
     private readonly outbox: IntegrationOutboxService,
+    private readonly catalogService: PayrollDataCatalogService,
   ) {}
+
+  /** CD-001: catálogo legible del repositorio de Clases de Datos (clases, elementos, conceptos asociados). */
+  @Roles('ADMIN', 'RRHH')
+  @Get('catalog')
+  catalog() {
+    return this.catalogService.catalog();
+  }
+
+  /** CD-001: registros integrados (legibles) de un colaborador o colectivos de un empleador. */
+  @Roles('ADMIN', 'RRHH')
+  @Get('integrated-records')
+  integratedRecords(@Query('employeeId') employeeId?: string, @Query('legalEntityId') legalEntityId?: string, @Query('history') history?: string) {
+    return this.catalogService.records({ employeeId, legalEntityId, includeHistory: history === 'true' });
+  }
 
   /** Catálogo de Clases de Datos con sus elementos y reglas. */
   @Roles('ADMIN', 'RRHH')

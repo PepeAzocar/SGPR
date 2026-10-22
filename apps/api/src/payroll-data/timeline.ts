@@ -27,7 +27,9 @@ export type DataOrigin =
   | 'EMPLOYEE'
   | 'LEGAL_ENTITY'
   | 'MANUAL'
-  | 'PENSION_SAVING';
+  | 'PENSION_SAVING'
+  | 'LEAVE'
+  | 'SUPPLEMENTAL';
 
 export interface Provenance {
   origin: DataOrigin;
