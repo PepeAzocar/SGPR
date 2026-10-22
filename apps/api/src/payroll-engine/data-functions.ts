@@ -133,8 +133,10 @@ const overlapDays = (r: SnapshotRecord, from: Day, to: Day) => {
 /**
  * Implementación de las funciones sobre una instantánea. `trace` recibe cada llamada con
  * su resultado (o NO VERIFICABLE y el motivo) y los registros consultados.
+ * `focus.contractId` (BIE-004): contrato evaluado por el motor; las funciones propias de un
+ * contrato (régimen, sueldo base, factor de bienios) lo usan en lugar del contrato principal.
  */
-export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]): Record<string, ExternalFunction> {
+export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[], focus: { contractId?: string | null } = {}): Record<string, ExternalFunction> {
   const of = (code: string) => snap.records.filter((r) => r.itemCode === code);
   const byContract = (code: string, contractId: string | null) => of(code).filter((r) => r.contractId === contractId);
   const contracts = () => [...new Set(of('CTR.FECHA_INICIO').map((r) => r.contractId!))];
@@ -171,6 +173,13 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
     startRecs(cids, used);
     if (!cids.length) throw nv(code, `sin contrato vigente al ${d} en Clases de Datos`);
     return cids[0];
+  };
+  /** Contrato de la consulta: el evaluado (si está vigente a la fecha) o el principal. */
+  const contractAt = (d: Day, code: string, used: SnapshotRecord[]) => {
+    if (!focus.contractId) return primaryAt(d, code, used);
+    startRecs([focus.contractId], used);
+    if (!vigentAt(d).includes(focus.contractId)) throw nv(code, `el contrato evaluado no está vigente al ${d} en Clases de Datos`);
+    return focus.contractId;
   };
   const contractValueAt = (item: string, cid: string, d: Day, code: string, used: SnapshotRecord[]) => {
     const r = byContract(item, cid).find((x) => covers(x, d));
@@ -211,7 +220,7 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
     }),
     REGIMEN_JURIDICO: wrap('REGIMEN_JURIDICO', ([d], used) => {
       const day = asDay(d, 'REGIMEN_JURIDICO');
-      const r = contractValueAt('CTR.REGIMEN', primaryAt(day, 'REGIMEN_JURIDICO', used), day, 'REGIMEN_JURIDICO', used);
+      const r = contractValueAt('CTR.REGIMEN', contractAt(day, 'REGIMEN_JURIDICO', used), day, 'REGIMEN_JURIDICO', used);
       const code = snap.laborRegimeCodes[String(r.value)];
       if (!code) throw nv('REGIMEN_JURIDICO', 'régimen referido inexistente en el catálogo');
       return code;
@@ -229,7 +238,7 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
     }),
     SUELDO_BASE: wrap('SUELDO_BASE', ([d], used) => {
       const day = asDay(d, 'SUELDO_BASE');
-      return Number(contractValueAt('CTR.SUELDO_BASE', primaryAt(day, 'SUELDO_BASE', used), day, 'SUELDO_BASE', used).value);
+      return Number(contractValueAt('CTR.SUELDO_BASE', contractAt(day, 'SUELDO_BASE', used), day, 'SUELDO_BASE', used).value);
     }),
     DIAS_CONTRATO: wrap('DIAS_CONTRATO', ([p], used) => {
       const [from, to] = periodRange(asPeriod(p, 'DIAS_CONTRATO'));
@@ -261,7 +270,7 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
     }),
     FACTOR_BIENIOS: wrap('FACTOR_BIENIOS', ([d], used, entry) => {
       const day = asDay(d, 'FACTOR_BIENIOS');
-      const reg = contractValueAt('CTR.REGIMEN', primaryAt(day, 'FACTOR_BIENIOS', used), day, 'FACTOR_BIENIOS', used);
+      const reg = contractValueAt('CTR.REGIMEN', contractAt(day, 'FACTOR_BIENIOS', used), day, 'FACTOR_BIENIOS', used);
       const regime = snap.laborRegimeCodes[String(reg.value)];
       if (!regime) throw nv('FACTOR_BIENIOS', 'régimen referido inexistente en el catálogo');
       const b = of('BIE.BIENIOS').find((x) => covers(x, day));

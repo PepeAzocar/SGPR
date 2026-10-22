@@ -19,6 +19,12 @@
  *     Una dependencia se usa por su código (calculado) o por CODIGO_TEORICO (teórico):
  *     una fórmula proporcional debe usar los teóricos para no proporcionar dos veces.
  *
+ * Cada concepto se evalúa POR CONTRATO (BIE-004): con contratos simultáneos en estamentos
+ * distintos, cobertura, condiciones, sueldo base y días son los de cada contrato.
+ *
+ * Sin motor legal del régimen (p. ej. Ley 19.464), solo en simulación, el paso se ejecuta
+ * aislado (prepareStandalone): evalúa los conceptos sin generar liquidación pagable.
+ *
  * Los conceptos legales (del sistema) los calculan solo los algoritmos CT: una fórmula
  * sobre ellos no se aplica ni se puede activar. La evaluación completa (condiciones,
  * antecedentes consultados, variables y operación) queda en la traza del motor.
@@ -29,7 +35,9 @@ import { Dec, num, ref, type Decimal } from '../payroll-run/calculation-types.js
 import { SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
 import { evaluateFormula, extractVariables, FormulaError, NotVerifiableError, type TableRow } from '../payroll-formulas/formula-engine.js';
 import type { PayrollAlgorithm } from './algorithm.js';
-import { COMMERCIAL_MONTH_DAYS, peso } from './ct-rules.js';
+import { COMMERCIAL_MONTH_DAYS, commercialDays, peso } from './ct-rules.js';
+import type { EngineState } from './algorithm.js';
+import type { CalcContext } from '../payroll-run/calculation-types.js';
 import { bindDataFunctions, temporalValues, type DataSnapshot, type FunctionCallTrace } from './data-functions.js';
 import { loadDataSnapshot } from './data-functions.service.js';
 
@@ -63,6 +71,8 @@ export interface ConceptEvaluation {
   /** BIE-003: monto teórico (fórmula) y proporcionalidad aplicada por el motor. */
   theoretical?: string | null; proportionality?: string | null;
   contractId: string | null; costCenterId: string | null; fundingSource: string | null;
+  /** BIE-004: estamento del contrato evaluado. */
+  staffCategoryId?: string | null;
 }
 
 const dayStart = (d: string) => new Date(`${d}T00:00:00.000Z`);
@@ -118,6 +128,29 @@ function dependencyOrder<T extends { concept: { code: string }; dependsOn: strin
   return { ordered: ordered.filter((f) => !cyclic.has(f)), cyclic: [...cyclic] };
 }
 
+/**
+ * Simulación sin motor legal del régimen: antecedentes mínimos de los contratos (desde Clases
+ * de Datos) y días según la vigencia del contrato en el período (mes comercial). No considera
+ * ausencias ni licencias, que corresponden al motor legal del régimen (pendiente).
+ */
+export function prepareStandalone(ctx: CalcContext, state: EngineState) {
+  const contracts = [...ctx.contracts].sort((a, b) => (a.from === b.from ? (a.contractId < b.contractId ? -1 : 1) : a.from < b.from ? -1 : 1));
+  let max = 0;
+  for (const c of contracts) {
+    state.contracts.push({
+      contractId: c.contractId, isPrimary: c === contracts[0], staffCategoryId: ref(c.values, 'CTR.ESTAMENTO'), costCenterId: ref(c.values, 'CTR.CENTRO_COSTO'),
+      departmentId: ref(c.values, 'CTR.AREA'), positionId: ref(c.values, 'CTR.POSICION'), contractTypeId: ref(c.values, 'CTR.CALIDAD'),
+      baseSalary: num(c.values, 'CTR.SUELDO_BASE') ?? new Dec(0), weeklyHours: num(c.values, 'CTR.JORNADA_SEMANAL'), from: c.from, to: c.to,
+    });
+    const days = Math.min(COMMERCIAL_MONTH_DAYS, commercialDays(c.from > ctx.period.start ? c.from : ctx.period.start, c.to < ctx.period.end ? c.to : ctx.period.end));
+    state.values.set(`DIAS:${c.contractId}`, new Dec(days));
+    max = Math.max(max, days);
+  }
+  state.values.set('DIAS_TRABAJADOS', new Dec(max));
+  state.info.set('EARNING_CODES', 'SUELDO_BASE');
+  state.notes.push('Simulación de concepto sin motor legal del régimen: no genera liquidación; días según la vigencia del contrato (sin ausencias ni licencias)');
+}
+
 export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataClassReader }): PayrollAlgorithm {
   return {
     code: FORMULA_ALGORITHM, version: 2, regimes: ['CODIGO_TRABAJO'], dependsOn: ['CT-01'], kind: 'CONFIGURABLE',
@@ -150,16 +183,6 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
       }
       if (!byConcept.size) return;
 
-      const primary = state.contracts.find((c) => c.isPrimary)!;
-      const primaryValues = ctx.contracts.find((c) => c.contractId === primary.contractId)!.values;
-      const baseLines = state.lines.filter((l) => l.conceptCode === 'SUELDO_BASE');
-      const engine: Record<string, { value: Decimal; records: string[] }> = {
-        SUELDO_BASE: { value: num(primaryValues, 'CTR.SUELDO_BASE') ?? new Dec(0), records: primaryValues['CTR.SUELDO_BASE'] ? [primaryValues['CTR.SUELDO_BASE']!.recordId] : [] },
-        SUELDO_DEVENGADO: { value: baseLines.reduce((s, l) => s.plus(l.amount), new Dec(0)), records: baseLines.flatMap((l) => l.dataRecordIds ?? []) },
-        DIAS_MES: { value: new Dec(COMMERCIAL_MONTH_DAYS), records: [] },
-        DIAS_TRABAJADOS: { value: state.values.get('DIAS_TRABAJADOS') ?? new Dec(0), records: baseLines.flatMap((l) => l.dataRecordIds ?? []) },
-        HORAS_SEMANALES: { value: num(primaryValues, 'CTR.JORNADA_SEMANAL') ?? new Dec(0), records: primaryValues['CTR.JORNADA_SEMANAL'] ? [primaryValues['CTR.JORNADA_SEMANAL']!.recordId] : [] },
-      };
       const period = `${ctx.period.year}-${String(ctx.period.month).padStart(2, '0')}`;
       const temporal = temporalValues(period);
 
@@ -183,168 +206,183 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
 
       const { ordered, cyclic } = dependencyOrder([...byConcept.values()]);
       for (const f of cyclic) params.block(`Concepto ${f.concept.code} v${f.version}: dependencia circular entre conceptos; no se calcula`);
-      const computed = new Map<string, Decimal | null>(); // calculado; null: no verificable o bloqueado
-      const theoretical = new Map<string, Decimal | null>(); // teórico (antes de la proporcionalidad)
       const proportionalCodes = new Set([...byConcept.values()].filter((x) => x.proportional).map((x) => x.concept.code));
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
       const evaluations: ConceptEvaluation[] = (state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : []) as ConceptEvaluation[];
 
-      for (const f of ordered) {
-        const c = f.concept;
-        const ev: ConceptEvaluation = {
-          conceptCode: c.code, conceptName: c.name, formulaId: f.id, version: f.version, simulated: f.id === sim, outcome: 'ELEGIBLE', checks: [], formula: f.formulaExpression,
-          variables: {}, calls: [], montoBase: null, raw: null, rounding: f.rounding, amount: null, reason: null, contractId: primary.contractId,
-          costCenterId: ref(primaryValues, 'CTR.CENTRO_COSTO'), fundingSource: c.fundingSource,
+      // Por contrato: el principal primero; cobertura, sueldo y días del contrato evaluado.
+      const multi = state.contracts.length > 1;
+      for (const contract of [...state.contracts].sort((x, y) => Number(y.isPrimary) - Number(x.isPrimary))) {
+        const values = ctx.contracts.find((x) => x.contractId === contract.contractId)!.values;
+        const baseLines = state.lines.filter((l) => l.conceptCode === 'SUELDO_BASE' && l.contractId === contract.contractId);
+        const engine: Record<string, { value: Decimal; records: string[] }> = {
+          SUELDO_BASE: { value: num(values, 'CTR.SUELDO_BASE') ?? new Dec(0), records: values['CTR.SUELDO_BASE'] ? [values['CTR.SUELDO_BASE']!.recordId] : [] },
+          SUELDO_DEVENGADO: { value: baseLines.reduce((s, l) => s.plus(l.amount), new Dec(0)), records: baseLines.flatMap((l) => l.dataRecordIds ?? []) },
+          DIAS_MES: { value: new Dec(COMMERCIAL_MONTH_DAYS), records: [] },
+          DIAS_TRABAJADOS: { value: Dec.min(state.values.get(`DIAS:${contract.contractId}`) ?? state.values.get('DIAS_TRABAJADOS') ?? new Dec(0), COMMERCIAL_MONTH_DAYS), records: baseLines.flatMap((l) => l.dataRecordIds ?? []) },
+          HORAS_SEMANALES: { value: num(values, 'CTR.JORNADA_SEMANAL') ?? new Dec(0), records: values['CTR.JORNADA_SEMANAL'] ? [values['CTR.JORNADA_SEMANAL']!.recordId] : [] },
         };
-        evaluations.push(ev);
-        const finish = (outcome: ConceptEvaluation['outcome'], reason: string | null) => {
-          ev.outcome = outcome; ev.reason = reason;
-          if (outcome !== 'ELEGIBLE') { const v = outcome === 'NO ELEGIBLE' ? new Dec(0) : null; computed.set(c.code, v); theoretical.set(c.code, v); }
-        };
+        const computed = new Map<string, Decimal | null>(); // calculado; null: no verificable o bloqueado
+        const theoretical = new Map<string, Decimal | null>(); // teórico (antes de la proporcionalidad)
 
-        if (state.lines.some((l) => l.conceptCode === c.code && l.origin === 'VARIABLE_MOVEMENT')) {
-          finish('NO ELEGIBLE', 'Existe una imputación aprobada del concepto en el período: prevalece la imputación');
-          continue;
-        }
+        for (const f of ordered) {
+          const c = f.concept;
+          const label = `Concepto ${c.code} v${f.version}${multi ? ` [contrato ${contract.contractId}]` : ''}`;
+          const ev: ConceptEvaluation = {
+            conceptCode: c.code, conceptName: c.name, formulaId: f.id, version: f.version, simulated: f.id === sim, outcome: 'ELEGIBLE', checks: [], formula: f.formulaExpression,
+            variables: {}, calls: [], montoBase: null, raw: null, rounding: f.rounding, amount: null, reason: null, contractId: contract.contractId,
+            costCenterId: ref(values, 'CTR.CENTRO_COSTO'), fundingSource: c.fundingSource, staffCategoryId: contract.staffCategoryId,
+          };
+          evaluations.push(ev);
+          const finish = (outcome: ConceptEvaluation['outcome'], reason: string | null) => {
+            ev.outcome = outcome; ev.reason = reason;
+            if (outcome !== 'ELEGIBLE') { const v = outcome === 'NO ELEGIBLE' ? new Dec(0) : null; computed.set(c.code, v); theoretical.set(c.code, v); }
+          };
 
-        // Etapa 1a: cobertura desde Clases de Datos.
-        const cov = (f.coverage ?? {}) as Record<string, unknown>;
-        for (const [key, label, item] of COVERAGE) {
-          const list = (cov[key] as string[] | undefined) ?? [];
-          if (!list.length) continue;
-          const value = ref(primaryValues, item);
-          ev.checks.push(value === null
-            ? { kind: 'COBERTURA', code: key, label, result: 'NO VERIFICABLE', detail: `Sin ${item} integrado en Clases de Datos al cierre del período` }
-            : { kind: 'COBERTURA', code: key, label, result: list.includes(value) ? 'CUMPLE' : 'NO CUMPLE', detail: list.includes(value) ? `${label} incluido en la cobertura` : `${label} fuera de la cobertura` });
-        }
-        const employees = (cov.employeeIds as string[] | undefined) ?? [];
-        if (employees.length) ev.checks.push({ kind: 'COBERTURA', code: 'employeeIds', label: 'Colaborador', result: employees.includes(ctx.employeeId) ? 'CUMPLE' : 'NO CUMPLE', detail: employees.includes(ctx.employeeId) ? 'Beneficiario individual' : 'No figura entre los beneficiarios individuales' });
-        if (((cov.excludedEmployeeIds as string[] | undefined) ?? []).includes(ctx.employeeId)) {
-          ev.checks.push({ kind: 'COBERTURA', code: 'excludedEmployeeIds', label: 'Exclusión autorizada', result: 'NO CUMPLE', detail: `Excluido: ${String(cov.exclusionReason ?? 'exclusión autorizada')}` });
-        }
-
-        // Variables y funciones disponibles para condiciones y fórmula.
-        const variables: Record<string, number | string> = { ...temporal };
-        const used: string[] = [];
-        const trace: Array<{ code: string; id: string; version: number; scope?: string | null }> = [{ code: `FORMULA:${c.code}`, id: f.id, version: f.version, scope: 'PAYROLL_FORMULA' }];
-        const records: string[] = [];
-        const conditions = [...(f.condition ? [{ code: 'CONDICION', label: 'Condición de la fórmula', expression: f.condition }] : []), ...(((f.conditions ?? []) as Array<{ code: string; label: string; expression: string }>))];
-        const allExpr = [f.formulaExpression, ...conditions.map((x) => x.expression)];
-        const names = [...new Set(allExpr.flatMap((e) => extractVariables(e)))];
-        const missing: string[] = [];
-        let unavailable = false;
-        // Monto base según la reajustabilidad.
-        const adj = f.adjustment as { mode: string; amount: number } | null;
-        if (adj) {
-          let base: Decimal | null = new Dec(adj.amount);
-          if (adj.mode === 'PERCENT_SUELDO') base = engine.SUELDO_BASE.value.times(adj.amount).dividedBy(100);
-          if (adj.mode === 'UF' || adj.mode === 'UTM' || adj.mode === 'IMM') {
-            const code = adj.mode === 'IMM' ? 'IMM_GENERAL' : adj.mode;
-            const v = await params.required(code, adj.mode === 'UTM' ? ctx.period.start : ctx.period.end, `Concepto ${c.code} (monto base en ${adj.mode})`);
-            base = v ? v.times(adj.amount) : null;
+          if (state.lines.some((l) => l.conceptCode === c.code && l.origin === 'VARIABLE_MOVEMENT' && l.contractId === contract.contractId)) {
+            finish('NO ELEGIBLE', 'Existe una imputación aprobada del concepto en el período: prevalece la imputación');
+            continue;
           }
-          if (base === null) unavailable = true;
-          else { variables.MONTO_BASE = base.toNumber(); ev.montoBase = base.toString(); used.push(`MONTO_BASE=${base.toString()}`); }
-        }
-        for (const n of names) {
-          if (n in temporal || n === 'MONTO_BASE') continue;
-          const meta = ENGINE_FORMULA_VARIABLES[n];
-          let v: Decimal | null | undefined;
-          if (meta?.legalParameter) {
-            v = await params.required(meta.legalParameter, ctx.period.end, `Concepto ${c.code} (variable ${n})`);
-            if (!v) { unavailable = true; continue; }
-          } else if (engine[n]) { v = engine[n].value; records.push(...engine[n].records); }
-          else if (paramValue.has(n)) { const p = paramValue.get(n)!; v = new Dec(p.value.toString()); trace.push({ code: `PARAM:${n}`, id: p.id, version: 1, scope: 'PAYROLL_PARAMETER' }); }
-          else if (f.dependsOn.includes(n) || (n.endsWith(THEORETICAL_SUFFIX) && f.dependsOn.includes(n.slice(0, -THEORETICAL_SUFFIX.length)))) {
-            const dep = f.dependsOn.includes(n) ? n : n.slice(0, -THEORETICAL_SUFFIX.length);
-            const source = dep === n ? computed : theoretical;
-            if (!source.has(dep)) { missing.push(n); continue; }
-            v = source.get(dep);
-            if (v === null) { finish('NO VERIFICABLE', `Depende de ${dep}, que no pudo calcularse`); break; }
-          }
-          if (v === undefined) { missing.push(n); continue; }
-          variables[n] = v!.toNumber();
-          used.push(`${n}=${v!.toString()}`);
-        }
-        if (ev.outcome !== 'ELEGIBLE') { params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
-        if (missing.length) { finish('BLOQUEADO', `Variables no disponibles en el motor (${missing.join(', ')}); no se suponen valores`); params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
-        if (unavailable) { finish('BLOQUEADO', 'Falta un parámetro legal requerido (ver bloqueos)'); continue; }
-        if (f.proportional) {
-          const dbl = doubleProportionality(names, proportionalCodes);
-          if (dbl.length) { finish('BLOQUEADO', `Doble proporcionalidad: ${dbl.join('; ')}`); params.block(`Concepto ${c.code} v${f.version}: ${ev.reason}`); continue; }
-        }
-        ev.variables = Object.fromEntries(used.map((u) => u.split('=') as [string, string]));
 
-        // Etapa 1b: condiciones de aplicación (consultas especializadas sobre Clases de Datos).
-        const functions = bindDataFunctions(await snap(), ev.calls);
-        let definitionError: string | null = null;
-        for (const cond of conditions) {
-          const calls: FunctionCallTrace[] = [];
-          const fns = bindDataFunctions(await snap(), calls);
-          try {
-            const v = evaluateFormula(cond.expression, { variables, tables, functions: fns });
-            ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: v !== 0 ? 'CUMPLE' : 'NO CUMPLE', detail: v !== 0 ? 'Se cumple' : 'No se cumple', calls });
-          } catch (err) {
-            if (err instanceof NotVerifiableError) ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: 'NO VERIFICABLE', detail: err.message, calls });
-            else if (err instanceof FormulaError) { definitionError = `Condición ${cond.code}: ${err.message}`; break; }
-            else throw err;
+          // Etapa 1a: cobertura desde Clases de Datos.
+          const cov = (f.coverage ?? {}) as Record<string, unknown>;
+          for (const [key, label, item] of COVERAGE) {
+            const list = (cov[key] as string[] | undefined) ?? [];
+            if (!list.length) continue;
+            const value = ref(values, item);
+            ev.checks.push(value === null
+              ? { kind: 'COBERTURA', code: key, label, result: 'NO VERIFICABLE', detail: `Sin ${item} integrado en Clases de Datos al cierre del período` }
+              : { kind: 'COBERTURA', code: key, label, result: list.includes(value) ? 'CUMPLE' : 'NO CUMPLE', detail: list.includes(value) ? `${label} incluido en la cobertura` : `${label} fuera de la cobertura` });
           }
-        }
-        if (definitionError) { finish('BLOQUEADO', definitionError); params.block(`Concepto ${c.code} v${f.version}: ${definitionError}`); continue; }
-        const failed = ev.checks.filter((x) => x.result === 'NO CUMPLE');
-        const unknown = ev.checks.filter((x) => x.result === 'NO VERIFICABLE');
-        if (failed.length) { finish('NO ELEGIBLE', `No cumple: ${failed.map((x) => x.label).join(', ')}`); continue; }
-        if (unknown.length) {
-          finish('NO VERIFICABLE', `No verificable: ${unknown.map((x) => `${x.label} (${x.detail})`).join('; ')}`);
-          params.block(`Concepto ${c.code} v${f.version}: elegibilidad no verificable — ${unknown.map((x) => x.detail).join('; ')}`);
-          continue;
-        }
+          const employees = (cov.employeeIds as string[] | undefined) ?? [];
+          if (employees.length) ev.checks.push({ kind: 'COBERTURA', code: 'employeeIds', label: 'Colaborador', result: employees.includes(ctx.employeeId) ? 'CUMPLE' : 'NO CUMPLE', detail: employees.includes(ctx.employeeId) ? 'Beneficiario individual' : 'No figura entre los beneficiarios individuales' });
+          if (((cov.excludedEmployeeIds as string[] | undefined) ?? []).includes(ctx.employeeId)) {
+            ev.checks.push({ kind: 'COBERTURA', code: 'excludedEmployeeIds', label: 'Exclusión autorizada', result: 'NO CUMPLE', detail: `Excluido: ${String(cov.exclusionReason ?? 'exclusión autorizada')}` });
+          }
 
-        // Etapa 2: cálculo.
-        let amount: Decimal, theory: Decimal;
-        try {
-          const raw = new Dec(evaluateFormula(f.formulaExpression, { variables, tables, functions }));
-          theory = roundAmount(raw, f.rounding);
-          ev.theoretical = theory.toString();
+          // Variables y funciones disponibles para condiciones y fórmula.
+          const variables: Record<string, number | string> = { ...temporal };
+          const used: string[] = [];
+          const trace: Array<{ code: string; id: string; version: number; scope?: string | null }> = [{ code: `FORMULA:${c.code}`, id: f.id, version: f.version, scope: 'PAYROLL_FORMULA' }];
+          const records: string[] = [];
+          const conditions = [...(f.condition ? [{ code: 'CONDICION', label: 'Condición de la fórmula', expression: f.condition }] : []), ...(((f.conditions ?? []) as Array<{ code: string; label: string; expression: string }>))];
+          const allExpr = [f.formulaExpression, ...conditions.map((x) => x.expression)];
+          const names = [...new Set(allExpr.flatMap((e) => extractVariables(e)))];
+          const missing: string[] = [];
+          let unavailable = false;
+          // Monto base según la reajustabilidad.
+          const adj = f.adjustment as { mode: string; amount: number } | null;
+          if (adj) {
+            let base: Decimal | null = new Dec(adj.amount);
+            if (adj.mode === 'PERCENT_SUELDO') base = engine.SUELDO_BASE.value.times(adj.amount).dividedBy(100);
+            if (adj.mode === 'UF' || adj.mode === 'UTM' || adj.mode === 'IMM') {
+              const code = adj.mode === 'IMM' ? 'IMM_GENERAL' : adj.mode;
+              const v = await params.required(code, adj.mode === 'UTM' ? ctx.period.start : ctx.period.end, `Concepto ${c.code} (monto base en ${adj.mode})`);
+              base = v ? v.times(adj.amount) : null;
+            }
+            if (base === null) unavailable = true;
+            else { variables.MONTO_BASE = base.toNumber(); ev.montoBase = base.toString(); used.push(`MONTO_BASE=${base.toString()}`); }
+          }
+          for (const n of names) {
+            if (n in temporal || n === 'MONTO_BASE') continue;
+            const meta = ENGINE_FORMULA_VARIABLES[n];
+            let v: Decimal | null | undefined;
+            if (meta?.legalParameter) {
+              v = await params.required(meta.legalParameter, ctx.period.end, `Concepto ${c.code} (variable ${n})`);
+              if (!v) { unavailable = true; continue; }
+            } else if (engine[n]) { v = engine[n].value; records.push(...engine[n].records); }
+            else if (paramValue.has(n)) { const p = paramValue.get(n)!; v = new Dec(p.value.toString()); trace.push({ code: `PARAM:${n}`, id: p.id, version: 1, scope: 'PAYROLL_PARAMETER' }); }
+            else if (f.dependsOn.includes(n) || (n.endsWith(THEORETICAL_SUFFIX) && f.dependsOn.includes(n.slice(0, -THEORETICAL_SUFFIX.length)))) {
+              const dep = f.dependsOn.includes(n) ? n : n.slice(0, -THEORETICAL_SUFFIX.length);
+              const source = dep === n ? computed : theoretical;
+              if (!source.has(dep)) { missing.push(n); continue; }
+              v = source.get(dep);
+              if (v === null) { finish('NO VERIFICABLE', `Depende de ${dep}, que no pudo calcularse`); break; }
+            }
+            if (v === undefined) { missing.push(n); continue; }
+            variables[n] = v!.toNumber();
+            used.push(`${n}=${v!.toString()}`);
+          }
+          if (ev.outcome !== 'ELEGIBLE') { params.block(`${label}: ${ev.reason}`); continue; }
+          if (missing.length) { finish('BLOQUEADO', `Variables no disponibles en el motor (${missing.join(', ')}); no se suponen valores`); params.block(`${label}: ${ev.reason}`); continue; }
+          if (unavailable) { finish('BLOQUEADO', 'Falta un parámetro legal requerido (ver bloqueos)'); continue; }
           if (f.proportional) {
-            // Única proporcionalidad: teórico × días trabajados / 30 (mes comercial), luego redondeo.
-            const days = engine.DIAS_TRABAJADOS.value;
-            const prorated = raw.times(days).dividedBy(COMMERCIAL_MONTH_DAYS);
-            ev.raw = prorated.toString();
-            ev.proportionality = `${raw.toString()} × ${days.toString()} / ${COMMERCIAL_MONTH_DAYS}`;
-            records.push(...engine.DIAS_TRABAJADOS.records);
-            amount = roundAmount(prorated, f.rounding);
-          } else {
-            ev.raw = raw.toString();
-            amount = theory;
+            const dbl = doubleProportionality(names, proportionalCodes);
+            if (dbl.length) { finish('BLOQUEADO', `Doble proporcionalidad: ${dbl.join('; ')}`); params.block(`${label}: ${ev.reason}`); continue; }
           }
-        } catch (err) {
-          if (err instanceof NotVerifiableError) { finish('NO VERIFICABLE', err.message); params.block(`Concepto ${c.code} v${f.version}: ${err.message}`); continue; }
-          if (err instanceof FormulaError) { finish('BLOQUEADO', err.message); params.block(`Concepto ${c.code} v${f.version}: ${err.message}`); continue; }
-          throw err;
+          ev.variables = Object.fromEntries(used.map((u) => u.split('=') as [string, string]));
+
+          // Etapa 1b: condiciones de aplicación (consultas especializadas sobre Clases de Datos).
+          const functions = bindDataFunctions(await snap(), ev.calls, { contractId: contract.contractId });
+          let definitionError: string | null = null;
+          for (const cond of conditions) {
+            const calls: FunctionCallTrace[] = [];
+            const fns = bindDataFunctions(await snap(), calls, { contractId: contract.contractId });
+            try {
+              const v = evaluateFormula(cond.expression, { variables, tables, functions: fns });
+              ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: v !== 0 ? 'CUMPLE' : 'NO CUMPLE', detail: v !== 0 ? 'Se cumple' : 'No se cumple', calls });
+            } catch (err) {
+              if (err instanceof NotVerifiableError) ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: 'NO VERIFICABLE', detail: err.message, calls });
+              else if (err instanceof FormulaError) { definitionError = `Condición ${cond.code}: ${err.message}`; break; }
+              else throw err;
+            }
+          }
+          if (definitionError) { finish('BLOQUEADO', definitionError); params.block(`${label}: ${definitionError}`); continue; }
+          const failed = ev.checks.filter((x) => x.result === 'NO CUMPLE');
+          const unknown = ev.checks.filter((x) => x.result === 'NO VERIFICABLE');
+          if (failed.length) { finish('NO ELEGIBLE', `No cumple: ${failed.map((x) => x.label).join(', ')}`); continue; }
+          if (unknown.length) {
+            finish('NO VERIFICABLE', `No verificable: ${unknown.map((x) => `${x.label} (${x.detail})`).join('; ')}`);
+            params.block(`${label}: elegibilidad no verificable — ${unknown.map((x) => x.detail).join('; ')}`);
+            continue;
+          }
+
+          // Etapa 2: cálculo.
+          let amount: Decimal, theory: Decimal;
+          try {
+            const raw = new Dec(evaluateFormula(f.formulaExpression, { variables, tables, functions }));
+            theory = roundAmount(raw, f.rounding);
+            ev.theoretical = theory.toString();
+            if (f.proportional) {
+              // Única proporcionalidad: teórico × días trabajados / 30 (mes comercial), luego redondeo.
+              const days = engine.DIAS_TRABAJADOS.value;
+              const prorated = raw.times(days).dividedBy(COMMERCIAL_MONTH_DAYS);
+              ev.raw = prorated.toString();
+              ev.proportionality = `${raw.toString()} × ${days.toString()} / ${COMMERCIAL_MONTH_DAYS}`;
+              records.push(...engine.DIAS_TRABAJADOS.records);
+              amount = roundAmount(prorated, f.rounding);
+            } else {
+              ev.raw = raw.toString();
+              amount = theory;
+            }
+          } catch (err) {
+            if (err instanceof NotVerifiableError) { finish('NO VERIFICABLE', err.message); params.block(`${label}: ${err.message}`); continue; }
+            if (err instanceof FormulaError) { finish('BLOQUEADO', err.message); params.block(`${label}: ${err.message}`); continue; }
+            throw err;
+          }
+          if (amount.isNegative()) { finish('BLOQUEADO', `Resultado negativo (${amount.toFixed(0)})`); params.block(`${label}: resultado negativo (${amount.toFixed(0)})`); continue; }
+          ev.amount = amount.toString();
+          computed.set(c.code, amount);
+          theoretical.set(c.code, theory);
+          if (amount.isZero()) continue;
+          for (const t of names.filter((n) => tables[n])) trace.push({ code: `TABLE:${t}`, id: t, version: 1, scope: 'PAYROLL_TABLE' });
+          for (const t of [...ev.calls, ...ev.checks.flatMap((x) => x.calls ?? [])].flatMap((x) => x.tables ?? [])) {
+            if (!trace.some((x) => x.id === t.id)) trace.push({ code: t.table, id: t.id, version: t.version, scope: 'BIENNIUM_FACTOR_TABLE' });
+          }
+          if (c.type === 'EARNING') codes.add(c.code);
+          const callRecords = [...ev.calls, ...ev.checks.flatMap((x) => x.calls ?? [])].flatMap((x) => x.records.map((r) => r.recordId));
+          state.lines.push({
+            conceptCode: c.code, conceptId: c.id, amount, contractId: contract.contractId, origin: 'SYSTEM_CALCULATION',
+            dataItemCode: c.dataClassCode ?? (records.length ? 'CTR.SUELDO_BASE' : null), dataRecordIds: [...new Set([...records, ...callRecords])],
+            formula: `Concepto configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}${f.proportional ? ` · teórico ${theory.toString()} × días trabajados / 30` : ''}`.slice(0, 300),
+            parameters: [...trace, ...params.takeUsed()],
+            ...(c.isEmployerContribution ? { employerCost: true } : {}),
+            ...(c.type === 'EARNING' && !c.isEmployerContribution ? {
+              taxable: c.incomeTaxable, pensionable: c.pensionTaxable, healthTaxable: c.healthTaxable,
+              unemploymentTaxable: c.afcTaxable, incomeTaxable: c.incomeTaxable,
+            } : {}),
+          });
         }
-        if (amount.isNegative()) { finish('BLOQUEADO', `Resultado negativo (${amount.toFixed(0)})`); params.block(`Concepto ${c.code} v${f.version}: resultado negativo (${amount.toFixed(0)})`); continue; }
-        ev.amount = amount.toString();
-        computed.set(c.code, amount);
-        theoretical.set(c.code, theory);
-        if (amount.isZero()) continue;
-        for (const t of names.filter((n) => tables[n])) trace.push({ code: `TABLE:${t}`, id: t, version: 1, scope: 'PAYROLL_TABLE' });
-        for (const t of [...ev.calls, ...ev.checks.flatMap((x) => x.calls ?? [])].flatMap((x) => x.tables ?? [])) {
-          if (!trace.some((x) => x.id === t.id)) trace.push({ code: t.table, id: t.id, version: t.version, scope: 'BIENNIUM_FACTOR_TABLE' });
-        }
-        if (c.type === 'EARNING') codes.add(c.code);
-        const callRecords = [...ev.calls, ...ev.checks.flatMap((x) => x.calls ?? [])].flatMap((x) => x.records.map((r) => r.recordId));
-        state.lines.push({
-          conceptCode: c.code, conceptId: c.id, amount, contractId: primary.contractId, origin: 'SYSTEM_CALCULATION',
-          dataItemCode: c.dataClassCode ?? (records.length ? 'CTR.SUELDO_BASE' : null), dataRecordIds: [...new Set([...records, ...callRecords])],
-          formula: `Concepto configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}${f.proportional ? ` · teórico ${theory.toString()} × días trabajados / 30` : ''}`.slice(0, 300),
-          parameters: [...trace, ...params.takeUsed()],
-          ...(c.isEmployerContribution ? { employerCost: true } : {}),
-          ...(c.type === 'EARNING' && !c.isEmployerContribution ? {
-            taxable: c.incomeTaxable, pensionable: c.pensionTaxable, healthTaxable: c.healthTaxable,
-            unemploymentTaxable: c.afcTaxable, incomeTaxable: c.incomeTaxable,
-          } : {}),
-        });
       }
       state.info.set('EARNING_CODES', [...codes].join(','));
       state.info.set('ELIGIBILITY', JSON.stringify(evaluations));

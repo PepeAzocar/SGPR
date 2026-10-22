@@ -9,7 +9,7 @@ import { ref, type CalcContext, type EmployeeCalculator, type Outcome } from '..
 import { AlgorithmRegistry, type AlgorithmTrace, type EngineState } from './algorithm.js';
 import { EngineParameters } from './engine-parameters.js';
 import { CalculationDataError, ctRoute } from './ct-route.js';
-import { formulaAlgorithm } from './configurable-formulas.js';
+import { formulaAlgorithm, prepareStandalone } from './configurable-formulas.js';
 
 export const ENGINE_VERSION = 'C2.3';
 
@@ -41,6 +41,7 @@ export class RegimeResolver {
 @Injectable()
 export class PayrollEngineService implements EmployeeCalculator {
   readonly registry: AlgorithmRegistry;
+  private readonly formulas: ReturnType<typeof formulaAlgorithm>;
 
   constructor(
     prisma: PrismaService,
@@ -49,13 +50,15 @@ export class PayrollEngineService implements EmployeeCalculator {
     private readonly regimes: RegimeResolver,
   ) {
     // Un solo motor: los algoritmos legales de la ruta y el paso de fórmulas configurables.
-    this.registry = new AlgorithmRegistry([...ctRoute({ prisma, reader }), formulaAlgorithm({ prisma, reader })]);
+    this.formulas = formulaAlgorithm({ prisma, reader });
+    this.registry = new AlgorithmRegistry([...ctRoute({ prisma, reader }), this.formulas]);
     for (const r of IMPLEMENTED_ENGINE_REGIMES) this.registry.plan(r); // valida el catálogo al iniciar
   }
 
   async calculate(ctx: CalcContext): Promise<Outcome> {
     const { regime, implemented } = await this.regimes.resolve(ctx);
     if (!implemented || !regime) {
+      if (ctx.simulation) return this.simulateConceptsOnly(ctx, regime);
       return { kind: 'NOT_CALCULATED', code: NOT_CALCULATED_REGIME, message: `El régimen ${regime ?? ctx.laborRegime.code} no tiene cálculo implementado` };
     }
     const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [] };
@@ -95,5 +98,29 @@ export class PayrollEngineService implements EmployeeCalculator {
       kind: 'CALCULATED', lines: state.lines, totals: state.totals, contracts: state.contracts, trace: trace as unknown as Prisma.InputJsonValue,
       employerCost: state.values.get('COSTO_EMPLEADOR'), blocks: params.blocks,
     };
+  }
+
+  /**
+   * BIE-004: simulación de conceptos configurables para un régimen sin motor legal
+   * (Ley 19.464, 19.070, 19.378): elegibilidad y cálculo del mismo paso CORE-FORMULAS, sin
+   * algoritmos legales ni totales. El resultado nunca es una liquidación (no se persiste ni
+   * puede autorizarse para pago).
+   */
+  private async simulateConceptsOnly(ctx: CalcContext, regime: PayrollEngineRegime | null): Promise<Outcome> {
+    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [] };
+    const params = new EngineParameters(this.legal);
+    prepareStandalone(ctx, state);
+    try {
+      await this.formulas.run({ ctx, state, params });
+    } catch (err) {
+      if (err instanceof LegalParameterResolutionError) return { kind: 'ERROR', code: 'LEGAL_PARAMETER', message: err.message };
+      throw err;
+    }
+    const message = `El régimen ${regime ?? ctx.laborRegime.code} no tiene motor legal implementado: simulación del concepto sin liquidación pagable`;
+    const trace = {
+      engineVersion: ENGINE_VERSION, regime, legalEngine: false, dataAsOf: ctx.asOf.toISOString(), algorithms: [{ code: this.formulas.code, version: this.formulas.version }],
+      notes: state.notes, blocks: params.blocks, eligibility: state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : [], simulation: ctx.simulation,
+    };
+    return { kind: 'CONCEPT_SIMULATION', code: NOT_CALCULATED_REGIME, message, trace: trace as unknown as Prisma.InputJsonValue, blocks: params.blocks };
   }
 }

@@ -107,6 +107,15 @@ describe('factor de bienios (BIE-003)', () => {
     expect(withTables(bie(3), [t1, t2])("FACTOR_BIENIOS('2026-09-30')")).toBe(0.1875);
     expect(withTables(bie(3), [t1, t2])('SUELDO_BASE(FIN_PERIODO) * FACTOR_BIENIOS(FIN_PERIODO)')).toBe(180000);
   });
+  it('contratos simultáneos: el factor es el del régimen del contrato evaluado (BIE-004)', () => {
+    const recs = [...bie(3), rec('CTR.FECHA_INICIO', '2026-03-01', '2026-03-01', null, { contractId: 'K2' }), rec('CTR.REGIMEN', 'reg-19464', '2026-03-01', null, { contractId: 'K2' })];
+    const s = { ...snap(recs), laborRegimeCodes: { 'reg-ct': 'CODIGO_TRABAJO', 'reg-19464': 'LEY_19464' }, bienniumFactors: [t2, { ...t2, id: 'T19', regimeCode: 'LEY_19464', factors: { ...factors, 3: '0.0900' } }] };
+    const f = (contractId?: string) => evaluateFormula('FACTOR_BIENIOS(FIN_PERIODO)', { variables: temporalValues('2026-10'), functions: bindDataFunctions(s, [], { contractId }) });
+    expect(f()).toBe(0.2);
+    expect(f('K1')).toBe(0.2);
+    expect(f('K2')).toBe(0.09);
+    expect(() => evaluateFormula("FACTOR_BIENIOS('2026-02-15')", { variables: {}, functions: bindDataFunctions(s, [], { contractId: 'K2' }) })).toThrow(/contrato evaluado no está vigente/);
+  });
   it('más de 15 bienios usa la posición 15', () => {
     expect(withTables(bie(17), [t2])('FACTOR_BIENIOS(FIN_PERIODO)')).toBe(0.9375);
   });

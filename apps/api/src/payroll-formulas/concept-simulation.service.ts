@@ -37,11 +37,19 @@ export class ConceptSimulationService {
     const results = outcomes.map((o) => {
       const name = employees.find((e) => e.id === o.employeeId);
       const base = { employeeId: o.employeeId, name: name ? `${name.firstName} ${name.lastName}` : o.employeeId };
-      if (o.outcome.kind !== 'CALCULATED') return { ...base, outcome: 'NO CALCULADO', amount: null, reason: o.outcome.message, evaluation: null, costCenterId: null };
+      if (o.outcome.kind !== 'CALCULATED' && o.outcome.kind !== 'CONCEPT_SIMULATION') return { ...base, outcome: 'NO CALCULADO', amount: null, reason: o.outcome.message, evaluation: null, evaluations: [], costCenterId: null, legalEngine: false };
+      const legalEngine = o.outcome.kind === 'CALCULATED';
       const trace = o.outcome.trace as unknown as { eligibility?: ConceptEvaluation[] };
-      const ev = (trace.eligibility ?? []).find((e) => e.conceptCode === formula.concept.code && e.formulaId === formulaId) ?? null;
+      // BIE-004: una evaluación por contrato; el resultado del colaborador las consolida.
+      const evs = (trace.eligibility ?? []).filter((e) => e.conceptCode === formula.concept.code && e.formulaId === formulaId);
+      const pending = evs.find((e) => e.outcome === 'NO VERIFICABLE' || e.outcome === 'BLOQUEADO');
+      const eligible = evs.filter((e) => e.outcome === 'ELEGIBLE');
+      const ev = pending ?? eligible[0] ?? evs[0] ?? null;
+      const outcome = pending?.outcome ?? (eligible.length ? 'ELEGIBLE' : (evs[0]?.outcome ?? 'NO EVALUADO'));
+      const amount = eligible.length ? eligible.reduce((t, e) => t.plus(e.amount ?? 0), new D(0)).toString() : null;
       if (ev?.costCenterId) ccIds.add(ev.costCenterId);
-      return { ...base, outcome: ev?.outcome ?? 'NO EVALUADO', amount: ev?.amount ?? null, reason: ev?.reason ?? (ev ? null : 'La versión no se evaluó (régimen o empleador fuera del alcance de la versión)'), evaluation: ev, costCenterId: ev?.costCenterId ?? null };
+      const reason = pending?.reason ?? (eligible.length ? null : (ev?.reason ?? 'La versión no se evaluó (régimen o empleador fuera del alcance de la versión)'));
+      return { ...base, outcome, amount, reason: o.outcome.kind === 'CALCULATED' ? reason : [reason, o.outcome.message].filter(Boolean).join(' · '), evaluation: ev, evaluations: evs, costCenterId: ev?.costCenterId ?? null, legalEngine };
     });
     const centers = await this.prisma.costCenter.findMany({ where: { id: { in: [...ccIds] } }, select: { id: true, code: true, name: true } });
     const ccName = (id: string | null) => { const c = centers.find((x) => x.id === id); return c ? `${c.code} — ${c.name}` : 'Sin centro de costo'; };

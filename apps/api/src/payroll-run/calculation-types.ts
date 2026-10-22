@@ -83,6 +83,8 @@ export interface ContractSnapshot {
 }
 
 export type Outcome =
+  /** BIE-004: simulación de conceptos sin motor legal del régimen (nunca genera liquidación). */
+  | { kind: 'CONCEPT_SIMULATION'; code: string; message: string; trace: Prisma.InputJsonValue; blocks?: string[] }
   | { kind: 'CALCULATED'; lines: OutLine[]; totals: Totals; contracts: ContractSnapshot[]; trace: Prisma.InputJsonValue; employerCost?: Decimal; blocks?: string[] }
   | { kind: 'NOT_CALCULATED'; code: string; message: string }
   | { kind: 'ERROR'; code: string; message: string };

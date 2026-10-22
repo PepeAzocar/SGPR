@@ -46,6 +46,9 @@ export interface ConfigurableEvaluation {
   conceptCode: string; conceptName: string; version: number; outcome: string; reason: string | null; formula: string; variables: Record<string, string>;
   montoBase: string | null; raw: string | null; rounding: string; amount: string | null;
   theoretical?: string | null; proportionality?: string | null;
+  /** BIE-004: contrato evaluado y consultas de la fórmula (p. ej. factor de bienios). */
+  contractId?: string | null;
+  calls?: Array<{ function: string; args: unknown[]; result: unknown; reason?: string; records: Array<{ itemCode: string; value: unknown; validFrom: string; validTo: string | null }>; tables?: Array<{ table: string; version: number; key: string; value: string }> }>;
   checks: Array<{ kind: string; code: string; label: string; expression?: string; result: string; detail: string; calls?: Array<{ function: string; args: unknown[]; result: unknown; reason?: string; records: Array<{ itemCode: string; value: unknown; validFrom: string; validTo: string | null }> }> }>;
 }
 
@@ -58,6 +61,7 @@ export function EligibilityDetail({ ev }: { ev: ConfigurableEvaluation }) {
       <p style={{ marginTop: 0 }}>
         <strong>{ev.conceptName}</strong> ({ev.conceptCode} v{ev.version}) — <span className={`badge ${VERDICT_BADGE[ev.outcome] ?? ''}`}>{ev.outcome}</span>
         {ev.reason ? <span className="hint"> {ev.reason}</span> : null}
+        {ev.contractId ? <span className="hint"> · contrato {ev.contractId}</span> : null}
       </p>
       <table className="table nested">
         <thead><tr><th>Condición / cobertura</th><th>Expresión</th><th>Resultado</th><th>Antecedentes consultados (Clases de Datos)</th></tr></thead>
@@ -83,6 +87,12 @@ export function EligibilityDetail({ ev }: { ev: ConfigurableEvaluation }) {
           {Object.keys(ev.variables).length ? ` · variables: ${Object.entries(ev.variables).map(([k, v]) => `${k} = ${v}`).join(', ')}` : ''}
           {ev.proportionality ? ` · teórico ${ev.theoretical} · proporcional ${ev.proportionality}` : ''}
           {ev.raw ? ` · resultado ${ev.raw} → redondeo ${ev.rounding.toLowerCase()} = ${ev.amount}` : ''}
+          {(ev.calls ?? []).map((k, i) => (
+            <span key={i} style={{ display: 'block' }}>{k.function}({k.args.join(', ')}) = {String(k.result)}
+              {k.records.map((r) => ` · ${r.itemCode} = ${String(r.value)}`).join('')}
+              {(k.tables ?? []).map((t) => ` · tabla ${t.table} v${t.version}, posición ${t.key} = ${t.value}`).join('')}
+            </span>
+          ))}
         </p>
       )}
     </div>
