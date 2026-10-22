@@ -83,6 +83,7 @@ const menuTree: NavNode[] = [
   group('Nómina', [
     link('/concept-master', 'Maestro de conceptos de nómina', PAYROLL_ADMIN),
     link('/concept-creation', 'Definición técnica de haberes', PAYROLL_ADMIN),
+    link('/biennium-factors', 'Factores de bienios', PAYROLL_ADMIN),
     link('/earnings-imputation', 'Ingreso de Haberes', PAYROLL_ADMIN),
     link('/deductions-imputation', 'Ingreso de Dctos', PAYROLL_ADMIN),
     link('/payroll-calendar', 'Calendario de nómina'),

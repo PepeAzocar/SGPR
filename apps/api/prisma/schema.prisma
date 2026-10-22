@@ -407,6 +407,7 @@ model LaborRegime {
   payrollConcepts        PayrollConceptLaborRegime[]
   payrollFormulas        PayrollFormula[]
   overtimeValuationRules OvertimeValuationRule[]
+  bienniumFactorTables   BienniumFactorTable[]
 }
 
 model ContractType {
@@ -1677,6 +1678,40 @@ model PayrollConceptSimulation {
   process        PayrollProcess @relation(fields: [processId], references: [id], onDelete: Restrict)
 
   @@index([conceptId, createdAt])
+}
+
+/// BIE-001: tabla de factores de bienios por régimen jurídico (versión con vigencia).
+/// Los factores los ingresa el operador; DRAFT editable, ACTIVE e INACTIVE son historia.
+model BienniumFactorTable {
+  id            String           @id @default(cuid())
+  laborRegimeId String
+  version       Int
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  /// DRAFT | ACTIVE | INACTIVE
+  status        String           @default("DRAFT") @db.VarChar(20)
+  source        String?          @db.VarChar(300)
+  notes         String?          @db.VarChar(500)
+  createdBy     String?          @db.VarChar(150)
+  activatedBy   String?          @db.VarChar(150)
+  activatedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  laborRegime   LaborRegime      @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  factors       BienniumFactor[]
+
+  @@unique([laborRegimeId, version])
+}
+
+/// Factor por número de bienios (0 a 15): decimal de 3 enteros y 4 decimales.
+model BienniumFactor {
+  id             String              @id @default(cuid())
+  tableId        String
+  bienniumNumber Int
+  factor         Decimal             @db.Decimal(7, 4)
+  table          BienniumFactorTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@unique([tableId, bienniumNumber])
 }
 
 model ContractMatrix {
