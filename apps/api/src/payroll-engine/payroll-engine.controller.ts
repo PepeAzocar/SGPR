@@ -1,4 +1,13 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { IsString, Matches } from 'class-validator';
+import { DataFunctionsService } from './data-functions.service.js';
+import { DATA_FUNCTIONS, TEMPORAL_VARIABLES } from './data-functions.js';
+
+class EvaluateFunctionDto {
+  @IsString() employeeId: string;
+  @Matches(/^\d{4}-\d{2}$/, { message: 'Período AAAA-MM' }) period: string;
+  @IsString() expression: string;
+}
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -26,7 +35,22 @@ export class PayrollEngineController {
     private readonly engine: PayrollEngineService,
     private readonly legal: LegalParameterResolverService,
     private readonly prisma: PrismaService,
+    private readonly functions: DataFunctionsService,
   ) {}
+
+  /** Fase 14: catálogo de consultas especializadas a Clases de Datos y palabras temporales. */
+  @Roles('ADMIN', 'RRHH')
+  @Get('functions')
+  functionCatalog() {
+    return { functions: DATA_FUNCTIONS, temporal: Object.entries(TEMPORAL_VARIABLES).map(([code, description]) => ({ code, description })) };
+  }
+
+  /** Fase 14: prueba una expresión con las consultas especializadas para un colaborador y período. */
+  @Roles('ADMIN', 'RRHH')
+  @Post('functions/evaluate')
+  evaluateFunction(@Body() dto: EvaluateFunctionDto) {
+    return this.functions.evaluate(dto.employeeId, dto.period, dto.expression);
+  }
 
   /**
    * Registro de algoritmos y plan de ejecución (fuente única: el registro del motor).

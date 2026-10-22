@@ -150,6 +150,35 @@ export class DataClassReader {
   }
 
   /**
+   * Fase 14: registros integrados de un colaborador (y de sus contratos) y colectivos de
+   * sus empleadores que intersectan [from, to], según lo conocido al corte. Base de las
+   * consultas especializadas (data-functions.ts): incluye elementos de varias instancias.
+   */
+  async window(params: { employeeId: string; legalEntityIds: string[]; from: Day; to: Day; asOf?: Date }) {
+    const items = await this.prisma.payrollDataItem.findMany({ where: { storage: 'COMMON' }, select: { id: true, code: true } });
+    const codeOf = new Map(items.map((i) => [i.id, i.code]));
+    const rows = await this.prisma.payrollDataRecord.findMany({
+      where: {
+        AND: [
+          { OR: [{ employeeId: params.employeeId }, ...(params.legalEntityIds.length ? [{ legalEntityId: { in: params.legalEntityIds }, employeeId: null, contractId: null }] : [])] },
+          { validFrom: { lte: dateOf(params.to) } },
+          { OR: [{ validTo: null }, { validTo: { gte: dateOf(params.from) } }] },
+          this.knownAt(params.asOf),
+        ],
+      },
+      orderBy: { validFrom: 'asc' },
+    });
+    return rows.filter((r) => codeOf.has(r.dataItemId)).map((r) => {
+      const v = valueOfRecord(r);
+      return {
+        recordId: r.id, itemCode: codeOf.get(r.dataItemId)!, contractId: r.contractId, legalEntityId: r.legalEntityId, instanceKey: r.instanceKey,
+        validFrom: dayOf(r.validFrom), validTo: r.validTo ? dayOf(r.validTo) : null,
+        value: v.kind === 'numeric' ? Number(v.value) : v.kind === 'bool' ? v.value : v.value,
+      };
+    });
+  }
+
+  /**
    * Población de un proceso (B6): contratos cuyo empleador y régimen (CTR.EMPLEADOR,
    * CTR.REGIMEN) rigen en algún día de [from, to], según lo conocido al corte. Devuelve
    * el tramo vigente de cada contrato dentro del rango (para leer sus antecedentes).

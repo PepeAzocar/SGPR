@@ -1,0 +1,62 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { DataClassReader } from '../payroll-data/data-class-reader.service.js';
+import { evaluateFormula, extractCalls, FormulaError, NotVerifiableError } from '../payroll-formulas/formula-engine.js';
+import { bindDataFunctions, DATA_FUNCTIONS, temporalValues, type DataSnapshot, type FunctionCallTrace, type Period } from './data-functions.js';
+
+/**
+ * Instantánea de Clases de Datos para las consultas especializadas y prueba de
+ * expresiones por colaborador. Lee solo por DataClassReader (registros integrados).
+ */
+@Injectable()
+export class DataFunctionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reader: DataClassReader,
+  ) {}
+
+  /** Ventana: desde el inicio del mes anterior hasta el fin del período (PERIODO_ANTERIOR incluido). */
+  async snapshot(employeeId: string, period: Period, asOf?: Date): Promise<DataSnapshot> {
+    const t = temporalValues(period);
+    const from = `${t.PERIODO_ANTERIOR}-01`;
+    const employerIds = (await this.reader.window({ employeeId, legalEntityIds: [], from, to: t.FIN_PERIODO, asOf }))
+      .filter((r) => r.itemCode === 'CTR.EMPLEADOR').map((r) => String(r.value));
+    const [records, regimes, centers] = await Promise.all([
+      this.reader.window({ employeeId, legalEntityIds: [...new Set(employerIds)], from, to: t.FIN_PERIODO, asOf }),
+      this.prisma.laborRegime.findMany({ select: { id: true, code: true } }),
+      this.prisma.costCenter.findMany({ select: { id: true, code: true } }),
+    ]);
+    return {
+      records,
+      laborRegimeCodes: Object.fromEntries(regimes.map((r) => [r.id, r.code])),
+      costCenterCodes: Object.fromEntries(centers.map((c) => [c.id, c.code])),
+    };
+  }
+
+  /** Valida aridad y existencia de las funciones del catálogo usadas por una expresión. */
+  static validateCalls(expression: string) {
+    const builtins = new Set(['IF', 'ROUND', 'MIN', 'MAX', 'SUM', 'ABS', 'LOOKUP']);
+    for (const c of extractCalls(expression)) {
+      if (builtins.has(c.name)) continue;
+      const def = DATA_FUNCTIONS.find((f) => f.code === c.name);
+      if (!def) throw new BadRequestException(`Función desconocida: ${c.name}`);
+      if (def.params.length !== c.argc) throw new BadRequestException(`${c.name} requiere ${def.params.length} argumento(s): ${def.params.map((p) => p.name).join(', ')}`);
+    }
+  }
+
+  /** Prueba una expresión con las consultas especializadas para un colaborador y período. */
+  async evaluate(employeeId: string, period: string, expression: string) {
+    if (!/^\d{4}-\d{2}$/.test(period)) throw new BadRequestException('Período AAAA-MM');
+    DataFunctionsService.validateCalls(expression);
+    const snap = await this.snapshot(employeeId, period);
+    const calls: FunctionCallTrace[] = [];
+    try {
+      const value = evaluateFormula(expression, { variables: temporalValues(period), functions: bindDataFunctions(snap, calls) });
+      return { outcome: 'VALOR', value, calls };
+    } catch (err) {
+      if (err instanceof NotVerifiableError) return { outcome: 'NO VERIFICABLE', reason: err.message, calls };
+      if (err instanceof FormulaError) throw new BadRequestException(err.message);
+      throw err;
+    }
+  }
+}

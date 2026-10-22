@@ -14,10 +14,24 @@
  *   primary    := NUMBER | IDENTIFIER | funcCall | '(' expr ')'
  *   funcCall   := IDENTIFIER '(' ( expr (',' expr)* )? ')'
  *
- * Funciones soportadas: IF, ROUND, MIN, MAX, SUM, ABS, LOOKUP.
+ * Funciones soportadas: IF, ROUND, MIN, MAX, SUM, ABS, LOOKUP y, en el motor de nómina,
+ * las consultas especializadas a Clases de Datos (catálogo en payroll-engine/data-functions.ts),
+ * que pueden responder «no verificable» (NotVerifiableError): nunca se convierte en 0 ni falso.
+ * Textos entre comillas simples ('CODIGO_TRABAJO') solo para comparar códigos con = y <>.
  */
 
 export class FormulaError extends Error {}
+
+/** Dato requerido inexistente o inconsistente: el resultado no es verificable (no es 0 ni falso). */
+export class NotVerifiableError extends Error {
+  constructor(readonly function_: string, message: string) {
+    super(message);
+  }
+}
+
+export type FormulaValue = number | string;
+/** Función externa (consulta especializada) evaluada con sus argumentos ya calculados. */
+export type ExternalFunction = (args: FormulaValue[]) => FormulaValue;
 
 export interface TableRow {
   from: number;
@@ -26,8 +40,9 @@ export interface TableRow {
 }
 
 export interface FormulaContext {
-  variables: Record<string, number>;
+  variables: Record<string, FormulaValue>;
   tables?: Record<string, TableRow[]>;
+  functions?: Record<string, ExternalFunction>;
 }
 
 // ---------------------------------------------------------------------------
@@ -41,6 +56,7 @@ type TokenType =
   | 'LPAREN'
   | 'RPAREN'
   | 'COMMA'
+  | 'STRING'
   | 'EOF';
 
 interface Token {
@@ -81,6 +97,15 @@ function tokenize(source: string): Token[] {
       const start = i;
       while (i < n && /[A-Za-z0-9_]/.test(source[i])) i++;
       tokens.push({ type: 'IDENTIFIER', value: source.slice(start, i), pos: start });
+      continue;
+    }
+
+    if (ch === "'") {
+      const start = i;
+      const end = source.indexOf("'", i + 1);
+      if (end < 0) throw new FormulaError(`Texto sin cerrar en la posición ${start}`);
+      tokens.push({ type: 'STRING', value: source.slice(i + 1, end), pos: start });
+      i = end + 1;
       continue;
     }
 
@@ -125,6 +150,7 @@ function tokenize(source: string): Token[] {
 
 export type AstNode =
   | { kind: 'number'; value: number }
+  | { kind: 'string'; value: string }
   | { kind: 'variable'; name: string }
   | { kind: 'unary'; op: '-' | 'NOT'; operand: AstNode }
   | { kind: 'binary'; op: string; left: AstNode; right: AstNode }
@@ -240,6 +266,11 @@ class Parser {
       return { kind: 'number', value: Number(t.value) };
     }
 
+    if (t.type === 'STRING') {
+      this.next();
+      return { kind: 'string', value: t.value };
+    }
+
     if (t.type === 'LPAREN') {
       this.next();
       const node = this.parseOr();
@@ -283,9 +314,17 @@ export function parseFormula(expression: string): AstNode {
 
 const FUNCTIONS = new Set(['IF', 'ROUND', 'MIN', 'MAX', 'SUM', 'ABS', 'LOOKUP']);
 
-function evalNode(node: AstNode, ctx: FormulaContext): number {
+const num = (v: FormulaValue, what: string): number => {
+  if (typeof v !== 'number') throw new FormulaError(`${what}: se esperaba un número y se obtuvo el texto '${v}'`);
+  return v;
+};
+
+function evalNode(node: AstNode, ctx: FormulaContext): FormulaValue {
   switch (node.kind) {
     case 'number':
+      return node.value;
+
+    case 'string':
       return node.value;
 
     case 'variable': {
@@ -297,18 +336,23 @@ function evalNode(node: AstNode, ctx: FormulaContext): number {
     }
 
     case 'unary': {
-      const v = evalNode(node.operand, ctx);
+      const v = num(evalNode(node.operand, ctx), node.op);
       return node.op === '-' ? -v : v === 0 ? 1 : 0;
     }
 
     case 'binary': {
       const { op } = node;
       // Cortocircuito para AND/OR, igual que en cualquier lenguaje de expresiones.
-      if (op === 'AND') return evalNode(node.left, ctx) !== 0 && evalNode(node.right, ctx) !== 0 ? 1 : 0;
-      if (op === 'OR') return evalNode(node.left, ctx) !== 0 || evalNode(node.right, ctx) !== 0 ? 1 : 0;
+      if (op === 'AND') return num(evalNode(node.left, ctx), 'AND') !== 0 && num(evalNode(node.right, ctx), 'AND') !== 0 ? 1 : 0;
+      if (op === 'OR') return num(evalNode(node.left, ctx), 'OR') !== 0 || num(evalNode(node.right, ctx), 'OR') !== 0 ? 1 : 0;
 
-      const l = evalNode(node.left, ctx);
-      const r = evalNode(node.right, ctx);
+      const lv = evalNode(node.left, ctx);
+      const rv = evalNode(node.right, ctx);
+      // Igualdad y diferencia admiten textos (códigos); el resto de los operadores, solo números.
+      if (op === '=') return lv === rv ? 1 : 0;
+      if (op === '<>') return lv !== rv ? 1 : 0;
+      const l = num(lv, op);
+      const r = num(rv, op);
       switch (op) {
         case '+':
           return l + r;
@@ -327,10 +371,6 @@ function evalNode(node: AstNode, ctx: FormulaContext): number {
           return l >= r ? 1 : 0;
         case '<=':
           return l <= r ? 1 : 0;
-        case '=':
-          return l === r ? 1 : 0;
-        case '<>':
-          return l !== r ? 1 : 0;
         default:
           throw new FormulaError(`Operador no soportado: ${op}`);
       }
@@ -341,7 +381,9 @@ function evalNode(node: AstNode, ctx: FormulaContext): number {
   }
 }
 
-function evalCall(node: { name: string; args: AstNode[] }, ctx: FormulaContext): number {
+function evalCall(node: { name: string; args: AstNode[] }, ctx: FormulaContext): FormulaValue {
+  const external = ctx.functions?.[node.name];
+  if (external) return external(node.args.map((a) => evalNode(a, ctx)));
   if (!FUNCTIONS.has(node.name)) {
     throw new FormulaError(`Función desconocida: ${node.name}`);
   }
@@ -349,30 +391,30 @@ function evalCall(node: { name: string; args: AstNode[] }, ctx: FormulaContext):
   switch (node.name) {
     case 'IF': {
       if (node.args.length !== 3) throw new FormulaError('IF requiere 3 argumentos: IF(condición, si_verdadero, si_falso)');
-      const cond = evalNode(node.args[0], ctx);
+      const cond = num(evalNode(node.args[0], ctx), 'IF');
       return cond !== 0 ? evalNode(node.args[1], ctx) : evalNode(node.args[2], ctx);
     }
     case 'ROUND': {
       if (node.args.length < 1 || node.args.length > 2) throw new FormulaError('ROUND requiere 1 o 2 argumentos: ROUND(valor[, decimales])');
-      const value = evalNode(node.args[0], ctx);
-      const decimals = node.args[1] ? evalNode(node.args[1], ctx) : 0;
+      const value = num(evalNode(node.args[0], ctx), 'ROUND');
+      const decimals = node.args[1] ? num(evalNode(node.args[1], ctx), 'ROUND') : 0;
       const factor = 10 ** decimals;
       return Math.round(value * factor) / factor;
     }
     case 'ABS': {
       if (node.args.length !== 1) throw new FormulaError('ABS requiere 1 argumento');
-      return Math.abs(evalNode(node.args[0], ctx));
+      return Math.abs(num(evalNode(node.args[0], ctx), 'ABS'));
     }
     case 'MIN': {
       if (node.args.length === 0) throw new FormulaError('MIN requiere al menos 1 argumento');
-      return Math.min(...node.args.map((a) => evalNode(a, ctx)));
+      return Math.min(...node.args.map((a) => num(evalNode(a, ctx), 'MIN')));
     }
     case 'MAX': {
       if (node.args.length === 0) throw new FormulaError('MAX requiere al menos 1 argumento');
-      return Math.max(...node.args.map((a) => evalNode(a, ctx)));
+      return Math.max(...node.args.map((a) => num(evalNode(a, ctx), 'MAX')));
     }
     case 'SUM': {
-      return node.args.reduce((acc, a) => acc + evalNode(a, ctx), 0);
+      return node.args.reduce((acc, a) => acc + num(evalNode(a, ctx), 'SUM'), 0);
     }
     case 'LOOKUP': {
       if (node.args.length !== 2) throw new FormulaError('LOOKUP requiere 2 argumentos: LOOKUP(TABLA, valor)');
@@ -383,7 +425,7 @@ function evalCall(node: { name: string; args: AstNode[] }, ctx: FormulaContext):
       const tableName = tableArg.name;
       const table = ctx.tables?.[tableName];
       if (!table) throw new FormulaError(`Tabla desconocida: ${tableName}`);
-      const value = evalNode(node.args[1], ctx);
+      const value = num(evalNode(node.args[1], ctx), 'LOOKUP');
       const row = table.find((r) => value >= r.from && (r.to === null || value <= r.to));
       if (!row) throw new FormulaError(`Sin tramo definido en ${tableName} para el valor ${value}`);
       return row.value;
@@ -396,7 +438,31 @@ function evalCall(node: { name: string; args: AstNode[] }, ctx: FormulaContext):
 /** Parsea y evalúa una expresión del DSL en una sola llamada. */
 export function evaluateFormula(expression: string, ctx: FormulaContext): number {
   const ast = parseFormula(expression);
-  return evalNode(ast, ctx);
+  return num(evalNode(ast, ctx), 'Resultado de la fórmula');
+}
+
+/** Funciones (no integradas) que la expresión invoca: para validar contra el catálogo. */
+export function extractFunctions(expression: string): string[] {
+  const names = new Set<string>();
+  const walk = (n: AstNode) => {
+    if (n.kind === 'call') { if (!FUNCTIONS.has(n.name)) names.add(n.name); n.args.forEach(walk); }
+    else if (n.kind === 'unary') walk(n.operand);
+    else if (n.kind === 'binary') { walk(n.left); walk(n.right); }
+  };
+  walk(parseFormula(expression));
+  return [...names];
+}
+
+/** Llamadas a funciones con la cantidad de argumentos (validación de aridad). */
+export function extractCalls(expression: string): Array<{ name: string; argc: number }> {
+  const out: Array<{ name: string; argc: number }> = [];
+  const walk = (n: AstNode) => {
+    if (n.kind === 'call') { out.push({ name: n.name, argc: n.args.length }); n.args.forEach(walk); }
+    else if (n.kind === 'unary') walk(n.operand);
+    else if (n.kind === 'binary') { walk(n.left); walk(n.right); }
+  };
+  walk(parseFormula(expression));
+  return out;
 }
 
 /** Extrae los nombres de variable que una fórmula referencia (para mostrarlas en la UI). */

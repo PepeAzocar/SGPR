@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { FunctionCatalogTab } from '../components/FunctionCatalogTab';
 import { useAuth } from '../auth/AuthContext';
 import { api, ApiError } from '../api/client';
 import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
@@ -12,7 +13,7 @@ import type {
   PayrollTable,
 } from '../api/types';
 
-type Tab = 'algorithms' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
+type Tab = 'algorithms' | 'functions' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
 
 /** Catálogo del motor (GET /payroll-engine/algorithms): fuente única de algoritmos y aplicación de fórmulas. */
 interface EngineCatalog {
@@ -81,6 +82,9 @@ export function PayrollFormulasPage() {
         <button className={tab === 'algorithms' ? 'active' : ''} onClick={() => setTab('algorithms')}>
           Algoritmos legales
         </button>
+        <button className={tab === 'functions' ? 'active' : ''} onClick={() => setTab('functions')}>
+          Consultas especializadas
+        </button>
         <button className={tab === 'concepts' ? 'active' : ''} onClick={() => setTab('concepts')}>
           Conceptos
         </button>
@@ -99,6 +103,7 @@ export function PayrollFormulasPage() {
       </div>
 
       {tab === 'algorithms' && <AlgorithmsTab />}
+      {tab === 'functions' && <FunctionCatalogTab />}
       {tab === 'concepts' && <ConceptsTab isAdmin={isAdmin} />}
       {tab === 'variables' && <VariablesTab isAdmin={isAdmin} />}
       {tab === 'parameters' && <ParametersTab isAdmin={isAdmin} />}
