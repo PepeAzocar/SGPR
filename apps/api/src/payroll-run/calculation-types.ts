@@ -25,7 +25,8 @@ export interface CalcContext {
   /** Corte de lectura de las Clases de Datos. */
   asOf: Date;
   /** Fase 14: simulación de una versión de concepto configurable (sin escribir resultados). */
-  simulation?: { formulaId: string };
+  /** Simulación: una versión de concepto configurable o de procedimiento (PROC-001), sin persistir. */
+  simulation?: { formulaId?: string; procedureVersionId?: string };
 }
 
 export interface OutLine {

@@ -10,6 +10,7 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type { CalcContext, ContractSnapshot, Decimal, OutLine, Totals } from '../payroll-run/calculation-types.js';
 import type { EngineParameters } from './engine-parameters.js';
+import type { ProcedureApplicability } from './procedure-applicability.js';
 
 export type EngineRegime = 'CODIGO_TRABAJO' | 'ESTATUTO_ADMINISTRATIVO' | 'ESTATUTO_MUNICIPAL' | 'APS_SALUD' | 'HONORARIOS' | string;
 
@@ -23,6 +24,8 @@ export interface EngineState {
   info: Map<string, string>;
   totals: Totals | null;
   notes: string[];
+  /** PROC-001: aplicabilidad por contrato de los procedimientos con versión vigente. */
+  applicability?: Map<string, ProcedureApplicability>;
 }
 
 export interface AlgorithmRun {
@@ -47,6 +50,11 @@ export interface PayrollAlgorithm {
   /** Conceptos que produce y parámetros legales que consulta (catálogo administrativo). */
   concepts?: string[];
   parameterCodes?: string[];
+  /**
+   * PROC-001: aplicabilidad configurable (versionada) por contrato; el algoritmo omite los
+   * contratos excluidos. Sin la marca, el procedimiento no admite versiones de aplicabilidad.
+   */
+  applicability?: 'PER_CONTRACT';
   run(input: AlgorithmRun): Promise<void>;
 }
 
@@ -58,6 +66,8 @@ export interface AlgorithmTrace {
   durationMs: number;
   linesAdded: string[];
   parameters: Array<{ code: string; id: string; version: number; scope?: string | null }>;
+  /** PROC-001: versión de aplicabilidad usada y resultado por contrato (incluidas exclusiones). */
+  procedure?: ProcedureApplicability;
 }
 
 export class AlgorithmRegistryError extends Error {}

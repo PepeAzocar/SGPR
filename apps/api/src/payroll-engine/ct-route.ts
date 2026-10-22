@@ -225,6 +225,9 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     async run({ ctx, state, params }) {
       let worker = ZERO();
       for (const c of state.contracts) {
+        // PROC-001: un contrato excluido por la versión vigente del procedimiento no cotiza.
+        const gate = state.applicability?.get('CT-06')?.contracts.find((x) => x.contractId === c.contractId);
+        if (gate && !gate.applicable) { state.notes.push(`Seguro de cesantía no aplica al contrato ${c.contractId}: ${gate.reason ?? 'excluido'}`); continue; }
         const base = state.values.get(`AFC_BASE:${c.contractId}`)!;
         const type = state.info.get(`TIPO:${c.contractId}`);
         const start = (ctx.contracts.find((x) => x.contractId === c.contractId)!.values['CTR.FECHA_INICIO']?.value.value as string | undefined) ?? c.from;
@@ -382,14 +385,14 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
 }
 
 /** Catálogo administrativo de la ruta CT: tipo, conceptos producidos y parámetros legales. */
-const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'parameterCodes'>> = {
+const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'parameterCodes' | 'applicability'>> = {
   'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas'], parameterCodes: [] },
   'CT-01': { kind: 'LEGAL', concepts: ['SUELDO_BASE'], parameterCodes: [] },
   'CT-02': { kind: 'LEGAL', concepts: ['GRATIFICACION'], parameterCodes: ['GRATIF_ART50_PCT', 'GRATIF_ART50_TOPE_IMM', 'IMM_GENERAL'] },
   'CT-03': { kind: 'LEGAL', concepts: [], parameterCodes: ['UF', 'TOPE_IMPONIBLE_AFP_SALUD_UF', 'TOPE_IMPONIBLE_AFC_UF'] },
   'CT-04': { kind: 'LEGAL', concepts: ['AFP', 'AFP_COMISION'], parameterCodes: ['AFP_COTIZACION_OBLIGATORIA_PCT', 'AFP_COMISION_PCT'] },
   'CT-05': { kind: 'LEGAL', concepts: ['SALUD', 'SALUD_ADICIONAL'], parameterCodes: ['SALUD_COTIZACION_PCT', 'UF'] },
-  'CT-06': { kind: 'LEGAL', concepts: ['AFC', 'AFC_EMPLEADOR'], parameterCodes: ['AFC_TRABAJADOR_INDEFINIDO_PCT', 'AFC_TRABAJADOR_PLAZO_FIJO_PCT', 'AFC_EMPLEADOR_INDEFINIDO_PCT', 'AFC_EMPLEADOR_PLAZO_FIJO_PCT', 'AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT', 'AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT'] },
+  'CT-06': { kind: 'LEGAL', applicability: 'PER_CONTRACT', concepts: ['AFC', 'AFC_EMPLEADOR'], parameterCodes: ['AFC_TRABAJADOR_INDEFINIDO_PCT', 'AFC_TRABAJADOR_PLAZO_FIJO_PCT', 'AFC_EMPLEADOR_INDEFINIDO_PCT', 'AFC_EMPLEADOR_PLAZO_FIJO_PCT', 'AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT', 'AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT'] },
   'CT-07': { kind: 'LEGAL', concepts: ['APV_A', 'APV_B', 'AHORRO_VOLUNTARIO'], parameterCodes: ['APV_B_TOPE_MENSUAL_UF', 'UF'] },
   'CT-08': { kind: 'LEGAL', concepts: ['IMPUESTO_UNICO'], parameterCodes: ['UTM', 'IUSC_TABLA_MENSUAL'] },
   'CT-10': { kind: 'LEGAL', concepts: ['SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL'], parameterCodes: ['SIS_TASA_PCT', 'APORTE_EMPLEADOR_21735_CCI_PCT', 'APORTE_EMPLEADOR_21735_CEV_PCT', 'APORTE_EMPLEADOR_21735_CRP_PCT', 'MUTUAL_COTIZACION_BASICA_PCT', 'MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', 'MUTUAL_SANNA_PCT', 'MUTUAL_COTIZACION_ADICIONAL_PCT'] },

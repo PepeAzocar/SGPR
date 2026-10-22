@@ -1,0 +1,239 @@
+import { useEffect, useState } from 'react';
+import { api, ApiError } from '../api/client';
+
+type Status = 'DRAFT' | 'TESTING' | 'PENDING_APPROVAL' | 'APPROVED' | 'ACTIVE' | 'INACTIVE' | 'REJECTED';
+interface Condition { code: string; label: string; expression: string }
+interface Version {
+  id: string; procedureCode: string; version: number; status: Status; effectiveFrom: string; effectiveTo: string | null;
+  coverage: Record<string, string[]>; conditions: Condition[]; exclusionNote: string | null; notes: string | null;
+  createdBy: string | null; approvedBy: string | null; approvedAt: string | null; activatedBy: string | null;
+}
+interface Procedure {
+  code: string; version: number; kind: string; description: string; regimes: string[]; dependsOn: string[]; concepts: string[]; parameterCodes: string[];
+  applicabilityConfigurable: boolean; activeVersionId: string | null; versions: Version[];
+}
+interface Option { id: string; code: string; name: string; laborRegimeId?: string }
+interface Catalog {
+  procedures: Procedure[]; configurableFormulasActive: number; coverageCriteria: Array<{ key: string; label: string; item: string }>;
+  regimes: Option[]; contractTypes: Option[]; categories: Option[]; functions: Array<{ code: string; description: string; params: Array<{ name: string }> }>; temporal: string[];
+}
+interface Process { id: string; type: string; status: string; payrollPeriod: { year: number; month: number }; legalEntity: { name: string }; laborRegime: { name: string } }
+interface Check { kind: string; code: string; label: string; result: string; detail: string }
+interface Simulation {
+  id: string; version: number; period: string; scope: string;
+  summary: { evaluated: number; contracts: number; applicable: number; excluded: number; notVerifiable: number; withoutLegalEngine: number; changedEmployees: number; currentTotal: string; simulatedTotal: string; difference: string; equivalent: boolean };
+  results: Array<{ employeeId: string; name: string; outcome: string; legalEngine: boolean; message: string | null; applicability: Array<{ contractId: string; applicable: boolean; verdict: string; reason: string | null; checks: Check[] }>; lines: Array<{ conceptCode: string; contractId: string | null; current: string; simulated: string; difference: string }> }>;
+}
+
+const STATUS: Record<Status, string> = { DRAFT: 'Borrador', TESTING: 'En prueba', PENDING_APPROVAL: 'Pendiente de aprobación', APPROVED: 'Aprobada', ACTIVE: 'Activa', INACTIVE: 'Inactiva', REJECTED: 'Rechazada' };
+const KIND: Record<string, string> = { LEGAL: 'Legal', CORE: 'Antecedentes', CONFIGURABLE: 'Conceptos configurables' };
+const money = (v: string) => Number(v).toLocaleString('es-CL');
+const emptyDraft = () => ({ effectiveFrom: '', effectiveTo: '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [] } as Record<string, string[]>, conditions: [] as Condition[], exclusionNote: '', notes: '' });
+
+function Checklist({ label, options, value, onChange }: { label: string; options: Option[]; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <fieldset className="check-grid" style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '0.5rem 0.75rem' }}>
+      <legend>{label} {value.length ? `(${value.length})` : '(sin restricción)'}</legend>
+      {options.map((o) => (
+        <label key={o.id}><input type="checkbox" checked={value.includes(o.id)} onChange={(e) => onChange(e.target.checked ? [...value, o.id] : value.filter((x) => x !== o.id))} /> {o.name}</label>
+      ))}
+    </fieldset>
+  );
+}
+
+/**
+ * PROC-001 — Procedimientos de cálculo: catálogo del motor (legales, antecedentes y conceptos
+ * configurables) y, para los procedimientos legales configurables, versiones de aplicabilidad
+ * por régimen jurídico, tipo de contrato, estamento y condiciones; simulación con comparación
+ * frente al comportamiento vigente; aprobación, activación con vigencia y trazabilidad.
+ * La regla legal del procedimiento no se edita aquí: solo a quién aplica.
+ */
+export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
+  const [cat, setCat] = useState<Catalog | null>(null);
+  const [processes, setProcesses] = useState<Process[]>([]);
+  const [code, setCode] = useState('CT-06');
+  const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const [draft, setDraft] = useState(emptyDraft());
+  const [processId, setProcessId] = useState('');
+  const [sim, setSim] = useState<Simulation | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const fail = (err: unknown) => setError(err instanceof ApiError ? err.message : 'Acción no permitida');
+
+  async function load() { setCat(await api.get<Catalog>('/calculation-procedures')); }
+  useEffect(() => {
+    void load().catch(fail);
+    api.get<Process[]>('/payroll-processes').then((p) => setProcesses(p.filter((x) => x.type === 'REGULAR'))).catch(() => undefined);
+  }, []);
+
+  const proc = cat?.procedures.find((p) => p.code === code);
+  const name = (list: Option[], ids: string[] | undefined) => (ids ?? []).map((id) => list.find((o) => o.id === id)?.name ?? id).join(', ');
+
+  async function run(action: () => Promise<unknown>, ok: string) {
+    setError(null); setInfo(null);
+    try { await action(); setInfo(ok); await load(); } catch (err) { fail(err); }
+  }
+  function startNew(from?: Version) {
+    setEditing('new');
+    setDraft(from ? { effectiveFrom: '', effectiveTo: '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [], ...from.coverage }, conditions: from.conditions, exclusionNote: from.exclusionNote ?? '', notes: '' } : emptyDraft());
+  }
+  function startEdit(v: Version) {
+    setEditing(v.id);
+    setDraft({ effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo ?? '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [], ...v.coverage }, conditions: v.conditions, exclusionNote: v.exclusionNote ?? '', notes: v.notes ?? '' });
+  }
+  const body = () => ({ effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || null, coverage: draft.coverage, conditions: draft.conditions.filter((c) => c.expression.trim()), exclusionNote: draft.exclusionNote || undefined, notes: draft.notes || undefined });
+  const save = () => run(async () => {
+    if (editing === 'new') await api.post('/calculation-procedures/versions', { procedureCode: code, ...body() });
+    else await api.patch(`/calculation-procedures/versions/${editing}`, body());
+    setEditing(null);
+  }, 'Versión guardada en borrador.');
+  async function validate() {
+    setError(null); setInfo(null);
+    try {
+      const r = await api.post<{ errors: string[] }>('/calculation-procedures/validate', { procedureCode: code, ...body() });
+      if (r.errors.length) setError(r.errors.join(' · ')); else setInfo('Definición válida.');
+    } catch (err) { fail(err); }
+  }
+  async function simulate(v: Version) {
+    setError(null); setInfo(null); setSim(null);
+    if (!processId) { setError('Seleccione el proceso de nómina sobre el que simular'); return; }
+    try { setSim(await api.post<Simulation>(`/calculation-procedures/versions/${v.id}/simulate`, { processId, scope: 'GLOBAL' })); await load(); } catch (err) { fail(err); }
+  }
+  const act = (v: Version, step: string, ok: string) => run(() => (step === 'delete' ? api.delete(`/calculation-procedures/versions/${v.id}`) : api.post(`/calculation-procedures/versions/${v.id}/${step}`, {})), ok);
+
+  if (!cat) return <p>{error ?? 'Cargando procedimientos…'}</p>;
+  return (
+    <div>
+      <p className="hint">
+        Procedimientos del motor de cálculo. Los legales calculan los conceptos normativos con su regla fija; aquí se configura, versiona
+        y aprueba <strong>a quién aplican</strong> (régimen jurídico, tipo de contrato, estamento y condiciones). Sin versión activa, el
+        procedimiento se ejecuta como hasta ahora. Los conceptos configurables ({cat.configurableFormulasActive} fórmulas activas) se
+        administran en el Maestro de conceptos y en la pestaña Fórmulas.
+      </p>
+      {error && <p className="error">{error}</p>}
+      {info && <p className="hint">{info}</p>}
+
+      <table className="table">
+        <thead><tr><th>Procedimiento</th><th>Tipo</th><th>Conceptos</th><th>Depende de</th><th>Aplicabilidad</th></tr></thead>
+        <tbody>
+          {cat.procedures.map((p) => (
+            <tr key={p.code} onClick={() => { setCode(p.code); setEditing(null); setSim(null); }} style={{ cursor: 'pointer', background: p.code === code ? '#eef2ff' : undefined }}>
+              <td><strong>{p.code}</strong> v{p.version}<div className="hint">{p.description}</div></td>
+              <td>{KIND[p.kind] ?? p.kind}</td>
+              <td>{p.concepts.join(', ') || '—'}</td>
+              <td>{p.dependsOn.join(', ') || '—'}</td>
+              <td>{p.applicabilityConfigurable ? (p.activeVersionId ? `Configurada (v${p.versions.find((v) => v.id === p.activeVersionId)?.version})` : 'Configurable — sin versión (original)') : 'No configurable (etapa siguiente)'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {proc && (
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>{proc.code} — {proc.description}</h3>
+          <p className="hint">Parámetros legales: {proc.parameterCodes.join(', ') || '—'} · Regímenes del motor: {proc.regimes.join(', ')}</p>
+          {!proc.applicabilityConfigurable && <p className="hint">Este procedimiento aún no admite versiones de aplicabilidad.</p>}
+          {proc.applicabilityConfigurable && (
+            <>
+              <div className="form-grid">
+                <label>Proceso para simular
+                  <select value={processId} onChange={(e) => setProcessId(e.target.value)}>
+                    <option value="">Seleccione…</option>
+                    {processes.map((p) => <option key={p.id} value={p.id}>{p.payrollPeriod.month}/{p.payrollPeriod.year} · {p.laborRegime.name} · {p.legalEntity.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              <table className="table">
+                <thead><tr><th>Versión</th><th>Vigencia</th><th>Aplica a</th><th>Condiciones</th><th>Estado</th><th></th></tr></thead>
+                <tbody>
+                  {proc.versions.map((v) => (
+                    <tr key={v.id}>
+                      <td>v{v.version}</td>
+                      <td>{v.effectiveFrom} a {v.effectiveTo ?? 'vigente'}</td>
+                      <td>
+                        {v.coverage.laborRegimeIds?.length ? <div>Régimen: {name(cat.regimes, v.coverage.laborRegimeIds)}</div> : null}
+                        {v.coverage.contractTypeIds?.length ? <div>Tipo de contrato: {name(cat.contractTypes, v.coverage.contractTypeIds)}</div> : null}
+                        {v.coverage.staffCategoryIds?.length ? <div>Estamento: {name(cat.categories, v.coverage.staffCategoryIds)}</div> : null}
+                        {v.exclusionNote && <div className="hint">Exclusión: {v.exclusionNote}</div>}
+                      </td>
+                      <td style={{ fontFamily: 'monospace' }}>{v.conditions.map((c) => <div key={c.code}>{c.code}: {c.expression}</div>)}{!v.conditions.length && '—'}</td>
+                      <td>{STATUS[v.status]}{v.approvedBy && <div className="hint">Aprobada por {v.approvedBy}</div>}{v.activatedBy && <div className="hint">Activada por {v.activatedBy}</div>}</td>
+                      <td className="row-actions">
+                        {v.status === 'DRAFT' && <><button onClick={() => startEdit(v)}>Editar</button><button onClick={() => act(v, 'submit-test', 'Versión en prueba.')}>Pasar a prueba</button><button onClick={() => act(v, 'delete', 'Borrador eliminado.')}>Eliminar</button></>}
+                        {['DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED', 'ACTIVE'].includes(v.status) && <button onClick={() => simulate(v)}>Simular</button>}
+                        {v.status === 'TESTING' && <button onClick={() => act(v, 'submit-approval', 'Enviada a aprobación.')}>Enviar a aprobación</button>}
+                        {isAdmin && v.status === 'PENDING_APPROVAL' && <><button onClick={() => act(v, 'approve', 'Versión aprobada.')}>Aprobar</button><button onClick={() => act(v, 'reject', 'Versión rechazada.')}>Rechazar</button></>}
+                        {isAdmin && v.status === 'APPROVED' && <button onClick={() => act(v, 'activate', 'Versión activa: rige desde su vigencia.')}>Activar</button>}
+                        {isAdmin && v.status === 'ACTIVE' && <button onClick={() => act(v, 'deactivate', 'Versión desactivada.')}>Desactivar</button>}
+                        <button onClick={() => startNew(v)}>Nueva versión desde esta</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {!proc.versions.length && <tr><td colSpan={6} className="empty">Sin versiones: el procedimiento se ejecuta con su comportamiento original.</td></tr>}
+                </tbody>
+              </table>
+              {!editing && <button onClick={() => startNew()}>Nueva versión de aplicabilidad</button>}
+
+              {editing && (
+                <div className="card">
+                  <h3 style={{ marginTop: 0 }}>{editing === 'new' ? `Nueva versión — ${proc.code}` : 'Editar borrador'}</h3>
+                  <div className="form-grid">
+                    <label>Vigente desde<input type="date" value={draft.effectiveFrom} onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} /></label>
+                    <label>Vigente hasta (vacío = vigente)<input type="date" value={draft.effectiveTo} onChange={(e) => setDraft({ ...draft, effectiveTo: e.target.value })} /></label>
+                    <label style={{ gridColumn: '1 / -1' }}>Fundamento o motivo de exclusión (queda en la traza)<input value={draft.exclusionNote} maxLength={500} onChange={(e) => setDraft({ ...draft, exclusionNote: e.target.value })} /></label>
+                  </div>
+                  <Checklist label="Regímenes jurídicos a los que aplica" options={cat.regimes} value={draft.coverage.laborRegimeIds ?? []} onChange={(v) => setDraft({ ...draft, coverage: { ...draft.coverage, laborRegimeIds: v } })} />
+                  <Checklist label="Tipos de contrato a los que aplica" options={cat.contractTypes} value={draft.coverage.contractTypeIds ?? []} onChange={(v) => setDraft({ ...draft, coverage: { ...draft.coverage, contractTypeIds: v } })} />
+                  <Checklist label="Estamentos a los que aplica" options={cat.categories} value={draft.coverage.staffCategoryIds ?? []} onChange={(v) => setDraft({ ...draft, coverage: { ...draft.coverage, staffCategoryIds: v } })} />
+                  <h4>Condiciones de aplicabilidad (todas deben cumplirse)</h4>
+                  {draft.conditions.map((c, i) => (
+                    <div key={i} className="form-grid">
+                      <label>Código<input value={c.code} onChange={(e) => { const x = [...draft.conditions]; x[i] = { ...c, code: e.target.value }; setDraft({ ...draft, conditions: x }); }} /></label>
+                      <label>Descripción<input value={c.label} onChange={(e) => { const x = [...draft.conditions]; x[i] = { ...c, label: e.target.value }; setDraft({ ...draft, conditions: x }); }} /></label>
+                      <label style={{ gridColumn: 'span 2' }}>Expresión<input style={{ fontFamily: 'monospace' }} value={c.expression} onChange={(e) => { const x = [...draft.conditions]; x[i] = { ...c, expression: e.target.value }; setDraft({ ...draft, conditions: x }); }} /></label>
+                      <button type="button" onClick={() => setDraft({ ...draft, conditions: draft.conditions.filter((_, j) => j !== i) })}>Quitar</button>
+                    </div>
+                  ))}
+                  <button type="button" onClick={() => setDraft({ ...draft, conditions: [...draft.conditions, { code: `C${draft.conditions.length + 1}`, label: '', expression: '' }] })}>Agregar condición</button>
+                  <p className="hint">Consultas disponibles: {cat.functions.map((f) => `${f.code}(${f.params.map((p) => p.name).join(', ')})`).join(' · ')} · Palabras temporales: {cat.temporal.join(', ')}</p>
+                  <label>Observaciones<input value={draft.notes} maxLength={500} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></label>
+                  <div className="row-actions">
+                    <button type="button" onClick={validate}>Validar</button>
+                    <button type="button" disabled={!draft.effectiveFrom} onClick={save}>Guardar borrador</button>
+                    <button type="button" onClick={() => setEditing(null)}>Cancelar</button>
+                  </div>
+                </div>
+              )}
+
+              {sim && (
+                <div className="card">
+                  <h3 style={{ marginTop: 0 }}>Simulación v{sim.version} — {sim.period} · {sim.scope}</h3>
+                  <p>
+                    {sim.summary.equivalent ? <strong>Equivalente al comportamiento vigente (sin diferencias).</strong> : <strong>Con diferencias: {money(sim.summary.difference)}.</strong>}{' '}
+                    Contratos: {sim.summary.contracts} · aplica: {sim.summary.applicable} · excluidos: {sim.summary.excluded} · no verificables: {sim.summary.notVerifiable}
+                    {sim.summary.withoutLegalEngine ? ` · sin motor legal del régimen: ${sim.summary.withoutLegalEngine}` : ''} · total vigente {money(sim.summary.currentTotal)} → simulado {money(sim.summary.simulatedTotal)}
+                  </p>
+                  <table className="table">
+                    <thead><tr><th>Colaborador</th><th>Aplicabilidad por contrato</th><th>Concepto</th><th>Vigente</th><th>Simulado</th><th>Diferencia</th></tr></thead>
+                    <tbody>
+                      {sim.results.map((r) => (
+                        <tr key={r.employeeId}>
+                          <td>{r.name}{r.message && <div className="hint">{r.message}</div>}</td>
+                          <td>{r.applicability.map((a) => <div key={a.contractId}><span className={`badge ${a.applicable ? 'active' : a.verdict === 'NO VERIFICABLE' ? 'open' : 'inactive'}`}>{a.applicable ? 'Aplica' : a.verdict === 'NO VERIFICABLE' ? 'No verificable' : 'No aplica'}</span>{a.reason && <div className="hint">{a.reason}</div>}</div>)}{!r.applicability.length && '—'}</td>
+                          <td>{r.lines.map((l) => <div key={`${l.conceptCode}${l.contractId}`}>{l.conceptCode}</div>)}{!r.lines.length && '—'}</td>
+                          <td>{r.lines.map((l) => <div key={`${l.conceptCode}${l.contractId}`}>{money(l.current)}</div>)}</td>
+                          <td>{r.lines.map((l) => <div key={`${l.conceptCode}${l.contractId}`}>{money(l.simulated)}</div>)}</td>
+                          <td>{r.lines.map((l) => <div key={`${l.conceptCode}${l.contractId}`}>{l.difference === '0' ? '—' : money(l.difference)}</div>)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

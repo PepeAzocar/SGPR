@@ -3568,3 +3568,45 @@ model OvertimeValuationRule {
 
   @@index([laborRegimeId, legalEntityId, weeklyHours, effectiveFrom], map: "OvertimeValuationRule_scope_effective_idx")
 }
+
+/// PROC-001: versión de aplicabilidad de un procedimiento legal del motor (cobertura y
+/// condiciones), con ciclo de vida, vigencia e inmutabilidad fuera de borrador.
+model CalculationProcedureVersion {
+  id            String                           @id @default(cuid())
+  procedureCode String                           @db.VarChar(40)
+  version       Int
+  status        PayrollFormulaStatus             @default(DRAFT)
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  coverage      Json                             @default("{}")
+  conditions    Json                             @default("[]")
+  exclusionNote String?                          @db.VarChar(500)
+  notes         String?                          @db.VarChar(500)
+  createdBy     String?                          @db.VarChar(150)
+  approvedBy    String?                          @db.VarChar(150)
+  approvedAt    DateTime?
+  activatedBy   String?                          @db.VarChar(150)
+  activatedAt   DateTime?
+  createdAt     DateTime                         @default(now())
+  updatedAt     DateTime                         @updatedAt
+  simulations   CalculationProcedureSimulation[]
+
+  @@unique([procedureCode, version])
+}
+
+/// PROC-001: simulación de una versión de procedimiento frente al comportamiento vigente (append-only).
+model CalculationProcedureSimulation {
+  id            String                      @id @default(cuid())
+  versionId     String
+  procedureCode String                      @db.VarChar(40)
+  processId     String
+  period        String                      @db.VarChar(7)
+  scopeLabel    String                      @db.VarChar(200)
+  summary       Json
+  results       Json
+  createdBy     String?                     @db.VarChar(150)
+  createdAt     DateTime                    @default(now())
+  version       CalculationProcedureVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@index([versionId, createdAt])
+}

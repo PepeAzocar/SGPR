@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ProceduresTab } from '../components/ProceduresTab';
 import { FunctionCatalogTab } from '../components/FunctionCatalogTab';
 import { useAuth } from '../auth/AuthContext';
 import { api, ApiError } from '../api/client';
@@ -13,7 +14,7 @@ import type {
   PayrollTable,
 } from '../api/types';
 
-type Tab = 'algorithms' | 'functions' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
+type Tab = 'procedures' | 'algorithms' | 'functions' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
 
 /** Catálogo del motor (GET /payroll-engine/algorithms): fuente única de algoritmos y aplicación de fórmulas. */
 interface EngineCatalog {
@@ -66,7 +67,7 @@ function extractVariablesClientSide(expression: string): string[] {
 export function PayrollFormulasPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [tab, setTab] = useState<Tab>('algorithms');
+  const [tab, setTab] = useState<Tab>('procedures');
 
   return (
     <div>
@@ -79,6 +80,9 @@ export function PayrollFormulasPage() {
         seguro. Una fórmula nunca se edita una vez que sale de borrador: los cambios crean una nueva versión.
       </p>
       <div className="tabs">
+        <button className={tab === 'procedures' ? 'active' : ''} onClick={() => setTab('procedures')}>
+          Procedimientos
+        </button>
         <button className={tab === 'algorithms' ? 'active' : ''} onClick={() => setTab('algorithms')}>
           Algoritmos legales
         </button>
@@ -102,6 +106,7 @@ export function PayrollFormulasPage() {
         </button>
       </div>
 
+      {tab === 'procedures' && <ProceduresTab isAdmin={isAdmin} />}
       {tab === 'algorithms' && <AlgorithmsTab />}
       {tab === 'functions' && <FunctionCatalogTab />}
       {tab === 'concepts' && <ConceptsTab isAdmin={isAdmin} />}

@@ -9,7 +9,7 @@ import { doubleProportionality, ENGINE_FORMULA_VARIABLES, isLegalConcept, THEORE
 
 export interface ConditionDef { code: string; label: string; expression: string }
 export interface CoverageDef {
-  legalEntityIds?: string[]; laborRegimeIds?: string[]; staffCategoryIds?: string[]; departmentIds?: string[];
+  legalEntityIds?: string[]; laborRegimeIds?: string[]; contractTypeIds?: string[]; staffCategoryIds?: string[]; departmentIds?: string[];
   positionIds?: string[]; costCenterIds?: string[]; employeeIds?: string[]; excludedEmployeeIds?: string[]; exclusionReason?: string;
 }
 export interface AdjustmentDef { mode: 'FIXED' | 'PERCENT_SUELDO' | 'UF' | 'UTM' | 'IMM'; amount: number; periodicity?: string; applicationDate?: string; rule?: string }
@@ -94,6 +94,7 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
   await Promise.all([
     check(cov.legalEntityIds, 'empleadores', (i) => prisma.legalEntity.count({ where: { id: { in: i } } })),
     check(cov.laborRegimeIds, 'regímenes', (i) => prisma.laborRegime.count({ where: { id: { in: i } } })),
+    check(cov.contractTypeIds, 'tipos de contrato', (i) => prisma.contractType.count({ where: { id: { in: i } } })),
     check(cov.staffCategoryIds, 'estamentos', (i) => prisma.staffCategory.count({ where: { id: { in: i } } })),
     check(cov.departmentIds, 'áreas', (i) => prisma.department.count({ where: { id: { in: i } } })),
     check(cov.positionIds, 'cargos', (i) => prisma.position.count({ where: { id: { in: i } } })),

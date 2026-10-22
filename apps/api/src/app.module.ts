@@ -16,6 +16,7 @@ import { LeavesModule } from './leaves/leaves.module.js';
 import { HrSupplementalModule } from './hr-supplemental/hr-supplemental.module.js';
 import { BienniumFactorsModule } from './biennium-factors/biennium-factors.module.js';
 import { BienniumsModule } from './bienniums/bienniums.module.js';
+import { CalculationProceduresModule } from './calculation-procedures/calculation-procedures.module.js';
 import { PayrollPeriodsModule } from './payroll-periods/payroll-periods.module.js';
 import { PayrollConceptsModule } from './payroll-concepts/payroll-concepts.module.js';
 import { PayrollResultsModule } from './payroll-results/payroll-results.module.js';
@@ -82,6 +83,7 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     HrSupplementalModule,
     BienniumFactorsModule,
     BienniumsModule,
+    CalculationProceduresModule,
     PayrollPeriodsModule,
     PayrollConceptsModule,
     PayrollResultsModule,

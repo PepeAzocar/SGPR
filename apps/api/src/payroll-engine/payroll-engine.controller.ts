@@ -62,7 +62,7 @@ export class PayrollEngineController {
   @Roles('ADMIN', 'RRHH')
   @Get('algorithms')
   async algorithms(@Query('on') onQ?: string) {
-    const on = /^d{4}-d{2}-d{2}$/.test(onQ ?? '') ? onQ! : new Date().toISOString().slice(0, 10);
+    const on = /^\d{4}-\d{2}-\d{2}$/.test(onQ ?? '') ? onQ! : new Date().toISOString().slice(0, 10);
     const onDate = new Date(`${on}T00:00:00.000Z`);
     const describe = (a: { code: string; version: number; description: string; regimes: string[]; dependsOn: string[]; transitional?: boolean }) =>
       ({ code: a.code, version: a.version, description: a.description, regimes: a.regimes, dependsOn: a.dependsOn, transitional: !!a.transitional });

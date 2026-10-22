@@ -46,6 +46,8 @@ function engine(missing: string[] = []) {
     contractType: { findUnique: async ({ where }: { where: { id: string } }) => ({ code: where.id === PF ? 'PLAZO_FIJO' : 'INDEFINIDO' }) },
     healthInstitution: { findUnique: async ({ where }: { where: { id: string } }) => ({ type: where.id === ISAPRE ? 'ISAPRE' : 'FONASA' }) },
     legalParameter: { findFirst: async () => ({ numericValue: D('3.5') }) },
+    // PROC-001: sin versión de aplicabilidad vigente, CT-06 se ejecuta como siempre (equivalencia).
+    calculationProcedureVersion: { findFirst: async () => null, findUnique: async () => null },
     // Sin fórmulas configurables activas: el resultado legal debe ser idéntico al de C3.
     payrollFormula: { findMany: async () => [] },
   };

@@ -10,6 +10,7 @@ import { AlgorithmRegistry, type AlgorithmTrace, type EngineState } from './algo
 import { EngineParameters } from './engine-parameters.js';
 import { CalculationDataError, ctRoute } from './ct-route.js';
 import { formulaAlgorithm, prepareStandalone } from './configurable-formulas.js';
+import { evaluateProcedure } from './procedure-applicability.js';
 
 export const ENGINE_VERSION = 'C2.3';
 
@@ -44,8 +45,8 @@ export class PayrollEngineService implements EmployeeCalculator {
   private readonly formulas: ReturnType<typeof formulaAlgorithm>;
 
   constructor(
-    prisma: PrismaService,
-    reader: DataClassReader,
+    private readonly prisma: PrismaService,
+    private readonly reader: DataClassReader,
     private readonly legal: LegalParameterResolverService,
     private readonly regimes: RegimeResolver,
   ) {
@@ -61,13 +62,19 @@ export class PayrollEngineService implements EmployeeCalculator {
       if (ctx.simulation) return this.simulateConceptsOnly(ctx, regime);
       return { kind: 'NOT_CALCULATED', code: NOT_CALCULATED_REGIME, message: `El régimen ${regime ?? ctx.laborRegime.code} no tiene cálculo implementado` };
     }
-    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [] };
+    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map() };
     const params = new EngineParameters(this.legal);
     const executed: AlgorithmTrace[] = [];
     try {
       for (const a of this.registry.plan(regime)) {
         const t0 = Date.now();
         const before = state.lines.length;
+        // PROC-001: aplicabilidad versionada por contrato (sin versión vigente: comportamiento original).
+        const procedure = a.applicability ? await evaluateProcedure({ prisma: this.prisma, reader: this.reader }, ctx, a.code) : null;
+        if (procedure) {
+          state.applicability!.set(a.code, procedure);
+          for (const c of procedure.contracts.filter((x) => x.verdict === 'NO VERIFICABLE')) params.block(`Procedimiento ${a.code} v${procedure.version}: aplicabilidad no verificable para el contrato ${c.contractId} — ${c.reason}`);
+        }
         await a.run({ ctx, state, params });
         const used = params.takeUsed();
         // Cada línea conserva el algoritmo que la produjo y los parámetros legales que usó.
@@ -79,6 +86,7 @@ export class PayrollEngineService implements EmployeeCalculator {
         executed.push({
           code: a.code, version: a.version, transitional: !!a.transitional, startedAt: new Date(t0).toISOString(), durationMs: Date.now() - t0,
           linesAdded: state.lines.slice(before).map((l) => l.conceptCode), parameters: used,
+          ...(procedure ? { procedure } : {}),
         });
       }
     } catch (err) {
@@ -107,10 +115,16 @@ export class PayrollEngineService implements EmployeeCalculator {
    * puede autorizarse para pago).
    */
   private async simulateConceptsOnly(ctx: CalcContext, regime: PayrollEngineRegime | null): Promise<Outcome> {
-    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [] };
+    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map() };
     const params = new EngineParameters(this.legal);
     prepareStandalone(ctx, state);
+    const procedures = [];
     try {
+      if (ctx.simulation?.procedureVersionId) {
+        const v = await this.prisma.calculationProcedureVersion.findUnique({ where: { id: ctx.simulation.procedureVersionId }, select: { procedureCode: true } });
+        const p = v ? await evaluateProcedure({ prisma: this.prisma, reader: this.reader }, ctx, v.procedureCode) : null;
+        if (p) procedures.push(p);
+      }
       await this.formulas.run({ ctx, state, params });
     } catch (err) {
       if (err instanceof LegalParameterResolutionError) return { kind: 'ERROR', code: 'LEGAL_PARAMETER', message: err.message };
@@ -120,6 +134,8 @@ export class PayrollEngineService implements EmployeeCalculator {
     const trace = {
       engineVersion: ENGINE_VERSION, regime, legalEngine: false, dataAsOf: ctx.asOf.toISOString(), algorithms: [{ code: this.formulas.code, version: this.formulas.version }],
       notes: state.notes, blocks: params.blocks, eligibility: state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : [], simulation: ctx.simulation,
+      // PROC-001: los procedimientos legales no se ejecutan sin motor del régimen; su aplicabilidad simulada se informa.
+      procedures,
     };
     return { kind: 'CONCEPT_SIMULATION', code: NOT_CALCULATED_REGIME, message, trace: trace as unknown as Prisma.InputJsonValue, blocks: params.blocks };
   }

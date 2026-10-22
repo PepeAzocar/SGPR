@@ -40,6 +40,7 @@ import type { EngineState } from './algorithm.js';
 import type { CalcContext } from '../payroll-run/calculation-types.js';
 import { bindDataFunctions, temporalValues, type DataSnapshot, type FunctionCallTrace } from './data-functions.js';
 import { loadDataSnapshot } from './data-functions.service.js';
+import { conditionChecks, coverageChecks, verdictOf, type EligibilityCheck } from './eligibility.js';
 
 export const FORMULA_ALGORITHM = 'CORE-FORMULAS';
 
@@ -60,8 +61,7 @@ const SYSTEM = new Set<string>(SYSTEM_CONCEPT_CODES);
 /** Concepto legal: lo calcula un algoritmo CT; una fórmula configurable no lo reemplaza. */
 export const isLegalConcept = (c: { code: string; isSystem: boolean }) => c.isSystem || SYSTEM.has(c.code);
 
-export type Verdict = 'CUMPLE' | 'NO CUMPLE' | 'NO VERIFICABLE';
-export interface EligibilityCheck { kind: 'COBERTURA' | 'CONDICION'; code: string; label: string; expression?: string; result: Verdict; detail: string; calls?: FunctionCallTrace[] }
+export type { EligibilityCheck, Verdict } from './eligibility.js';
 export interface ConceptEvaluation {
   conceptCode: string; conceptName: string; formulaId: string; version: number; simulated: boolean;
   outcome: 'ELEGIBLE' | 'NO ELEGIBLE' | 'NO VERIFICABLE' | 'BLOQUEADO';
@@ -102,11 +102,6 @@ export function roundAmount(v: Decimal, mode: string): Decimal {
   if (mode === 'CENTENA') return v.dividedBy(100).toDecimalPlaces(0, Dec.ROUND_HALF_UP).times(100);
   return peso(v);
 }
-
-const COVERAGE: Array<[key: string, label: string, item: string]> = [
-  ['legalEntityIds', 'Empleador', 'CTR.EMPLEADOR'], ['laborRegimeIds', 'Régimen jurídico', 'CTR.REGIMEN'], ['staffCategoryIds', 'Estamento', 'CTR.ESTAMENTO'],
-  ['departmentIds', 'Área', 'CTR.AREA'], ['positionIds', 'Cargo', 'CTR.POSICION'], ['costCenterIds', 'Centro de costo', 'CTR.CENTRO_COSTO'],
-];
 
 /** Orden por dependencias; los conceptos en un ciclo se informan aparte. */
 function dependencyOrder<T extends { concept: { code: string }; dependsOn: string[] }>(list: T[]): { ordered: T[]; cyclic: T[] } {
@@ -245,20 +240,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
           }
 
           // Etapa 1a: cobertura desde Clases de Datos.
-          const cov = (f.coverage ?? {}) as Record<string, unknown>;
-          for (const [key, label, item] of COVERAGE) {
-            const list = (cov[key] as string[] | undefined) ?? [];
-            if (!list.length) continue;
-            const value = ref(values, item);
-            ev.checks.push(value === null
-              ? { kind: 'COBERTURA', code: key, label, result: 'NO VERIFICABLE', detail: `Sin ${item} integrado en Clases de Datos al cierre del período` }
-              : { kind: 'COBERTURA', code: key, label, result: list.includes(value) ? 'CUMPLE' : 'NO CUMPLE', detail: list.includes(value) ? `${label} incluido en la cobertura` : `${label} fuera de la cobertura` });
-          }
-          const employees = (cov.employeeIds as string[] | undefined) ?? [];
-          if (employees.length) ev.checks.push({ kind: 'COBERTURA', code: 'employeeIds', label: 'Colaborador', result: employees.includes(ctx.employeeId) ? 'CUMPLE' : 'NO CUMPLE', detail: employees.includes(ctx.employeeId) ? 'Beneficiario individual' : 'No figura entre los beneficiarios individuales' });
-          if (((cov.excludedEmployeeIds as string[] | undefined) ?? []).includes(ctx.employeeId)) {
-            ev.checks.push({ kind: 'COBERTURA', code: 'excludedEmployeeIds', label: 'Exclusión autorizada', result: 'NO CUMPLE', detail: `Excluido: ${String(cov.exclusionReason ?? 'exclusión autorizada')}` });
-          }
+          ev.checks.push(...coverageChecks(values, (f.coverage ?? {}) as Record<string, unknown>, ctx.employeeId));
 
           // Variables y funciones disponibles para condiciones y fórmula.
           const variables: Record<string, number | string> = { ...temporal };
@@ -314,26 +296,14 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
 
           // Etapa 1b: condiciones de aplicación (consultas especializadas sobre Clases de Datos).
           const functions = bindDataFunctions(await snap(), ev.calls, { contractId: contract.contractId });
-          let definitionError: string | null = null;
-          for (const cond of conditions) {
-            const calls: FunctionCallTrace[] = [];
-            const fns = bindDataFunctions(await snap(), calls, { contractId: contract.contractId });
-            try {
-              const v = evaluateFormula(cond.expression, { variables, tables, functions: fns });
-              ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: v !== 0 ? 'CUMPLE' : 'NO CUMPLE', detail: v !== 0 ? 'Se cumple' : 'No se cumple', calls });
-            } catch (err) {
-              if (err instanceof NotVerifiableError) ev.checks.push({ kind: 'CONDICION', code: cond.code, label: cond.label, expression: cond.expression, result: 'NO VERIFICABLE', detail: err.message, calls });
-              else if (err instanceof FormulaError) { definitionError = `Condición ${cond.code}: ${err.message}`; break; }
-              else throw err;
-            }
-          }
-          if (definitionError) { finish('BLOQUEADO', definitionError); params.block(`${label}: ${definitionError}`); continue; }
-          const failed = ev.checks.filter((x) => x.result === 'NO CUMPLE');
-          const unknown = ev.checks.filter((x) => x.result === 'NO VERIFICABLE');
-          if (failed.length) { finish('NO ELEGIBLE', `No cumple: ${failed.map((x) => x.label).join(', ')}`); continue; }
-          if (unknown.length) {
-            finish('NO VERIFICABLE', `No verificable: ${unknown.map((x) => `${x.label} (${x.detail})`).join('; ')}`);
-            params.block(`${label}: elegibilidad no verificable — ${unknown.map((x) => x.detail).join('; ')}`);
+          const cond = conditionChecks(conditions, { variables, tables, snapshot: await snap(), contractId: contract.contractId });
+          ev.checks.push(...cond.checks);
+          if (cond.definitionError) { finish('BLOQUEADO', cond.definitionError); params.block(`${label}: ${cond.definitionError}`); continue; }
+          const v = verdictOf(ev.checks);
+          if (v.verdict === 'NO CUMPLE') { finish('NO ELEGIBLE', v.reason); continue; }
+          if (v.verdict === 'NO VERIFICABLE') {
+            finish('NO VERIFICABLE', v.reason);
+            params.block(`${label}: elegibilidad no verificable — ${ev.checks.filter((x) => x.result === 'NO VERIFICABLE').map((x) => x.detail).join('; ')}`);
             continue;
           }
 
