@@ -1543,6 +1543,7 @@ a.kpi-card:hover {
   /* Al imprimir un recibo, solo se imprime el documento (sin reducirlo ni ocultar contenido). */
   body.printing-payslip .content *:not(:has(.payslip)):not(.payslip):not(.payslip *) { display: none !important; }
   body.printing-payslip .content, body.printing-payslip .content *:has(.payslip) { padding: 0 !important; margin: 0 !important; border: none !important; box-shadow: none !important; }
+  body.printing-payslip, body.printing-payslip *:has(.payslip) { background: #fff !important; min-height: 0 !important; height: auto !important; }
   body.printing-payslip .payslip { margin: 0; border: none; padding: 0; width: auto; min-height: 0; }
   body.printing-payslip .payslip[data-overflow='true'] { outline: none; }
 }
