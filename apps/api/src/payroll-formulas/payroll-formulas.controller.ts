@@ -3,6 +3,16 @@ import { PayrollFormulasService } from './payroll-formulas.service.js';
 import { CreatePayrollFormulaDto } from './dto/create-payroll-formula.dto.js';
 import { UpdatePayrollFormulaDto } from './dto/update-payroll-formula.dto.js';
 import { EvaluateFormulaDto } from './dto/evaluate-formula.dto.js';
+import { ConceptSimulationService } from './concept-simulation.service.js';
+import { IsArray, IsIn, IsOptional, IsString } from 'class-validator';
+
+/** Fase 14: simulación por colaborador o grupo sobre un proceso regular. */
+class SimulateDto {
+  @IsString() processId: string;
+  @IsOptional() @IsIn(['GLOBAL', 'EMPLOYEE', 'AREA', 'COST_CENTER', 'STAFF_CATEGORY']) scope?: 'GLOBAL' | 'EMPLOYEE' | 'AREA' | 'COST_CENTER' | 'STAFF_CATEGORY';
+  @IsOptional() @IsString() scopeReferenceId?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) employeeIds?: string[];
+}
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -12,7 +22,21 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 @Roles('ADMIN', 'RRHH')
 @Controller('payroll-formulas')
 export class PayrollFormulasController {
-  constructor(private readonly payrollFormulasService: PayrollFormulasService) {}
+  constructor(
+    private readonly payrollFormulasService: PayrollFormulasService,
+    private readonly simulation: ConceptSimulationService,
+  ) {}
+
+  /** Fase 14: simula la versión (sin escribir liquidaciones) y registra la simulación. */
+  @Post(':id/simulate')
+  simulate(@Param('id') id: string, @Body() dto: SimulateDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.simulation.simulate(id, dto, user?.email ?? null);
+  }
+
+  @Get(':id/simulations')
+  simulations(@Param('id') id: string) {
+    return this.simulation.history(id);
+  }
 
   @Post()
   create(@Body() dto: CreatePayrollFormulaDto, @CurrentUser() user: AuthenticatedUser) {

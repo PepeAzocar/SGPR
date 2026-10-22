@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { CostCenter, Department, Employee, LaborRegime, LegalEntity, StaffCategory } from '../api/types';
 import type { FunctionCatalog } from '../components/FunctionCatalogTab';
+import { ConceptSimulationPanel } from '../components/ConceptSimulationPanel';
 
 interface Concept {
   id: string; code: string; name: string; type: 'EARNING' | 'DEDUCTION'; category: string; isSystem: boolean; isActive: boolean; description: string | null;
@@ -62,6 +63,7 @@ export function ConceptMasterPage() {
   const [editingVersion, setEditingVersion] = useState<string | null>(null);
   const [validation, setValidation] = useState<{ errors: string[]; variables: string[]; functions: string[] } | null>(null);
   const [focus, setFocus] = useState<{ field: 'formula' | number } >({ field: 'formula' });
+  const [simulating, setSimulating] = useState<FormulaVersion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -87,7 +89,7 @@ export function ConceptMasterPage() {
   const configurable = concepts.filter((c) => !isLegal(c) && c.id !== selected?.id);
 
   async function open(c: Concept) {
-    setError(null); setInfo(null); setCreating(false); setSelected(c);
+    setError(null); setInfo(null); setCreating(false); setSelected(c); setSimulating(null);
     setForm({ ...emptyConcept, ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v ?? ''])), laborRegimeIds: c.laborRegimes.map((r) => r.laborRegimeId), effectiveFrom: c.effectiveFrom?.slice(0, 10) ?? '', effectiveTo: c.effectiveTo?.slice(0, 10) ?? '' } as typeof emptyConcept);
     setVersions(await api.get<FormulaVersion[]>(`/payroll-formulas?conceptId=${c.id}`));
     setDraft(emptyVersion()); setEditingVersion(null); setValidation(null);
@@ -276,12 +278,15 @@ export function ConceptMasterPage() {
                         {v.status === 'PENDING_APPROVAL' && <><button type="button" onClick={() => transition(v, 'approve')}>Aprobar</button><button type="button" onClick={() => transition(v, 'reject')}>Rechazar</button></>}
                         {v.status === 'APPROVED' && <button type="button" onClick={() => transition(v, 'activate')}>Activar</button>}
                         {v.status === 'ACTIVE' && <button type="button" onClick={() => transition(v, 'deactivate')}>Desactivar</button>}
+                        {['DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED', 'ACTIVE'].includes(v.status) && <button type="button" onClick={() => setSimulating(v)}>Simular</button>}
                       </td>
                     </tr>
                   ))}
                   {versions.length === 0 && <tr><td colSpan={6} className="empty">Sin versiones: defina la primera abajo.</td></tr>}
                 </tbody>
               </table>
+
+              {simulating && <ConceptSimulationPanel formula={simulating} concept={selected} onClose={() => setSimulating(null)} />}
 
               <h3>{editingVersion ? 'Editar borrador' : 'Nueva versión'}</h3>
               <h4>C. Cobertura (beneficiarios)</h4>
