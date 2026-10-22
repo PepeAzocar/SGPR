@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { Employee, PayrollPeriod, PayrollResult } from '../api/types';
+import { CalculationAudit, type CalculationAuditData } from '../components/CalculationAudit';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -125,6 +126,9 @@ export function PayslipLookupPage() {
   const [versions, setVersions] = useState<PayrollResult[]>([]);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [detail, setDetail] = useState<CalculationDetail | null>(null);
+  const [audit, setAudit] = useState<CalculationAuditData | null>(null);
+  /** Vista técnica avanzada: la trazabilidad original (identificadores y parámetros) sin interpretar. */
+  const [technical, setTechnical] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -141,6 +145,8 @@ export function PayslipLookupPage() {
   async function openReceipt(id: string) {
     setError(null);
     setDetail(null);
+    setAudit(null);
+    setTechnical(false);
     setShowDetail(false);
     try {
       setReceipt(await api.get<Receipt>(`/payroll-results/${id}/receipt`));
@@ -181,9 +187,14 @@ export function PayslipLookupPage() {
 
   async function toggleDetail() {
     if (!receipt) return;
-    if (!showDetail && !detail) {
+    if (!showDetail && !audit) {
       try {
-        setDetail(await api.get<CalculationDetail>(`/payroll-results/${receipt.id}/calculation-detail`));
+        const [a, d] = await Promise.all([
+          api.get<CalculationAuditData>(`/payroll-results/${receipt.id}/audit`),
+          api.get<CalculationDetail>(`/payroll-results/${receipt.id}/calculation-detail`),
+        ]);
+        setAudit(a);
+        setDetail(d);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'No se pudo cargar el detalle del cálculo');
         return;
@@ -381,9 +392,18 @@ export function PayslipLookupPage() {
             )}
           </div>
 
-          {showDetail && detail && (
+          {showDetail && audit && (
             <div className="card">
-              <h2 style={{ marginTop: 0 }}>Detalle del cálculo</h2>
+              <div className="page-header">
+                <h2 style={{ marginTop: 0 }}>Detalle del cálculo</h2>
+                <button type="button" onClick={() => setTechnical(!technical)}>{technical ? 'Volver a la auditoría' : 'Vista técnica avanzada'}</button>
+              </div>
+              {!technical && <CalculationAudit audit={audit} />}
+            </div>
+          )}
+          {showDetail && technical && detail && (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Vista técnica avanzada (trazabilidad original)</h3>
               <p className="hint">
                 Motor {detail.engineVersion ?? '-'} · antecedentes leídos al {fmtDateTime(detail.dataAsOf)}
               </p>

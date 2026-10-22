@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { PayrollResultsService } from './payroll-results.service.js';
+import { PayrollAuditService } from './payroll-audit.service.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 
@@ -7,7 +8,10 @@ import { RolesGuard } from '../common/guards/roles.guard.js';
 @Roles('ADMIN', 'RRHH')
 @Controller('payroll-results')
 export class PayrollResultsController {
-  constructor(private readonly payrollResultsService: PayrollResultsService) {}
+  constructor(
+    private readonly payrollResultsService: PayrollResultsService,
+    private readonly audit: PayrollAuditService,
+  ) {}
 
   @Get()
   findAll(
@@ -32,6 +36,12 @@ export class PayrollResultsController {
   @Get(':id/calculation-detail')
   calculationDetail(@Param('id') id: string) {
     return this.payrollResultsService.calculationDetail(id);
+  }
+
+  /** Auditoría del cálculo (CALC-002): conceptos explicados, operación verificada y conciliación. */
+  @Get(':id/audit')
+  auditResult(@Param('id') id: string) {
+    return this.audit.audit(id);
   }
 
   @Get(':id')

@@ -1,0 +1,189 @@
+import { Fragment, useState } from 'react';
+
+/** Respuesta de GET /payroll-results/:id/audit (CALC-002). */
+export interface CalculationAuditData {
+  employee: string;
+  period: string;
+  kind: string;
+  mode: string;
+  status: string;
+  isCurrent: boolean;
+  closed: boolean;
+  engineVersion: string | null;
+  calculatedAt: string;
+  dataAsOf: string | null;
+  rounding: string;
+  blocked: boolean;
+  blocks: string[];
+  notes: string[];
+  steps: Array<{ sequence: number; code: string; version: number; kind: string; description: string | null }>;
+  concepts: Array<{
+    sequence: number | null;
+    conceptCode: string;
+    conceptName: string;
+    section: string;
+    amount: string;
+    contract: string | null;
+    origin: string | null;
+    algorithm: { code: string; version: number | null; kind: string; description: string | null } | null;
+    dataClass: { item: string; itemName: string; classCode: string; className: string | null } | null;
+    sources: Array<{ label: string; value: string | null; vigencia: string | null; from: string | null }>;
+    values: { base: string | null; rate: string | null; quantity: string | null };
+    parameters: Array<{ kind: string; code: string; name: string; version: number; scope: string; value: string; vigencia: string; source: string | null; brackets?: Array<{ from: string; to: string; factor: string; rebateUtm: string }> }>;
+    registeredFormula: string | null;
+    operation: { text: string; raw: string | null; rounding: string | null; matches: boolean | null; note?: string };
+    correction: { should: string; prior: string; difference: string } | null;
+    limitations: string[];
+  }>;
+  reconciliation: Array<{ label: string; operation: string; expected: string; registered: string; ok: boolean | null; components?: Array<{ label: string; amount: string }>; note?: string }>;
+  verified: { concepts: number; notVerifiable: number; mismatches: string[]; reconciliationFailures: string[] };
+  limitations: string[];
+}
+
+const SECTION_ORDER = ['Haber imponible', 'Haber no imponible', 'Descuento legal y previsional', 'Otro descuento', 'Aporte del empleador'];
+
+function Verdict({ ok }: { ok: boolean | null }) {
+  if (ok === true) return <span className="badge active">Verificado</span>;
+  if (ok === false) return <span className="badge cancelled">No coincide</span>;
+  return <span className="badge">No verificable</span>;
+}
+
+/**
+ * Auditoría del cálculo para el operador: cada concepto con su origen, algoritmo,
+ * parámetros aplicados (con valor y vigencia) y la operación completa verificada contra
+ * el importe registrado; al final, el resumen y la conciliación con sus componentes.
+ */
+export function CalculationAudit({ audit }: { audit: CalculationAuditData }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const concepts = [...audit.concepts].sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section) || (a.sequence ?? 0) - (b.sequence ?? 0));
+  const v = audit.verified;
+  return (
+    <div>
+      <p className="hint">
+        {audit.kind} · liquidación {audit.mode === 'Completa' ? 'completa' : 'por diferencias'} · motor {audit.engineVersion ?? 'no registrado'} · calculada el{' '}
+        {new Date(audit.calculatedAt).toLocaleString('es-CL')} con antecedentes al {audit.dataAsOf ? new Date(audit.dataAsOf).toLocaleString('es-CL') : '—'}.
+        Se muestran los valores y versiones efectivamente aplicados al calcular, no los parámetros actuales. {audit.rounding}.
+      </p>
+      <p>
+        <strong>{v.concepts}</strong> de {audit.concepts.length} conceptos verificados con sus valores registrados
+        {v.notVerifiable ? `, ${v.notVerifiable} sin operación verificable` : ''}
+        {v.mismatches.length ? <span className="error"> · No coinciden: {v.mismatches.join(', ')}</span> : ''}
+        {v.reconciliationFailures.length ? <span className="error"> · Conciliación con diferencias: {v.reconciliationFailures.join(', ')}</span> : ' · conciliación sin diferencias'}
+      </p>
+      {audit.blocked && (
+        <div className="card">
+          <p className="error" style={{ margin: 0 }}><strong>Cálculo bloqueado para cierre y pago.</strong> Antecedentes o parámetros que lo impidieron:</p>
+          <ul>{audit.blocks.map((b) => <li key={b}>{b}</li>)}</ul>
+        </div>
+      )}
+      {audit.limitations.length > 0 && (
+        <div className="card"><strong>Limitaciones de la información histórica</strong><ul>{audit.limitations.map((l) => <li key={l}>{l}</li>)}</ul></div>
+      )}
+
+      <h3>Conceptos</h3>
+      <table className="table">
+        <thead>
+          <tr><th>Concepto</th><th>Tipo</th><th>Algoritmo</th><th>Operación</th><th>Importe</th><th>Verificación</th><th></th></tr>
+        </thead>
+        <tbody>
+          {concepts.map((c) => {
+            const key = `${c.conceptCode}-${c.sequence}`;
+            return (
+              <Fragment key={key}>
+                <tr>
+                  <td>{c.conceptName}{c.contract ? <div className="hint">Contrato {c.contract}</div> : null}</td>
+                  <td>{c.section}</td>
+                  <td>{c.algorithm ? `${c.algorithm.code} v${c.algorithm.version ?? '?'}` : '—'}</td>
+                  <td style={{ maxWidth: 420 }}>{c.operation.text}</td>
+                  <td><strong>{c.amount}</strong></td>
+                  <td><Verdict ok={c.operation.matches} /></td>
+                  <td><button type="button" onClick={() => setOpen(open === key ? null : key)}>{open === key ? 'Cerrar' : 'Ver detalle'}</button></td>
+                </tr>
+                {open === key && (
+                  <tr>
+                    <td colSpan={7}>
+                      <div className="form-grid">
+                        <div>
+                          <strong>Algoritmo</strong>
+                          <div>{c.algorithm ? `${c.algorithm.code} versión ${c.algorithm.version} — ${c.algorithm.kind}` : 'Sin algoritmo registrado'}</div>
+                          {c.algorithm?.description && <div className="hint">{c.algorithm.description}</div>}
+                          <strong>Origen</strong>
+                          <div>{c.origin ?? '—'}{c.dataClass ? ` · Clase de Datos ${c.dataClass.classCode}${c.dataClass.className ? ` (${c.dataClass.className})` : ''} · ${c.dataClass.itemName}` : ''}</div>
+                          {c.sources.map((s, i) => (
+                            <div key={i} className="hint">{s.label}{s.value ? `: ${s.value}` : ''}{s.vigencia ? ` · vigencia ${s.vigencia}` : ''}{s.from ? ` · ${s.from}` : ''}</div>
+                          ))}
+                        </div>
+                        <div>
+                          <strong>Valores registrados</strong>
+                          <div>Base: {c.values.base ?? '—'} · Tasa o factor: {c.values.rate ?? '—'} · Cantidad: {c.values.quantity ?? '—'}</div>
+                          <strong>Operación</strong>
+                          <div>{c.operation.text}</div>
+                          {c.operation.raw && <div className="hint">Resultado antes de redondear: {c.operation.raw}{c.operation.rounding ? ` · ${c.operation.rounding}` : ''}</div>}
+                          {c.correction && <div className="hint">Corrección: recalculado {c.correction.should} − ya liquidado {c.correction.prior} = diferencia {c.correction.difference}</div>}
+                          {c.operation.note && <div className="hint">{c.operation.note}</div>}
+                          {c.registeredFormula && <div className="hint">Fórmula registrada: {c.registeredFormula}</div>}
+                          {c.limitations.map((l) => <div key={l} className="error">{l}</div>)}
+                        </div>
+                      </div>
+                      {c.parameters.length > 0 && (
+                        <table className="table nested">
+                          <thead><tr><th>Parámetro aplicado</th><th>Valor</th><th>Versión</th><th>Vigencia</th><th>Alcance</th><th>Fuente</th></tr></thead>
+                          <tbody>
+                            {c.parameters.map((p, i) => (
+                              <tr key={i}>
+                                <td>{p.name}<div className="hint">{p.kind} · {p.code}</div></td>
+                                <td>
+                                  {p.value}
+                                  {p.brackets && p.brackets.map((b) => <div key={b.from} className="hint">{b.from} a {b.to} UTM: factor {b.factor}, rebaja {b.rebateUtm} UTM</div>)}
+                                </td>
+                                <td>{p.version}</td>
+                                <td>{p.vigencia}</td>
+                                <td>{p.scope}</td>
+                                <td>{p.source ?? '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <h3>Resumen y conciliación del cálculo</h3>
+      <table className="table">
+        <thead><tr><th>Subtotal</th><th>Componentes y operación</th><th>Resultado</th><th>Registrado</th><th>Verificación</th></tr></thead>
+        <tbody>
+          {audit.reconciliation.map((k) => (
+            <tr key={k.label}>
+              <td><strong>{k.label}</strong></td>
+              <td style={{ maxWidth: 480 }}>
+                {k.components && k.components.length > 0 && k.components.map((c, i) => <div key={i} className="hint">{c.label}: {c.amount}</div>)}
+                <div>{k.operation}</div>
+                {k.note && <div className="hint">{k.note}</div>}
+              </td>
+              <td>{k.expected}</td>
+              <td>{k.registered}</td>
+              <td><Verdict ok={k.ok} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {audit.notes.length > 0 && (
+        <>
+          <h3>Observaciones del motor</h3>
+          <ul>{audit.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        </>
+      )}
+      <h3>Secuencia ejecutada</h3>
+      <ol>
+        {audit.steps.map((s) => <li key={s.code}>{s.code} v{s.version} — {s.kind}{s.description ? `: ${s.description}` : ''}</li>)}
+      </ol>
+    </div>
+  );
+}
