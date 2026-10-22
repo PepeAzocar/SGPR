@@ -7,6 +7,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { DataClassesPage } from "./pages/DataClassesPage";
 import { ConceptMasterPage } from "./pages/ConceptMasterPage";
 import { BienniumFactorsPage } from "./pages/BienniumFactorsPage";
+import { BienniumControlPage } from "./pages/BienniumControlPage";
 import { HrSupplementalPage } from "./pages/HrSupplementalPage";
 import { EmployeesPage } from "./pages/EmployeesPage";
 import { EmployeeDetailPage } from "./pages/EmployeeDetailPage";
@@ -145,6 +146,7 @@ export default function App() {
             <Route path="/data-classes" element={<DataClassesPage />} />
             <Route path="/concept-master" element={<ConceptMasterPage />} />
             <Route path="/biennium-factors" element={<BienniumFactorsPage />} />
+            <Route path="/biennium-control" element={<BienniumControlPage />} />
             <Route path="/hr-supplemental" element={<HrSupplementalPage />} />
             <Route
               path="/contract-documents"

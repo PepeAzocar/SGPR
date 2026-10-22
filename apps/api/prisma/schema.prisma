@@ -306,6 +306,7 @@ model Employee {
   addresses                        EmployeeAddress[]
   phones                           EmployeePhone[]
   hrSupplementalRecords            HrSupplementalRecord[]
+  experienceRecords                EmployeeExperienceRecord[]
 }
 
 // ---------------------------------------------------------------------------
@@ -408,6 +409,7 @@ model LaborRegime {
   payrollFormulas        PayrollFormula[]
   overtimeValuationRules OvertimeValuationRule[]
   bienniumFactorTables   BienniumFactorTable[]
+  bienniumPolicies       BienniumPolicy[]
 }
 
 model ContractType {
@@ -1714,6 +1716,66 @@ model BienniumFactor {
   @@unique([tableId, bienniumNumber])
 }
 
+/// BIE-002: antecedente de experiencia acreditada (Control de Bienios, Gestión de Personas).
+/// REGISTERED → CERTIFIED → APPROVED; solo lo aprobado se reconoce. Eliminación lógica.
+model EmployeeExperienceRecord {
+  id               String                       @id @default(cuid())
+  employeeId       String
+  institutionId    String
+  positionName     String?                      @db.VarChar(150)
+  startDate        DateTime
+  endDate          DateTime
+  /// Duración en días calendario (desde y hasta inclusive).
+  days             Int
+  /// REGISTERED | CERTIFIED | APPROVED
+  status           String                       @default("REGISTERED") @db.VarChar(20)
+  certifiedBy      String?                      @db.VarChar(150)
+  certifiedAt      DateTime?
+  approvedBy       String?                      @db.VarChar(150)
+  approvedAt       DateTime?
+  resolutionNumber String?                      @db.VarChar(60)
+  notes            String?                      @db.VarChar(500)
+  deletedAt        DateTime?
+  deletedBy        String?                      @db.VarChar(150)
+  deleteReason     String?                      @db.VarChar(300)
+  createdBy        String?                      @db.VarChar(150)
+  updatedBy        String?                      @db.VarChar(150)
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+  employee         Employee                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  institution      ApsLaborInstitution          @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+  documents        EmployeeExperienceDocument[]
+
+  @@index([employeeId])
+}
+
+/// Documento probatorio de un antecedente de experiencia.
+model EmployeeExperienceDocument {
+  id           String                   @id @default(cuid())
+  recordId     String
+  /// CERTIFICADO | CONTRATO | RESOLUCION | FINIQUITO | OTRO
+  documentType String                   @db.VarChar(30)
+  name         String                   @db.VarChar(200)
+  number       String?                  @db.VarChar(60)
+  issueDate    DateTime?
+  reference    String?                  @db.VarChar(500)
+  createdBy    String?                  @db.VarChar(150)
+  createdAt    DateTime                 @default(now())
+  record       EmployeeExperienceRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+}
+
+/// Política de bienios (general o por régimen): máximo reconocible y días por bienio.
+model BienniumPolicy {
+  id              String       @id @default(cuid())
+  laborRegimeId   String?      @unique
+  maxBienniums    Int          @default(15)
+  daysPerBiennium Int          @default(730)
+  notes           String?      @db.VarChar(300)
+  updatedBy       String?      @db.VarChar(150)
+  updatedAt       DateTime     @updatedAt
+  laborRegime     LaborRegime? @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+}
+
 model ContractMatrix {
   id                  String               @id @default(cuid())
   code                String               @db.VarChar(80)
@@ -2287,20 +2349,21 @@ model ApsCareerHistory {
 }
 
 model ApsLaborInstitution {
-  id                 String                 @id @default(cuid())
-  code               String                 @unique @db.VarChar(30)
-  name               String                 @db.VarChar(200)
-  institutionType    String                 @db.VarChar(40)
-  aps                Boolean                @default(false)
-  publicSector       Boolean                @default(false)
+  id                 String                     @id @default(cuid())
+  code               String                     @unique @db.VarChar(30)
+  name               String                     @db.VarChar(200)
+  institutionType    String                     @db.VarChar(40)
+  aps                Boolean                    @default(false)
+  publicSector       Boolean                    @default(false)
   effectiveFrom      DateTime
   effectiveTo        DateTime?
-  active             Boolean                @default(true)
-  createdBy          String?                @db.VarChar(150)
-  updatedBy          String?                @db.VarChar(150)
-  createdAt          DateTime               @default(now())
-  updatedAt          DateTime               @updatedAt
+  active             Boolean                    @default(true)
+  createdBy          String?                    @db.VarChar(150)
+  updatedBy          String?                    @db.VarChar(150)
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
   recognizedServices ApsRecognizedService[]
+  experienceRecords  EmployeeExperienceRecord[]
 }
 
 model ApsRecognizedService {
@@ -3057,6 +3120,7 @@ enum PayrollDataOrigin {
   PENSION_SAVING
   LEAVE
   SUPPLEMENTAL
+  BIENNIUM
 }
 
 enum PayrollProcessType {

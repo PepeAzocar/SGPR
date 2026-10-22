@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { bienniumPlan } from '../bienniums/biennium-policy.js';
 import {
   canonicalNumber,
   clampToContract,
@@ -180,6 +181,16 @@ export class PayrollDataSourcesService {
         ? { employeeId, contractId: r.contractId, legalEntityId: null, instanceKey: item.multiInstance ? r.instanceKey : null }
         : { ...subject, instanceKey: item.multiInstance ? r.instanceKey : null };
       segs.push(...rowSegment(item.code, subj, dayOf(r.validFrom), r.validTo ? dayOf(r.validTo) : null, supplementalValue(item.valueType, r), prov('SUPPLEMENTAL', 'HrSupplementalRecord', r.id)));
+    }
+    // BIE-002: bienios reconocidos (Control de Bienios): contratos de la empresa y antecedentes
+    // aprobados, consolidados sin superposición. Un tramo por bienio con su fecha de cumplimiento:
+    // el siguiente bienio rige en su fecha y una consolidación sin cambios no genera registros.
+    const bie = await bienniumPlan(db, employeeId);
+    const pb = prov('BIENNIUM', 'BienniumConsolidation', employeeId);
+    for (const b of bie.segments) {
+      segs.push(...rowSegment('BIE.BIENIOS', subject, b.from, b.to, { kind: 'numeric', value: String(b.biennium) }, pb));
+      segs.push(...rowSegment('BIE.DIAS_RECONOCIDOS', subject, b.from, b.to, { kind: 'numeric', value: String(b.days) }, pb));
+      if (b.completedOn) segs.push(...rowSegment('BIE.FECHA_RECONOCIMIENTO', subject, b.from, b.to, { kind: 'date', value: b.completedOn }, pb));
     }
     return segs;
   }

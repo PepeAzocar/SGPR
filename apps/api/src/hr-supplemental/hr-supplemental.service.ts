@@ -5,7 +5,8 @@ import { IntegrationOutboxService } from '../integration/integration-outbox.serv
 import { CreateHrSupplementalRecordDto } from './dto/create-hr-supplemental-record.dto.js';
 
 /** Clases cuyos antecedentes se registran como complementarios en Gestión de Personas. */
-export const SUPPLEMENTAL_CLASSES = ['BIE', 'DTE', 'DEM', 'ASI', 'AFA', 'CAP', 'IND'];
+/** (BIE se alimenta del Control de Bienios: fuente única.) */
+export const SUPPLEMENTAL_CLASSES = ['DTE', 'DEM', 'ASI', 'AFA', 'CAP', 'IND'];
 
 const include = {
   dataItem: { select: { code: true, name: true, valueType: true, scope: true, multiInstance: true, dataClass: { select: { code: true, name: true } } } },

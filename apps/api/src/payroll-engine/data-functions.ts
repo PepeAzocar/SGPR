@@ -74,7 +74,7 @@ export const DATA_FUNCTIONS: DataFunctionDef[] = [
   { code: 'DIAS_AUSENCIA', description: 'Días de ausencia declarados en el período', dataClass: 'ASI', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Declaración mensual de asistencia', validations: 'Período AAAA-MM; todos los contratos vigentes con declaración', missing: NV_MISSING },
   { code: 'HORAS_EXTRA', description: 'Horas extraordinarias declaradas en el período', dataClass: 'ASI', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Declaración mensual de asistencia', validations: 'Período AAAA-MM; todos los contratos vigentes con declaración', missing: NV_MISSING },
   { code: 'DIAS_TRABAJADOS', description: 'Días del mes comercial con contrato, menos ausencias y licencias del período', dataClass: 'CTR, ASI, LIC', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'DIAS_CONTRATO − DIAS_AUSENCIA − DIAS_LICENCIA (mínimo 0)', validations: 'Requiere la declaración de ausencias del período', missing: NV_MISSING },
-  { code: 'BIENIOS_RECONOCIDOS', description: 'Bienios reconocidos en el contrato vigente a la fecha', dataClass: 'BIE', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Reconocimiento vigente a la fecha', validations: 'Requiere un contrato vigente', missing: NV_MISSING },
+  { code: 'BIENIOS_RECONOCIDOS', description: 'Bienios completos reconocidos a la fecha (Control de Bienios, todas las instituciones)', dataClass: 'BIE', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Tramo de bienios vigente a la fecha (el siguiente bienio rige desde su cumplimiento)', validations: 'Fecha AAAA-MM-DD', missing: NV_MISSING },
   { code: 'CARGAS_RECONOCIDAS', description: 'Cargas familiares reconocidas a la fecha', dataClass: 'AFA', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Reconocimiento vigente a la fecha', validations: 'Fecha AAAA-MM-DD', missing: NV_MISSING },
   { code: 'HORAS_CAPACITACION', description: 'Horas de capacitación registradas en el período', dataClass: 'CAP', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Cursos cuya vigencia intersecta el período', validations: 'Período AAAA-MM', missing: NV_MISSING },
   { code: 'CURSO_APROBADO', description: 'Indica si el curso fue aprobado en el período', dataClass: 'CAP', params: [{ name: 'codigo', type: 'CODIGO' }, { name: 'periodo', type: 'PERIODO' }], result: 'BOOLEANO', temporal: 'Registro del curso cuya vigencia intersecta el período', validations: 'Código del curso', missing: NV_MISSING },
@@ -247,7 +247,10 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
     }),
     BIENIOS_RECONOCIDOS: wrap('BIENIOS_RECONOCIDOS', ([d], used) => {
       const day = asDay(d, 'BIENIOS_RECONOCIDOS');
-      return Number(contractValueAt('BIE.BIENIOS', primaryAt(day, 'BIENIOS_RECONOCIDOS', used), day, 'BIENIOS_RECONOCIDOS', used).value);
+      const r = of('BIE.BIENIOS').find((x) => covers(x, day));
+      if (!r) throw nv('BIENIOS_RECONOCIDOS', `sin bienios integrados al ${day}`);
+      used.push(r);
+      return Number(r.value);
     }),
     CARGAS_RECONOCIDAS: wrap('CARGAS_RECONOCIDAS', ([d], used) => {
       const day = asDay(d, 'CARGAS_RECONOCIDAS');

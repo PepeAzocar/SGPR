@@ -73,7 +73,7 @@ const menuTree: NavNode[] = [
     pending('Ficha familiar'),
     link('/work-requests?tipo=OVERTIME', 'Reg. Hrs. Extras'),
     link('/aps-training-years', 'Registro de Capacitación'),
-    link('/aps-bienniums', 'Control de Bienios'),
+    link('/biennium-control', 'Control de Bienios'),
     pending('Sindicatos & Gremios'),
     moduleGroup(DOCUMENT_MANAGEMENT),
     moduleGroup(ELECTRONIC_SIGNATURE),

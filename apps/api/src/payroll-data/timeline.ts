@@ -29,7 +29,8 @@ export type DataOrigin =
   | 'MANUAL'
   | 'PENSION_SAVING'
   | 'LEAVE'
-  | 'SUPPLEMENTAL';
+  | 'SUPPLEMENTAL'
+  | 'BIENNIUM';
 
 export interface Provenance {
   origin: DataOrigin;

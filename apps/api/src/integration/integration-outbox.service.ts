@@ -19,7 +19,9 @@ export type IntegrationSourceType =
   | 'MANUAL_RECONCILE'
   | 'EXCEPTION_RECHECK'
   | 'LEAVE'
-  | 'SUPPLEMENTAL';
+  | 'SUPPLEMENTAL'
+  | 'EXPERIENCE'
+  | 'BIENNIUM_POLICY';
 
 export interface OutboxEntry {
   aggregateType?: DataAggregateType;

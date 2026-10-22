@@ -69,7 +69,7 @@ describe('consultas especializadas a Clases de Datos', () => {
     expect(() => run('BIENIOS_RECONOCIDOS(FIN_PERIODO)')).toThrow(NotVerifiableError);
     expect(() => run('CARGAS_RECONOCIDAS(FIN_PERIODO)')).toThrow(NotVerifiableError);
     expect(() => run("CURSO_APROBADO('C1', PERIODO)")).toThrow(NotVerifiableError);
-    const more = [...base(), rec('BIE.BIENIOS', 3, '2026-01-01', null), rec('AFA.CARGAS', 2, '2026-01-01', null), rec('CAP.APROBADO', true, '2026-10-01', '2026-10-15', { instanceKey: 'C1' }), rec('CAP.HORAS', 12, '2026-10-01', '2026-10-15', { instanceKey: 'C1' })];
+    const more = [...base(), rec('BIE.BIENIOS', 3, '2026-01-01', null, { contractId: null }), rec('AFA.CARGAS', 2, '2026-01-01', null), rec('CAP.APROBADO', true, '2026-10-01', '2026-10-15', { instanceKey: 'C1' }), rec('CAP.HORAS', 12, '2026-10-01', '2026-10-15', { instanceKey: 'C1' })];
     expect(run('BIENIOS_RECONOCIDOS(FIN_PERIODO) + CARGAS_RECONOCIDAS(FIN_PERIODO)', more)).toBe(5);
     expect(run("CURSO_APROBADO('C1', PERIODO)", more)).toBe(1);
     expect(run('HORAS_CAPACITACION(PERIODO)', more)).toBe(12);
