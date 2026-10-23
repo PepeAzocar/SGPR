@@ -52,6 +52,9 @@ function Multi({ label, options, value, onChange }: { label: string; options: Ar
  * catálogos de variables, funciones especializadas y operadores), con aprobación y
  * simulación. Los conceptos legales se muestran protegidos: los calcula el motor.
  */
+/** LM-3: tratamiento del haber imponible en la base de subsidios según su periodicidad (DFL 44, art. 10). */
+const SUBSIDY_BASE = (p: string | null | undefined) => (!p ? 'sin definir (valorizaciones estimadas)' : p === 'MENSUAL' ? 'computable (mensual)' : p === 'EVENTUAL' ? 'excluido (ocasional)' : 'excluido (período superior a un mes)');
+
 export function ConceptMasterPage() {
   const [concepts, setConcepts] = useState<Concept[]>([]);
   const [cat, setCat] = useState<Catalogs | null>(null);
@@ -98,10 +101,10 @@ export function ConceptMasterPage() {
   async function saveConcept() {
     setError(null); setInfo(null);
     const body: Record<string, unknown> = { ...form, projectedAmount: form.projectedAmount === '' ? undefined : Number(form.projectedAmount), budgetAmount: form.budgetAmount === '' ? undefined : Number(form.budgetAmount) };
-    for (const k of ['budgetCostCenterId', 'dataClassCode', 'legalInstrument', 'responsible', 'fundingSource', 'description', 'effectiveFrom', 'effectiveTo']) if (body[k] === '') delete body[k];
+    for (const k of ['budgetCostCenterId', 'dataClassCode', 'legalInstrument', 'responsible', 'fundingSource', 'description', 'effectiveFrom', 'effectiveTo', 'periodicity']) if (body[k] === '') delete body[k];
     if (form.type === 'EARNING') Object.assign(body, form.category === 'TAXABLE' ? { pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } : { pensionTaxable: false, healthTaxable: false, afcTaxable: false, incomeTaxable: false });
     try {
-      const saved = creating ? await api.post<Concept>('/payroll-concepts', { ...body, calculationMode: 'FORMULA' }) : await api.patch<Concept>(`/payroll-concepts/${selected!.id}`, isLegal(selected) ? { description: form.description, legalInstrument: form.legalInstrument || undefined, responsible: form.responsible || undefined } : body);
+      const saved = creating ? await api.post<Concept>('/payroll-concepts', { ...body, calculationMode: 'FORMULA' }) : await api.patch<Concept>(`/payroll-concepts/${selected!.id}`, isLegal(selected) ? { description: form.description, legalInstrument: form.legalInstrument || undefined, responsible: form.responsible || undefined, ...(form.periodicity ? { periodicity: form.periodicity } : {}) } : body);
       await loadConcepts();
       setInfo('Concepto guardado.');
       await open(saved);
@@ -190,7 +193,7 @@ export function ConceptMasterPage() {
         <button type="button" onClick={() => { setCreating(true); setSelected(null); setForm(emptyConcept); setVersions([]); setError(null); }}>Nuevo concepto</button>
       </div>
       <table className="table">
-        <thead><tr><th>Código</th><th>Concepto</th><th>Naturaleza</th><th>Clasificación</th><th>Origen</th><th>Clase de Datos</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Código</th><th>Concepto</th><th>Naturaleza</th><th>Clasificación</th><th>Base de subsidios</th><th>Origen</th><th>Clase de Datos</th><th>Estado</th><th></th></tr></thead>
         <tbody>
           {listed.map((c) => (
             <tr key={c.id} style={{ background: selected?.id === c.id ? '#eef2ff' : undefined }}>
@@ -198,6 +201,7 @@ export function ConceptMasterPage() {
               <td>{c.name}{isLegal(c) && <div className="hint">Algoritmo legal protegido</div>}</td>
               <td>{nature(c)}</td>
               <td>{classif(c)}</td>
+              <td>{c.type === 'EARNING' && c.category === 'TAXABLE' ? SUBSIDY_BASE(c.periodicity) : '—'}</td>
               <td>{isLegal(c) ? 'Legal' : c.benefitOrigin ? ORIGIN[c.benefitOrigin] : '—'}</td>
               <td>{c.dataClassCode ?? '—'}</td>
               <td>{c.isActive ? 'Activo' : 'Inactivo'}</td>
@@ -228,9 +232,11 @@ export function ConceptMasterPage() {
               </label>
             )}
             <label>Periodicidad
-              <select value={form.periodicity} disabled={isLegal(selected)} onChange={(e) => setForm({ ...form, periodicity: e.target.value })}>
+              <select value={form.periodicity ?? ''} onChange={(e) => setForm({ ...form, periodicity: e.target.value })}>
+                {!form.periodicity && <option value="">Sin definir</option>}
                 {['MENSUAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL', 'EVENTUAL'].map((p) => <option key={p} value={p}>{p.toLowerCase()}</option>)}
               </select>
+              {form.type === 'EARNING' && form.category === 'TAXABLE' && <span className="hint">Base de subsidios: {SUBSIDY_BASE(form.periodicity)}. Una gratificación anticipada mes a mes es mensual (SUSESO, Dict. 42019-2008).</span>}
             </label>
             <label>Clase de Datos relacionada
               <select value={form.dataClassCode} disabled={isLegal(selected)} onChange={(e) => setForm({ ...form, dataClassCode: e.target.value })}>

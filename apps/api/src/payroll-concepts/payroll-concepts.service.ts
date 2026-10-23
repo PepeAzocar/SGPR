@@ -18,9 +18,15 @@ export class PayrollConceptsService {
     if (dto.dataClassCode && !(await this.prisma.payrollDataClass.findUnique({ where: { code: dto.dataClassCode } }))) throw new BadRequestException(`Clase de Datos ${dto.dataClassCode} inexistente`);
   }
 
+  /** LM-3: la periodicidad de un haber imponible define si integra la base de los subsidios (DFL 44, art. 10). */
+  private assertPeriodicity(type: string | undefined, category: string | undefined, periodicity: string | null | undefined) {
+    if (type === 'EARNING' && category === 'TAXABLE' && !periodicity) throw new BadRequestException('Defina la periodicidad del haber imponible: determina si integra la base de cálculo de subsidios (mensual) o se excluye como ocasional o de período superior a un mes (DFL 44, art. 10)');
+  }
+
   async create(dto: CreatePayrollConceptDto, actingUserEmail: string) {
     if (dto.isSystem || (SYSTEM_CONCEPT_CODES as readonly string[]).includes(dto.code)) throw new BadRequestException(`${dto.code} es un concepto legal del sistema: lo crea y calcula el motor`);
     await this.assertCoherent(dto);
+    this.assertPeriodicity(dto.type, dto.category, dto.periodicity);
     const { laborRegimeIds = [], effectiveFrom, effectiveTo, ...data } = dto;
     return this.prisma.payrollConcept.create({
       data: {
@@ -52,6 +58,7 @@ export class PayrollConceptsService {
       if (locked.length) throw new BadRequestException(`${current.code} es un concepto legal: su naturaleza, clasificación y cálculo los define el algoritmo legal (${locked.join(', ')})`);
     }
     await this.assertCoherent({ ...current, ...dto } as Partial<CreatePayrollConceptDto>);
+    if (dto.periodicity !== undefined) this.assertPeriodicity(dto.type ?? current.type, dto.category ?? current.category, dto.periodicity);
     const { laborRegimeIds, effectiveFrom, effectiveTo, ...data } = dto;
     return this.prisma.$transaction(async (tx) => {
       if (laborRegimeIds) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Employee, LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
 
 interface LeaveType { code: string; name: string }
 interface Row {
@@ -18,7 +19,7 @@ interface Detail extends Row {
   observations: string | null; overlapResolution: string | null; annulReason: string | null; annulledBy: string | null; createdBy: string | null; documents: Doc[];
   payerRuleset: string | null; payerDetermination: { computedAt: string; inputs: Inputs; result: Determination | null } | null;
   payerResolvedBy: string | null; payerResolvedAt: string | null; payerResolutionReason: string | null;
-  payrollSnapshot: Ficha | null; leaveId: string | null; leave: { id: string; status: string; startDate: string; endDate: string; days: number } | null;
+  payrollSnapshot: Ficha | null; leaveId: string | null; continuationOfId: string | null; leave: { id: string; status: string; startDate: string; endDate: string; days: number } | null;
 }
 interface Ficha {
   contract: { contractNumber: string; position: string; contractType: string; staffCategory: string; weeklyHours: number } & Span;
@@ -54,7 +55,7 @@ const iso = (v: string | null | undefined) => (v ? v.slice(0, 10) : '');
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
 const emptyForm = () => ({
-  employeeId: '', contractId: '', leaveNumber: '', leaveTypeCode: '', modality: 'ELECTRONICA', issueDate: '', startDate: '', endDate: '',
+  employeeId: '', contractId: '', continuationOfId: '', leaveNumber: '', leaveTypeCode: '', modality: 'ELECTRONICA', issueDate: '', startDate: '', endDate: '',
   professionalName: '', professionalProfession: '', professionalIdentification: '', professionalRegistry: '', resolutionNumber: '', resolutionDate: '', resolutionNotes: '', observations: '', overlapResolution: '',
 });
 type Form = ReturnType<typeof emptyForm>;
@@ -84,12 +85,17 @@ function DeterminationView({ inputs, result }: { inputs: Inputs; result: Determi
 interface Valuation {
   id: string; version: number; status: string; method: string; source: string; completeness: string; monthlyBase: string | null; dailyBase: string | null; totalDays: number; carenciaDays: number;
   subsidizedDays: number; amount: string; recoverableAmount: string | null; employerContinuityCost: string; reason: string | null; createdBy: string | null; createdAt: string;
-  detail: { formula: string[]; rules: { code: string; basis: string }[]; warnings: string[]; months: { period: string; remuneration: number; subsidy: number; payslips: { excluidos: { code: string; amount: number; reason: string }[] }[]; subsidies: { leaveNumber: string; days: number; amount: number; origin: string }[] }[] };
+  detail: { contributions?: { dailyGross: number | null; carencia: Contribution; tope: Contribution & { dailyDifference: number } }; formula: string[]; rules: { code: string; basis: string }[]; warnings: string[]; months: { period: string; remuneration: number; subsidy: number; payslips: { excluidos: { code: string; amount: number; reason: string }[] }[]; subsidies: { leaveNumber: string; days: number; amount: number; origin: string }[] }[] };
 }
 interface Entry { id: string; type: string; entryDate: string; amount: string; institutionName: string | null; reference: string | null; category: string | null; basis: string | null; payrollReference: string | null; notes: string | null; reversesId: string | null; document: { originalName: string } | null; createdBy: string | null }
+interface Contribution { days?: number; potential: number; projected: number; obligation: { kind: string; basis: string } | null }
+interface Nature { projected: number; paid: number; potential: number }
 interface Economics { financialStatus: string; remunerationResponsible: string | null; valuations: Valuation[]; entries: Entry[];
-  balances: { projected: number | null; recognized: number | null; recovered: number; pending: number; difference: number | null; employerCost: number; employerContinuityCost: number; recoverable: boolean; target: number } }
-const ENTRY_TYPES: Record<string, string> = { RECONOCIMIENTO: 'Reconocimiento de la entidad', RECHAZO: 'Rechazo', AJUSTE: 'Ajuste (±)', RECUPERACION: 'Recuperación (ingreso)', REGULARIZACION: 'Regularización (±)', COSTO_EMPLEADOR: 'Costo asumido por el empleador' };
+  payroll: { resultId: string; period: string; sueldoBase: number; sueldoPactado: number | null; fullMonthPaid: boolean; registered: (string | null)[] }[];
+  balances: { projected: number | null; projectedRecoverable: number; recognized: number | null; recovered: number; pending: number; difference: number | null; recoverable: boolean; target: number;
+    contributions: { carencia: Nature; tope: Nature; other: Nature; totalProjected: number; totalPaid: number; total: number } } }
+const CATEGORIES: Record<string, string> = { CARENCIA: 'Aporte por carencia', DIFERENCIA_TOPE: 'Aporte por diferencia de tope legal', OTRO: 'Otro complemento empresarial' };
+const ENTRY_TYPES: Record<string, string> = { RECONOCIMIENTO: 'Reconocimiento de la entidad', RECHAZO: 'Rechazo', AJUSTE: 'Ajuste (±)', RECUPERACION: 'Recuperación (ingreso)', REGULARIZACION: 'Regularización (±)', COSTO_EMPLEADOR: 'Aporte empresarial efectivo (pagado)' };
 const money = (v: string | number | null | undefined) => (v === null || v === undefined ? '—' : clp(Number(v)));
 
 /** LM-3: valorización (versiones), saldos y movimientos de recuperación. */
@@ -112,13 +118,33 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
     <>
       <h3>Control económico y recuperación · {FIN_STATUS[eco.financialStatus] ?? eco.financialStatus}</h3>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
+      <h4>Recuperación de subsidios</h4>
       <dl className="detail-grid">
         <dt>Subsidio proyectado</dt><dd>{money(b.projected)}{cur && <> · {cur.method === 'LEGAL' ? 'Determinación según la norma' : <strong>Proyección administrativa (estimada)</strong>} · {cur.completeness}</>}</dd>
         <dt>Reconocido por la entidad</dt><dd>{money(b.recognized)}{b.difference !== null && <> · diferencia con la proyección {money(b.difference)}</>}</dd>
-        <dt>Recuperado por el empleador</dt><dd>{b.recoverable ? money(b.recovered) : 'No corresponde: el subsidio lo percibe el trabajador'}</dd>
-        {b.recoverable && <><dt>Saldo pendiente por recuperar</dt><dd><strong>{money(b.pending)}</strong> (pendiente de cobro, no constituye pérdida)</dd></>}
-        <dt>Costos asumidos por el empleador</dt><dd>{money(b.employerCost)}{b.employerContinuityCost > 0 && <> (incluye {money(b.employerContinuityCost)} de carencia por continuidad remuneracional)</>}</dd>
+        <dt>Proyectado por recuperar (empleador)</dt><dd>{b.recoverable ? money(b.projectedRecoverable) : <>$0 · el subsidio lo percibe directamente el trabajador (no es recuperable por la empresa)</>}</dd>
+        <dt>Efectivamente recuperado</dt><dd>{money(b.recovered)}</dd>
+        <dt>Saldo pendiente de recuperación</dt><dd><strong>{money(b.pending)}</strong>{b.pending > 0 && ' (pendiente de cobro, no constituye pérdida)'}</dd>
       </dl>
+      <h4>Aporte empresarial</h4>
+      <table className="table">
+        <thead><tr><th>Naturaleza</th><th>Valor potencial</th><th>Devengado (con obligación)</th><th>Pagado (con respaldo)</th><th>Obligación</th></tr></thead>
+        <tbody>
+          {([['CARENCIA', b.contributions.carencia, cur?.detail.contributions?.carencia ?? null], ['DIFERENCIA_TOPE', b.contributions.tope, cur?.detail.contributions?.tope ?? null], ['OTRO', b.contributions.other, null]] as Array<[string, Nature, Contribution | null]>).map(([k, n, c]) => (
+            <tr key={k}><td>{CATEGORIES[k]}{k === 'CARENCIA' && c?.days ? ` (${c.days} días)` : ''}</td><td>{k === 'OTRO' ? '—' : money(n.potential)}</td><td>{money(n.projected)}</td><td>{money(n.paid)}</td>
+              <td><small>{k === 'OTRO' ? 'Según el fundamento de cada pago' : c?.obligation ? `${c.obligation.kind === 'LEGAL' ? 'Legal' : 'Pactada'}: ${c.obligation.basis}` : 'Sin obligación legal ni pactada registrada'}</small></td></tr>
+          ))}
+          <tr><td><strong>Total aporte empresarial</strong></td><td /><td>{money(b.contributions.totalProjected)}</td><td>{money(b.contributions.totalPaid)}</td><td><strong>{money(b.contributions.total)}</strong> <small>(pagado si está registrado; si no, devengado — sin duplicar)</small></td></tr>
+        </tbody>
+      </table>
+      {cur?.detail.contributions?.dailyGross != null && <p><small>Valor diario bruto pactado {money(cur.detail.contributions.dailyGross)} (remuneración del contrato / 30).</small></p>}
+      {eco.payroll.length > 0 && (
+        <ul>{eco.payroll.map((p) => (
+          <li key={p.resultId}><small>Nómina {p.period}: sueldo base {money(p.sueldoBase)} de {money(p.sueldoPactado)} pactado — {p.fullMonthPaid ? 'el mes se pagó completo (los días de licencia fueron remunerados)' : 'el mes no se pagó completo'}
+            {p.registered.length > 0 ? `; ya registrado como ${p.registered.map((c) => CATEGORIES[c ?? ''] ?? c).join(', ')}` : ''}
+            {p.fullMonthPaid && !p.registered.includes('CARENCIA') && b.contributions.carencia.potential > 0 && !detail.annulledAt && <> <button className="btn btn-sm" onClick={() => setEntry({ type: 'COSTO_EMPLEADOR', category: 'CARENCIA', payrollResultId: p.resultId, entryDate: '', amount: String(b.contributions.carencia.potential) })}>Registrar como aporte por carencia</button></>}</small></li>
+        ))}</ul>
+      )}
       {cur && (
         <>
           <p><small>Versión {cur.version} · {cur.source} · base mensual {money(cur.monthlyBase)} · base diaria {money(cur.dailyBase)} · {cur.totalDays} días ({cur.carenciaDays} de carencia, {cur.subsidizedDays} subsidiados) · recuperable {money(cur.recoverableAmount)}</small></p>
@@ -159,7 +185,7 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
           {eco.entries.map((e) => (
             <tr key={e.id} style={{ opacity: e.reversesId || reversed.has(e.id) ? 0.6 : 1 }}>
               <td>{day(e.entryDate)}</td><td>{ENTRY_TYPES[e.type] ?? e.type}{e.reversesId ? ' (reverso)' : ''}</td><td>{money(e.amount)}</td><td>{[e.institutionName, e.reference].filter(Boolean).join(' · ') || '—'}</td>
-              <td>{e.document?.originalName ?? '—'}</td><td><small>{[e.category, e.basis, e.payrollReference && `Nómina: ${e.payrollReference}`, e.notes].filter(Boolean).join(' · ')}</small></td>
+              <td>{e.document?.originalName ?? '—'}</td><td><small>{[e.category && (CATEGORIES[e.category] ?? e.category), e.basis, e.payrollReference && `Nómina: ${e.payrollReference}`, e.notes].filter(Boolean).join(' · ')}</small></td>
               <td>{!e.reversesId && !reversed.has(e.id) && !detail.annulledAt && <button className="btn btn-sm" onClick={() => { const reason = window.prompt('Motivo del reverso (el movimiento original se conserva):'); if (reason) void act(() => api.post(`/medical-leaves/${detail.id}/economic-entries/${e.id}/reverse`, { reason }), 'Movimiento revertido'); }}>Revertir</button>}</td>
             </tr>
           ))}
@@ -175,9 +201,9 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
           <label>Referencia<input value={entry.reference ?? ''} onChange={setE('reference')} /></label>
           <label>Comprobante<select value={entry.documentId ?? ''} onChange={setE('documentId')}><option value="">—</option>{detail.documents.filter((d) => d.status === 'ACTIVE').map((d) => <option key={d.id} value={d.id}>{d.originalName}</option>)}</select></label>
           {entry.type === 'COSTO_EMPLEADOR' && <>
-            <label>Categoría<select value={entry.category ?? ''} onChange={setE('category')}><option value="">Seleccione</option><option value="CARENCIA">Carencia</option><option value="OTRO">Otro</option></select></label>
-            <label>Fundamento legal o contractual *<input value={entry.basis ?? ''} onChange={setE('basis')} /></label>
-            <label>Referencia en Nómina (si lo pagó)<input value={entry.payrollReference ?? ''} onChange={setE('payrollReference')} /></label>
+            <label>Naturaleza *<select value={entry.category ?? ''} onChange={setE('category')}><option value="">Seleccione</option>{Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label>Liquidación de Nómina que lo pagó<select value={entry.payrollResultId ?? ''} onChange={setE('payrollResultId')}><option value="">—</option>{eco.payroll.map((p) => <option key={p.resultId} value={p.resultId}>{p.period}</option>)}</select></label>
+            <label>Fundamento (obligatorio sin obligación registrada)<input value={entry.basis ?? ''} onChange={setE('basis')} /></label>
           </>}
           <label>Notas{['AJUSTE', 'REGULARIZACION', 'RECHAZO'].includes(entry.type) ? ' (motivo) *' : ''}<input value={entry.notes ?? ''} onChange={setE('notes')} /></label>
           <div><button className="btn btn-primary" onClick={() => void act(() => api.post(`/medical-leaves/${detail.id}/economic-entries`, Object.fromEntries(Object.entries({ ...entry, amount: entry.amount.replace(/\./g, '').replace(',', '.') }).filter(([, v]) => v !== '')))
@@ -185,6 +211,74 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
         </div>
       )}
     </>
+  );
+}
+
+/** LM-3b: obligaciones pactadas del empleador; sin registro no se proyecta aporte (no se presume la obligación). */
+const POLICY_COLUMNS: ColumnConfig[] = [
+  { key: 'legalEntity', label: 'Empresa', render: (r) => r.legalEntity?.name },
+  { key: 'scope', label: 'Alcance', render: (r) => r.employee ? `${r.employee.rut} · ${r.employee.firstName} ${r.employee.lastName}` : r.laborRegime?.name ?? 'Toda la empresa' },
+  { key: 'benefit', label: 'Beneficio', format: (v) => (v === 'CARENCIA' ? 'Pago de días de carencia' : 'Complemento sobre tope legal') },
+  { key: 'mode', label: 'Modalidad', format: (v) => (v === 'PAGA' ? 'La empresa paga' : 'La empresa no paga') },
+  { key: 'reference', label: 'Fundamento', render: (r) => `${r.basisType}: ${r.reference}` },
+  { key: 'effectiveFrom', label: 'Desde', format: (v) => day(String(v ?? '')) },
+  { key: 'effectiveTo', label: 'Hasta', format: (v) => (v ? day(String(v)) : 'vigente') },
+];
+const POLICY_FIELDS: FieldConfig[] = [
+  { key: 'legalEntityId', label: 'Empresa', type: 'select', required: true, options: { resource: '/legal-entities' } },
+  { key: 'laborRegimeId', label: 'Régimen jurídico (opcional)', type: 'select', options: { resource: '/labor-regimes' } },
+  { key: 'employeeId', label: 'Colaborador (cláusula individual, opcional)', type: 'select', options: { resource: '/employees', labelKey: 'rut' } },
+  { key: 'benefit', label: 'Beneficio', type: 'select', required: true, staticOptions: [{ value: 'CARENCIA', label: 'Pago de días de carencia' }, { value: 'COMPLEMENTO_TOPE', label: 'Complemento sobre tope legal' }] },
+  { key: 'mode', label: 'Modalidad', type: 'select', required: true, staticOptions: [{ value: 'PAGA', label: 'La empresa paga' }, { value: 'NO_PAGA', label: 'La empresa no paga' }] },
+  { key: 'basisType', label: 'Tipo de fundamento', type: 'select', required: true, staticOptions: [{ value: 'CONTRATO', label: 'Contrato individual' }, { value: 'CONVENIO_COLECTIVO', label: 'Convenio o contrato colectivo' }, { value: 'REGLAMENTO_INTERNO', label: 'Reglamento interno' }, { value: 'POLITICA', label: 'Política de la empresa' }] },
+  { key: 'reference', label: 'Referencia (cláusula, instrumento, fecha)', type: 'text', required: true, maxLength: 200 },
+  { key: 'effectiveFrom', label: 'Vigencia desde', type: 'date', required: true },
+  { key: 'effectiveTo', label: 'Vigencia hasta', type: 'date' },
+  { key: 'notes', label: 'Notas', type: 'textarea', maxLength: 500 },
+];
+
+const GROUPS: Record<string, string> = { legalEntity: 'Empresa', employee: 'Colaborador', period: 'Período (inicio)', regime: 'Régimen jurídico', payer: 'Institución pagadora', leaveType: 'Tipo de licencia', nature: 'Naturaleza económica' };
+type ReportRow = { key: string; label: string; leaves?: number; projectedRecoverable?: number; recognized?: number; recovered?: number; pending?: number; carenciaProjected?: number; carenciaPaid?: number; topeProjected?: number; topePaid?: number; otherPaid?: number; totalContribution?: number; projected?: number | null; paid?: number | null };
+
+/** LM-3b: acumulados de recuperación y aporte empresarial. */
+function EconomicReport({ entities }: { entities: LegalEntity[] }) {
+  const [q, setQ] = useState({ groupBy: 'legalEntity', legalEntityId: '', from: '', to: '' });
+  const [data, setData] = useState<{ groupBy: string; rows: ReportRow[]; totals: ReportRow } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const run = () => {
+    const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
+    api.get<{ groupBy: string; rows: ReportRow[]; totals: ReportRow }>(`/medical-leaves/reports/economics?${params.toString()}`).then((d) => { setData(d); setErr(null); }).catch((e) => setErr(e instanceof ApiError ? e.message : 'No se pudo generar el reporte'));
+  };
+  useEffect(run, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols: Array<[keyof ReportRow, string]> = [['leaves', 'Licencias'], ['projectedRecoverable', 'Proyectado por recuperar'], ['recognized', 'Reconocido'], ['recovered', 'Recuperado'], ['pending', 'Saldo pendiente'],
+    ['carenciaProjected', 'Carencia devengada'], ['carenciaPaid', 'Carencia pagada'], ['topeProjected', 'Tope devengado'], ['topePaid', 'Tope pagado'], ['otherPaid', 'Otros complementos'], ['totalContribution', 'Total aporte empresarial']];
+  return (
+    <div className="card">
+      <h2>Reportes económicos de licencias médicas</h2>
+      {err && <div className="alert alert-error">{err}</div>}
+      <div className="form-grid">
+        <label>Agrupar por<select value={q.groupBy} onChange={(e) => setQ({ ...q, groupBy: e.target.value })}>{Object.entries(GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Empresa<select value={q.legalEntityId} onChange={(e) => setQ({ ...q, legalEntityId: e.target.value })}><option value="">Todas</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label>Reposo desde<input type="date" value={q.from} onChange={(e) => setQ({ ...q, from: e.target.value })} /></label>
+        <label>Reposo hasta<input type="date" value={q.to} onChange={(e) => setQ({ ...q, to: e.target.value })} /></label>
+        <div><button className="btn btn-primary" onClick={run}>Consultar</button></div>
+      </div>
+      {data && (data.groupBy === 'nature' ? (
+        <table className="table">
+          <thead><tr><th>Naturaleza económica</th><th>Proyectado / devengado</th><th>Efectivo</th></tr></thead>
+          <tbody>{data.rows.map((r) => <tr key={r.key}><td>{r.label}</td><td>{money(r.projected)}</td><td>{money(r.paid)}</td></tr>)}</tbody>
+        </table>
+      ) : (
+        <table className="table">
+          <thead><tr><th>{GROUPS[data.groupBy]}</th>{cols.map(([, l]) => <th key={l}>{l}</th>)}</tr></thead>
+          <tbody>
+            {data.rows.map((r) => <tr key={r.key}><td>{r.label}</td>{cols.map(([k]) => <td key={k}>{k === 'leaves' ? r[k] : money(r[k] as number)}</td>)}</tr>)}
+            <tr><td><strong>Total</strong></td>{cols.map(([k]) => <td key={k}><strong>{k === 'leaves' ? data.totals[k] : money(data.totals[k] as number)}</strong></td>)}</tr>
+          </tbody>
+        </table>
+      ))}
+      <p><small>El saldo pendiente no constituye pérdida. El total de aporte empresarial considera, por naturaleza, lo pagado con respaldo o, si no se ha registrado, lo devengado con obligación legal o pactada.</small></p>
+    </div>
   );
 }
 
@@ -220,6 +314,8 @@ export function MedicalLeavesPage() {
   const [entities, setEntities] = useState<LegalEntity[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [previous, setPrevious] = useState<Row[]>([]);
+  const [panel, setPanel] = useState<'policies' | 'reports' | null>(null);
   const [resolving, setResolving] = useState<Record<string, string> | null>(null);
   const [filters, setFilters] = useState({ q: '', legalEntityId: '', payerType: '', payerStatus: '', adminStatus: '', financialStatus: '', from: '', to: '', includeAnnulled: false });
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'startDate', dir: 'desc' });
@@ -251,6 +347,12 @@ export function MedicalLeavesPage() {
 
   // Al elegir colaborador, inicio del reposo, tipo o contrato se recuperan sus antecedentes vigentes.
   const editingEntity = editing ? detail?.legalEntityId ?? '' : '';
+  // Licencias del colaborador que terminan el día anterior al inicio: candidatas a continuación.
+  useEffect(() => {
+    if (!form?.employeeId || !form.startDate) { setPrevious([]); return; }
+    const before = new Date(Date.parse(form.startDate) - 86400000).toISOString().slice(0, 10);
+    api.get<Row[]>('/medical-leaves/employee/' + form.employeeId).then((rows) => setPrevious(rows.filter((r) => !r.annulledAt && r.id !== editing && iso(r.endDate) === before))).catch(() => setPrevious([]));
+  }, [form?.employeeId, form?.startDate, editing]);
   useEffect(() => {
     if (!form?.employeeId || !form.startDate) { setPreview(null); return; }
     const params = new URLSearchParams({ employeeId: form.employeeId, startDate: form.startDate });
@@ -277,7 +379,7 @@ export function MedicalLeavesPage() {
   const startEdit = (d: Detail) => {
     setEditing(d.id);
     setForm({
-      employeeId: d.employeeId, contractId: d.contractId ?? '', leaveNumber: d.leaveNumber, leaveTypeCode: d.leaveTypeCode, modality: d.modality, issueDate: iso(d.issueDate), startDate: iso(d.startDate), endDate: iso(d.endDate),
+      employeeId: d.employeeId, contractId: d.contractId ?? '', continuationOfId: d.continuationOfId ?? '', leaveNumber: d.leaveNumber, leaveTypeCode: d.leaveTypeCode, modality: d.modality, issueDate: iso(d.issueDate), startDate: iso(d.startDate), endDate: iso(d.endDate),
       professionalName: d.professionalName ?? '', professionalProfession: d.professionalProfession ?? '', professionalIdentification: d.professionalIdentification ?? '', professionalRegistry: d.professionalRegistry ?? '',
       resolutionNumber: d.resolutionNumber ?? '', resolutionDate: iso(d.resolutionDate), resolutionNotes: d.resolutionNotes ?? '', observations: d.observations ?? '', overlapResolution: d.overlapResolution ?? '',
     });
@@ -343,10 +445,18 @@ export function MedicalLeavesPage() {
     <div className="page">
       <div className="page-header">
         <h1>Licencias Médicas</h1>
-        {can('medical_leaves.manage') && <button className="btn btn-primary" onClick={startCreate}>Registrar licencia</button>}
+        <div>
+          {can('medical_leaves.finance') && <button className="btn" onClick={() => setPanel(panel === 'reports' ? null : 'reports')}>Reportes económicos</button>}{' '}
+          {can('medical_leaves.policies') && <button className="btn" onClick={() => setPanel(panel === 'policies' ? null : 'policies')}>Políticas de aportes</button>}{' '}
+          {can('medical_leaves.manage') && <button className="btn btn-primary" onClick={startCreate}>Registrar licencia</button>}
+        </div>
       </div>
       {error && <div className="alert alert-error">{error}</div>}
       {info && <div className="alert alert-success">{info}</div>}
+      {panel === 'reports' && <EconomicReport entities={entities} />}
+      {panel === 'policies' && (
+        <OrgMaintainerPage title="Políticas de aportes del empleador (carencia y complemento de tope)" resource="/medical-leaves/policies" columns={POLICY_COLUMNS} fields={POLICY_FIELDS} canWrite={can('medical_leaves.policies')} />
+      )}
 
       <div className="card">
         <div className="form-grid">
@@ -410,6 +520,7 @@ export function MedicalLeavesPage() {
             <label>Notas de resolución<input value={form.resolutionNotes} onChange={set('resolutionNotes')} /></label>
             <label>Observaciones<input value={form.observations} onChange={set('observations')} /></label>
             <label>Resolución de superposición<input placeholder="Solo si se superpone con otra licencia" value={form.overlapResolution} onChange={set('overlapResolution')} /></label>
+            {previous.length > 0 && <label>Continuación de (mismo diagnóstico, sin interrupción)<select value={form.continuationOfId} onChange={set('continuationOfId')}><option value="">No es continuación</option>{previous.map((x) => <option key={x.id} value={x.id}>{x.leaveNumber} ({day(x.startDate)} a {day(x.endDate)})</option>)}</select></label>}
           </div>
           <h3>Antecedentes del colaborador y entidad pagadora</h3>
           {!form.employeeId || !form.startDate ? <p><small>Seleccione el colaborador y el inicio del reposo: los antecedentes se recuperan de GPR.</small></p>

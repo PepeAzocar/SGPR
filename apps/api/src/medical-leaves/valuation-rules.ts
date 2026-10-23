@@ -1,48 +1,60 @@
 /**
  * LM-3 — Valorización del subsidio de una licencia médica (cálculo puro, sin acceso a datos).
  *
- * Base (DFL 44 de 1978, art. 8): promedio de la remuneración mensual neta, del subsidio o de
- * ambos, devengados en los tres meses calendario más próximos al mes de inicio. Remuneración neta
- * (art. 7): imponible menos cotizaciones personales e impuestos. Se excluyen las remuneraciones
- * ocasionales o de período mayor a un mes (art. 10). Carencia de tres días en licencias de hasta
- * diez días (art. 14); mínimo diario de 1/30 del 50 % del ingreso mínimo no remuneracional
- * (art. 17). Maternal: el menor entre la base y el límite del art. 8 (séptimo mes previo, IPC,
- * +10 %). Ley 16.744 (art. 30): base del art. 8, desde el primer día, sin carencia.
- * Cuando faltan antecedentes, el resultado es una PROYECCIÓN ADMINISTRATIVA (método ESTIMADA).
+ * Base (DFL 44, art. 8): promedio de la remuneración mensual neta, del subsidio o de ambos,
+ * devengados en los tres meses calendario más próximos al mes de inicio; si en alguno no hubo
+ * remuneración ni subsidio la búsqueda sigue hacia meses anteriores (un mes con remuneración
+ * parcial no se descarta) y, con menos de tres meses, la suma se divide igualmente por 90
+ * (SUSESO, Dict. 176660-2021). Neta (art. 7): imponible menos cotizaciones personales (salud
+ * pactada si supera el 7 %) e impuesto teórico. Se excluyen remuneraciones ocasionales o de
+ * período mayor a un mes (art. 10). Carencia (art. 14) y mínimo (art. 17). Maternal: menor entre
+ * la base y el límite del art. 8 (séptimo mes previo, IPC oficial, factor ≥ 1, +10 %). Ley 16.744
+ * (art. 30): DFL 44 arts. 7, 8, 10 y 17, desde el primer día. Licencia continuada (mismo
+ * diagnóstico, sin interrupción): conserva la base de la inicial y la carencia se aplica a la serie.
+ * Todo lo que no tenga respaldo verificable se marca como PROYECCIÓN ADMINISTRATIVA (ESTIMADA).
  */
-export const VALUATION_RULESET = 'LM-VALOR-2026.1';
+export const VALUATION_RULESET = 'LM-VALOR-2026.2';
 
-export type MonthNet = {
-  ym: number;
-  /** Remuneración neta computable del mes (todas las liquidaciones definitivas). */
-  remuneration: number;
-  /** Subsidios devengados en el mes por licencias anteriores. */
-  subsidy: number;
-  /** Conceptos imponibles sin periodicidad definida o subsidios no reconocidos (estimados). */
-  uncertain: boolean;
+/** DATA: hay remuneración o subsidio. ZERO: liquidación definitiva sin remuneración y sin subsidio.
+ *  MISSING: contrato vigente sin liquidación definitiva en GPR. OUT: anterior al contrato. */
+export type MonthStatus = 'DATA' | 'ZERO' | 'MISSING' | 'OUT';
+/** remuneration: neta computable con tope legal; netUncapped: la misma neta sin tope (comparación homogénea). */
+export type MonthNet = { ym: number; status: MonthStatus; remuneration: number; netUncapped: number; subsidy: number; uncertain: string[] };
+export type Obligation = { kind: 'LEGAL' | 'POLITICA'; basis: string } | null;
+export type Contributions = {
+  dailyGross: number | null;
+  carencia: { days: number; potential: number; projected: number; obligation: Obligation };
+  tope: { dailyDifference: number; potential: number; projected: number; obligation: Obligation; months: string[] };
 };
 export type ValuationInput = {
   leaveTypeCode: string;
   startYm: number;
   totalDays: number;
   remunerationResponsible: string | null;
+  /** Meses anteriores al inicio (M-1 … M-24) con su estado. */
   months: MonthNet[];
-  /** Última remuneración neta disponible anterior a la ventana legal (proyección administrativa). */
-  lastPayslip: { ym: number; net: number } | null;
-  /** Remuneración pactada en el contrato (bruta: sin descuentos disponibles). */
   contractSalary: number | null;
-  /** Ingreso mínimo no remuneracional vigente al inicio (art. 17); null si no está cargado. */
   minimumIncome: number | null;
-  /** Variación del IPC (%) para el límite maternal, informada con su fuente. */
-  ipcVariationPct: number | null;
-  /** Licencia anterior contigua (posible continuidad del mismo cuadro: la carencia podría sumarse). */
-  contiguousPrevious: boolean;
+  /** Variación del IPC para el límite maternal: oficial (parámetro INE aprobado) o informada manualmente. */
+  ipc: { variationPct: number; official: boolean; source: string } | null;
+  /** Licencia continuada declarada: base de la inicial y días de la serie. */
+  series: { rootLeaveNumber: string; rootDaily: number; rootMethod: string; daysBefore: number; seriesDays: number } | null;
+  /** Hay una licencia contigua no declarada como continuación (no se sabe si es el mismo diagnóstico). */
+  contiguousUndeclared: boolean;
+  /** Días de toda la serie continuada (= días de la licencia si no forma parte de una serie). */
+  seriesTotalDays: number;
+  /** Valor diario bruto de la remuneración pactada (contrato / 30). */
+  dailyGross: number | null;
+  /** Obligación del empleador de pagar la carencia o complementar el tope (régimen o política pactada). */
+  carenciaObligation: Obligation;
+  topeObligation: Obligation;
 };
 export type Valuation = {
   ruleset: string; method: 'LEGAL' | 'ESTIMADA'; source: 'LIQUIDACIONES' | 'ULTIMA_LIQUIDACION' | 'CONTRATO' | 'NINGUNA'; completeness: string;
-  origin: 'COMUN' | 'MATERNAL' | 'LABORAL'; window: string[]; monthsUsed: string[]; monthlyBase: number | null; dailyBase: number | null; dailyApplied: number | null;
-  maternalLimit: { months: string[]; dailyLimit: number | null } | null; minimumDaily: number | null;
+  origin: 'COMUN' | 'MATERNAL' | 'LABORAL'; monthsUsed: string[]; monthsSkipped: string[]; monthsMissing: string[]; monthlyBase: number | null; dailyBase: number | null; dailyApplied: number | null;
+  maternalLimit: { months: string[]; dailyLimit: number | null; factor: number | null } | null; minimumDaily: number | null;
   totalDays: number; carenciaDays: number; subsidizedDays: number; amount: number; recoverableAmount: number | null; employerContinuityCost: number;
+  contributions: Contributions;
   formula: string[]; rules: { code: string; basis: string }[]; warnings: string[];
 };
 
@@ -50,60 +62,89 @@ const ymAdd = (ym: number, n: number) => { const t = Math.floor(ym / 100) * 12 +
 export const ymLabel = (ym: number) => `${Math.floor(ym / 100)}-${String(ym % 100).padStart(2, '0')}`;
 const r2 = (n: number) => Math.round(n * 100) / 100, r4 = (n: number) => Math.round(n * 10000) / 10000;
 const LABORAL = new Set(['TIPO_5', 'TIPO_6']);
+export const LOOKBACK_MONTHS = 24;
 
 export function valuate(i: ValuationInput): Valuation {
   const origin = LABORAL.has(i.leaveTypeCode) ? 'LABORAL' : i.leaveTypeCode === 'TIPO_3' ? 'MATERNAL' : 'COMUN';
   const rules: Valuation['rules'] = [], warnings: string[] = [], formula: string[] = [];
+  let estimated = false;
+  const estimate = (w: string) => { estimated = true; warnings.push(w); };
   const byYm = new Map(i.months.map((m) => [m.ym, m]));
   const total = (m: MonthNet) => m.remuneration + m.subsidy;
-  const window = [1, 2, 3].map((n) => ymAdd(i.startYm, -n));
-  const used = window.map((ym) => byYm.get(ym)).filter((m): m is MonthNet => !!m && total(m) > 0);
+  const used: MonthNet[] = [], skipped: number[] = [], missing: number[] = [];
+  let reachedContractStart = false;
+  let source: Valuation['source'] = 'LIQUIDACIONES', monthlyBase: number | null = null, dailyBase: number | null = null, completeness: string;
 
-  let method: Valuation['method'] = 'LEGAL', source: Valuation['source'] = 'LIQUIDACIONES', monthlyBase: number | null = null, completeness = `${used.length}/3 meses`;
-  rules.push({ code: 'DFL44_ART8', basis: 'DFL 44, art. 8: promedio de la remuneración mensual neta y/o subsidios devengados en los tres meses calendario más próximos al mes de inicio.' });
-  rules.push({ code: 'DFL44_ART7_10', basis: 'DFL 44, arts. 7 y 10: neta = imponible menos cotizaciones personales e impuestos; se excluyen remuneraciones ocasionales o de período mayor a un mes.' });
-  if (origin === 'LABORAL') rules.push({ code: 'L16744_ART30', basis: 'Ley 16.744, art. 30: subsidio con la base del art. 8 del DFL 44, desde el primer día de incapacidad y sin carencia (SUSESO).' });
-  if (used.length) {
-    monthlyBase = used.reduce((a, m) => a + total(m), 0) / used.length;
-    formula.push(`Base mensual = (${used.map((m) => `${ymLabel(m.ym)}: ${r2(total(m))}`).join(' + ')}) / ${used.length}`);
-    if (used.length < 3) { method = 'ESTIMADA'; warnings.push(`Antecedentes parciales: ${used.length} de 3 meses con remuneración o subsidio; promedio de los meses disponibles (proyección administrativa).`); }
-    if (used.some((m) => m.uncertain)) { method = 'ESTIMADA'; completeness += ' con antecedentes por clasificar'; warnings.push('Hay conceptos imponibles sin periodicidad definida (no se puede excluir lo ocasional, art. 10) o subsidios anteriores aún no reconocidos.'); }
-  } else if (i.lastPayslip && origin !== 'LABORAL') {
-    method = 'ESTIMADA'; source = 'ULTIMA_LIQUIDACION'; monthlyBase = i.lastPayslip.net; completeness = `0/3 meses; última liquidación ${ymLabel(i.lastPayslip.ym)}`;
-    formula.push(`Base mensual = remuneración neta de ${ymLabel(i.lastPayslip.ym)} (última disponible)`);
-    rules.push({ code: 'PROYECCION', basis: 'Proyección administrativa con la última remuneración disponible: no sustituye la determinación legal de la entidad pagadora.' });
-  } else if (i.contractSalary) {
-    method = 'ESTIMADA'; source = 'CONTRATO'; monthlyBase = i.contractSalary; completeness = '0/3 meses; remuneración pactada (bruta)';
-    formula.push('Base mensual = remuneración pactada en el contrato (bruta: sin cotizaciones ni impuestos disponibles)');
-    if (origin === 'LABORAL') rules.push({ code: 'L16744_CONTRATO', basis: 'Ley 16.744 sin remuneraciones en los tres meses: se considera la remuneración neta pactada en el contrato (SUSESO); aquí se usa la bruta, por eso es estimada.' });
-    else rules.push({ code: 'PROYECCION', basis: 'Proyección administrativa con la remuneración pactada: no sustituye la determinación legal de la entidad pagadora.' });
-  } else { method = 'ESTIMADA'; source = 'NINGUNA'; completeness = 'sin antecedentes remuneracionales'; warnings.push('Sin remuneraciones, subsidios ni contrato con remuneración: no es posible proyectar el subsidio.'); }
+  if (origin === 'LABORAL') rules.push({ code: 'L16744_ART30', basis: 'Ley 16.744, art. 30 (Compendio SUSESO, libro VI): subsidio según los arts. 7, 8, 10 y 17 del DFL 44, desde el primer día de incapacidad y sin carencia.' });
+  if (i.leaveTypeCode === 'TIPO_2') estimate('Prórroga de medicina preventiva: no hay regla verificada sobre su monto y carencia; se valoriza como licencia común (estimada).');
 
-  let dailyBase = monthlyBase === null ? null : monthlyBase / 30, dailyApplied = dailyBase;
-  if (dailyBase !== null) formula.push(`Base diaria = base mensual / 30 = ${r4(dailyBase)}`);
+  if (i.series) {
+    // Licencia continuada: se conserva la base de la licencia inicial de la serie.
+    dailyBase = i.series.rootDaily; monthlyBase = r2(dailyBase * 30); completeness = `continuación de la licencia ${i.series.rootLeaveNumber}`;
+    if (i.series.rootMethod !== 'LEGAL') estimate(`La licencia inicial ${i.series.rootLeaveNumber} tiene una valorización estimada.`);
+    rules.push({ code: 'CONTINUADA', basis: 'Licencias continuadas (sin interrupción y por el mismo diagnóstico): se mantiene la base de cálculo de la primera licencia y los días se suman para la carencia (SUSESO).' });
+    formula.push(`Base diaria = la de la licencia inicial ${i.series.rootLeaveNumber}: ${r4(dailyBase)}`);
+  } else {
+    rules.push({ code: 'DFL44_ART8', basis: 'DFL 44, art. 8: promedio de la neta y/o subsidios de los tres meses calendario más próximos al mes de inicio; si en un mes no hubo remuneración ni subsidio se consideran meses anteriores; un mes con remuneración parcial no se descarta (SUSESO).' });
+    rules.push({ code: 'DFL44_ART7_10', basis: 'DFL 44, arts. 7 y 10: neta = imponible menos cotizaciones personales (salud pactada si excede el 7 %) e impuesto teórico; se excluyen remuneraciones ocasionales o de período mayor a un mes (SUSESO).' });
+    for (let n = 1; n <= LOOKBACK_MONTHS && used.length < 3; n++) {
+      const ym = ymAdd(i.startYm, -n), m = byYm.get(ym);
+      if (!m || m.status === 'OUT') { reachedContractStart = true; break; }
+      if (m.status === 'DATA') used.push(m);
+      else if (m.status === 'MISSING') missing.push(ym);
+      else skipped.push(ym);
+    }
+    for (const m of used) for (const u of m.uncertain) estimate(`${ymLabel(m.ym)}: ${u}`);
+    if (used.length) {
+      const sum = used.reduce((a, m) => a + total(m), 0);
+      if (missing.length) {
+        // Vacío de antecedentes en GPR: proyección administrativa con el promedio de lo disponible.
+        source = used.length === 1 ? 'ULTIMA_LIQUIDACION' : 'LIQUIDACIONES';
+        monthlyBase = sum / used.length; dailyBase = monthlyBase / 30;
+        estimate(`Meses con contrato vigente sin liquidación definitiva en GPR (${missing.map(ymLabel).join(', ')}): proyección con el promedio de los meses disponibles; no sustituye la determinación de la entidad pagadora.`);
+        formula.push(`Base mensual (proyección) = (${used.map((m) => `${ymLabel(m.ym)}: ${r2(total(m))}`).join(' + ')}) / ${used.length}`);
+      } else {
+        monthlyBase = sum / 3; dailyBase = sum / 90;
+        formula.push(`Base diaria = (${used.map((m) => `${ymLabel(m.ym)}: ${r2(total(m))}`).join(' + ')}) / 90`);
+        if (used.length < 3) estimate(`Solo ${used.length} mes(es) con remuneración o subsidio desde el inicio del contrato: la suma se divide por 90 (SUSESO, Dict. 176660-2021); pueden existir remuneraciones anteriores con otro empleador no registradas en GPR.`);
+      }
+      if (skipped.length) rules.push({ code: 'BUSQUEDA_RETROACTIVA', basis: `Meses sin remuneración ni subsidio (${skipped.map(ymLabel).join(', ')}): se consideraron meses anteriores (SUSESO).` });
+      completeness = `${used.length}/3 meses (${used.map((m) => ymLabel(m.ym)).join(', ')})`;
+    } else if (i.contractSalary) {
+      source = 'CONTRATO'; monthlyBase = i.contractSalary; dailyBase = monthlyBase / 30; completeness = '0/3 meses; remuneración pactada (bruta)';
+      estimate(origin === 'LABORAL' ? 'Ley 16.744 sin remuneraciones previas: corresponde la neta pactada en el contrato (SUSESO); se usa la bruta por no disponer de sus descuentos.' : 'Sin remuneraciones ni subsidios: proyección con la remuneración pactada (bruta); no sustituye la determinación de la entidad pagadora.');
+      formula.push('Base mensual = remuneración pactada en el contrato (bruta)');
+    } else { source = 'NINGUNA'; completeness = 'sin antecedentes remuneracionales'; estimate('Sin remuneraciones, subsidios ni remuneración pactada: no es posible proyectar el subsidio.'); }
+    if (dailyBase !== null) formula.push(`Base diaria = ${r4(dailyBase)}`);
+    void reachedContractStart;
+  }
+  let dailyApplied = dailyBase;
 
-  // Subsidio maternal: menor entre la base y el límite (séptimo mes previo, IPC, +10 %).
+  // Maternal: menor entre la base y el límite (séptimo mes previo, IPC oficial, factor ≥ 1, +10 %).
   let maternalLimit: Valuation['maternalLimit'] = null;
-  if (origin === 'MATERNAL' && dailyBase !== null) {
+  if (origin === 'MATERNAL' && dailyBase !== null && !i.series) {
     const seventh = ymAdd(i.startYm, -7);
-    const limitWindow = [1, 2, 3, 4, 5, 6].map((n) => ymAdd(seventh, -n));
-    const lm = limitWindow.map((ym) => byYm.get(ym)).filter((m): m is MonthNet => !!m && total(m) > 0).slice(0, 3);
-    rules.push({ code: 'DFL44_ART8_MATERNAL', basis: 'DFL 44, art. 8: el subsidio maternal no excede el promedio de los tres meses más próximos al séptimo mes previo al inicio (dentro de los seis meses anteriores a ese mes) / 90, aumentado en la variación del IPC de los siete meses anteriores al mes precedente y en un 10 %; si no hay antecedentes, el límite es cero y rige el mínimo.' });
-    if (i.ipcVariationPct === null) { method = 'ESTIMADA'; warnings.push('Límite maternal no aplicado: falta informar la variación del IPC con su fuente.'); maternalLimit = { months: lm.map((m) => ymLabel(m.ym)), dailyLimit: null }; }
+    const window = [1, 2, 3, 4, 5, 6].map((n) => ymAdd(seventh, -n));
+    const lm = window.map((ym) => byYm.get(ym)).filter((m): m is MonthNet => !!m && m.status === 'DATA').slice(0, 3);
+    const lmMissing = window.filter((ym) => byYm.get(ym)?.status === 'MISSING');
+    rules.push({ code: 'DFL44_ART8_MATERNAL', basis: 'DFL 44, art. 8: el subsidio maternal no excede el promedio de los tres meses más próximos al séptimo mes calendario previo al inicio (dentro de los seis meses anteriores a ese mes), dividido por 90 (60 o 30 si hay dos o un mes), aumentado en el 100 % de la variación del IPC de los siete meses anteriores al mes precedente al inicio (factor no inferior a 1) y en un 10 %; sin antecedentes, el límite es cero (SUSESO).' });
+    if (lmMissing.length) estimate(`Límite maternal: meses del período de referencia sin liquidación definitiva en GPR (${lmMissing.map(ymLabel).join(', ')}).`);
+    if (!i.ipc) { estimate('Límite maternal no aplicado: falta el IPC oficial (índice INE aprobado) de los meses de referencia.'); maternalLimit = { months: lm.map((m) => ymLabel(m.ym)), dailyLimit: null, factor: null }; }
     else {
-      const limit = lm.length ? (lm.reduce((a, m) => a + total(m), 0) / (lm.length * 30)) * (1 + i.ipcVariationPct / 100) * 1.1 : 0;
-      if (lm.length && lm.length < 3) { method = 'ESTIMADA'; warnings.push(`Límite maternal con ${lm.length} de 3 meses.`); }
-      maternalLimit = { months: lm.map((m) => ymLabel(m.ym)), dailyLimit: r4(limit) };
-      formula.push(`Límite diario maternal = promedio(${lm.map((m) => ymLabel(m.ym)).join(', ') || 'sin meses'}) / 30 × (1 + ${i.ipcVariationPct} %) × 1,10 = ${r4(limit)}`);
+      if (!i.ipc.official) estimate(`Variación del IPC informada manualmente (${i.ipc.source}), no tomada del índice oficial registrado.`);
+      const factor = Math.max(1, 1 + i.ipc.variationPct / 100);
+      const limit = lm.length ? (lm.reduce((a, m) => a + total(m), 0) / (lm.length * 30)) * factor * 1.1 : 0;
+      maternalLimit = { months: lm.map((m) => ymLabel(m.ym)), dailyLimit: r4(limit), factor: r4(factor) };
+      formula.push(`Límite diario maternal = suma(${lm.map((m) => ymLabel(m.ym)).join(', ') || 'sin meses'}) / ${lm.length * 30 || 90} × ${r4(factor)} (IPC ${i.ipc.variationPct} %) × 1,10 = ${r4(limit)}`);
       dailyApplied = Math.min(dailyBase, limit);
       formula.push(`Base diaria aplicada = mín(${r4(dailyBase)}, ${r4(limit)}) = ${r4(dailyApplied)}`);
     }
   }
 
-  // Mínimo diario (art. 17) para subsidios del DFL 44.
+  // Mínimo diario (art. 17), también para Ley 16.744 (Compendio SUSESO, libro VI).
   let minimumDaily: number | null = null;
-  if (origin !== 'LABORAL' && dailyApplied !== null) {
-    if (i.minimumIncome === null) warnings.push('Mínimo diario (art. 17) no verificado: falta el ingreso mínimo no remuneracional vigente.');
+  if (dailyApplied !== null && !i.series) {
+    if (i.minimumIncome === null) estimate('Mínimo diario (art. 17) no verificado: falta el ingreso mínimo no remuneracional vigente.');
     else {
       minimumDaily = (i.minimumIncome * 0.5) / 30;
       rules.push({ code: 'DFL44_ART17', basis: 'DFL 44, art. 17: el subsidio diario no es inferior a la trigésima parte del 50 % del ingreso mínimo (no remuneracional).' });
@@ -111,29 +152,46 @@ export function valuate(i: ValuationInput): Valuation {
     }
   }
 
-  // Carencia (art. 14): licencias de origen común de hasta 10 días. No aplica a pre/postnatal ni a Ley 16.744.
-  const carenciaDays = origin === 'COMUN' && i.totalDays <= 10 ? Math.min(3, i.totalDays) : 0;
-  if (origin === 'COMUN') rules.push({ code: 'DFL44_ART14', basis: 'DFL 44, art. 14: en licencias de hasta 10 días el subsidio se paga desde el cuarto día; en las de 11 o más, desde el primero.' });
-  if (carenciaDays && i.contiguousPrevious) warnings.push('Existe una licencia anterior contigua: si es continuación del mismo cuadro clínico los días se suman para la carencia (verificar).');
+  // Carencia (art. 14): licencias de origen común; en una serie continuada se aplica a sus primeros tres días.
+  const daysBefore = i.series?.daysBefore ?? 0, seriesDays = i.seriesTotalDays;
+  const carenciaDays = origin === 'COMUN' && seriesDays <= 10 ? Math.max(0, Math.min(3 - daysBefore, i.totalDays)) : 0;
+  if (origin === 'COMUN') rules.push({ code: 'DFL44_ART14', basis: `DFL 44, art. 14: licencias de hasta 10 días se pagan desde el cuarto día; de 11 o más, desde el primero${i.series ? ` (serie de ${seriesDays} días)` : ''}.` });
+  if (i.contiguousUndeclared) estimate('Existe una licencia contigua no declarada como continuación: si corresponde al mismo diagnóstico, conserva la base de la inicial y suma días para la carencia.');
   const subsidizedDays = i.totalDays - carenciaDays;
   const amount = dailyApplied === null ? 0 : Math.round(dailyApplied * subsidizedDays);
   if (dailyApplied !== null) formula.push(`Subsidio = ${r4(dailyApplied)} × ${subsidizedDays} días (${i.totalDays} − ${carenciaDays} de carencia) = ${amount}`);
   if (origin !== 'LABORAL') warnings.push('Requisitos de afiliación y cotización del DFL 44 (art. 4) no evaluados: los determina la entidad pagadora.');
 
-  // Continuidad remuneracional: el empleador paga la remuneración y recupera el equivalente al subsidio.
   let recoverableAmount: number | null = null, employerContinuityCost = 0;
   if (i.remunerationResponsible === 'EMPLEADOR') {
     recoverableAmount = amount;
-    employerContinuityCost = dailyApplied === null ? 0 : Math.round(dailyApplied * carenciaDays);
     rules.push({ code: 'CONTINUIDAD', basis: 'Régimen con continuidad remuneracional: el empleador mantiene la remuneración (Nómina) y recupera de la entidad pagadora el equivalente al subsidio; los días de carencia no son reembolsables.' });
-    if (employerContinuityCost) formula.push(`Costo de carencia del empleador ≈ ${r4(dailyApplied!)} × ${carenciaDays} días = ${employerContinuityCost} (equivalente a la base diaria, estimado)`);
   } else if (i.remunerationResponsible === 'SUBSIDIO') {
     recoverableAmount = 0;
     rules.push({ code: 'SUBSIDIO_TRABAJADOR', basis: 'El subsidio lo paga la entidad al trabajador: no constituye recuperación del empleador.' });
   } else warnings.push('Responsable de remuneraciones no determinado: el monto recuperable queda pendiente.');
 
+  // Aportes empresariales: carencia (valor diario bruto pactado × días no subsidiados) y diferencia
+  // por tope legal (neta habitual sin tope vs. neta con tope, mismos meses / 90, por día subsidiado).
+  // Solo se proyectan con obligación legal (régimen) o pactada (política); si no, quedan como potenciales.
+  const carPotential = i.dailyGross === null ? 0 : Math.round(i.dailyGross * carenciaDays);
+  const comparable = !i.series && !missing.length && used.length > 0;
+  const topeDaily = comparable ? Math.max(0, used.reduce((a, m) => a + (m.netUncapped - m.remuneration), 0) / 90) : 0;
+  const topePotential = Math.round(topeDaily * subsidizedDays);
+  const contributions: Contributions = {
+    dailyGross: i.dailyGross === null ? null : r2(i.dailyGross),
+    carencia: { days: carenciaDays, potential: carPotential, projected: i.carenciaObligation ? carPotential : 0, obligation: i.carenciaObligation },
+    tope: { dailyDifference: r4(topeDaily), potential: topePotential, projected: i.topeObligation ? topePotential : 0, obligation: i.topeObligation, months: comparable ? used.map((m) => ymLabel(m.ym)) : [] },
+  };
+  if (carenciaDays && i.dailyGross !== null) formula.push(`Aporte por carencia (potencial) = ${r2(i.dailyGross)} × ${carenciaDays} días = ${carPotential}${i.carenciaObligation ? '' : ' (sin obligación legal ni pactada: no se proyecta)'}`);
+  if (topePotential) formula.push(`Diferencia por tope = ${r4(topeDaily)} × ${subsidizedDays} días = ${topePotential}${i.topeObligation ? '' : ' (sin obligación de complementar: no se proyecta)'}`);
+  if (!comparable && !i.series) warnings.push('Diferencia por tope no determinable: requiere los meses de la base con liquidaciones definitivas.');
+  if (i.remunerationResponsible === 'EMPLEADOR') employerContinuityCost = contributions.carencia.projected;
+
   return {
-    ruleset: VALUATION_RULESET, method, source, completeness, origin, window: window.map(ymLabel), monthsUsed: used.map((m) => ymLabel(m.ym)),
+    contributions,
+    ruleset: VALUATION_RULESET, method: estimated ? 'ESTIMADA' : 'LEGAL', source, completeness: completeness!, origin,
+    monthsUsed: used.map((m) => ymLabel(m.ym)), monthsSkipped: skipped.map(ymLabel), monthsMissing: missing.map(ymLabel),
     monthlyBase: monthlyBase === null ? null : r2(monthlyBase), dailyBase: dailyBase === null ? null : r4(dailyBase), dailyApplied: dailyApplied === null ? null : r4(dailyApplied),
     maternalLimit, minimumDaily: minimumDaily === null ? null : r4(minimumDaily), totalDays: i.totalDays, carenciaDays, subsidizedDays, amount, recoverableAmount, employerContinuityCost,
     formula, rules, warnings,

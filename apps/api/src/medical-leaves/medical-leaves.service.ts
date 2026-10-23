@@ -20,7 +20,7 @@ const listSelect = {
 } satisfies Prisma.MedicalLeaveSelect;
 /** Campos auditables (valores previos y nuevos en cada modificación). */
 const AUDITED = ['contractId', 'laborRegimeId', 'leaveNumber', 'leaveTypeCode', 'modality', 'issueDate', 'startDate', 'endDate', 'days', 'professionalName', 'professionalProfession', 'professionalIdentification',
-  'professionalRegistry', 'healthInstitutionId', 'processingInstitutionType', 'processingInstitutionName', 'payerType', 'payerName', 'remunerationResponsible', 'payerStatus', 'resolutionNumber', 'resolutionDate', 'resolutionNotes', 'observations', 'overlapResolution'] as const;
+  'professionalRegistry', 'healthInstitutionId', 'processingInstitutionType', 'processingInstitutionName', 'payerType', 'payerName', 'remunerationResponsible', 'payerStatus', 'resolutionNumber', 'resolutionDate', 'resolutionNotes', 'observations', 'overlapResolution', 'continuationOfId'] as const;
 /** Campos de la determinación de la entidad pagadora (LM-2). */
 const PAYER_AUDITED = ['contractId', 'laborRegimeId', 'healthInstitutionId', 'processingInstitutionType', 'processingInstitutionName', 'payerType', 'payerName', 'remunerationResponsible', 'payerStatus'] as const;
 /** Naturaleza jurídica del empleador: la informada en la empresa o, si falta, la del perfil APS. */
@@ -229,10 +229,17 @@ export class MedicalLeavesService {
     });
   }
 
-  private async validate(d: { employeeId: string; leaveTypeCode: string; startDate: Date; endDate: Date; overlapResolution?: string | null }, exceptId?: string) {
+  private async validate(d: { employeeId: string; leaveTypeCode: string; startDate: Date; endDate: Date; overlapResolution?: string | null; continuationOfId?: string | null }, exceptId?: string) {
     if (d.endDate < d.startDate) throw new BadRequestException('El término del reposo no puede ser anterior a su inicio');
     const type = await this.prisma.medicalLeaveType.findUnique({ where: { code: d.leaveTypeCode } });
     if (!type?.isActive) throw new BadRequestException('Tipo de licencia inexistente o inactivo');
+    // LM-3b: continuación declarada (mismo diagnóstico): contigua, del mismo colaborador y no continuada por otra.
+    if (d.continuationOfId) {
+      const p = await this.prisma.medicalLeave.findUnique({ where: { id: d.continuationOfId }, select: { id: true, employeeId: true, endDate: true, annulledAt: true, continuedBy: { select: { id: true } } } });
+      if (!p || p.employeeId !== d.employeeId || p.annulledAt || p.id === exceptId) throw new BadRequestException('La licencia continuada debe ser otra licencia vigente del mismo colaborador');
+      if (p.endDate.getTime() + 86_400_000 !== d.startDate.getTime()) throw new BadRequestException('Una continuación comienza el día siguiente al término de la licencia anterior (sin interrupción)');
+      if (p.continuedBy && p.continuedBy.id !== exceptId) throw new ConflictException('La licencia anterior ya tiene una continuación registrada');
+    }
     const overlapping = await this.overlaps(d.employeeId, d.startDate, d.endDate, exceptId);
     if (overlapping.length && !d.overlapResolution?.trim()) {
       throw new ConflictException(`El reposo se superpone con la(s) licencia(s) ${overlapping.map((o) => `${o.leaveNumber} [${dayOfDate(o.startDate)} a ${dayOfDate(o.endDate)}]`).join(', ')}: registre la resolución administrativa de la superposición`);
@@ -246,6 +253,7 @@ export class MedicalLeavesService {
       leaveNumber: d.leaveNumber?.trim(), leaveTypeCode: d.leaveTypeCode, modality: d.modality, issueDate: d.issueDate, startDate: d.startDate, endDate: d.endDate,
       professionalName: t(d.professionalName), professionalProfession: t(d.professionalProfession), professionalIdentification: t(d.professionalIdentification), professionalRegistry: t(d.professionalRegistry),
       resolutionNumber: t(d.resolutionNumber), resolutionDate: d.resolutionDate, resolutionNotes: t(d.resolutionNotes), observations: t(d.observations), overlapResolution: t(d.overlapResolution),
+      continuationOfId: d.continuationOfId === undefined ? undefined : d.continuationOfId || null,
     };
   }
 

@@ -18,7 +18,7 @@ const STATUS: Record<LegalParameterStatus, { label: string; badge: string }> = {
 
 const PERIODICITY: Record<string, string> = { DAILY: 'Diaria', MONTHLY: 'Mensual', RANGE: 'Por rango' };
 
-const UNIT: Record<string, string> = { CLP: '$', UF: 'UF', UTM: 'UTM', PCT: '%', IMM: 'IMM' };
+const UNIT: Record<string, string> = { CLP: '$', UF: 'UF', UTM: 'UTM', PCT: '%', IMM: 'IMM', INDICE: 'índice' };
 
 function todayChile(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());

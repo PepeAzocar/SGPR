@@ -34,6 +34,8 @@ export class MedicalLeaveBody {
   @IsOptional() @IsString() @MaxLength(1000) observations?: string;
   /** Justificación de una superposición con otra licencia vigente (resolución administrativa). */
   @IsOptional() @IsString() @MaxLength(500) overlapResolution?: string;
+  /** LM-3b: continuación sin interrupción y por el mismo diagnóstico de otra licencia ('' la quita). */
+  @IsOptional() @IsString() continuationOfId?: string;
 }
 
 export class CreateMedicalLeaveDto extends MedicalLeaveBody {
@@ -86,9 +88,33 @@ export class EconomicEntryDto {
   @IsOptional() @IsString() @MaxLength(200) institutionName?: string;
   @IsOptional() @IsString() @MaxLength(120) reference?: string;
   @IsOptional() @IsString() documentId?: string;
-  @IsOptional() @IsIn(['CARENCIA', 'OTRO']) category?: string;
+  /** Naturaleza del aporte empresarial (COSTO_EMPLEADOR). */
+  @IsOptional() @IsIn(['CARENCIA', 'DIFERENCIA_TOPE', 'OTRO']) category?: string;
   @IsOptional() @IsString() @MaxLength(500) basis?: string;
   @IsOptional() @IsString() @MaxLength(120) payrollReference?: string;
+  /** Liquidación definitiva de Nómina que respalda el aporte efectivo. */
+  @IsOptional() @IsString() payrollResultId?: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
+export class EconomicReportQuery {
+  @IsOptional() @IsIn(['legalEntity', 'employee', 'period', 'regime', 'payer', 'leaveType', 'nature']) groupBy?: string;
+  @IsOptional() @IsString() legalEntityId?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
+}
+
+/** LM-3b: obligación pactada del empleador (contrato, convenio, reglamento o política). */
+export class EmployerPolicyDto {
+  @IsOptional() @IsString() legalEntityId?: string;
+  @IsOptional() @IsString() laborRegimeId?: string;
+  @IsOptional() @IsString() employeeId?: string;
+  @IsOptional() @IsIn(['CARENCIA', 'COMPLEMENTO_TOPE']) benefit?: string;
+  @IsOptional() @IsIn(['PAGA', 'NO_PAGA']) mode?: string;
+  @IsOptional() @IsIn(['CONTRATO', 'CONVENIO_COLECTIVO', 'REGLAMENTO_INTERNO', 'POLITICA']) basisType?: string;
+  @IsOptional() @IsString() @MaxLength(200) reference?: string;
+  @IsOptional() @IsDate({ message: 'Vigencia desde inválida' }) @date() effectiveFrom?: Date;
+  @IsOptional() @IsDate({ message: 'Vigencia hasta inválida' }) @date() effectiveTo?: Date;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }
 

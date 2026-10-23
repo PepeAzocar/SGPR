@@ -63,6 +63,7 @@ model LegalEntity {
   medicalLeaves                  MedicalLeave[]
   userScopes                     UserLegalEntityScope[]
   socialAffiliations             LegalEntitySocialAffiliation[]
+  medicalLeavePolicies           MedicalLeaveEmployerPolicy[]
 }
 
 model BusinessUnit {
@@ -314,6 +315,7 @@ model Employee {
   hrSupplementalRecords            HrSupplementalRecord[]
   experienceRecords                EmployeeExperienceRecord[]
   medicalLeaves                    MedicalLeave[]
+  medicalLeavePolicies             MedicalLeaveEmployerPolicy[]
 }
 
 // ---------------------------------------------------------------------------
@@ -392,18 +394,18 @@ model EmployeePhone {
 }
 
 model LaborRegime {
-  id                     String                      @id @default(cuid())
-  code                   String                      @unique @db.VarChar(30)
-  name                   String                      @db.VarChar(150)
-  mainNorm               String?                     @db.VarChar(200)
+  id                     String                       @id @default(cuid())
+  code                   String                       @unique @db.VarChar(30)
+  name                   String                       @db.VarChar(150)
+  mainNorm               String?                      @db.VarChar(200)
   /// Familia del motor de nómina que procesa este régimen. Se define por migración
   /// (no por el mantenedor) y NULL significa que no existe motor para el régimen.
   engineRegime           PayrollEngineRegime?
-  isActive               Boolean                     @default(true)
+  isActive               Boolean                      @default(true)
   effectiveFrom          DateTime?
   effectiveTo            DateTime?
-  createdAt              DateTime                    @default(now())
-  updatedAt              DateTime                    @updatedAt
+  createdAt              DateTime                     @default(now())
+  updatedAt              DateTime                     @updatedAt
   contracts              Contract[]
   staffCategories        StaffCategory[]
   payrollCalendars       PayrollCalendar[]
@@ -418,6 +420,7 @@ model LaborRegime {
   bienniumFactorTables   BienniumFactorTable[]
   bienniumPolicies       BienniumPolicy[]
   medicalLeaves          MedicalLeave[]
+  medicalLeavePolicies   MedicalLeaveEmployerPolicy[]
 }
 
 model ContractType {
@@ -1504,6 +1507,7 @@ model PayrollResult {
   payrollRun           PayrollRun                            @relation(fields: [payrollRunId], references: [id])
   details              PayrollResultDetail[]
   employment           PayrollResultEmployment?
+  medicalLeaveEntries  MedicalLeaveEconomicEntry[]
 
   @@unique([employeeId, payrollPeriodId, resultSequence])
 }
@@ -3677,6 +3681,10 @@ model MedicalLeave {
   leaveId                    String?                     @unique
   /// LM-2b: ficha al registrar: antecedentes contractuales, previsionales y últimas tres liquidaciones.
   payrollSnapshot            Json?
+  /// LM-3b: continuación (sin interrupción, mismo diagnóstico) de otra licencia: conserva su base.
+  continuationOfId           String?                     @unique
+  continuationOf             MedicalLeave?               @relation("MedicalLeaveContinuation", fields: [continuationOfId], references: [id], onDelete: Restrict)
+  continuedBy                MedicalLeave?               @relation("MedicalLeaveContinuation")
   adminStatus                String                      @default("REGISTRADA") @db.VarChar(24)
   financialStatus            String                      @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
   resolutionNumber           String?                     @db.VarChar(60)
@@ -3777,6 +3785,11 @@ model MedicalLeaveValuation {
   amount                 Decimal      @db.Decimal(18, 2)
   recoverableAmount      Decimal?     @db.Decimal(18, 2)
   employerContinuityCost Decimal      @default(0) @db.Decimal(18, 2)
+  /// LM-3b: aporte proyectado por carencia y por diferencia de tope (solo con obligación legal o pactada).
+  carenciaContribution   Decimal      @default(0) @db.Decimal(18, 2)
+  topeContribution       Decimal      @default(0) @db.Decimal(18, 2)
+  /// LM-3b: diferencia potencial por tope legal (neta habitual vs. subsidio), haya o no obligación.
+  topeDifference         Decimal      @default(0) @db.Decimal(18, 2)
   /// Períodos, liquidaciones y subsidios de origen, conceptos incluidos/excluidos, fórmula, parámetros y fundamento.
   detail                 Json
   reason                 String?      @db.VarChar(500)
@@ -3799,9 +3812,12 @@ model MedicalLeaveEconomicEntry {
   reference        String?                    @db.VarChar(120)
   documentId       String?
   /// COSTO_EMPLEADOR: CARENCIA | OTRO
-  category         String?                    @db.VarChar(12)
+  category         String?                    @db.VarChar(20)
   basis            String?                    @db.VarChar(500)
   payrollReference String?                    @db.VarChar(120)
+  /// LM-3b: liquidación de Nómina que respalda el aporte efectivo (evita duplicarlo).
+  payrollResultId  String?
+  payrollResult    PayrollResult?             @relation(fields: [payrollResultId], references: [id], onDelete: Restrict, map: "MLE_payrollResultId_fkey")
   notes            String?                    @db.VarChar(500)
   reversesId       String?                    @unique
   createdBy        String?                    @db.VarChar(150)
@@ -3812,6 +3828,31 @@ model MedicalLeaveEconomicEntry {
   reversedBy       MedicalLeaveEconomicEntry? @relation("EntryReversal")
 
   @@index([leaveId])
+}
+
+/// LM-3b: política del empleador que obliga a pagar la carencia o complementar el tope.
+model MedicalLeaveEmployerPolicy {
+  id            String       @id @default(cuid())
+  legalEntityId String
+  laborRegimeId String?
+  employeeId    String?
+  /// CARENCIA | COMPLEMENTO_TOPE
+  benefit       String       @db.VarChar(20)
+  /// PAGA | NO_PAGA
+  mode          String       @db.VarChar(10)
+  /// CONTRATO | CONVENIO_COLECTIVO | REGLAMENTO_INTERNO | POLITICA
+  basisType     String       @db.VarChar(20)
+  reference     String       @db.VarChar(200)
+  effectiveFrom DateTime     @db.Date
+  effectiveTo   DateTime?    @db.Date
+  notes         String?      @db.VarChar(500)
+  createdBy     String?      @db.VarChar(150)
+  updatedBy     String?      @db.VarChar(150)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  legalEntity   LegalEntity  @relation(fields: [legalEntityId], references: [id], onDelete: Restrict, map: "MLP_legalEntityId_fkey")
+  laborRegime   LaborRegime? @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict, map: "MLP_laborRegimeId_fkey")
+  employee      Employee?    @relation(fields: [employeeId], references: [id], onDelete: Restrict, map: "MLP_employeeId_fkey")
 }
 
 /// LM-1: auditoría append-only del módulo de licencias médicas.

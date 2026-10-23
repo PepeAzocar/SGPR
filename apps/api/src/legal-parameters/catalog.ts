@@ -6,7 +6,7 @@
  * códigos libres. Agregar un parámetro es un cambio de código revisado; los
  * VALORES se registran, versionan y aprueban en el mantenedor, con su fuente.
  */
-export type LegalParameterUnit = 'CLP' | 'UF' | 'UTM' | 'PCT' | 'IMM';
+export type LegalParameterUnit = 'CLP' | 'UF' | 'UTM' | 'PCT' | 'IMM' | 'INDICE';
 export type LegalParameterValueType = 'NUMBER' | 'TABLE';
 export type LegalParameterScope = 'GLOBAL' | 'AFP' | 'LEGAL_ENTITY';
 export type Periodicity = 'DAILY' | 'MONTHLY' | 'RANGE';
@@ -61,6 +61,8 @@ export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
     officialSource: 'Banco Central de Chile (publicada también por el SII)', legalBasisHint: 'Ley 18.840 (Orgánica Constitucional del Banco Central)', description: 'Valor diario de la UF en pesos.' },
   { code: 'UTM', name: 'Unidad Tributaria Mensual', category: 'INDICADORES', unit: 'CLP', periodicity: 'MONTHLY', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
     officialSource: 'Servicio de Impuestos Internos', legalBasisHint: 'Código Tributario', description: 'Valor mensual de la UTM en pesos.' },
+  { code: 'IPC_INDICE_GENERAL', name: 'Índice de Precios al Consumidor (índice general)', category: 'INDICADORES', unit: 'INDICE', periodicity: 'MONTHLY', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 2, max: 100000,
+    officialSource: 'Instituto Nacional de Estadísticas (INE)', legalBasisHint: 'DFL 44 de 1978, art. 8 (límite del subsidio maternal)', description: 'Índice mensual oficial del IPC; su variación reajusta el límite del subsidio maternal.' },
   // --- Ingreso mínimo mensual ---
   { code: 'IMM_GENERAL', name: 'Ingreso mínimo mensual (mayores de 18 y hasta 65 años)', category: 'INGRESO_MINIMO', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
     officialSource: 'Ley de reajuste (Diario Oficial) / Dirección del Trabajo', legalBasisHint: 'Ley 21.830, art. 1', description: 'Monto general del ingreso mínimo mensual.' },

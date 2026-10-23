@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { Permissions } from '../common/decorators/permissions.decorator.js';
@@ -7,7 +7,7 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { MedicalLeavesService } from './medical-leaves.service.js';
 import { MedicalLeaveEconomicsService } from './medical-leave-economics.service.js';
 import { MAX_DOCUMENT_BYTES } from './private-storage.js';
-import { AnnulMedicalLeaveDto, EconomicEntryDto, ValuateDto, CreateMedicalLeaveDto, DeterminationQuery, ListMedicalLeavesQuery, ResolvePayerDto, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
+import { AnnulMedicalLeaveDto, EconomicEntryDto, EconomicReportQuery, EmployerPolicyDto, ValuateDto, CreateMedicalLeaveDto, DeterminationQuery, ListMedicalLeavesQuery, ResolvePayerDto, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
 
 type Upload = { originalname: string; size: number; buffer: Buffer; mimetype: string };
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1 } });
@@ -27,6 +27,23 @@ export class MedicalLeavesController {
   /** Antecedentes vigentes y entidad pagadora determinada (vista previa del formulario). */
   @Get('determination') @Permissions('medical_leaves.manage')
   preview(@Query() q: DeterminationQuery, @CurrentUser() user: AuthenticatedUser) { return this.service.preview(q, user); }
+
+  /** Reportes acumulados de recuperación y aportes empresariales. */
+  @Get('reports/economics') @Permissions('medical_leaves.finance')
+  report(@Query() q: EconomicReportQuery, @CurrentUser() user: AuthenticatedUser) { return this.economics.report(q, user); }
+
+  /** Políticas del empleador sobre carencia y complemento de tope (no se eliminan). */
+  @Get('policies') @Permissions('medical_leaves.policies')
+  policies() { return this.economics.policies(); }
+
+  @Post('policies') @Permissions('medical_leaves.policies')
+  createPolicy(@Body() dto: EmployerPolicyDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.createPolicy(dto, user); }
+
+  @Patch('policies/:policyId') @Permissions('medical_leaves.policies')
+  updatePolicy(@Param('policyId') id: string, @Body() dto: EmployerPolicyDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.updatePolicy(id, dto, user); }
+
+  @Delete('policies/:policyId') @Permissions('medical_leaves.policies')
+  deletePolicy() { throw new BadRequestException('Las políticas de aportes no se eliminan: cierre su vigencia'); }
 
   @Get() @Permissions('medical_leaves.view')
   list(@Query() q: ListMedicalLeavesQuery, @CurrentUser() user: AuthenticatedUser) { return this.service.list(q, user); }
