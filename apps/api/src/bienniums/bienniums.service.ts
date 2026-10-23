@@ -3,6 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
+import { todayDay } from '../contracts/agreement-validity.js';
 import { overlaps, spanDays, summary, type ServicePeriod } from './biennium-consolidation.js';
 import { bienniumIssues, resolvePolicy, servicePeriods } from './biennium-policy.js';
 import type { AddExperienceDocumentDto, ApproveExperienceRecordDto, CreateBienniumPolicyDto, CreateExperienceRecordDto, RejectExperienceRecordDto, UpdateBienniumPolicyDto, UpdateExperienceRecordDto } from './dto/experience.dto.js';
@@ -64,7 +65,7 @@ export class BienniumsService {
     if (!employeeId) throw new BadRequestException('Indique el colaborador');
     const employee = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { id: true, firstName: true, lastName: true } });
     if (!employee) throw new NotFoundException('Colaborador no encontrado');
-    const on = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : dayOfDate(new Date());
+    const on = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : todayDay(); // «hoy» operativo (America/Santiago), como el resto del sistema
     const [records, sp, integrated, issues] = await Promise.all([
       this.prisma.employeeExperienceRecord.findMany({ where: { employeeId }, include, orderBy: [{ startDate: 'asc' }] }),
       servicePeriods(this.prisma, employeeId),
@@ -117,7 +118,7 @@ export class BienniumsService {
    */
   private async days(employeeId: string, start: Date, end: Date) {
     if (end < start) throw new BadRequestException('La fecha «Hasta» no puede ser anterior a «Desde»');
-    if (dayOfDate(end) > dayOfDate(new Date())) throw new BadRequestException('Un antecedente acreditado no puede terminar en una fecha futura');
+    if (dayOfDate(end) > todayDay()) throw new BadRequestException('Un antecedente acreditado no puede terminar en una fecha futura');
     const e = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { birthDate: true } });
     if (e?.birthDate && dayOfDate(start) < dayOfDate(e.birthDate)) throw new BadRequestException('El período no puede comenzar antes del nacimiento del colaborador');
     return spanDays(dayOfDate(start), dayOfDate(end));
@@ -126,7 +127,7 @@ export class BienniumsService {
   /** Traslapos del antecedente con los demás períodos del colaborador (informativo). */
   private async overlapsOf(employeeId: string, recordId: string) {
     const sp = await servicePeriods(this.prisma, employeeId);
-    return overlaps(sp.periods, dayOfDate(new Date())).filter((o) => o.a.ref === recordId || o.b.ref === recordId);
+    return overlaps(sp.periods, todayDay()).filter((o) => o.a.ref === recordId || o.b.ref === recordId);
   }
 
   async create(dto: CreateExperienceRecordDto, user: string | null) {

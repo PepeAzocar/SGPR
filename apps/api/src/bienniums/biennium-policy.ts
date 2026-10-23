@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { bienniumSegments, type Policy, type ServicePeriod } from './biennium-consolidation.js';
+import { todayDay } from '../contracts/agreement-validity.js';
 
 type Db = Prisma.TransactionClient;
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -44,7 +45,7 @@ export async function bienniumPlan(db: Db, employeeId: string) {
  * Una incoherencia retiene la Clase BIE del colaborador (la experiencia anterior integrada
  * se conserva) hasta corregirla en el Control de Bienios.
  */
-export async function bienniumIssues(db: Db, employeeId: string, today = day(new Date())): Promise<string[]> {
+export async function bienniumIssues(db: Db, employeeId: string, today = todayDay()): Promise<string[]> {
   const [emp, { contracts, records }] = await Promise.all([
     db.employee.findUnique({ where: { id: employeeId }, select: { birthDate: true } }),
     servicePeriods(db, employeeId),
