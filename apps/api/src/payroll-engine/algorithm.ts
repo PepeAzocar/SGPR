@@ -11,6 +11,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { CalcContext, ContractSnapshot, Decimal, OutLine, Totals } from '../payroll-run/calculation-types.js';
 import type { EngineParameters } from './engine-parameters.js';
 import type { ProcedureApplicability } from './procedure-applicability.js';
+import type { DefinitionEvaluation } from './procedure-definition.js';
 
 export type EngineRegime = 'CODIGO_TRABAJO' | 'ESTATUTO_ADMINISTRATIVO' | 'ESTATUTO_MUNICIPAL' | 'APS_SALUD' | 'HONORARIOS' | string;
 
@@ -68,6 +69,8 @@ export interface AlgorithmTrace {
   parameters: Array<{ code: string; id: string; version: number; scope?: string | null }>;
   /** PROC-001: versión de aplicabilidad usada y resultado por contrato (incluidas exclusiones). */
   procedure?: ProcedureApplicability;
+  /** PROC-002: definición configurable evaluada en paralelo y su comparación con el algoritmo legal. */
+  definition?: DefinitionEvaluation;
 }
 
 export class AlgorithmRegistryError extends Error {}

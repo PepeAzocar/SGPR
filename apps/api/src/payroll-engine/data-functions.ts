@@ -14,7 +14,7 @@
  * (licencias médicas), documentada en cada función.
  */
 import { NotVerifiableError, type ExternalFunction, type FormulaValue } from '../payroll-formulas/formula-engine.js';
-import { commercialDays } from './ct-rules.js';
+import { commercialDays, completedYears } from './ct-rules.js';
 
 export type Day = string; // AAAA-MM-DD
 export type Period = string; // AAAA-MM
@@ -36,6 +36,8 @@ export interface DataSnapshot {
   /** Catálogos organizacionales para traducir códigos: id → código. */
   laborRegimeCodes: Record<string, string>;
   costCenterCodes: Record<string, string>;
+  /** PROC-002: tipos de contrato id → código (para TIPO_CONTRATO). */
+  contractTypeCodes?: Record<string, string>;
   /** BIE-001: tablas de factores de bienios ACTIVAS (configuración de Nómina, no Gestión de Personas). */
   bienniumFactors?: BienniumFactorVersion[];
 }
@@ -82,6 +84,8 @@ export const DATA_FUNCTIONS: DataFunctionDef[] = [
   { code: 'DIAS_TRABAJADOS', description: 'Días del mes comercial con contrato, menos ausencias y licencias del período', dataClass: 'CTR, ASI, LIC', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'DIAS_CONTRATO − DIAS_AUSENCIA − DIAS_LICENCIA (mínimo 0)', validations: 'Requiere la declaración de ausencias del período', missing: NV_MISSING },
   { code: 'BIENIOS_RECONOCIDOS', description: 'Bienios completos reconocidos a la fecha (Control de Bienios, todas las instituciones)', dataClass: 'BIE', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Tramo de bienios vigente a la fecha (el siguiente bienio rige desde su cumplimiento)', validations: 'Fecha AAAA-MM-DD', missing: NV_MISSING },
   { code: 'FACTOR_BIENIOS', description: 'Factor de bienios del régimen jurídico para los bienios reconocidos a la fecha (tabla de factores vigente)', dataClass: 'BIE, CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Régimen y tramo de bienios vigentes a la fecha; versión ACTIVA de la tabla de factores que cubre la fecha', validations: 'Requiere contrato vigente, bienios integrados y tabla de factores activa para el régimen (posición máxima 15)', missing: NV_MISSING },
+  { code: 'TIPO_CONTRATO', description: 'Código del tipo de contrato del contrato evaluado a la fecha (p. ej. INDEFINIDO, PLAZO_FIJO)', dataClass: 'CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'CODIGO', temporal: 'Tipo de contrato vigente a la fecha', validations: 'Requiere un contrato vigente con tipo integrado', missing: NV_MISSING },
+  { code: 'ANTIGUEDAD_ANOS', description: 'Años completos desde el inicio del contrato evaluado hasta la fecha', dataClass: 'CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Desde CTR.FECHA_INICIO hasta la fecha (años cumplidos)', validations: 'Requiere un contrato vigente con fecha de inicio', missing: NV_MISSING },
   { code: 'CARGAS_RECONOCIDAS', description: 'Cargas familiares reconocidas a la fecha', dataClass: 'AFA', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Reconocimiento vigente a la fecha', validations: 'Fecha AAAA-MM-DD', missing: NV_MISSING },
   { code: 'HORAS_CAPACITACION', description: 'Horas de capacitación registradas en el período', dataClass: 'CAP', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Cursos cuya vigencia intersecta el período', validations: 'Período AAAA-MM', missing: NV_MISSING },
   { code: 'CURSO_APROBADO', description: 'Indica si el curso fue aprobado en el período', dataClass: 'CAP', params: [{ name: 'codigo', type: 'CODIGO' }, { name: 'periodo', type: 'PERIODO' }], result: 'BOOLEANO', temporal: 'Registro del curso cuya vigencia intersecta el período', validations: 'Código del curso', missing: NV_MISSING },
@@ -283,6 +287,20 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
       if (factor === undefined) throw nv('FACTOR_BIENIOS', `la tabla v${t.version} de ${regime} no tiene la posición ${position}`);
       entry.tables = [{ table: `FACTOR_BIENIOS:${regime}`, id: t.id, version: t.version, key: String(position), value: factor }];
       return Number(factor);
+    }),
+    TIPO_CONTRATO: wrap('TIPO_CONTRATO', ([d], used) => {
+      const day = asDay(d, 'TIPO_CONTRATO');
+      const r = contractValueAt('CTR.CALIDAD', contractAt(day, 'TIPO_CONTRATO', used), day, 'TIPO_CONTRATO', used);
+      const code = snap.contractTypeCodes?.[String(r.value)];
+      if (!code) throw nv('TIPO_CONTRATO', 'tipo de contrato referido inexistente en el catálogo');
+      return code;
+    }),
+    ANTIGUEDAD_ANOS: wrap('ANTIGUEDAD_ANOS', ([d], used) => {
+      const day = asDay(d, 'ANTIGUEDAD_ANOS');
+      const cid = contractAt(day, 'ANTIGUEDAD_ANOS', used);
+      const start = byContract('CTR.FECHA_INICIO', cid)[0];
+      if (!start) throw nv('ANTIGUEDAD_ANOS', 'sin fecha de inicio integrada para el contrato');
+      return completedYears(String(start.value), day);
     }),
     CARGAS_RECONOCIDAS: wrap('CARGAS_RECONOCIDAS', ([d], used) => {
       const day = asDay(d, 'CARGAS_RECONOCIDAS');

@@ -3575,6 +3575,9 @@ model CalculationProcedureVersion {
   id            String                           @id @default(cuid())
   procedureCode String                           @db.VarChar(40)
   version       Int
+  /// APPLICABILITY (PROC-001) | DEFINITION (PROC-002: operaciones evaluadas en paralelo al algoritmo legal)
+  kind          String                           @default("APPLICABILITY") @db.VarChar(20)
+  definition    Json?
   status        PayrollFormulaStatus             @default(DRAFT)
   effectiveFrom DateTime
   effectiveTo   DateTime?

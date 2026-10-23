@@ -25,10 +25,10 @@ export async function evaluateProcedure(deps: { prisma: PrismaService; reader?: 
   const end = dayStart(ctx.period.end);
   const simulatedId = ctx.simulation?.procedureVersionId;
   const simulated = simulatedId ? await deps.prisma.calculationProcedureVersion.findUnique({ where: { id: simulatedId } }) : null;
-  const v = simulated && simulated.procedureCode === procedureCode
+  const v = simulated && simulated.procedureCode === procedureCode && simulated.kind === 'APPLICABILITY'
     ? simulated
     : await deps.prisma.calculationProcedureVersion.findFirst({
-      where: { procedureCode, status: 'ACTIVE', effectiveFrom: { lte: end }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] },
+      where: { procedureCode, kind: 'APPLICABILITY', status: 'ACTIVE', effectiveFrom: { lte: end }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] },
       orderBy: { version: 'desc' },
     });
   if (!v) return null;

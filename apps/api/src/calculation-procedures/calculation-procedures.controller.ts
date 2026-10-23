@@ -7,6 +7,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { toDateOnly } from '../common/utils/date-only.js';
 import { CalculationProceduresService } from './calculation-procedures.service.js';
+import type { ProcedureDefinition } from '../payroll-engine/procedure-definition.js';
 
 const date = () => Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]));
 
@@ -25,10 +26,14 @@ class ProcedureVersionBody {
   /** Fundamento o motivo de la exclusión (se agrega a la traza de cada contrato excluido). */
   @IsOptional() @IsString() @MaxLength(500) exclusionNote?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  /** PROC-002: { operations: [{ code, label, condition?, expression, output, conceptCode?, employerCost?, emit?, rounding? }] }. */
+  @IsOptional() @IsObject() definition?: ProcedureDefinition;
 }
 
 class CreateProcedureVersionDto extends ProcedureVersionBody {
   @IsString() procedureCode: string;
+  /** APPLICABILITY (PROC-001) o DEFINITION (PROC-002: operaciones del procedimiento). */
+  @IsOptional() @IsIn(['APPLICABILITY', 'DEFINITION']) kind?: 'APPLICABILITY' | 'DEFINITION';
   @IsDate({ message: 'Vigencia «desde» inválida (AAAA-MM-DD)' }) @date() declare effectiveFrom: Date;
 }
 

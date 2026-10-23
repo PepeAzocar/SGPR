@@ -5,12 +5,14 @@ import { LegalParameterResolutionError, LegalParameterResolverService } from '..
 import { IMPLEMENTED_ENGINE_REGIMES, NOT_CALCULATED_REGIME, resolveEngineRegime } from '../payroll/regime-resolver.js';
 import type { PayrollEngineRegime } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { ref, type CalcContext, type EmployeeCalculator, type Outcome } from '../payroll-run/calculation-types.js';
+import { ref, type CalcContext, type Decimal, type EmployeeCalculator, type Outcome } from '../payroll-run/calculation-types.js';
 import { AlgorithmRegistry, type AlgorithmTrace, type EngineState } from './algorithm.js';
 import { EngineParameters } from './engine-parameters.js';
 import { CalculationDataError, ctRoute } from './ct-route.js';
 import { formulaAlgorithm, prepareStandalone } from './configurable-formulas.js';
 import { evaluateProcedure } from './procedure-applicability.js';
+import { evaluateDefinition, PROCEDURE_INPUTS, type DefinitionEvaluation } from './procedure-definition.js';
+import { loadDataSnapshot } from './data-functions.service.js';
 
 export const ENGINE_VERSION = 'C2.3';
 
@@ -77,6 +79,8 @@ export class PayrollEngineService implements EmployeeCalculator {
         }
         await a.run({ ctx, state, params });
         const used = params.takeUsed();
+        // PROC-002: definición configurable en modo sombra (los montos oficiales son los legales).
+        const definition = PROCEDURE_INPUTS[a.code] ? await this.shadowDefinition(ctx, state, a.code, state.lines.slice(before)) : null;
         // Cada línea conserva el algoritmo que la produjo y los parámetros legales que usó.
         for (const l of state.lines.slice(before)) {
           l.algorithmCode = a.code;
@@ -87,6 +91,7 @@ export class PayrollEngineService implements EmployeeCalculator {
           code: a.code, version: a.version, transitional: !!a.transitional, startedAt: new Date(t0).toISOString(), durationMs: Date.now() - t0,
           linesAdded: state.lines.slice(before).map((l) => l.conceptCode), parameters: used,
           ...(procedure ? { procedure } : {}),
+          ...(definition ? { definition } : {}),
         });
       }
     } catch (err) {
@@ -106,6 +111,29 @@ export class PayrollEngineService implements EmployeeCalculator {
       kind: 'CALCULATED', lines: state.lines, totals: state.totals, contracts: state.contracts, trace: trace as unknown as Prisma.InputJsonValue,
       employerCost: state.values.get('COSTO_EMPLEADOR'), blocks: params.blocks,
     };
+  }
+
+  /**
+   * PROC-002: evalúa la versión de definición simulada (o la activa, en modo sombra) del
+   * procedimiento con un contexto de parámetros propio: nunca bloquea ni altera la liquidación
+   * oficial; solo deja la comparación con el algoritmo legal en la traza.
+   */
+  private async shadowDefinition(ctx: CalcContext, state: EngineState, code: string, legal: Array<{ conceptCode: string; contractId: string | null; amount: Decimal }>): Promise<DefinitionEvaluation | null> {
+    const end = new Date(`${ctx.period.end}T00:00:00.000Z`);
+    const simId = ctx.simulation?.procedureVersionId;
+    const sim = simId ? await this.prisma.calculationProcedureVersion.findUnique({ where: { id: simId } }) : null;
+    const v = sim && sim.procedureCode === code && sim.kind === 'DEFINITION'
+      ? sim
+      : await this.prisma.calculationProcedureVersion.findFirst({ where: { procedureCode: code, kind: 'DEFINITION', status: 'ACTIVE', effectiveFrom: { lte: end }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }, orderBy: { version: 'desc' } });
+    if (!v) return null;
+    const shadow = new EngineParameters(this.legal);
+    const period = `${ctx.period.year}-${String(ctx.period.month).padStart(2, '0')}`;
+    const result = await evaluateDefinition(v, v.id === simId, code, {
+      ctx, state, params: shadow, snapshot: () => loadDataSnapshot(this.prisma, this.reader, ctx.employeeId, period, ctx.asOf),
+      legalLines: legal.filter((l) => !!l.conceptCode),
+    });
+    result.parameters = shadow.takeUsed();
+    return result;
   }
 
   /**

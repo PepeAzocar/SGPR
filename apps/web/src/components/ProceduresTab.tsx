@@ -3,14 +3,17 @@ import { api, ApiError } from '../api/client';
 
 type Status = 'DRAFT' | 'TESTING' | 'PENDING_APPROVAL' | 'APPROVED' | 'ACTIVE' | 'INACTIVE' | 'REJECTED';
 interface Condition { code: string; label: string; expression: string }
+interface Operation { code: string; label: string; condition?: string | null; expression: string; output: 'VARIABLE' | 'LINE'; conceptCode?: string | null; employerCost?: boolean; emit?: 'IF_POSITIVE' | 'ALWAYS'; rounding?: string }
+type Kind = 'APPLICABILITY' | 'DEFINITION';
 interface Version {
-  id: string; procedureCode: string; version: number; status: Status; effectiveFrom: string; effectiveTo: string | null;
+  id: string; procedureCode: string; version: number; status: Status; kind: Kind; definition: { operations: Operation[] } | null; effectiveFrom: string; effectiveTo: string | null;
   coverage: Record<string, string[]>; conditions: Condition[]; exclusionNote: string | null; notes: string | null;
   createdBy: string | null; approvedBy: string | null; approvedAt: string | null; activatedBy: string | null;
 }
 interface Procedure {
   code: string; version: number; kind: string; description: string; regimes: string[]; dependsOn: string[]; concepts: string[]; parameterCodes: string[];
   applicabilityConfigurable: boolean; activeVersionId: string | null; versions: Version[];
+  definitionEditable: boolean; activeDefinitionId: string | null; inputs: Array<{ code: string; description: string; source: string }>; definitionTemplate: { operations: Operation[] } | null;
 }
 interface Option { id: string; code: string; name: string; laborRegimeId?: string }
 interface Catalog {
@@ -20,7 +23,7 @@ interface Catalog {
 interface Process { id: string; type: string; status: string; payrollPeriod: { year: number; month: number }; legalEntity: { name: string }; laborRegime: { name: string } }
 interface Check { kind: string; code: string; label: string; result: string; detail: string }
 interface Simulation {
-  id: string; version: number; period: string; scope: string;
+  id: string; version: number; period: string; scope: string; kind?: Kind;
   summary: { evaluated: number; contracts: number; applicable: number; excluded: number; notVerifiable: number; withoutLegalEngine: number; changedEmployees: number; currentTotal: string; simulatedTotal: string; difference: string; equivalent: boolean };
   results: Array<{ employeeId: string; name: string; outcome: string; legalEngine: boolean; message: string | null; applicability: Array<{ contractId: string; applicable: boolean; verdict: string; reason: string | null; checks: Check[] }>; lines: Array<{ conceptCode: string; contractId: string | null; current: string; simulated: string; difference: string }> }>;
 }
@@ -28,7 +31,7 @@ interface Simulation {
 const STATUS: Record<Status, string> = { DRAFT: 'Borrador', TESTING: 'En prueba', PENDING_APPROVAL: 'Pendiente de aprobación', APPROVED: 'Aprobada', ACTIVE: 'Activa', INACTIVE: 'Inactiva', REJECTED: 'Rechazada' };
 const KIND: Record<string, string> = { LEGAL: 'Legal', CORE: 'Antecedentes', CONFIGURABLE: 'Conceptos configurables' };
 const money = (v: string) => Number(v).toLocaleString('es-CL');
-const emptyDraft = () => ({ effectiveFrom: '', effectiveTo: '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [] } as Record<string, string[]>, conditions: [] as Condition[], exclusionNote: '', notes: '' });
+const emptyDraft = () => ({ kind: 'APPLICABILITY' as Kind, operations: [] as Operation[], effectiveFrom: '', effectiveTo: '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [] } as Record<string, string[]>, conditions: [] as Condition[], exclusionNote: '', notes: '' });
 
 function Checklist({ label, options, value, onChange }: { label: string; options: Option[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
@@ -58,6 +61,7 @@ export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
   const [sim, setSim] = useState<Simulation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [editorMsg, setEditorMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fail = (err: unknown) => setError(err instanceof ApiError ? err.message : 'Acción no permitida');
 
   async function load() { setCat(await api.get<Catalog>('/calculation-procedures')); }
@@ -73,26 +77,33 @@ export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
     setError(null); setInfo(null);
     try { await action(); setInfo(ok); await load(); } catch (err) { fail(err); }
   }
-  function startNew(from?: Version) {
+  function startNew(from?: Version, kind: Kind = from?.kind ?? 'APPLICABILITY') {
     setEditing('new');
-    setDraft(from ? { effectiveFrom: '', effectiveTo: '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [], ...from.coverage }, conditions: from.conditions, exclusionNote: from.exclusionNote ?? '', notes: '' } : emptyDraft());
+    setEditorMsg(null);
+    if (kind === 'DEFINITION') { setDraft({ ...emptyDraft(), kind, operations: (from?.definition ?? proc?.definitionTemplate)?.operations.map((o) => ({ ...o })) ?? [] }); return; }
+    setDraft(from ? { kind: 'APPLICABILITY', operations: [], effectiveFrom: '', effectiveTo: '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [], ...from.coverage }, conditions: from.conditions, exclusionNote: from.exclusionNote ?? '', notes: '' } : emptyDraft());
   }
   function startEdit(v: Version) {
     setEditing(v.id);
-    setDraft({ effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo ?? '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [], ...v.coverage }, conditions: v.conditions, exclusionNote: v.exclusionNote ?? '', notes: v.notes ?? '' });
+    setEditorMsg(null);
+    setDraft({ kind: v.kind ?? 'APPLICABILITY', operations: v.definition?.operations.map((o) => ({ ...o })) ?? [], effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo ?? '', coverage: { laborRegimeIds: [], contractTypeIds: [], staffCategoryIds: [], ...v.coverage }, conditions: v.conditions, exclusionNote: v.exclusionNote ?? '', notes: v.notes ?? '' });
   }
-  const body = () => ({ effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || null, coverage: draft.coverage, conditions: draft.conditions.filter((c) => c.expression.trim()), exclusionNote: draft.exclusionNote || undefined, notes: draft.notes || undefined });
+  const body = () => (draft.kind === 'DEFINITION'
+    ? { kind: draft.kind, effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || null, definition: { operations: draft.operations }, notes: draft.notes || undefined }
+    : { effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || null, coverage: draft.coverage, conditions: draft.conditions.filter((c) => c.expression.trim()), exclusionNote: draft.exclusionNote || undefined, notes: draft.notes || undefined });
   const save = () => run(async () => {
     if (editing === 'new') await api.post('/calculation-procedures/versions', { procedureCode: code, ...body() });
-    else await api.patch(`/calculation-procedures/versions/${editing}`, body());
+    else { const { kind: _k, ...rest } = body() as Record<string, unknown>; void _k; await api.patch(`/calculation-procedures/versions/${editing}`, rest); }
     setEditing(null);
   }, 'Versión guardada en borrador.');
   async function validate() {
-    setError(null); setInfo(null);
+    setError(null); setInfo(null); setEditorMsg(null);
     try {
-      const r = await api.post<{ errors: string[] }>('/calculation-procedures/validate', { procedureCode: code, ...body() });
-      if (r.errors.length) setError(r.errors.join(' · ')); else setInfo('Definición válida.');
-    } catch (err) { fail(err); }
+      const r = await api.post<{ errors: string[] }>('/calculation-procedures/validate', { procedureCode: code, ...body(), kind: draft.kind ?? 'APPLICABILITY' });
+      const text = r.errors.length ? r.errors.join(' · ') : 'Definición válida.';
+      if (r.errors.length) setError(text); else setInfo(text);
+      setEditorMsg({ ok: !r.errors.length, text });
+    } catch (err) { fail(err); setEditorMsg({ ok: false, text: err instanceof ApiError ? err.message : 'No se pudo validar' }); }
   }
   async function simulate(v: Version) {
     setError(null); setInfo(null); setSim(null);
@@ -132,8 +143,8 @@ export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
         <div className="card">
           <h3 style={{ marginTop: 0 }}>{proc.code} — {proc.description}</h3>
           <p className="hint">Parámetros legales: {proc.parameterCodes.join(', ') || '—'} · Regímenes del motor: {proc.regimes.join(', ')}</p>
-          {!proc.applicabilityConfigurable && <p className="hint">Este procedimiento aún no admite versiones de aplicabilidad.</p>}
-          {proc.applicabilityConfigurable && (
+          {!proc.applicabilityConfigurable && !proc.definitionEditable && <p className="hint">Este procedimiento aún no admite versiones de aplicabilidad ni de definición.</p>}
+          {(proc.applicabilityConfigurable || proc.definitionEditable) && (
             <>
               <div className="form-grid">
                 <label>Proceso para simular
@@ -144,19 +155,20 @@ export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
                 </label>
               </div>
               <table className="table">
-                <thead><tr><th>Versión</th><th>Vigencia</th><th>Aplica a</th><th>Condiciones</th><th>Estado</th><th></th></tr></thead>
+                <thead><tr><th>Versión</th><th>Vigencia</th><th>Aplica a / Definición</th><th>Condiciones / operaciones</th><th>Estado</th><th></th></tr></thead>
                 <tbody>
                   {proc.versions.map((v) => (
                     <tr key={v.id}>
-                      <td>v{v.version}</td>
+                      <td>v{v.version}<div className="hint">{v.kind === 'DEFINITION' ? 'Definición (sombra)' : 'Aplicabilidad'}</div></td>
                       <td>{v.effectiveFrom} a {v.effectiveTo ?? 'vigente'}</td>
                       <td>
                         {v.coverage.laborRegimeIds?.length ? <div>Régimen: {name(cat.regimes, v.coverage.laborRegimeIds)}</div> : null}
                         {v.coverage.contractTypeIds?.length ? <div>Tipo de contrato: {name(cat.contractTypes, v.coverage.contractTypeIds)}</div> : null}
                         {v.coverage.staffCategoryIds?.length ? <div>Estamento: {name(cat.categories, v.coverage.staffCategoryIds)}</div> : null}
                         {v.exclusionNote && <div className="hint">Exclusión: {v.exclusionNote}</div>}
+                        {v.kind === 'DEFINITION' && <div>{v.definition?.operations.filter((o) => o.output === 'LINE').map((o) => o.conceptCode).join(', ')}</div>}
                       </td>
-                      <td style={{ fontFamily: 'monospace' }}>{v.conditions.map((c) => <div key={c.code}>{c.code}: {c.expression}</div>)}{!v.conditions.length && '—'}</td>
+                      <td style={{ fontFamily: 'monospace' }}>{v.conditions.map((c) => <div key={c.code}>{c.code}: {c.expression}</div>)}{v.definition?.operations.map((o) => <div key={o.code}>{o.code} = {o.expression}</div>)}{!v.conditions.length && !v.definition && '—'}</td>
                       <td>{STATUS[v.status]}{v.approvedBy && <div className="hint">Aprobada por {v.approvedBy}</div>}{v.activatedBy && <div className="hint">Activada por {v.activatedBy}</div>}</td>
                       <td className="row-actions">
                         {v.status === 'DRAFT' && <><button onClick={() => startEdit(v)}>Editar</button><button onClick={() => act(v, 'submit-test', 'Versión en prueba.')}>Pasar a prueba</button><button onClick={() => act(v, 'delete', 'Borrador eliminado.')}>Eliminar</button></>}
@@ -172,16 +184,59 @@ export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
                   {!proc.versions.length && <tr><td colSpan={6} className="empty">Sin versiones: el procedimiento se ejecuta con su comportamiento original.</td></tr>}
                 </tbody>
               </table>
-              {!editing && <button onClick={() => startNew()}>Nueva versión de aplicabilidad</button>}
+              {!editing && (
+                <div className="row-actions">
+                  {proc.applicabilityConfigurable && <button onClick={() => startNew(undefined, 'APPLICABILITY')}>Nueva versión de aplicabilidad</button>}
+                  {proc.definitionEditable && <button onClick={() => startNew(undefined, 'DEFINITION')}>Nueva definición (desde la regla legal)</button>}
+                </div>
+              )}
+              {proc.definitionEditable && <p className="hint">Una definición se evalúa en paralelo al algoritmo legal y se compara línea a línea (traza y simulación). Los montos oficiales siguen siendo los del algoritmo legal hasta demostrar equivalencia.</p>}
 
               {editing && (
                 <div className="card">
-                  <h3 style={{ marginTop: 0 }}>{editing === 'new' ? `Nueva versión — ${proc.code}` : 'Editar borrador'}</h3>
+                  <h3 style={{ marginTop: 0 }}>{editing === 'new' ? `${draft.kind === 'DEFINITION' ? 'Nueva definición' : 'Nueva versión de aplicabilidad'} — ${proc.code}` : 'Editar borrador'}</h3>
                   <div className="form-grid">
                     <label>Vigente desde<input type="date" value={draft.effectiveFrom} onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} /></label>
                     <label>Vigente hasta (vacío = vigente)<input type="date" value={draft.effectiveTo} onChange={(e) => setDraft({ ...draft, effectiveTo: e.target.value })} /></label>
-                    <label style={{ gridColumn: '1 / -1' }}>Fundamento o motivo de exclusión (queda en la traza)<input value={draft.exclusionNote} maxLength={500} onChange={(e) => setDraft({ ...draft, exclusionNote: e.target.value })} /></label>
+                    {draft.kind !== 'DEFINITION' && <label style={{ gridColumn: '1 / -1' }}>Fundamento o motivo de exclusión (queda en la traza)<input value={draft.exclusionNote} maxLength={500} onChange={(e) => setDraft({ ...draft, exclusionNote: e.target.value })} /></label>}
                   </div>
+                  {draft.kind === 'DEFINITION' && (
+                    <>
+                      <p className="hint">Entradas: {proc.inputs.map((i) => `${i.code} (${i.source}): ${i.description}`).join(' · ')} · Parámetros del procedimiento: {proc.parameterCodes.map((p) => `PARAM('${p}')`).join(', ')} · Consultas: {cat.functions.map((f) => f.code).join(', ')}</p>
+                      <table className="table">
+                        <thead><tr><th>Código</th><th>Descripción</th><th>Condición</th><th>Expresión</th><th>Salida</th><th></th></tr></thead>
+                        <tbody>
+                          {draft.operations.map((o, i) => {
+                            const set = (patch: Partial<Operation>) => { const ops = [...draft.operations]; ops[i] = { ...o, ...patch }; setDraft({ ...draft, operations: ops }); };
+                            return (
+                              <tr key={i}>
+                                <td><input value={o.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} style={{ width: 130 }} /></td>
+                                <td><input value={o.label} onChange={(e) => set({ label: e.target.value })} /></td>
+                                <td><input value={o.condition ?? ''} style={{ fontFamily: 'monospace' }} onChange={(e) => set({ condition: e.target.value })} /></td>
+                                <td><textarea rows={2} value={o.expression} style={{ fontFamily: 'monospace', minWidth: 280 }} onChange={(e) => set({ expression: e.target.value })} /></td>
+                                <td>
+                                  <select value={o.output} onChange={(e) => set({ output: e.target.value as Operation['output'] })}><option value="VARIABLE">Variable</option><option value="LINE">Línea</option></select>
+                                  {o.output === 'LINE' && (
+                                    <>
+                                      <select value={o.conceptCode ?? ''} onChange={(e) => set({ conceptCode: e.target.value })}><option value="">Concepto…</option>{proc.concepts.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                                      <select value={o.emit ?? 'IF_POSITIVE'} onChange={(e) => set({ emit: e.target.value as Operation['emit'] })}><option value="IF_POSITIVE">Solo si es positivo</option><option value="ALWAYS">Siempre</option></select>
+                                      <label className="hint"><input type="checkbox" checked={!!o.employerCost} onChange={(e) => set({ employerCost: e.target.checked })} /> Aporte empleador</label>
+                                    </>
+                                  )}
+                                </td>
+                                <td><button type="button" onClick={() => setDraft({ ...draft, operations: draft.operations.filter((_, j) => j !== i) })}>Quitar</button></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                      <div className="row-actions">
+                        <button type="button" onClick={() => setDraft({ ...draft, operations: [...draft.operations, { code: `OP${draft.operations.length + 1}`, label: '', expression: '', output: 'VARIABLE' }] })}>Agregar operación</button>
+                        {proc.definitionTemplate && <button type="button" onClick={() => setDraft({ ...draft, operations: proc.definitionTemplate!.operations.map((o) => ({ ...o })) })}>Restaurar plantilla de la regla legal</button>}
+                      </div>
+                    </>
+                  )}
+                  {draft.kind !== 'DEFINITION' && <>
                   <Checklist label="Regímenes jurídicos a los que aplica" options={cat.regimes} value={draft.coverage.laborRegimeIds ?? []} onChange={(v) => setDraft({ ...draft, coverage: { ...draft.coverage, laborRegimeIds: v } })} />
                   <Checklist label="Tipos de contrato a los que aplica" options={cat.contractTypes} value={draft.coverage.contractTypeIds ?? []} onChange={(v) => setDraft({ ...draft, coverage: { ...draft.coverage, contractTypeIds: v } })} />
                   <Checklist label="Estamentos a los que aplica" options={cat.categories} value={draft.coverage.staffCategoryIds ?? []} onChange={(v) => setDraft({ ...draft, coverage: { ...draft.coverage, staffCategoryIds: v } })} />
@@ -196,7 +251,9 @@ export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
                   ))}
                   <button type="button" onClick={() => setDraft({ ...draft, conditions: [...draft.conditions, { code: `C${draft.conditions.length + 1}`, label: '', expression: '' }] })}>Agregar condición</button>
                   <p className="hint">Consultas disponibles: {cat.functions.map((f) => `${f.code}(${f.params.map((p) => p.name).join(', ')})`).join(' · ')} · Palabras temporales: {cat.temporal.join(', ')}</p>
+                  </>}
                   <label>Observaciones<input value={draft.notes} maxLength={500} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></label>
+                  {editorMsg && <p className={editorMsg.ok ? 'hint' : 'error'} role="status">{editorMsg.text}</p>}
                   <div className="row-actions">
                     <button type="button" onClick={validate}>Validar</button>
                     <button type="button" disabled={!draft.effectiveFrom} onClick={save}>Guardar borrador</button>
@@ -209,12 +266,12 @@ export function ProceduresTab({ isAdmin }: { isAdmin: boolean }) {
                 <div className="card">
                   <h3 style={{ marginTop: 0 }}>Simulación v{sim.version} — {sim.period} · {sim.scope}</h3>
                   <p>
-                    {sim.summary.equivalent ? <strong>Equivalente al comportamiento vigente (sin diferencias).</strong> : <strong>Con diferencias: {money(sim.summary.difference)}.</strong>}{' '}
+                    {sim.summary.equivalent ? <strong>{sim.kind === 'DEFINITION' ? 'Equivalente al algoritmo legal (sin diferencias).' : 'Equivalente al comportamiento vigente (sin diferencias).'}</strong> : <strong>Con diferencias: {money(sim.summary.difference)}.</strong>}{' '}
                     Contratos: {sim.summary.contracts} · aplica: {sim.summary.applicable} · excluidos: {sim.summary.excluded} · no verificables: {sim.summary.notVerifiable}
                     {sim.summary.withoutLegalEngine ? ` · sin motor legal del régimen: ${sim.summary.withoutLegalEngine}` : ''} · total vigente {money(sim.summary.currentTotal)} → simulado {money(sim.summary.simulatedTotal)}
                   </p>
                   <table className="table">
-                    <thead><tr><th>Colaborador</th><th>Aplicabilidad por contrato</th><th>Concepto</th><th>Vigente</th><th>Simulado</th><th>Diferencia</th></tr></thead>
+                    <thead><tr><th>Colaborador</th><th>{sim.kind === 'DEFINITION' ? 'Resultado por contrato' : 'Aplicabilidad por contrato'}</th><th>Concepto</th><th>{sim.kind === 'DEFINITION' ? 'Legal (oficial)' : 'Vigente'}</th><th>{sim.kind === 'DEFINITION' ? 'Configurable' : 'Simulado'}</th><th>Diferencia</th></tr></thead>
                     <tbody>
                       {sim.results.map((r) => (
                         <tr key={r.employeeId}>

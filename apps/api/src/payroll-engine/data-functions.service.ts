@@ -14,7 +14,7 @@ export async function loadDataSnapshot(prisma: PrismaService, reader: DataClassR
   const from = `${t.PERIODO_ANTERIOR}-01`;
   const employerIds = (await reader.window({ employeeId, legalEntityIds: [], from, to: t.FIN_PERIODO, asOf }))
     .filter((r) => r.itemCode === 'CTR.EMPLEADOR').map((r) => String(r.value));
-  const [records, regimes, centers, factorTables] = await Promise.all([
+  const [records, regimes, centers, factorTables, contractTypes] = await Promise.all([
     reader.window({ employeeId, legalEntityIds: [...new Set(employerIds)], from, to: t.FIN_PERIODO, asOf }),
     prisma.laborRegime.findMany({ select: { id: true, code: true } }),
     prisma.costCenter.findMany({ select: { id: true, code: true } }),
@@ -23,12 +23,14 @@ export async function loadDataSnapshot(prisma: PrismaService, reader: DataClassR
       where: { status: 'ACTIVE', effectiveFrom: { lte: new Date(`${t.FIN_PERIODO}T00:00:00.000Z`) }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: new Date(`${from}T00:00:00.000Z`) } }] },
       include: { laborRegime: { select: { code: true } }, factors: { select: { bienniumNumber: true, factor: true } } },
     }),
+    prisma.contractType.findMany({ select: { id: true, code: true } }),
   ]);
   const day = (d: Date) => d.toISOString().slice(0, 10);
   return {
     records,
     laborRegimeCodes: Object.fromEntries(regimes.map((r) => [r.id, r.code])),
     costCenterCodes: Object.fromEntries(centers.map((c) => [c.id, c.code])),
+    contractTypeCodes: Object.fromEntries(contractTypes.map((c) => [c.id, c.code])),
     bienniumFactors: factorTables.map((ft) => ({
       id: ft.id, regimeCode: ft.laborRegime.code, version: ft.version, from: day(ft.effectiveFrom), to: ft.effectiveTo ? day(ft.effectiveTo) : null,
       factors: Object.fromEntries(ft.factors.map((x) => [x.bienniumNumber, x.factor.toString()])),
