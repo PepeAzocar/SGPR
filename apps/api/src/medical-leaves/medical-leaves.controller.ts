@@ -6,14 +6,15 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { MedicalLeavesService } from './medical-leaves.service.js';
 import { MAX_DOCUMENT_BYTES } from './private-storage.js';
-import { AnnulMedicalLeaveDto, CreateMedicalLeaveDto, ListMedicalLeavesQuery, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
+import { AnnulMedicalLeaveDto, CreateMedicalLeaveDto, DeterminationQuery, ListMedicalLeavesQuery, ResolvePayerDto, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
 
 type Upload = { originalname: string; size: number; buffer: Buffer; mimetype: string };
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1 } });
 
 /**
  * LM-1 — Licencias médicas. Permisos: medical_leaves.view (consulta), .manage (registro y
- * modificación), .annul, .documents.view (respaldos: datos sensibles), .documents.manage, .audit.
+ * modificación), .annul, .documents.view (respaldos: datos sensibles), .documents.manage, .audit,
+ * .payer_resolution (resolución de la entidad pagadora cuando faltan antecedentes o hay excepción).
  */
 @Controller('medical-leaves')
 export class MedicalLeavesController {
@@ -21,6 +22,10 @@ export class MedicalLeavesController {
 
   @Get('catalogs') @Permissions('medical_leaves.view')
   catalogs() { return this.service.catalogs(); }
+
+  /** Antecedentes vigentes y entidad pagadora determinada (vista previa del formulario). */
+  @Get('determination') @Permissions('medical_leaves.manage')
+  preview(@Query() q: DeterminationQuery, @CurrentUser() user: AuthenticatedUser) { return this.service.preview(q, user); }
 
   @Get() @Permissions('medical_leaves.view')
   list(@Query() q: ListMedicalLeavesQuery, @CurrentUser() user: AuthenticatedUser) { return this.service.list(q, user); }
@@ -39,6 +44,12 @@ export class MedicalLeavesController {
 
   @Patch(':id') @Permissions('medical_leaves.manage')
   update(@Param('id') id: string, @Body() dto: UpdateMedicalLeaveDto, @CurrentUser() user: AuthenticatedUser) { return this.service.update(id, dto, user); }
+
+  @Post(':id/payer/redetermine') @Permissions('medical_leaves.manage')
+  redetermine(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) { return this.service.redetermine(id, user); }
+
+  @Post(':id/payer/resolve') @Permissions('medical_leaves.payer_resolution')
+  resolvePayer(@Param('id') id: string, @Body() dto: ResolvePayerDto, @CurrentUser() user: AuthenticatedUser) { return this.service.resolvePayer(id, dto, user); }
 
   @Post(':id/annul') @Permissions('medical_leaves.annul')
   annul(@Param('id') id: string, @Body() dto: AnnulMedicalLeaveDto, @CurrentUser() user: AuthenticatedUser) { return this.service.annul(id, dto.reason, user); }

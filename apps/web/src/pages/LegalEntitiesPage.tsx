@@ -34,15 +34,45 @@ const fields: FieldConfig[] = [
   { key: 'status', label: 'Estado', type: 'select', staticOptions: STATUS_OPTIONS },
 ];
 
+/** LM-2: afiliación del empleador a CCAF y Ley 16.744 (fuente de la entidad pagadora de licencias). */
+const AFFILIATION_LABEL: Record<string, string> = { AFILIADA: 'Afiliada a CCAF', SIN_AFILIACION: 'Sin afiliación a CCAF', MUTUAL: 'Mutualidad', ISL: 'ISL', ADMINISTRACION_DELEGADA: 'Administración delegada' };
+const affiliationColumns: ColumnConfig[] = [
+  { key: 'legalEntity', label: 'Empresa', render: (r) => r.legalEntity?.name },
+  { key: 'kind', label: 'Tipo', format: (v) => (v === 'CCAF' ? 'CCAF' : 'Ley 16.744') },
+  { key: 'status', label: 'Situación', format: (v) => AFFILIATION_LABEL[String(v)] ?? String(v) },
+  { key: 'entity', label: 'Entidad', render: (r) => r.ccaf?.tradeName ?? r.ccaf?.legalName ?? r.mutuality?.tradeName ?? r.mutuality?.legalName ?? '—' },
+  { key: 'effectiveFrom', label: 'Vigencia desde', format: fmtDate },
+  { key: 'effectiveTo', label: 'Vigencia hasta', format: fmtDate },
+];
+const affiliationFields: FieldConfig[] = [
+  { key: 'legalEntityId', label: 'Empresa', type: 'select', required: true, options: { resource: '/legal-entities' } },
+  { key: 'kind', label: 'Tipo', type: 'select', required: true, staticOptions: [{ value: 'CCAF', label: 'CCAF' }, { value: 'LEY_16744', label: 'Seguro Ley 16.744' }] },
+  { key: 'status', label: 'Situación', type: 'select', required: true, staticOptions: Object.entries(AFFILIATION_LABEL).map(([value, label]) => ({ value, label })) },
+  { key: 'ccafId', label: 'CCAF (si está afiliada)', type: 'select', options: { resource: '/ccafs', labelKey: 'legalName' } },
+  { key: 'mutualityId', label: 'Mutualidad (si corresponde)', type: 'select', options: { resource: '/mutualities', labelKey: 'legalName' } },
+  { key: 'effectiveFrom', label: 'Vigencia desde', type: 'date', required: true },
+  { key: 'effectiveTo', label: 'Vigencia hasta', type: 'date' },
+  { key: 'notes', label: 'Notas', type: 'textarea', maxLength: 500 },
+];
+
 export function LegalEntitiesPage() {
   const { user } = useAuth();
   return (
-    <OrgMaintainerPage
-      title="Entidades legales"
-      resource="/legal-entities"
-      columns={columns}
-      fields={fields}
-      canWrite={user?.role === 'ADMIN'}
-    />
+    <>
+      <OrgMaintainerPage
+        title="Entidades legales"
+        resource="/legal-entities"
+        columns={columns}
+        fields={fields}
+        canWrite={user?.role === 'ADMIN'}
+      />
+      <OrgMaintainerPage
+        title="Afiliación CCAF y Ley 16.744 del empleador"
+        resource="/legal-entity-affiliations"
+        columns={affiliationColumns}
+        fields={affiliationFields}
+        canWrite={user?.role === 'ADMIN'}
+      />
+    </>
   );
 }

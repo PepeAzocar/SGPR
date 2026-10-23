@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { Employee, HealthInstitution, LegalEntity } from '../api/types';
+import type { Employee, LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 
 interface LeaveType { code: string; name: string }
 interface Row {
   id: string; leaveNumber: string; leaveTypeCode: string; modality: string; issueDate: string; startDate: string; endDate: string; days: number;
-  adminStatus: string; financialStatus: string; payerType: string | null; payerName: string | null; annulledAt: string | null; employeeId: string; legalEntityId: string;
+  adminStatus: string; financialStatus: string; payerType: string | null; payerName: string | null; payerStatus: string; remunerationResponsible: string | null; annulledAt: string | null; employeeId: string; legalEntityId: string;
   employee: { firstName: string; lastName: string; rut: string }; legalEntity: { name: string }; leaveType: { name: string }; healthInstitution: { name: string } | null;
   laborRegime: { name: string } | null; _count: { documents: number };
 }
@@ -16,26 +16,60 @@ interface Detail extends Row {
   professionalName: string | null; professionalProfession: string | null; professionalIdentification: string | null; professionalRegistry: string | null;
   processingInstitutionType: string | null; processingInstitutionName: string | null; resolutionNumber: string | null; resolutionDate: string | null; resolutionNotes: string | null;
   observations: string | null; overlapResolution: string | null; annulReason: string | null; annulledBy: string | null; createdBy: string | null; documents: Doc[];
+  payerRuleset: string | null; payerDetermination: { computedAt: string; inputs: Inputs; result: Determination | null } | null;
+  payerResolvedBy: string | null; payerResolvedAt: string | null; payerResolutionReason: string | null;
 }
+type Party = { type: string; name: string } | null;
+interface Determination { ruleset: string; status: string; processing: Party; payer: Party; remuneration: Party; rules: { code: string; basis: string }[]; missing: string[]; exceptions: string[] }
+type Span = { effectiveFrom: string; effectiveTo: string | null };
+interface Inputs {
+  contract: { id: string; contractNumber: string } & Span; legalEntity: { id: string; name: string }; regime: { code: string; name: string };
+  health: ({ name: string; type: string } & Span) | null; ccaf: ({ status: string; name: string | null } & Span) | null; accident: ({ status: string; name: string | null } & Span) | null;
+}
+interface ContractOption { id: string; contractNumber: string; legalEntityId: string; legalEntityName: string; laborRegime: string; startDate: string; endDate: string | null }
+interface Preview { contracts: ContractOption[]; requiresContractChoice: boolean; inputs?: Inputs; determination?: Determination | null }
 interface Audit { id: string; action: string; detail: Record<string, unknown> | null; performedBy: string | null; performedAt: string }
 
 const ADMIN_STATUS: Record<string, string> = { REGISTRADA: 'Registrada', RECIBIDA: 'Recibida', EN_REVISION: 'En revisión', TRAMITADA: 'Tramitada', PENDIENTE_RESOLUCION: 'Pendiente de resolución', AUTORIZADA: 'Autorizada', REDUCIDA: 'Reducida', RECHAZADA: 'Rechazada', EN_APELACION: 'En apelación', ANULADA: 'Anulada' };
 const FIN_STATUS: Record<string, string> = { SIN_DERECHO: 'Sin derecho', PENDIENTE_VALORIZACION: 'Pendiente de valorización', PROYECTADA: 'Proyectada', PENDIENTE_COBRO: 'Pendiente de cobro', PARCIALMENTE_RECUPERADA: 'Parcialmente recuperada', TOTALMENTE_RECUPERADA: 'Totalmente recuperada', PAGADA_TRABAJADOR: 'Pagada al trabajador', OBSERVADA: 'Observada', INCOBRABLE: 'Incobrable' };
-const PAYERS = ['FONASA', 'ISAPRE', 'CCAF', 'COMPIN', 'MUTUAL', 'EMPLEADOR', 'OTRA'];
-const PROCESSING = ['COMPIN', 'ISAPRE', 'MUTUAL', 'CCAF', 'OTRA'];
+const PAYERS = ['CCAF', 'ISAPRE', 'COMPIN', 'MUTUAL', 'ISL', 'EMPLEADOR', 'OTRA'];
+const PROCESSING = ['COMPIN', 'ISAPRE', 'MUTUAL', 'ISL', 'EMPLEADOR', 'OTRA'];
+const PAYER_STATUS: Record<string, string> = { DETERMINADA: 'Determinada automáticamente', REQUIERE_RESOLUCION: 'Requiere resolución', RESUELTA: 'Resuelta por usuario autorizado' };
+const REMUNERATION: Record<string, string> = { SUBSIDIO: 'Subsidio de la entidad pagadora', EMPLEADOR: 'Empleador (mantiene la remuneración)', OTRO: 'Otro' };
+const AFFILIATION: Record<string, string> = { AFILIADA: 'Afiliada', SIN_AFILIACION: 'Sin afiliación a CCAF (declarada)', MUTUAL: 'Mutualidad', ISL: 'Instituto de Seguridad Laboral', ADMINISTRACION_DELEGADA: 'Administración delegada' };
+const span = (r: Span | null | undefined) => (r ? `desde ${day(r.effectiveFrom)}${r.effectiveTo ? ` hasta ${day(r.effectiveTo)}` : ''}` : '');
 const DOC_TYPES: Array<[string, string]> = [['LICENCIA', 'Licencia médica'], ['RESOLUCION', 'Resolución'], ['COMPROBANTE_TRAMITACION', 'Comprobante de tramitación'], ['LIQUIDACION', 'Liquidación'], ['COMPROBANTE_PAGO', 'Comprobante de pago'], ['OTRO', 'Otro']];
-const AUDIT_ACTIONS: Record<string, string> = { CREATE: 'Registro', UPDATE: 'Modificación', ANNUL: 'Anulación', DOC_UPLOAD: 'Documento incorporado', DOC_REPLACE: 'Documento reemplazado', DOC_VIEW: 'Documento visualizado', DOC_DOWNLOAD: 'Documento descargado' };
+const AUDIT_ACTIONS: Record<string, string> = { CREATE: 'Registro', UPDATE: 'Modificación', ANNUL: 'Anulación', PAYER_REDETERMINE: 'Nueva determinación de pagador', PAYER_RESOLVE: 'Resolución de pagador', DOC_UPLOAD: 'Documento incorporado', DOC_REPLACE: 'Documento reemplazado', DOC_VIEW: 'Documento visualizado', DOC_DOWNLOAD: 'Documento descargado' };
 const day = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
 const iso = (v: string | null | undefined) => (v ? v.slice(0, 10) : '');
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
 const emptyForm = () => ({
-  legalEntityId: '', employeeId: '', leaveNumber: '', leaveTypeCode: '', modality: 'ELECTRONICA', issueDate: '', startDate: '', endDate: '',
-  professionalName: '', professionalProfession: '', professionalIdentification: '', professionalRegistry: '', healthInstitutionId: '',
-  processingInstitutionType: '', processingInstitutionName: '', payerType: '', payerName: '', resolutionNumber: '', resolutionDate: '', resolutionNotes: '', observations: '', overlapResolution: '',
+  employeeId: '', contractId: '', leaveNumber: '', leaveTypeCode: '', modality: 'ELECTRONICA', issueDate: '', startDate: '', endDate: '',
+  professionalName: '', professionalProfession: '', professionalIdentification: '', professionalRegistry: '', resolutionNumber: '', resolutionDate: '', resolutionNotes: '', observations: '', overlapResolution: '',
 });
 type Form = ReturnType<typeof emptyForm>;
 const inclusiveDays = (a: string, b: string) => (a && b && b >= a ? Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1 : null);
+
+/** Antecedentes recuperados de GPR y entidad determinada (solo lectura). */
+function DeterminationView({ inputs, result }: { inputs: Inputs; result: Determination | null | undefined }) {
+  return (
+    <dl className="detail-grid">
+      <dt>Empresa / contrato</dt><dd>{inputs.legalEntity.name} · {inputs.contract.contractNumber} ({span(inputs.contract)})</dd>
+      <dt>Régimen jurídico</dt><dd>{inputs.regime.name}</dd>
+      <dt>Institución de salud</dt><dd>{inputs.health ? `${inputs.health.name} (${inputs.health.type}) · ${span(inputs.health)}` : <em>Sin afiliación de salud vigente</em>}</dd>
+      <dt>CCAF del empleador</dt><dd>{inputs.ccaf ? `${inputs.ccaf.name ?? AFFILIATION[inputs.ccaf.status]} · ${span(inputs.ccaf)}` : <em>Sin registro</em>}</dd>
+      <dt>Ley 16.744 del empleador</dt><dd>{inputs.accident ? `${inputs.accident.name ?? AFFILIATION[inputs.accident.status]} · ${span(inputs.accident)}` : <em>Sin registro</em>}</dd>
+      {result && <>
+        <dt>Entidad tramitadora</dt><dd>{result.processing ? `${result.processing.name} (${result.processing.type})` : '—'}</dd>
+        <dt>Entidad pagadora del subsidio</dt><dd><strong>{result.payer ? `${result.payer.name} (${result.payer.type})` : '—'}</strong></dd>
+        <dt>Pago de remuneraciones</dt><dd>{result.remuneration ? REMUNERATION[result.remuneration.type] ?? result.remuneration.name : '—'}</dd>
+        <dt>Fundamento</dt><dd>{result.rules.length ? <ul>{result.rules.map((r) => <li key={r.code}><small>{r.basis}</small></li>)}</ul> : '—'}<small>Reglas {result.ruleset}</small></dd>
+        {(result.missing.length > 0 || result.exceptions.length > 0) && <><dt>Requiere resolución</dt><dd><ul>{[...result.missing.map((m) => `Falta: ${m}`), ...result.exceptions.map((e) => `Excepción: ${e}`)].map((m) => <li key={m}>{m}</li>)}</ul></dd></>}
+      </>}
+    </dl>
+  );
+}
 
 /**
  * LM-1 — Licencias médicas: registro, consulta, edición con motivo, anulación lógica y documentos
@@ -48,8 +82,9 @@ export function MedicalLeavesPage() {
   const [types, setTypes] = useState<LeaveType[]>([]);
   const [entities, setEntities] = useState<LegalEntity[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [institutions, setInstitutions] = useState<HealthInstitution[]>([]);
-  const [filters, setFilters] = useState({ q: '', legalEntityId: '', payerType: '', adminStatus: '', financialStatus: '', from: '', to: '', includeAnnulled: false });
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [resolving, setResolving] = useState<Record<string, string> | null>(null);
+  const [filters, setFilters] = useState({ q: '', legalEntityId: '', payerType: '', payerStatus: '', adminStatus: '', financialStatus: '', from: '', to: '', includeAnnulled: false });
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'startDate', dir: 'desc' });
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<{ items: Row[]; total: number; page: number; pageSize: number }>({ items: [], total: 0, page: 1, pageSize: 20 });
@@ -65,8 +100,8 @@ export function MedicalLeavesPage() {
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 
   useEffect(() => {
-    Promise.all([api.get<LeaveType[]>('/medical-leaves/catalogs'), safe(api.get<LegalEntity[]>('/legal-entities'), []), safe(api.get<Employee[]>('/employees'), []), safe(api.get<HealthInstitution[]>('/health-institutions'), [])])
-      .then(([t, e, emp, h]) => { setTypes(t); setEntities(e); setEmployees(emp); setInstitutions(h); })
+    Promise.all([api.get<LeaveType[]>('/medical-leaves/catalogs'), safe(api.get<LegalEntity[]>('/legal-entities'), []), safe(api.get<Employee[]>('/employees'), [])])
+      .then(([t, e, emp]) => { setTypes(t); setEntities(e); setEmployees(emp); })
       .catch((err) => fail(err, 'No se pudieron cargar los catálogos'));
   }, []);
 
@@ -77,8 +112,22 @@ export function MedicalLeavesPage() {
   }
   useEffect(() => { void load().catch((err) => fail(err, 'No se pudo cargar el listado')); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [page, sort]);
 
+  // Al elegir colaborador, inicio del reposo, tipo o contrato se recuperan sus antecedentes vigentes.
+  const editingEntity = editing ? detail?.legalEntityId ?? '' : '';
+  useEffect(() => {
+    if (!form?.employeeId || !form.startDate) { setPreview(null); return; }
+    const params = new URLSearchParams({ employeeId: form.employeeId, startDate: form.startDate });
+    if (form.leaveTypeCode) params.set('leaveTypeCode', form.leaveTypeCode);
+    if (form.contractId) params.set('contractId', form.contractId);
+    if (editingEntity) params.set('legalEntityId', editingEntity);
+    let alive = true;
+    api.get<Preview>(`/medical-leaves/determination?${params.toString()}`).then((p) => { if (alive) { setPreview(p); setError(null); } }).catch((err) => { if (alive) { setPreview(null); fail(err, 'No se pudieron recuperar los antecedentes'); } });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form?.employeeId, form?.startDate, form?.leaveTypeCode, form?.contractId, editingEntity]);
+
   async function open(id: string) {
-    setError(null); setInfo(null); setAudit(null); setForm(null);
+    setError(null); setInfo(null); setAudit(null); setForm(null); setResolving(null);
     try { setDetail(await api.get<Detail>(`/medical-leaves/${id}`)); } catch (err) { fail(err, 'No se pudo abrir la licencia'); }
   }
 
@@ -91,9 +140,8 @@ export function MedicalLeavesPage() {
   const startEdit = (d: Detail) => {
     setEditing(d.id);
     setForm({
-      legalEntityId: d.legalEntityId, employeeId: d.employeeId, leaveNumber: d.leaveNumber, leaveTypeCode: d.leaveTypeCode, modality: d.modality, issueDate: iso(d.issueDate), startDate: iso(d.startDate), endDate: iso(d.endDate),
+      employeeId: d.employeeId, contractId: d.contractId ?? '', leaveNumber: d.leaveNumber, leaveTypeCode: d.leaveTypeCode, modality: d.modality, issueDate: iso(d.issueDate), startDate: iso(d.startDate), endDate: iso(d.endDate),
       professionalName: d.professionalName ?? '', professionalProfession: d.professionalProfession ?? '', professionalIdentification: d.professionalIdentification ?? '', professionalRegistry: d.professionalRegistry ?? '',
-      healthInstitutionId: d.healthInstitutionId ?? '', processingInstitutionType: d.processingInstitutionType ?? '', processingInstitutionName: d.processingInstitutionName ?? '', payerType: d.payerType ?? '', payerName: d.payerName ?? '',
       resolutionNumber: d.resolutionNumber ?? '', resolutionDate: iso(d.resolutionDate), resolutionNotes: d.resolutionNotes ?? '', observations: d.observations ?? '', overlapResolution: d.overlapResolution ?? '',
     });
   };
@@ -102,11 +150,11 @@ export function MedicalLeavesPage() {
     if (!form) return;
     const body: Record<string, string> = {};
     Object.entries(form).forEach(([k, v]) => { if (v !== '' || editing) body[k] = v; });
-    ['resolutionDate', 'healthInstitutionId', 'processingInstitutionType', 'payerType'].forEach((k) => { if (body[k] === '') delete body[k]; });
+    ['resolutionDate', 'contractId'].forEach((k) => { if (body[k] === '') delete body[k]; });
     if (editing) {
       const reason = window.prompt('Motivo de la modificación (queda en la auditoría con los valores anteriores):');
       if (!reason) throw new ApiError(400, 'La modificación requiere un motivo');
-      delete body.legalEntityId; delete body.employeeId;
+      delete body.employeeId;
       await api.patch(`/medical-leaves/${editing}`, { ...body, reason });
       setForm(null); await open(editing);
     } else {
@@ -114,6 +162,13 @@ export function MedicalLeavesPage() {
       setForm(null); await open(created.id);
     }
   }, editing ? 'Licencia modificada' : 'Licencia registrada');
+
+  const resolve = (d: Detail) => run(async () => {
+    if (!resolving) return;
+    const body = Object.fromEntries(Object.entries(resolving).filter(([, v]) => v !== ''));
+    await api.post(`/medical-leaves/${d.id}/payer/resolve`, body);
+    setResolving(null);
+  }, 'Resolución registrada', d.id);
 
   const annul = (d: Detail) => {
     const reason = window.prompt(`Motivo de la anulación de la licencia ${d.leaveNumber} (el registro y sus documentos se conservan):`);
@@ -161,6 +216,7 @@ export function MedicalLeavesPage() {
           <label>Buscar<input placeholder="RUT, nombre o N° de licencia" value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} /></label>
           <label>Empresa<select value={filters.legalEntityId} onChange={(e) => setFilters({ ...filters, legalEntityId: e.target.value })}><option value="">Todas</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           <label>Pagador<select value={filters.payerType} onChange={(e) => setFilters({ ...filters, payerType: e.target.value })}><option value="">Todos</option>{PAYERS.map((p) => <option key={p}>{p}</option>)}</select></label>
+          <label>Determinación del pagador<select value={filters.payerStatus} onChange={(e) => setFilters({ ...filters, payerStatus: e.target.value })}><option value="">Todas</option>{Object.entries(PAYER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Estado administrativo<select value={filters.adminStatus} onChange={(e) => setFilters({ ...filters, adminStatus: e.target.value })}><option value="">Todos</option>{Object.entries(ADMIN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Estado financiero<select value={filters.financialStatus} onChange={(e) => setFilters({ ...filters, financialStatus: e.target.value })}><option value="">Todos</option>{Object.entries(FIN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Reposo desde<input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
@@ -180,7 +236,7 @@ export function MedicalLeavesPage() {
           {result.items.map((r) => (
             <tr key={r.id} onClick={() => void open(r.id)} style={{ cursor: 'pointer', opacity: r.annulledAt ? 0.6 : 1 }} className={detail?.id === r.id ? 'selected' : ''}>
               <td>{r.leaveNumber}</td><td>{r.employee.firstName} {r.employee.lastName}<br /><small>{r.employee.rut}</small></td><td>{r.legalEntity.name}</td><td>{r.leaveType.name}</td>
-              <td>{day(r.startDate)}</td><td>{day(r.endDate)}</td><td>{r.days}</td><td>{r.payerName ?? r.payerType ?? '—'}</td>
+              <td>{day(r.startDate)}</td><td>{day(r.endDate)}</td><td>{r.days}</td><td>{r.payerName ?? r.payerType ?? '—'}{r.payerStatus === 'REQUIERE_RESOLUCION' && <><br /><small className="badge">Requiere resolución</small></>}</td>
               <td>{ADMIN_STATUS[r.adminStatus] ?? r.adminStatus}</td><td>{FIN_STATUS[r.financialStatus] ?? r.financialStatus}</td><td>{r._count.documents}</td>
             </tr>
           ))}
@@ -197,8 +253,7 @@ export function MedicalLeavesPage() {
         <div className="card">
           <h2>{editing ? `Modificar licencia ${form.leaveNumber}` : 'Registrar licencia médica'}</h2>
           <div className="form-grid">
-            <label>Empresa *<select disabled={!!editing} value={form.legalEntityId} onChange={set('legalEntityId')}><option value="">Seleccione</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-            <label>Colaborador *<select disabled={!!editing} value={form.employeeId} onChange={set('employeeId')}><option value="">Seleccione</option>{employees.map((x) => <option key={x.id} value={x.id}>{x.rut} · {x.firstName} {x.lastName}</option>)}</select></label>
+            <label>Colaborador *<select disabled={!!editing} value={form.employeeId} onChange={(e) => setForm((f) => (f ? { ...f, employeeId: e.target.value, contractId: '' } : f))}><option value="">Seleccione</option>{employees.map((x) => <option key={x.id} value={x.id}>{x.rut} · {x.firstName} {x.lastName}</option>)}</select></label>
             <label>N° de licencia *<input value={form.leaveNumber} onChange={set('leaveNumber')} /></label>
             <label>Tipo *<select value={form.leaveTypeCode} onChange={set('leaveTypeCode')}><option value="">Seleccione</option>{types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></label>
             <label>Modalidad *<select value={form.modality} onChange={set('modality')}><option value="ELECTRONICA">Electrónica</option><option value="PAPEL">Papel</option></select></label>
@@ -206,21 +261,25 @@ export function MedicalLeavesPage() {
             <label>Inicio del reposo *<input type="date" value={form.startDate} onChange={set('startDate')} /></label>
             <label>Término del reposo *<input type="date" value={form.endDate} onChange={set('endDate')} /></label>
             <label>Días corridos<input readOnly value={inclusiveDays(form.startDate, form.endDate) ?? ''} /></label>
+            {preview && preview.contracts.length > 1 && (
+              <label>Contrato vigente al inicio *<select value={form.contractId} onChange={set('contractId')}><option value="">Seleccione</option>{preview.contracts.map((c) => <option key={c.id} value={c.id}>{c.legalEntityName} · {c.contractNumber} · {c.laborRegime}</option>)}</select></label>
+            )}
             <label>Profesional<input value={form.professionalName} onChange={set('professionalName')} /></label>
             <label>Profesión<input value={form.professionalProfession} onChange={set('professionalProfession')} /></label>
             <label>RUT / identificación profesional<input value={form.professionalIdentification} onChange={set('professionalIdentification')} /></label>
             <label>Registro profesional<input value={form.professionalRegistry} onChange={set('professionalRegistry')} /></label>
-            <label>Institución de salud<select value={form.healthInstitutionId} onChange={set('healthInstitutionId')}><option value="">—</option>{institutions.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
-            <label>Tramitación ante<select value={form.processingInstitutionType} onChange={set('processingInstitutionType')}><option value="">—</option>{PROCESSING.map((p) => <option key={p}>{p}</option>)}</select></label>
-            <label>Institución tramitadora<input value={form.processingInstitutionName} onChange={set('processingInstitutionName')} /></label>
-            <label>Tipo de pagador<select value={form.payerType} onChange={set('payerType')}><option value="">—</option>{PAYERS.map((p) => <option key={p}>{p}</option>)}</select></label>
-            <label>Pagador<input value={form.payerName} onChange={set('payerName')} /></label>
             <label>N° resolución<input value={form.resolutionNumber} onChange={set('resolutionNumber')} /></label>
             <label>Fecha resolución<input type="date" value={form.resolutionDate} onChange={set('resolutionDate')} /></label>
             <label>Notas de resolución<input value={form.resolutionNotes} onChange={set('resolutionNotes')} /></label>
             <label>Observaciones<input value={form.observations} onChange={set('observations')} /></label>
             <label>Resolución de superposición<input placeholder="Solo si se superpone con otra licencia" value={form.overlapResolution} onChange={set('overlapResolution')} /></label>
           </div>
+          <h3>Antecedentes del colaborador y entidad pagadora</h3>
+          {!form.employeeId || !form.startDate ? <p><small>Seleccione el colaborador y el inicio del reposo: los antecedentes se recuperan de GPR.</small></p>
+            : preview?.inputs ? <>
+              <DeterminationView inputs={preview.inputs} result={preview.determination} />
+              {preview.determination?.status === 'REQUIERE_RESOLUCION' && <div className="alert alert-error">La licencia quedará como «Requiere resolución»: complete los antecedentes faltantes en GPR o un usuario autorizado deberá resolverla con fundamento.</div>}
+            </> : preview?.requiresContractChoice ? <p><small>El colaborador tiene más de un contrato vigente al inicio del reposo: seleccione el contrato.</small></p> : null}
           <button className="btn btn-primary" onClick={() => void save()}>Guardar</button> <button className="btn" onClick={() => setForm(null)}>Cancelar</button>
         </div>
       )}
@@ -238,19 +297,47 @@ export function MedicalLeavesPage() {
           </div>
           <dl className="detail-grid">
             <dt>Colaborador</dt><dd>{detail.employee.rut} · {detail.employee.firstName} {detail.employee.lastName}</dd>
-            <dt>Empresa / contrato</dt><dd>{detail.legalEntity.name} · {detail.contract?.contractNumber ?? '—'} ({day(detail.contract?.startDate)} a {detail.contract?.endDate ? day(detail.contract.endDate) : 'vigente'})</dd>
-            <dt>Régimen laboral</dt><dd>{detail.laborRegime?.name ?? '—'}</dd>
             <dt>Tipo / modalidad</dt><dd>{detail.leaveType.name} · {detail.modality === 'PAPEL' ? 'Papel' : 'Electrónica'}</dd>
             <dt>Emisión / reposo</dt><dd>{day(detail.issueDate)} · {day(detail.startDate)} a {day(detail.endDate)} ({detail.days} días corridos)</dd>
             <dt>Profesional</dt><dd>{[detail.professionalName, detail.professionalProfession, detail.professionalRegistry].filter(Boolean).join(' · ') || '—'}</dd>
-            <dt>Institución de salud</dt><dd>{detail.healthInstitution?.name ?? '—'}</dd>
-            <dt>Tramitación / pagador</dt><dd>{detail.processingInstitutionType ?? '—'} {detail.processingInstitutionName ?? ''} · {detail.payerType ?? '—'} {detail.payerName ?? ''}</dd>
             <dt>Resolución</dt><dd>{detail.resolutionNumber ? `${detail.resolutionNumber} (${day(detail.resolutionDate)}) ${detail.resolutionNotes ?? ''}` : '—'}</dd>
             <dt>Estados</dt><dd>{ADMIN_STATUS[detail.adminStatus]} · {FIN_STATUS[detail.financialStatus]}</dd>
             {detail.overlapResolution && <><dt>Superposición</dt><dd>{detail.overlapResolution}</dd></>}
             {detail.observations && <><dt>Observaciones</dt><dd>{detail.observations}</dd></>}
             {detail.annulledAt && <><dt>Anulación</dt><dd>{day(detail.annulledAt)} por {detail.annulledBy}: {detail.annulReason}</dd></>}
           </dl>
+
+          <h3>Entidad pagadora · {PAYER_STATUS[detail.payerStatus] ?? detail.payerStatus}</h3>
+          {detail.payerDetermination ? <DeterminationView inputs={detail.payerDetermination.inputs} result={detail.payerDetermination.result} />
+            : <p><small>Sin determinación registrada.</small></p>}
+          {detail.payerDetermination && <p><small>Antecedentes recuperados el {new Date(detail.payerDetermination.computedAt).toLocaleString('es-CL')}.</small></p>}
+          {detail.payerStatus === 'RESUELTA' && (
+            <dl className="detail-grid">
+              <dt>Resolución</dt><dd>{detail.payerName} ({detail.payerType}) · tramita {detail.processingInstitutionName} · {REMUNERATION[detail.remunerationResponsible ?? ''] ?? '—'}</dd>
+              <dt>Fundamento</dt><dd>{detail.payerResolutionReason} — {detail.payerResolvedBy}, {detail.payerResolvedAt ? new Date(detail.payerResolvedAt).toLocaleString('es-CL') : ''}</dd>
+            </dl>
+          )}
+          {!detail.annulledAt && (
+            <div>
+              {can('medical_leaves.manage') && <button className="btn" onClick={() => void run(() => api.post(`/medical-leaves/${detail.id}/payer/redetermine`, {}), 'Antecedentes recuperados nuevamente', detail.id)}>Volver a recuperar antecedentes</button>}{' '}
+              {detail.payerStatus === 'REQUIERE_RESOLUCION' && can('medical_leaves.payer_resolution') && !resolving && <button className="btn btn-primary" onClick={() => setResolving({ reason: '' })}>Resolver</button>}
+            </div>
+          )}
+          {resolving && (() => {
+            const r = detail.payerDetermination?.result;
+            const setR = (k: string) => (e: { target: { value: string } }) => setResolving((v) => ({ ...(v ?? {}), [k]: e.target.value }));
+            return (
+              <div className="form-grid">
+                {!r?.processing && <><label>Entidad tramitadora *<select value={resolving.processingInstitutionType ?? ''} onChange={setR('processingInstitutionType')}><option value="">Seleccione</option>{PROCESSING.map((p) => <option key={p}>{p}</option>)}</select></label>
+                  <label>Nombre de la tramitadora<input value={resolving.processingInstitutionName ?? ''} onChange={setR('processingInstitutionName')} /></label></>}
+                {!r?.payer && <><label>Entidad pagadora *<select value={resolving.payerType ?? ''} onChange={setR('payerType')}><option value="">Seleccione</option>{PAYERS.map((p) => <option key={p}>{p}</option>)}</select></label>
+                  <label>Nombre de la pagadora<input value={resolving.payerName ?? ''} onChange={setR('payerName')} /></label></>}
+                {!r?.remuneration && <label>Pago de remuneraciones *<select value={resolving.remunerationResponsible ?? ''} onChange={setR('remunerationResponsible')}><option value="">Seleccione</option>{Object.entries(REMUNERATION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
+                <label>Fundamento *<input placeholder="Antecedente o norma que justifica la resolución" value={resolving.reason ?? ''} onChange={setR('reason')} /></label>
+                <div><button className="btn btn-primary" onClick={() => void resolve(detail)}>Registrar resolución</button> <button className="btn" onClick={() => setResolving(null)}>Cancelar</button></div>
+              </div>
+            );
+          })()}
 
           <h3>Documentos de respaldo</h3>
           {can('medical_leaves.documents.view') ? (

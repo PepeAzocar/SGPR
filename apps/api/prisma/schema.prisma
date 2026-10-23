@@ -60,6 +60,7 @@ model LegalEntity {
   hrSupplementalRecords          HrSupplementalRecord[]
   medicalLeaves                  MedicalLeave[]
   userScopes                     UserLegalEntityScope[]
+  socialAffiliations             LegalEntitySocialAffiliation[]
 }
 
 model BusinessUnit {
@@ -727,43 +728,45 @@ model HealthInstitution {
 }
 
 model Mutuality {
-  id            String    @id @default(cuid())
-  code          String    @unique @db.VarChar(20)
-  rut           String    @db.VarChar(12)
-  legalName     String    @db.VarChar(150)
-  tradeName     String?   @db.VarChar(100)
-  address       String?   @db.VarChar(200)
-  phone         String?   @db.VarChar(30)
-  email         String?   @db.VarChar(150)
-  website       String?   @db.VarChar(200)
-  previredCode  String?   @db.VarChar(20)
-  isActive      Boolean   @default(true)
-  effectiveFrom DateTime?
-  effectiveTo   DateTime?
-  createdBy     String?   @db.VarChar(150)
-  updatedBy     String?   @db.VarChar(150)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                   String                         @id @default(cuid())
+  code                 String                         @unique @db.VarChar(20)
+  rut                  String                         @db.VarChar(12)
+  legalName            String                         @db.VarChar(150)
+  tradeName            String?                        @db.VarChar(100)
+  address              String?                        @db.VarChar(200)
+  phone                String?                        @db.VarChar(30)
+  email                String?                        @db.VarChar(150)
+  website              String?                        @db.VarChar(200)
+  previredCode         String?                        @db.VarChar(20)
+  isActive             Boolean                        @default(true)
+  effectiveFrom        DateTime?
+  effectiveTo          DateTime?
+  createdBy            String?                        @db.VarChar(150)
+  updatedBy            String?                        @db.VarChar(150)
+  createdAt            DateTime                       @default(now())
+  updatedAt            DateTime                       @updatedAt
+  employerAffiliations LegalEntitySocialAffiliation[]
 }
 
 model Ccaf {
-  id            String    @id @default(cuid())
-  code          String    @unique @db.VarChar(20)
-  rut           String    @db.VarChar(12)
-  legalName     String    @db.VarChar(150)
-  tradeName     String?   @db.VarChar(100)
-  address       String?   @db.VarChar(200)
-  phone         String?   @db.VarChar(30)
-  email         String?   @db.VarChar(150)
-  website       String?   @db.VarChar(200)
-  previredCode  String?   @db.VarChar(20)
-  isActive      Boolean   @default(true)
-  effectiveFrom DateTime?
-  effectiveTo   DateTime?
-  createdBy     String?   @db.VarChar(150)
-  updatedBy     String?   @db.VarChar(150)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                   String                         @id @default(cuid())
+  code                 String                         @unique @db.VarChar(20)
+  rut                  String                         @db.VarChar(12)
+  legalName            String                         @db.VarChar(150)
+  tradeName            String?                        @db.VarChar(100)
+  address              String?                        @db.VarChar(200)
+  phone                String?                        @db.VarChar(30)
+  email                String?                        @db.VarChar(150)
+  website              String?                        @db.VarChar(200)
+  previredCode         String?                        @db.VarChar(20)
+  isActive             Boolean                        @default(true)
+  effectiveFrom        DateTime?
+  effectiveTo          DateTime?
+  createdBy            String?                        @db.VarChar(150)
+  updatedBy            String?                        @db.VarChar(150)
+  createdAt            DateTime                       @default(now())
+  updatedAt            DateTime                       @updatedAt
+  employerAffiliations LegalEntitySocialAffiliation[]
 }
 
 model EmployeeAfp {
@@ -3657,6 +3660,16 @@ model MedicalLeave {
   processingInstitutionName  String?                @db.VarChar(200)
   payerType                  String?                @db.VarChar(20)
   payerName                  String?                @db.VarChar(200)
+  /// LM-2: SUBSIDIO | EMPLEADOR | OTRO (responsable del pago de remuneraciones durante el reposo).
+  remunerationResponsible    String?                @db.VarChar(20)
+  /// LM-2: DETERMINADA (automática) | REQUIERE_RESOLUCION | RESUELTA (resolución autorizada).
+  payerStatus                String                 @default("REQUIERE_RESOLUCION") @db.VarChar(22)
+  payerRuleset               String?                @db.VarChar(30)
+  /// LM-2: antecedentes y reglas usados en la determinación (instantánea histórica).
+  payerDetermination         Json?
+  payerResolvedBy            String?                @db.VarChar(150)
+  payerResolvedAt            DateTime?
+  payerResolutionReason      String?                @db.VarChar(500)
   adminStatus                String                 @default("REGISTRADA") @db.VarChar(24)
   financialStatus            String                 @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
   resolutionNumber           String?                @db.VarChar(60)
@@ -3682,6 +3695,30 @@ model MedicalLeave {
 
   @@index([employeeId, startDate])
   @@index([legalEntityId, startDate])
+  @@index([payerType])
+}
+
+/// LM-2: afiliación del empleador a CCAF y al seguro de la Ley 16.744, con vigencia.
+/// Sin registro = antecedente faltante (no equivale a «sin afiliación»). No se elimina.
+model LegalEntitySocialAffiliation {
+  id            String      @id @default(cuid())
+  legalEntityId String
+  /// CCAF | LEY_16744
+  kind          String      @db.VarChar(12)
+  /// CCAF: AFILIADA | SIN_AFILIACION. LEY_16744: MUTUAL | ISL | ADMINISTRACION_DELEGADA.
+  status        String      @db.VarChar(24)
+  ccafId        String?
+  mutualityId   String?
+  effectiveFrom DateTime    @db.Date
+  effectiveTo   DateTime?   @db.Date
+  notes         String?     @db.VarChar(500)
+  createdBy     String?     @db.VarChar(150)
+  updatedBy     String?     @db.VarChar(150)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Restrict, map: "LESA_legalEntityId_fkey")
+  ccaf          Ccaf?       @relation(fields: [ccafId], references: [id], onDelete: Restrict, map: "LESA_ccafId_fkey")
+  mutuality     Mutuality?  @relation(fields: [mutualityId], references: [id], onDelete: Restrict, map: "LESA_mutualityId_fkey")
 }
 
 /// LM-1: documento de respaldo (archivo en almacenamiento privado; aquí metadatos inmutables).
