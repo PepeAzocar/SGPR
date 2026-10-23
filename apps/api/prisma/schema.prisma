@@ -8,17 +8,18 @@ datasource db {
 }
 
 model User {
-  id                  String               @id @default(cuid())
-  email               String               @unique
+  id                  String                 @id @default(cuid())
+  email               String                 @unique
   passwordHash        String
-  role                UserRole             @default(EMPLOYEE)
-  isActive            Boolean              @default(true)
-  employeeId          String?              @unique
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  employee            Employee?            @relation(fields: [employeeId], references: [id])
+  role                UserRole               @default(EMPLOYEE)
+  isActive            Boolean                @default(true)
+  employeeId          String?                @unique
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  employee            Employee?              @relation(fields: [employeeId], references: [id])
   accessRoles         UserAccessRole[]
   requestReviewAudits RequestReviewAudit[]
+  legalEntityScopes   UserLegalEntityScope[]
 }
 
 model LegalEntity {
@@ -57,6 +58,8 @@ model LegalEntity {
   payrollFormulas                PayrollFormula[]
   overtimeValuationRules         OvertimeValuationRule[]
   hrSupplementalRecords          HrSupplementalRecord[]
+  medicalLeaves                  MedicalLeave[]
+  userScopes                     UserLegalEntityScope[]
 }
 
 model BusinessUnit {
@@ -307,6 +310,7 @@ model Employee {
   phones                           EmployeePhone[]
   hrSupplementalRecords            HrSupplementalRecord[]
   experienceRecords                EmployeeExperienceRecord[]
+  medicalLeaves                    MedicalLeave[]
 }
 
 // ---------------------------------------------------------------------------
@@ -410,6 +414,7 @@ model LaborRegime {
   overtimeValuationRules OvertimeValuationRule[]
   bienniumFactorTables   BienniumFactorTable[]
   bienniumPolicies       BienniumPolicy[]
+  medicalLeaves          MedicalLeave[]
 }
 
 model ContractType {
@@ -504,6 +509,7 @@ model Contract {
   payrollDataRecords     PayrollDataRecord[]
   payrollResultContracts PayrollResultContract[]
   hrSupplementalRecords  HrSupplementalRecord[]
+  medicalLeaves          MedicalLeave[]
 
   @@unique([legalEntityId, contractNumber])
 }
@@ -717,6 +723,7 @@ model HealthInstitution {
   effectiveFrom DateTime?
   effectiveTo   DateTime?
   affiliations  HealthAffiliation[]
+  medicalLeaves MedicalLeave[]
 }
 
 model Mutuality {
@@ -1721,54 +1728,54 @@ model BienniumFactor {
 /// BIE-002: antecedente de experiencia acreditada (Control de Bienios, Gestión de Personas).
 /// REGISTERED → CERTIFIED → APPROVED; solo lo aprobado se reconoce. Eliminación lógica.
 model EmployeeExperienceRecord {
-  id               String                       @id @default(cuid())
-  employeeId       String
-  institutionId    String
-  positionName     String?                      @db.VarChar(150)
-  startDate        DateTime
-  endDate          DateTime
+  id                 String                       @id @default(cuid())
+  employeeId         String
+  institutionId      String
+  positionName       String?                      @db.VarChar(150)
+  startDate          DateTime
+  endDate            DateTime
   /// Duración en días calendario (desde y hasta inclusive).
-  days             Int
+  days               Int
   /// REGISTERED | CERTIFIED | APPROVED | REJECTED
-  status           String                       @default("REGISTERED") @db.VarChar(20)
+  status             String                       @default("REGISTERED") @db.VarChar(20)
   /// BIE-005: documento revisado y motivo de la aprobación administrativa.
   approvalDocumentId String?
-  approvalReason   String?                      @db.VarChar(500)
-  certifiedBy      String?                      @db.VarChar(150)
-  certifiedAt      DateTime?
-  approvedBy       String?                      @db.VarChar(150)
-  approvedAt       DateTime?
-  resolutionNumber String?                      @db.VarChar(60)
-  notes            String?                      @db.VarChar(500)
-  deletedAt        DateTime?
-  deletedBy        String?                      @db.VarChar(150)
-  deleteReason     String?                      @db.VarChar(300)
-  createdBy        String?                      @db.VarChar(150)
-  updatedBy        String?                      @db.VarChar(150)
-  createdAt        DateTime                     @default(now())
-  updatedAt        DateTime                     @updatedAt
-  employee         Employee                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  institution      ApsLaborInstitution          @relation(fields: [institutionId], references: [id], onDelete: Restrict)
-  approvalDocument EmployeeExperienceDocument?  @relation("ExperienceApprovalDocument", fields: [approvalDocumentId], references: [id], onDelete: Restrict)
-  reviews          EmployeeExperienceReview[]
-  documents        EmployeeExperienceDocument[] @relation("ExperienceDocuments")
+  approvalReason     String?                      @db.VarChar(500)
+  certifiedBy        String?                      @db.VarChar(150)
+  certifiedAt        DateTime?
+  approvedBy         String?                      @db.VarChar(150)
+  approvedAt         DateTime?
+  resolutionNumber   String?                      @db.VarChar(60)
+  notes              String?                      @db.VarChar(500)
+  deletedAt          DateTime?
+  deletedBy          String?                      @db.VarChar(150)
+  deleteReason       String?                      @db.VarChar(300)
+  createdBy          String?                      @db.VarChar(150)
+  updatedBy          String?                      @db.VarChar(150)
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  employee           Employee                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  institution        ApsLaborInstitution          @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+  approvalDocument   EmployeeExperienceDocument?  @relation("ExperienceApprovalDocument", fields: [approvalDocumentId], references: [id], onDelete: Restrict)
+  reviews            EmployeeExperienceReview[]
+  documents          EmployeeExperienceDocument[] @relation("ExperienceDocuments")
 
   @@index([employeeId])
 }
 
 /// Documento probatorio de un antecedente de experiencia.
 model EmployeeExperienceDocument {
-  id           String                   @id @default(cuid())
+  id           String                     @id @default(cuid())
   recordId     String
   /// CERTIFICADO | CONTRATO | RESOLUCION | FINIQUITO | OTRO
-  documentType String                   @db.VarChar(30)
-  name         String                   @db.VarChar(200)
-  number       String?                  @db.VarChar(60)
+  documentType String                     @db.VarChar(30)
+  name         String                     @db.VarChar(200)
+  number       String?                    @db.VarChar(60)
   issueDate    DateTime?
-  reference    String?                  @db.VarChar(500)
-  createdBy    String?                  @db.VarChar(150)
-  createdAt    DateTime                 @default(now())
-  record       EmployeeExperienceRecord @relation("ExperienceDocuments", fields: [recordId], references: [id], onDelete: Restrict)
+  reference    String?                    @db.VarChar(500)
+  createdBy    String?                    @db.VarChar(150)
+  createdAt    DateTime                   @default(now())
+  record       EmployeeExperienceRecord   @relation("ExperienceDocuments", fields: [recordId], references: [id], onDelete: Restrict)
   approvals    EmployeeExperienceRecord[] @relation("ExperienceApprovalDocument")
   reviews      EmployeeExperienceReview[]
 }
@@ -3612,4 +3619,116 @@ model CalculationProcedureSimulation {
   version       CalculationProcedureVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
 
   @@index([versionId, createdAt])
+}
+
+/// LM-1: tipo de licencia médica (catálogo configurable).
+model MedicalLeaveType {
+  code        String         @id @db.VarChar(20)
+  name        String         @db.VarChar(200)
+  description String?        @db.VarChar(500)
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  leaves      MedicalLeave[]
+}
+
+/// LM-1: licencia médica (anulación lógica; sin eliminación física).
+model MedicalLeave {
+  id                         String                 @id @default(cuid())
+  legalEntityId              String
+  employeeId                 String
+  contractId                 String?
+  laborRegimeId              String?
+  leaveNumber                String                 @db.VarChar(30)
+  leaveTypeCode              String                 @db.VarChar(20)
+  /// ELECTRONICA | PAPEL
+  modality                   String                 @db.VarChar(12)
+  issueDate                  DateTime               @db.Date
+  startDate                  DateTime               @db.Date
+  endDate                    DateTime               @db.Date
+  /// Días corridos inclusivos del reposo (la emisión no interviene).
+  days                       Int
+  professionalName           String?                @db.VarChar(200)
+  professionalProfession     String?                @db.VarChar(120)
+  professionalIdentification String?                @db.VarChar(30)
+  professionalRegistry       String?                @db.VarChar(60)
+  healthInstitutionId        String?
+  processingInstitutionType  String?                @db.VarChar(20)
+  processingInstitutionName  String?                @db.VarChar(200)
+  payerType                  String?                @db.VarChar(20)
+  payerName                  String?                @db.VarChar(200)
+  adminStatus                String                 @default("REGISTRADA") @db.VarChar(24)
+  financialStatus            String                 @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
+  resolutionNumber           String?                @db.VarChar(60)
+  resolutionDate             DateTime?              @db.Date
+  resolutionNotes            String?                @db.VarChar(1000)
+  observations               String?                @db.VarChar(1000)
+  overlapResolution          String?                @db.VarChar(500)
+  annulledAt                 DateTime?
+  annulledBy                 String?                @db.VarChar(150)
+  annulReason                String?                @db.VarChar(500)
+  createdBy                  String?                @db.VarChar(150)
+  updatedBy                  String?                @db.VarChar(150)
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
+  legalEntity                LegalEntity            @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  employee                   Employee               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  contract                   Contract?              @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  laborRegime                LaborRegime?           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  leaveType                  MedicalLeaveType       @relation(fields: [leaveTypeCode], references: [code], onDelete: Restrict)
+  healthInstitution          HealthInstitution?     @relation(fields: [healthInstitutionId], references: [id], onDelete: Restrict)
+  documents                  MedicalLeaveDocument[]
+  audits                     MedicalLeaveAudit[]
+
+  @@index([employeeId, startDate])
+  @@index([legalEntityId, startDate])
+}
+
+/// LM-1: documento de respaldo (archivo en almacenamiento privado; aquí metadatos inmutables).
+model MedicalLeaveDocument {
+  id           String                 @id @default(cuid())
+  leaveId      String
+  /// LICENCIA | RESOLUCION | COMPROBANTE_TRAMITACION | LIQUIDACION | COMPROBANTE_PAGO | OTRO
+  documentType String                 @db.VarChar(30)
+  originalName String                 @db.VarChar(255)
+  mimeType     String                 @db.VarChar(60)
+  sizeBytes    Int
+  sha256       String                 @db.Char(64)
+  storageKey   String                 @unique @db.VarChar(300)
+  /// ACTIVE | REPLACED
+  status       String                 @default("ACTIVE") @db.VarChar(12)
+  replacedById String?
+  notes        String?                @db.VarChar(500)
+  uploadedBy   String?                @db.VarChar(150)
+  uploadedAt   DateTime               @default(now())
+  leave        MedicalLeave           @relation(fields: [leaveId], references: [id], onDelete: Restrict)
+  replacedBy   MedicalLeaveDocument?  @relation("MedicalLeaveDocumentReplacement", fields: [replacedById], references: [id], onDelete: Restrict)
+  replaces     MedicalLeaveDocument[] @relation("MedicalLeaveDocumentReplacement")
+
+  @@index([leaveId])
+}
+
+/// LM-1: auditoría append-only del módulo de licencias médicas.
+model MedicalLeaveAudit {
+  id          String        @id @default(cuid())
+  leaveId     String?
+  action      String        @db.VarChar(30)
+  detail      Json?
+  documentId  String?
+  performedBy String?       @db.VarChar(150)
+  performedAt DateTime      @default(now())
+  leave       MedicalLeave? @relation(fields: [leaveId], references: [id], onDelete: Restrict)
+
+  @@index([leaveId, performedAt])
+}
+
+/// LM-1: segregación opcional por empresa (sin filas: acceso a todas, como hasta ahora).
+model UserLegalEntityScope {
+  userId        String
+  legalEntityId String
+  createdAt     DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Cascade)
+
+  @@id([userId, legalEntityId])
 }

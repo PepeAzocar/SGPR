@@ -66,7 +66,7 @@ const menuTree: NavNode[] = [
     link('/contracts', 'Contratos'),
     link('/movements', 'Registro de eventos'),
     pending('Monitor de réplica'),
-    pending('Licencias Médicas'),
+    link('/medical-leaves', 'Licencias Médicas', { permission: 'medical_leaves.view' }),
     link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
     link('/leaves', 'Ausencias'),
     link('/hr-supplemental', 'Antecedentes complementarios'),

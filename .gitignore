@@ -17,3 +17,6 @@ RESPALDOS_BD/
 *.bak
 *.tmp.mjs
 PC_ACTUAL.txt
+
+# Archivos privados (respaldos de licencias médicas y otros documentos sensibles).
+ALMACENAMIENTO_PRIVADO/
