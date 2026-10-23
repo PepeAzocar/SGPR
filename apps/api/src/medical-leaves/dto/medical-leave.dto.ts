@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsDate, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { toDateOnly } from '../../common/utils/date-only.js';
 
 const date = () => Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]));
@@ -69,6 +69,27 @@ export class ResolvePayerDto {
   @IsOptional() @IsString() @MaxLength(200) payerName?: string;
   @IsOptional() @IsIn(REMUNERATION_TYPES) remunerationResponsible?: string;
   @IsString() @MinLength(10, { message: 'Fundamente la resolución (mínimo 10 caracteres)' }) @MaxLength(500) reason: string;
+}
+
+/** LM-3: valorización (nueva versión). La variación del IPC se informa con su fuente (no se presume). */
+export class ValuateDto {
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
+  @IsOptional() @Type(() => Number) @IsNumber({}, { message: 'Variación del IPC inválida' }) @Min(-50) @Max(100) ipcVariationPct?: number;
+  @IsOptional() @IsString() @MinLength(3) @MaxLength(200) ipcSource?: string;
+}
+
+export const ECONOMIC_TYPES = ['RECONOCIMIENTO', 'RECHAZO', 'AJUSTE', 'RECUPERACION', 'REGULARIZACION', 'COSTO_EMPLEADOR'];
+export class EconomicEntryDto {
+  @IsIn(ECONOMIC_TYPES, { message: `Tipo: ${ECONOMIC_TYPES.join(', ')}` }) type: string;
+  @IsDate({ message: 'Fecha inválida' }) @date() entryDate: Date;
+  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Importe inválido' }) amount: number;
+  @IsOptional() @IsString() @MaxLength(200) institutionName?: string;
+  @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @IsOptional() @IsString() documentId?: string;
+  @IsOptional() @IsIn(['CARENCIA', 'OTRO']) category?: string;
+  @IsOptional() @IsString() @MaxLength(500) basis?: string;
+  @IsOptional() @IsString() @MaxLength(120) payrollReference?: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }
 
 export class AnnulMedicalLeaveDto {

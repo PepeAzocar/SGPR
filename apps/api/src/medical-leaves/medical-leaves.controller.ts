@@ -5,8 +5,9 @@ import { Permissions } from '../common/decorators/permissions.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { MedicalLeavesService } from './medical-leaves.service.js';
+import { MedicalLeaveEconomicsService } from './medical-leave-economics.service.js';
 import { MAX_DOCUMENT_BYTES } from './private-storage.js';
-import { AnnulMedicalLeaveDto, CreateMedicalLeaveDto, DeterminationQuery, ListMedicalLeavesQuery, ResolvePayerDto, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
+import { AnnulMedicalLeaveDto, EconomicEntryDto, ValuateDto, CreateMedicalLeaveDto, DeterminationQuery, ListMedicalLeavesQuery, ResolvePayerDto, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
 
 type Upload = { originalname: string; size: number; buffer: Buffer; mimetype: string };
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1 } });
@@ -18,7 +19,7 @@ const upload = FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES 
  */
 @Controller('medical-leaves')
 export class MedicalLeavesController {
-  constructor(private readonly service: MedicalLeavesService) {}
+  constructor(private readonly service: MedicalLeavesService, private readonly economics: MedicalLeaveEconomicsService) {}
 
   @Get('catalogs') @Permissions('medical_leaves.view')
   catalogs() { return this.service.catalogs(); }
@@ -54,6 +55,19 @@ export class MedicalLeavesController {
   /** Incorpora la licencia autorizada a Ausencias (alimenta la clase LIC), sin duplicar. */
   @Post(':id/leave-link') @Permissions('medical_leaves.workflow')
   linkLeave(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) { return this.service.linkLeave(id, user); }
+
+  // ── LM-3: control económico y recuperación ──
+  @Get(':id/economics') @Permissions('medical_leaves.finance')
+  getEconomics(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) { return this.economics.economics(id, user); }
+
+  @Post(':id/valuations') @Permissions('medical_leaves.finance')
+  valuate(@Param('id') id: string, @Body() dto: ValuateDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.valuate(id, dto, user); }
+
+  @Post(':id/economic-entries') @Permissions('medical_leaves.finance')
+  addEntry(@Param('id') id: string, @Body() dto: EconomicEntryDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.addEntry(id, dto, user); }
+
+  @Post(':id/economic-entries/:entryId/reverse') @Permissions('medical_leaves.finance')
+  reverseEntry(@Param('id') id: string, @Param('entryId') entryId: string, @Body() dto: AnnulMedicalLeaveDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.reverse(id, entryId, dto.reason, user); }
 
   @Post(':id/annul') @Permissions('medical_leaves.annul')
   annul(@Param('id') id: string, @Body() dto: AnnulMedicalLeaveDto, @CurrentUser() user: AuthenticatedUser) { return this.service.annul(id, dto.reason, user); }

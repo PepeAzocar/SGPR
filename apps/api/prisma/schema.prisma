@@ -3640,66 +3640,68 @@ model MedicalLeaveType {
 
 /// LM-1: licencia médica (anulación lógica; sin eliminación física).
 model MedicalLeave {
-  id                         String                 @id @default(cuid())
+  id                         String                      @id @default(cuid())
   legalEntityId              String
   employeeId                 String
   contractId                 String?
   laborRegimeId              String?
-  leaveNumber                String                 @db.VarChar(30)
-  leaveTypeCode              String                 @db.VarChar(20)
+  leaveNumber                String                      @db.VarChar(30)
+  leaveTypeCode              String                      @db.VarChar(20)
   /// ELECTRONICA | PAPEL
-  modality                   String                 @db.VarChar(12)
-  issueDate                  DateTime               @db.Date
-  startDate                  DateTime               @db.Date
-  endDate                    DateTime               @db.Date
+  modality                   String                      @db.VarChar(12)
+  issueDate                  DateTime                    @db.Date
+  startDate                  DateTime                    @db.Date
+  endDate                    DateTime                    @db.Date
   /// Días corridos inclusivos del reposo (la emisión no interviene).
   days                       Int
-  professionalName           String?                @db.VarChar(200)
-  professionalProfession     String?                @db.VarChar(120)
-  professionalIdentification String?                @db.VarChar(30)
-  professionalRegistry       String?                @db.VarChar(60)
+  professionalName           String?                     @db.VarChar(200)
+  professionalProfession     String?                     @db.VarChar(120)
+  professionalIdentification String?                     @db.VarChar(30)
+  professionalRegistry       String?                     @db.VarChar(60)
   healthInstitutionId        String?
-  processingInstitutionType  String?                @db.VarChar(20)
-  processingInstitutionName  String?                @db.VarChar(200)
-  payerType                  String?                @db.VarChar(20)
-  payerName                  String?                @db.VarChar(200)
+  processingInstitutionType  String?                     @db.VarChar(20)
+  processingInstitutionName  String?                     @db.VarChar(200)
+  payerType                  String?                     @db.VarChar(20)
+  payerName                  String?                     @db.VarChar(200)
   /// LM-2: SUBSIDIO | EMPLEADOR | OTRO (responsable del pago de remuneraciones durante el reposo).
-  remunerationResponsible    String?                @db.VarChar(20)
+  remunerationResponsible    String?                     @db.VarChar(20)
   /// LM-2: DETERMINADA (automática) | REQUIERE_RESOLUCION | RESUELTA (resolución autorizada).
-  payerStatus                String                 @default("REQUIERE_RESOLUCION") @db.VarChar(22)
-  payerRuleset               String?                @db.VarChar(30)
+  payerStatus                String                      @default("REQUIERE_RESOLUCION") @db.VarChar(22)
+  payerRuleset               String?                     @db.VarChar(30)
   /// LM-2: antecedentes y reglas usados en la determinación (instantánea histórica).
   payerDetermination         Json?
-  payerResolvedBy            String?                @db.VarChar(150)
+  payerResolvedBy            String?                     @db.VarChar(150)
   payerResolvedAt            DateTime?
-  payerResolutionReason      String?                @db.VarChar(500)
+  payerResolutionReason      String?                     @db.VarChar(500)
   /// LM-2b: ausencia SICK_LEAVE vinculada (alimenta la clase LIC); a lo más una por licencia.
-  leaveId                    String?                @unique
+  leaveId                    String?                     @unique
   /// LM-2b: ficha al registrar: antecedentes contractuales, previsionales y últimas tres liquidaciones.
   payrollSnapshot            Json?
-  adminStatus                String                 @default("REGISTRADA") @db.VarChar(24)
-  financialStatus            String                 @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
-  resolutionNumber           String?                @db.VarChar(60)
-  resolutionDate             DateTime?              @db.Date
-  resolutionNotes            String?                @db.VarChar(1000)
-  observations               String?                @db.VarChar(1000)
-  overlapResolution          String?                @db.VarChar(500)
+  adminStatus                String                      @default("REGISTRADA") @db.VarChar(24)
+  financialStatus            String                      @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
+  resolutionNumber           String?                     @db.VarChar(60)
+  resolutionDate             DateTime?                   @db.Date
+  resolutionNotes            String?                     @db.VarChar(1000)
+  observations               String?                     @db.VarChar(1000)
+  overlapResolution          String?                     @db.VarChar(500)
   annulledAt                 DateTime?
-  annulledBy                 String?                @db.VarChar(150)
-  annulReason                String?                @db.VarChar(500)
-  createdBy                  String?                @db.VarChar(150)
-  updatedBy                  String?                @db.VarChar(150)
-  createdAt                  DateTime               @default(now())
-  updatedAt                  DateTime               @updatedAt
-  legalEntity                LegalEntity            @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
-  employee                   Employee               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  contract                   Contract?              @relation(fields: [contractId], references: [id], onDelete: Restrict)
-  laborRegime                LaborRegime?           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
-  leaveType                  MedicalLeaveType       @relation(fields: [leaveTypeCode], references: [code], onDelete: Restrict)
-  healthInstitution          HealthInstitution?     @relation(fields: [healthInstitutionId], references: [id], onDelete: Restrict)
-  leave                      Leave?                 @relation(fields: [leaveId], references: [id], onDelete: Restrict)
+  annulledBy                 String?                     @db.VarChar(150)
+  annulReason                String?                     @db.VarChar(500)
+  createdBy                  String?                     @db.VarChar(150)
+  updatedBy                  String?                     @db.VarChar(150)
+  createdAt                  DateTime                    @default(now())
+  updatedAt                  DateTime                    @updatedAt
+  legalEntity                LegalEntity                 @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  employee                   Employee                    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  contract                   Contract?                   @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  laborRegime                LaborRegime?                @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  leaveType                  MedicalLeaveType            @relation(fields: [leaveTypeCode], references: [code], onDelete: Restrict)
+  healthInstitution          HealthInstitution?          @relation(fields: [healthInstitutionId], references: [id], onDelete: Restrict)
+  leave                      Leave?                      @relation(fields: [leaveId], references: [id], onDelete: Restrict)
   documents                  MedicalLeaveDocument[]
   audits                     MedicalLeaveAudit[]
+  valuations                 MedicalLeaveValuation[]
+  economicEntries            MedicalLeaveEconomicEntry[]
 
   @@index([employeeId, startDate])
   @@index([legalEntityId, startDate])
@@ -3731,24 +3733,83 @@ model LegalEntitySocialAffiliation {
 
 /// LM-1: documento de respaldo (archivo en almacenamiento privado; aquí metadatos inmutables).
 model MedicalLeaveDocument {
-  id           String                 @id @default(cuid())
-  leaveId      String
+  id              String                      @id @default(cuid())
+  leaveId         String
   /// LICENCIA | RESOLUCION | COMPROBANTE_TRAMITACION | LIQUIDACION | COMPROBANTE_PAGO | OTRO
-  documentType String                 @db.VarChar(30)
-  originalName String                 @db.VarChar(255)
-  mimeType     String                 @db.VarChar(60)
-  sizeBytes    Int
-  sha256       String                 @db.Char(64)
-  storageKey   String                 @unique @db.VarChar(300)
+  documentType    String                      @db.VarChar(30)
+  originalName    String                      @db.VarChar(255)
+  mimeType        String                      @db.VarChar(60)
+  sizeBytes       Int
+  sha256          String                      @db.Char(64)
+  storageKey      String                      @unique @db.VarChar(300)
   /// ACTIVE | REPLACED
-  status       String                 @default("ACTIVE") @db.VarChar(12)
-  replacedById String?
-  notes        String?                @db.VarChar(500)
-  uploadedBy   String?                @db.VarChar(150)
-  uploadedAt   DateTime               @default(now())
-  leave        MedicalLeave           @relation(fields: [leaveId], references: [id], onDelete: Restrict)
-  replacedBy   MedicalLeaveDocument?  @relation("MedicalLeaveDocumentReplacement", fields: [replacedById], references: [id], onDelete: Restrict)
-  replaces     MedicalLeaveDocument[] @relation("MedicalLeaveDocumentReplacement")
+  status          String                      @default("ACTIVE") @db.VarChar(12)
+  replacedById    String?
+  notes           String?                     @db.VarChar(500)
+  uploadedBy      String?                     @db.VarChar(150)
+  uploadedAt      DateTime                    @default(now())
+  leave           MedicalLeave                @relation(fields: [leaveId], references: [id], onDelete: Restrict)
+  replacedBy      MedicalLeaveDocument?       @relation("MedicalLeaveDocumentReplacement", fields: [replacedById], references: [id], onDelete: Restrict)
+  replaces        MedicalLeaveDocument[]      @relation("MedicalLeaveDocumentReplacement")
+  economicEntries MedicalLeaveEconomicEntry[]
+
+  @@index([leaveId])
+}
+
+/// LM-3: valorización económica (versión inmutable; la original se conserva).
+model MedicalLeaveValuation {
+  id                     String       @id @default(cuid())
+  leaveId                String
+  version                Int
+  /// VIGENTE | REEMPLAZADA
+  status                 String       @default("VIGENTE") @db.VarChar(12)
+  ruleset                String       @db.VarChar(30)
+  /// LEGAL | ESTIMADA
+  method                 String       @db.VarChar(10)
+  /// LIQUIDACIONES | ULTIMA_LIQUIDACION | CONTRATO | NINGUNA
+  source                 String       @db.VarChar(20)
+  completeness           String       @db.VarChar(40)
+  monthlyBase            Decimal?     @db.Decimal(18, 2)
+  dailyBase              Decimal?     @db.Decimal(18, 4)
+  totalDays              Int
+  carenciaDays           Int
+  subsidizedDays         Int
+  amount                 Decimal      @db.Decimal(18, 2)
+  recoverableAmount      Decimal?     @db.Decimal(18, 2)
+  employerContinuityCost Decimal      @default(0) @db.Decimal(18, 2)
+  /// Períodos, liquidaciones y subsidios de origen, conceptos incluidos/excluidos, fórmula, parámetros y fundamento.
+  detail                 Json
+  reason                 String?      @db.VarChar(500)
+  createdBy              String?      @db.VarChar(150)
+  createdAt              DateTime     @default(now())
+  leave                  MedicalLeave @relation(fields: [leaveId], references: [id], onDelete: Restrict)
+
+  @@unique([leaveId, version])
+}
+
+/// LM-3: movimiento económico append-only (las correcciones se registran como reverso o ajuste).
+model MedicalLeaveEconomicEntry {
+  id               String                     @id @default(cuid())
+  leaveId          String
+  /// RECONOCIMIENTO | RECHAZO | AJUSTE | RECUPERACION | REGULARIZACION | COSTO_EMPLEADOR
+  type             String                     @db.VarChar(16)
+  entryDate        DateTime                   @db.Date
+  amount           Decimal                    @db.Decimal(18, 2)
+  institutionName  String?                    @db.VarChar(200)
+  reference        String?                    @db.VarChar(120)
+  documentId       String?
+  /// COSTO_EMPLEADOR: CARENCIA | OTRO
+  category         String?                    @db.VarChar(12)
+  basis            String?                    @db.VarChar(500)
+  payrollReference String?                    @db.VarChar(120)
+  notes            String?                    @db.VarChar(500)
+  reversesId       String?                    @unique
+  createdBy        String?                    @db.VarChar(150)
+  createdAt        DateTime                   @default(now())
+  leave            MedicalLeave               @relation(fields: [leaveId], references: [id], onDelete: Restrict, map: "MLE_leaveId_fkey")
+  document         MedicalLeaveDocument?      @relation(fields: [documentId], references: [id], onDelete: Restrict, map: "MLE_documentId_fkey")
+  reverses         MedicalLeaveEconomicEntry? @relation("EntryReversal", fields: [reversesId], references: [id], onDelete: Restrict, map: "MLE_reversesId_fkey")
+  reversedBy       MedicalLeaveEconomicEntry? @relation("EntryReversal")
 
   @@index([leaveId])
 }

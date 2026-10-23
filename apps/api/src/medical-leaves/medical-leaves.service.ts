@@ -50,12 +50,12 @@ export class MedicalLeavesService {
     const rows = await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
     return rows.length ? rows.map((r) => r.legalEntityId) : null;
   }
-  private async assertScope(user: AuthenticatedUser, legalEntityId: string) {
+  async assertScope(user: AuthenticatedUser, legalEntityId: string) {
     const s = await this.scope(user);
     if (s && !s.includes(legalEntityId)) throw new ForbiddenException('No tiene acceso a las licencias de esta empresa');
   }
 
-  private audit(db: Tx | PrismaService, leaveId: string | null, action: string, user: AuthenticatedUser | null, detail?: unknown, documentId?: string) {
+  audit(db: Tx | PrismaService, leaveId: string | null, action: string, user: AuthenticatedUser | null, detail?: unknown, documentId?: string) {
     return db.medicalLeaveAudit.create({ data: { leaveId, action, documentId: documentId ?? null, performedBy: user?.email ?? null, detail: (detail ?? undefined) as Prisma.InputJsonValue | undefined } });
   }
 
