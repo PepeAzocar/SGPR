@@ -6,6 +6,7 @@ import { RegularPayrollService, type ScopeRequest } from '../payroll-run/regular
 import { DATA_FUNCTIONS, TEMPORAL_VARIABLES } from '../payroll-engine/data-functions.js';
 import { COVERAGE_ITEMS, type ConditionDef } from '../payroll-engine/eligibility.js';
 import type { ProcedureApplicability } from '../payroll-engine/procedure-applicability.js';
+import { DATA_ITEM_ORIGINS, PROCEDURE_MANIFESTS } from '../payroll-engine/procedure-manifest.js';
 import { DEFINITION_TEMPLATES, PROCEDURE_INPUTS, validateDefinition, type DefinitionEvaluation, type ProcedureDefinition } from '../payroll-engine/procedure-definition.js';
 import { extractCalls, extractVariables, FormulaError, parseFormula } from '../payroll-formulas/formula-engine.js';
 
@@ -23,9 +24,11 @@ const COVERAGE_ENTITIES: Record<string, (p: PrismaService, ids: string[]) => Pro
   costCenterIds: (p, ids) => p.costCenter.count({ where: { id: { in: ids } } }),
 };
 
-export type ProcedureKind = 'APPLICABILITY' | 'DEFINITION';
+export type ProcedureKind = 'APPLICABILITY' | 'DEFINITION' | 'DOCUMENTATION';
+/** PROC-003: documentación funcional y fundamento normativo del procedimiento. */
+export interface ProcedureDocumentation { functional: string; normativeBasis: string[]; references?: Array<{ title: string; url?: string }>; exceptions?: string[] }
 export interface ProcedureVersionInput {
-  procedureCode: string; kind?: ProcedureKind; definition?: ProcedureDefinition | null; effectiveFrom: Date; effectiveTo?: Date | null;
+  procedureCode: string; kind?: ProcedureKind; definition?: ProcedureDefinition | ProcedureDocumentation | null; effectiveFrom: Date; effectiveTo?: Date | null;
   coverage?: Record<string, string[]>; conditions?: ConditionDef[]; exclusionNote?: string; notes?: string;
 }
 export type ProcedureSimulationRequest = ScopeRequest & { processId: string };
@@ -63,6 +66,7 @@ export class CalculationProceduresService {
       this.prisma.payrollFormula.count({ where: { status: 'ACTIVE' } }),
     ]);
     const today = new Date().toISOString().slice(0, 10);
+    const sheets = await this.sheets(versions, today);
     return {
       procedures: this.engine.registry.list().map((a) => {
         const own = versions.filter((v) => v.procedureCode === a.code);
@@ -72,16 +76,115 @@ export class CalculationProceduresService {
           concepts: a.concepts ?? [], parameterCodes: a.parameterCodes ?? [], applicabilityConfigurable: a.applicability === 'PER_CONTRACT',
           definitionEditable: !!PROCEDURE_INPUTS[a.code], inputs: (PROCEDURE_INPUTS[a.code] ?? []).map((i) => ({ code: i.code, description: i.description, source: i.source })),
           definitionTemplate: DEFINITION_TEMPLATES[a.code] ?? null,
+          sheet: sheets.get(a.code) ?? null,
           activeDefinitionId: own.find((v) => v.kind === 'DEFINITION' && v.status === 'ACTIVE' && day(v.effectiveFrom)! <= today && (!v.effectiveTo || day(v.effectiveTo)! >= today))?.id ?? null,
           activeVersionId: active?.id ?? null,
           versions: own.map((v) => this.view(v)),
         };
       }),
       configurableFormulasActive: formulas,
+      configurable: await this.configurableProcedures(),
       coverageCriteria: COVERAGE_ITEMS.filter(([k]) => COVERAGE_ENTITIES[k]).map(([key, label, item]) => ({ key, label, item })),
       regimes, contractTypes, categories,
       functions: DATA_FUNCTIONS.map((f) => ({ code: f.code, description: f.description, params: f.params })),
       temporal: Object.keys(TEMPORAL_VARIABLES),
+    };
+  }
+
+  /**
+   * PROC-003: ficha de cada procedimiento: manifiesto (entradas, operaciones, condiciones,
+   * excepciones y salidas), origen operativo de cada dato (tabla y campo, y las tablas que
+   * efectivamente lo alimentaron), parámetros con su versión aprobada vigente y documentación
+   * (versión aprobada vigente o la de la ficha).
+   */
+  private async sheets(versions: Array<Prisma.CalculationProcedureVersionGetPayload<object>>, today: string) {
+    const all = this.engine.registry.list();
+    const itemCodes = [...new Set(Object.values(PROCEDURE_MANIFESTS).flatMap((m) => m.inputs.filter((i) => i.kind === 'DATO').map((i) => i.ref)))];
+    const paramCodes = [...new Set(all.flatMap((a) => a.parameterCodes ?? []))];
+    const at = dateOf(today);
+    const [items, observed, params] = await Promise.all([
+      this.prisma.payrollDataItem.findMany({ where: { code: { in: itemCodes } }, select: { id: true, code: true, name: true, valueType: true, scope: true, dataClass: { select: { code: true, name: true, source: true } } } }),
+      this.prisma.payrollDataRecord.groupBy({ by: ['dataItemId', 'sourceTable'], _count: { _all: true } }),
+      this.prisma.legalParameter.findMany({
+        where: { parameterCode: { in: paramCodes }, status: 'APPROVED', effectiveFrom: { lte: at }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }] },
+        select: { id: true, parameterCode: true, numericValue: true, version: true, scopeKey: true, effectiveFrom: true, effectiveTo: true, sourceName: true, unit: true }, orderBy: { effectiveFrom: 'desc' },
+      }),
+    ]);
+    const out = new Map<string, unknown>();
+    for (const a of all) {
+      const m = PROCEDURE_MANIFESTS[a.code];
+      const doc = versions.find((v) => v.procedureCode === a.code && v.kind === 'DOCUMENTATION' && v.status === 'ACTIVE' && day(v.effectiveFrom)! <= today && (!v.effectiveTo || day(v.effectiveTo)! >= today));
+      out.set(a.code, {
+        manifest: m ?? null, manifestMatchesAlgorithm: !m || m.version === a.version,
+        inputs: (m?.inputs ?? []).map((i) => {
+          if (i.kind !== 'DATO') return i;
+          const it = items.find((x) => x.code === i.ref);
+          return { ...i, item: it ? { name: it.name, valueType: it.valueType, scope: it.scope, dataClass: it.dataClass.code, dataClassName: it.dataClass.name, classSource: it.dataClass.source } : null,
+            origin: DATA_ITEM_ORIGINS[i.ref] ?? null, observedSourceTables: it ? observed.filter((o) => o.dataItemId === it.id).map((o) => ({ table: o.sourceTable, records: o._count._all })) : [] };
+        }),
+        parameters: (a.parameterCodes ?? []).map((code) => {
+          const rows = params.filter((x) => x.parameterCode === code);
+          const g = rows.find((x) => x.scopeKey === 'GLOBAL') ?? rows[0];
+          return g ? { code, approved: true, value: g.numericValue?.toString() ?? null, unit: g.unit, version: g.version, scope: g.scopeKey, scopes: rows.length, from: day(g.effectiveFrom), to: day(g.effectiveTo), source: g.sourceName }
+            : { code, approved: false, value: null, unit: null, version: null, scope: null, scopes: 0, from: null, to: null, source: null };
+        }),
+        documentation: doc ? { ...(doc.definition as unknown as ProcedureDocumentation), versionId: doc.id, version: doc.version, origin: 'VERSION' }
+          : { functional: m?.functional ?? a.description, normativeBasis: m?.normativeBasis ?? [], references: [], versionId: null, version: null, origin: 'FICHA' },
+      });
+    }
+    return out;
+  }
+
+  /** PROC-003: procedimientos configurables (conceptos del Maestro) con su definición vigente. */
+  private async configurableProcedures() {
+    const rows = await this.prisma.payrollFormula.findMany({
+      where: { status: { in: ['ACTIVE', 'APPROVED', 'PENDING_APPROVAL', 'TESTING', 'DRAFT'] } },
+      include: { concept: { select: { code: true, name: true, type: true, legalInstrument: true, benefitOrigin: true } }, laborRegime: { select: { name: true } } },
+      orderBy: [{ conceptId: 'asc' }, { version: 'desc' }],
+    });
+    return rows.map((f) => ({
+      formulaId: f.id, conceptCode: f.concept.code, conceptName: f.concept.name, type: f.concept.type, version: f.version, status: f.status,
+      regime: f.laborRegime?.name ?? 'Todos', from: day(f.effectiveFrom), to: day(f.effectiveTo), expression: f.formulaExpression, conditions: f.conditions, coverage: f.coverage,
+      adjustment: f.adjustment, dependsOn: f.dependsOn, proportional: f.proportional, rounding: f.rounding, legalInstrument: f.concept.legalInstrument, origin: f.concept.benefitOrigin,
+    }));
+  }
+
+  /**
+   * PROC-003: reconstrucción de un cálculo con sus definiciones y parámetros ORIGINALES: por
+   * algoritmo ejecutado (código y versión), los parámetros legales usados (versión y valor), las
+   * versiones de aplicabilidad y definición evaluadas, las reglas aplicadas, las versiones de
+   * conceptos configurables y las líneas producidas. No recalcula: lee lo registrado.
+   */
+  async reconstruction(resultId: string) {
+    const r = await this.prisma.payrollResult.findUnique({
+      where: { id: resultId },
+      select: { id: true, employeeId: true, engineVersion: true, dataAsOf: true, calculationDate: true, engineTrace: true, payrollPeriod: { select: { year: true, month: true } },
+        details: { select: { conceptCode: true, conceptName: true, amount: true, baseAmount: true, rate: true, formula: true, algorithmCode: true, algorithmVersion: true, calculationParameters: true, dataRecordIds: true, contractId: true, employerCost: true }, orderBy: { sequence: 'asc' } } },
+    });
+    if (!r) throw new NotFoundException('Liquidación no encontrada');
+    type Used = { id: string; code: string; version: number };
+    const trace = (r.engineTrace ?? {}) as { algorithms?: Array<{ code: string; version: number; parameters?: Used[]; procedure?: ProcedureApplicability; definition?: DefinitionEvaluation; rules?: unknown[] }>; eligibility?: Array<{ conceptCode: string; formulaId: string; version: number; outcome: string; reason: string | null; amount: string | null }>; notes?: string[]; blocks?: string[] };
+    const paramIds = [...new Set([...(trace.algorithms ?? []).flatMap((a) => (a.parameters ?? []).map((p) => p.id)), ...r.details.flatMap((d) => ((d.calculationParameters as Used[] | null) ?? []).map((p) => p.id))])];
+    const versionIds = [...new Set((trace.algorithms ?? []).flatMap((a) => [a.procedure?.versionId, a.definition?.versionId]).filter((x): x is string => !!x))];
+    const formulaIds = [...new Set((trace.eligibility ?? []).map((e) => e.formulaId))];
+    const [params, versions, formulas] = await Promise.all([
+      this.prisma.legalParameter.findMany({ where: { id: { in: paramIds } }, select: { id: true, parameterCode: true, numericValue: true, version: true, scopeKey: true, effectiveFrom: true, effectiveTo: true, status: true, sourceName: true } }),
+      this.prisma.calculationProcedureVersion.findMany({ where: { id: { in: versionIds } } }),
+      this.prisma.payrollFormula.findMany({ where: { id: { in: formulaIds } }, select: { id: true, version: true, formulaExpression: true, conditions: true, coverage: true, adjustment: true, dependsOn: true, proportional: true, rounding: true, effectiveFrom: true, status: true, concept: { select: { code: true } } } }),
+    ]);
+    const param = (id: string) => { const x = params.find((p) => p.id === id); return x ? { id, code: x.parameterCode, version: x.version, value: x.numericValue?.toString() ?? null, scope: x.scopeKey, from: day(x.effectiveFrom), to: day(x.effectiveTo), status: x.status, source: x.sourceName } : { id, missing: true }; };
+    return {
+      resultId: r.id, period: `${r.payrollPeriod.year}-${String(r.payrollPeriod.month).padStart(2, '0')}`, engineVersion: r.engineVersion, dataAsOf: r.dataAsOf, calculatedAt: r.calculationDate,
+      algorithms: (trace.algorithms ?? []).map((a) => ({
+        code: a.code, version: a.version, manifestVersion: PROCEDURE_MANIFESTS[a.code]?.version ?? null,
+        parameters: (a.parameters ?? []).map((p) => param(p.id)),
+        applicability: a.procedure ? { ...a.procedure, version: versions.find((v) => v.id === a.procedure!.versionId) ?? null } : null,
+        definition: a.definition ? { versionId: a.definition.versionId, mode: a.definition.mode, equivalent: a.definition.equivalent, comparison: a.definition.comparison, version: versions.find((v) => v.id === a.definition!.versionId) ?? null } : null,
+        rules: a.rules ?? [],
+        lines: r.details.filter((d) => d.algorithmCode === a.code).map((d) => ({ conceptCode: d.conceptCode, contractId: d.contractId, amount: d.amount.toFixed(0), base: d.baseAmount?.toString() ?? null, rate: d.rate?.toString() ?? null, formula: d.formula, records: d.dataRecordIds.length, parameters: ((d.calculationParameters as Used[] | null) ?? []).map((p) => param(p.id)) })),
+      })),
+      configurable: (trace.eligibility ?? []).map((e) => ({ ...e, definition: formulas.find((f) => f.id === e.formulaId) ?? null })),
+      notes: trace.notes ?? [], blocks: trace.blocks ?? [],
     };
   }
 
@@ -101,9 +204,17 @@ export class CalculationProceduresService {
     const a = this.engine.registry.list().find((x) => x.code === d.procedureCode);
     if (!a) return { errors: [`Procedimiento ${d.procedureCode} inexistente`] };
     if (d.effectiveTo && d.effectiveTo < d.effectiveFrom) errors.push('La vigencia «hasta» no puede ser anterior a «desde»');
+    if (d.kind === 'DOCUMENTATION') {
+      const doc = d.definition as ProcedureDocumentation | null;
+      if (Object.values(d.coverage ?? {}).some((x) => x?.length) || d.conditions?.length) errors.push('Una versión de documentación no lleva cobertura ni condiciones');
+      if (!doc || typeof doc.functional !== 'string' || doc.functional.trim().length < 10) errors.push('La documentación requiere una descripción funcional (mínimo 10 caracteres)');
+      if (doc && (!Array.isArray(doc.normativeBasis) || doc.normativeBasis.some((x) => typeof x !== 'string' || !x.trim()))) errors.push('El fundamento normativo es una lista de referencias de texto');
+      if (doc?.references?.some((r) => !r?.title?.trim() || (r.url && !/^https?:\/\//.test(r.url)))) errors.push('Cada referencia requiere título y, si tiene enlace, una URL http(s)');
+      return { errors };
+    }
     if (d.kind === 'DEFINITION') {
       if (Object.values(d.coverage ?? {}).some((x) => x?.length) || d.conditions?.length) errors.push('Una versión de definición no lleva cobertura ni condiciones de aplicabilidad (se administran en versiones de aplicabilidad)');
-      errors.push(...validateDefinition(d.definition, { code: a.code, concepts: a.concepts ?? [], parameterCodes: a.parameterCodes ?? [] }));
+      errors.push(...validateDefinition(d.definition as ProcedureDefinition | null, { code: a.code, concepts: a.concepts ?? [], parameterCodes: a.parameterCodes ?? [] }));
       return { errors };
     }
     if (a.applicability !== 'PER_CONTRACT') errors.push(`${a.code}: su aplicabilidad aún no es configurable (primera etapa: solo los procedimientos por contrato marcados en el motor)`);
@@ -143,7 +254,7 @@ export class CalculationProceduresService {
       effectiveFrom: d.effectiveFrom, effectiveTo: d.effectiveTo ?? null, coverage: coverage as Prisma.InputJsonValue,
       conditions: (d.conditions ?? []).map((c) => ({ code: c.code.trim(), label: c.label.trim(), expression: c.expression.trim() })) as unknown as Prisma.InputJsonValue,
       exclusionNote: d.exclusionNote?.trim() || null, notes: d.notes?.trim() || null,
-      definition: d.kind === 'DEFINITION' ? (d.definition as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+      definition: d.kind === 'DEFINITION' || d.kind === 'DOCUMENTATION' ? (d.definition as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
     };
   }
 
@@ -160,7 +271,7 @@ export class CalculationProceduresService {
     const cur = await this.find(id);
     if (cur.status !== 'DRAFT') throw new BadRequestException('Solo se edita una versión en borrador; cree una nueva versión');
     const merged: ProcedureVersionInput = {
-      procedureCode: cur.procedureCode, kind: cur.kind as ProcedureKind, definition: d.definition ?? (cur.definition as unknown as ProcedureDefinition | null), effectiveFrom: d.effectiveFrom ?? cur.effectiveFrom, effectiveTo: d.effectiveTo !== undefined ? d.effectiveTo : cur.effectiveTo,
+      procedureCode: cur.procedureCode, kind: cur.kind as ProcedureKind, definition: d.definition ?? (cur.definition as unknown as ProcedureDefinition | ProcedureDocumentation | null), effectiveFrom: d.effectiveFrom ?? cur.effectiveFrom, effectiveTo: d.effectiveTo !== undefined ? d.effectiveTo : cur.effectiveTo,
       coverage: d.coverage ?? (cur.coverage as Record<string, string[]>), conditions: d.conditions ?? (cur.conditions as unknown as ConditionDef[]),
       exclusionNote: d.exclusionNote ?? cur.exclusionNote ?? undefined, notes: d.notes ?? cur.notes ?? undefined,
     };
@@ -188,7 +299,8 @@ export class CalculationProceduresService {
 
   /** Aprobación: exige al menos una simulación registrada de la versión. */
   async approve(id: string, user: string | null) {
-    if (!(await this.prisma.calculationProcedureSimulation.count({ where: { versionId: id } }))) throw new BadRequestException('Simule la versión antes de aprobarla (comparación con el comportamiento vigente)');
+    const kind = (await this.find(id)).kind;
+    if (kind !== 'DOCUMENTATION' && !(await this.prisma.calculationProcedureSimulation.count({ where: { versionId: id } }))) throw new BadRequestException('Simule la versión antes de aprobarla (comparación con el comportamiento vigente)');
     return this.transition(id, ['PENDING_APPROVAL'], 'APPROVED', { approvedBy: user, approvedAt: new Date() });
   }
 
@@ -229,6 +341,7 @@ export class CalculationProceduresService {
   async simulate(id: string, req: ProcedureSimulationRequest, user: string | null) {
     const v = await this.find(id);
     if (!['DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED', 'ACTIVE'].includes(v.status)) throw new BadRequestException(`Una versión ${v.status} no se simula`);
+    if (v.kind === 'DOCUMENTATION') throw new BadRequestException('Una versión de documentación no se simula');
     const a = this.algorithm(v.procedureCode);
     const concepts = new Set(a.concepts ?? []);
     const loaded = await this.payroll.loadProcess(req.processId);

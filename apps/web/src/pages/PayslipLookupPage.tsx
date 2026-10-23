@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { Employee, PayrollPeriod, PayrollResult } from '../api/types';
 import { CalculationAudit, type CalculationAuditData } from '../components/CalculationAudit';
 import { PayslipDocument, type PayslipField } from '../components/PayslipDocument';
+import { CalculationReconstruction, type ReconstructionData } from '../components/CalculationReconstruction';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -108,6 +109,7 @@ export function PayslipLookupPage() {
   /** Vista técnica avanzada: la trazabilidad original (identificadores y parámetros) sin interpretar. */
   const [technical, setTechnical] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
+  const [reconstruction, setReconstruction] = useState<ReconstructionData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -126,6 +128,7 @@ export function PayslipLookupPage() {
     setAudit(null);
     setTechnical(false);
     setShowDetail(false);
+    setReconstruction(null);
     try {
       setReceipt(await api.get<Receipt>(`/payroll-results/${id}/receipt`));
     } catch (err) {
@@ -270,6 +273,7 @@ export function PayslipLookupPage() {
             </div>
             <div className="row-actions">
               <button onClick={toggleDetail}>{showDetail ? 'Ocultar detalle del cálculo' : 'Detalle del cálculo'}</button>
+              <button onClick={async () => { if (reconstruction) { setReconstruction(null); return; } try { setReconstruction(await api.get<ReconstructionData>(`/calculation-procedures/reconstruction/${r.id}`)); } catch (err) { setError(err instanceof ApiError ? err.message : 'No se pudo reconstruir'); } }}>{reconstruction ? 'Ocultar definiciones aplicadas' : 'Definiciones aplicadas'}</button>
               <button onClick={printPayslip}>Imprimir / Guardar PDF</button>
             </div>
           </div>
@@ -297,6 +301,8 @@ export function PayslipLookupPage() {
               </tbody>
             </table>
           </div>
+
+          {reconstruction && <div className="no-print"><CalculationReconstruction data={reconstruction} /></div>}
 
           {showDetail && audit && (
             <div className="card">

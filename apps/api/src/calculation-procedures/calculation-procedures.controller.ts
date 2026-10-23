@@ -8,6 +8,7 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { toDateOnly } from '../common/utils/date-only.js';
 import { CalculationProceduresService } from './calculation-procedures.service.js';
 import type { ProcedureDefinition } from '../payroll-engine/procedure-definition.js';
+import type { ProcedureDocumentation } from './calculation-procedures.service.js';
 
 const date = () => Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]));
 
@@ -27,13 +28,13 @@ class ProcedureVersionBody {
   @IsOptional() @IsString() @MaxLength(500) exclusionNote?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
   /** PROC-002: { operations: [{ code, label, condition?, expression, output, conceptCode?, employerCost?, emit?, rounding? }] }. */
-  @IsOptional() @IsObject() definition?: ProcedureDefinition;
+  @IsOptional() @IsObject() definition?: ProcedureDefinition | ProcedureDocumentation;
 }
 
 class CreateProcedureVersionDto extends ProcedureVersionBody {
   @IsString() procedureCode: string;
   /** APPLICABILITY (PROC-001) o DEFINITION (PROC-002: operaciones del procedimiento). */
-  @IsOptional() @IsIn(['APPLICABILITY', 'DEFINITION']) kind?: 'APPLICABILITY' | 'DEFINITION';
+  @IsOptional() @IsIn(['APPLICABILITY', 'DEFINITION', 'DOCUMENTATION']) kind?: 'APPLICABILITY' | 'DEFINITION' | 'DOCUMENTATION';
   @IsDate({ message: 'Vigencia «desde» inválida (AAAA-MM-DD)' }) @date() declare effectiveFrom: Date;
 }
 
@@ -60,6 +61,10 @@ export class CalculationProceduresController {
 
   @Get()
   catalog() { return this.service.catalog(); }
+
+  /** PROC-003: reconstrucción de una liquidación con sus definiciones y parámetros originales. */
+  @Get('reconstruction/:resultId')
+  reconstruction(@Param('resultId') id: string) { return this.service.reconstruction(id); }
 
   @Post('validate')
   validate(@Body() dto: CreateProcedureVersionDto) { return this.service.validate(dto); }
