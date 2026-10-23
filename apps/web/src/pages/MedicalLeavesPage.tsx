@@ -81,6 +81,113 @@ function DeterminationView({ inputs, result }: { inputs: Inputs; result: Determi
   );
 }
 
+interface Valuation {
+  id: string; version: number; status: string; method: string; source: string; completeness: string; monthlyBase: string | null; dailyBase: string | null; totalDays: number; carenciaDays: number;
+  subsidizedDays: number; amount: string; recoverableAmount: string | null; employerContinuityCost: string; reason: string | null; createdBy: string | null; createdAt: string;
+  detail: { formula: string[]; rules: { code: string; basis: string }[]; warnings: string[]; months: { period: string; remuneration: number; subsidy: number; payslips: { excluidos: { code: string; amount: number; reason: string }[] }[]; subsidies: { leaveNumber: string; days: number; amount: number; origin: string }[] }[] };
+}
+interface Entry { id: string; type: string; entryDate: string; amount: string; institutionName: string | null; reference: string | null; category: string | null; basis: string | null; payrollReference: string | null; notes: string | null; reversesId: string | null; document: { originalName: string } | null; createdBy: string | null }
+interface Economics { financialStatus: string; remunerationResponsible: string | null; valuations: Valuation[]; entries: Entry[];
+  balances: { projected: number | null; recognized: number | null; recovered: number; pending: number; difference: number | null; employerCost: number; employerContinuityCost: number; recoverable: boolean; target: number } }
+const ENTRY_TYPES: Record<string, string> = { RECONOCIMIENTO: 'Reconocimiento de la entidad', RECHAZO: 'Rechazo', AJUSTE: 'Ajuste (±)', RECUPERACION: 'Recuperación (ingreso)', REGULARIZACION: 'Regularización (±)', COSTO_EMPLEADOR: 'Costo asumido por el empleador' };
+const money = (v: string | number | null | undefined) => (v === null || v === undefined ? '—' : clp(Number(v)));
+
+/** LM-3: valorización (versiones), saldos y movimientos de recuperación. */
+function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
+  const [eco, setEco] = useState<Economics | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [val, setVal] = useState({ reason: '', ipcVariationPct: '', ipcSource: '' });
+  const [entry, setEntry] = useState<Record<string, string>>({ type: 'RECONOCIMIENTO', entryDate: '', amount: '' });
+  const reload = () => api.get<Economics>(`/medical-leaves/${detail.id}/economics`).then(setEco).catch((e) => setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Sin acceso al control económico' }));
+  useEffect(() => { void reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [detail.id]);
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    setMsg(null);
+    try { await fn(); setMsg({ ok: true, text: ok }); await reload(); onChanged(); } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Acción no permitida' }); }
+  };
+  if (!eco) return msg ? <div className="alert alert-error">{msg.text}</div> : null;
+  const cur = eco.valuations.find((v) => v.status === 'VIGENTE') ?? null, b = eco.balances;
+  const setE = (k: string) => (e: { target: { value: string } }) => setEntry((x) => ({ ...x, [k]: e.target.value }));
+  const reversed = new Set(eco.entries.map((e) => e.reversesId).filter(Boolean));
+  return (
+    <>
+      <h3>Control económico y recuperación · {FIN_STATUS[eco.financialStatus] ?? eco.financialStatus}</h3>
+      {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
+      <dl className="detail-grid">
+        <dt>Subsidio proyectado</dt><dd>{money(b.projected)}{cur && <> · {cur.method === 'LEGAL' ? 'Determinación según la norma' : <strong>Proyección administrativa (estimada)</strong>} · {cur.completeness}</>}</dd>
+        <dt>Reconocido por la entidad</dt><dd>{money(b.recognized)}{b.difference !== null && <> · diferencia con la proyección {money(b.difference)}</>}</dd>
+        <dt>Recuperado por el empleador</dt><dd>{b.recoverable ? money(b.recovered) : 'No corresponde: el subsidio lo percibe el trabajador'}</dd>
+        {b.recoverable && <><dt>Saldo pendiente por recuperar</dt><dd><strong>{money(b.pending)}</strong> (pendiente de cobro, no constituye pérdida)</dd></>}
+        <dt>Costos asumidos por el empleador</dt><dd>{money(b.employerCost)}{b.employerContinuityCost > 0 && <> (incluye {money(b.employerContinuityCost)} de carencia por continuidad remuneracional)</>}</dd>
+      </dl>
+      {cur && (
+        <>
+          <p><small>Versión {cur.version} · {cur.source} · base mensual {money(cur.monthlyBase)} · base diaria {money(cur.dailyBase)} · {cur.totalDays} días ({cur.carenciaDays} de carencia, {cur.subsidizedDays} subsidiados) · recuperable {money(cur.recoverableAmount)}</small></p>
+          {cur.detail.warnings.length > 0 && <ul>{cur.detail.warnings.map((w) => <li key={w}><small>{w}</small></li>)}</ul>}
+          <table className="table">
+            <thead><tr><th>Período</th><th>Remuneración neta</th><th>Subsidios</th><th>Excluido (ocasional)</th></tr></thead>
+            <tbody>{cur.detail.months.slice(0, 6).map((m) => (
+              <tr key={m.period}><td>{m.period}</td><td>{money(m.remuneration)}</td><td>{money(m.subsidy)}{m.subsidies.map((x) => <small key={x.leaveNumber}><br />Lic. {x.leaveNumber}: {x.days} días ({x.origin.toLowerCase()})</small>)}</td>
+                <td>{m.payslips.flatMap((p) => p.excluidos).map((x) => <small key={x.code}>{x.code} {money(x.amount)}<br /></small>)}</td></tr>
+            ))}</tbody>
+          </table>
+          <p><small>{cur.detail.formula.join(' · ')}</small></p>
+          <ul>{cur.detail.rules.map((r) => <li key={r.code}><small>{r.basis}</small></li>)}</ul>
+        </>
+      )}
+      {!detail.annulledAt && (
+        <div className="form-grid">
+          {cur && <label>Motivo del recálculo *<input value={val.reason} onChange={(e) => setVal({ ...val, reason: e.target.value })} /></label>}
+          {detail.leaveTypeCode === 'TIPO_3' && <>
+            <label>Variación IPC (%) para el límite maternal<input value={val.ipcVariationPct} onChange={(e) => setVal({ ...val, ipcVariationPct: e.target.value })} /></label>
+            <label>Fuente de la variación del IPC<input value={val.ipcSource} onChange={(e) => setVal({ ...val, ipcSource: e.target.value })} /></label>
+          </>}
+          <div><button className="btn btn-primary" onClick={() => void act(() => api.post(`/medical-leaves/${detail.id}/valuations`, {
+            ...(val.reason ? { reason: val.reason } : {}), ...(val.ipcVariationPct ? { ipcVariationPct: Number(val.ipcVariationPct.replace(',', '.')), ipcSource: val.ipcSource } : {}),
+          }).then(() => setVal({ reason: '', ipcVariationPct: '', ipcSource: '' })), cur ? 'Nueva versión registrada (la anterior se conserva)' : 'Licencia valorizada')}>{cur ? 'Recalcular' : 'Valorizar'}</button></div>
+        </div>
+      )}
+      {eco.valuations.length > 1 && (
+        <table className="table">
+          <thead><tr><th>Versión</th><th>Fecha</th><th>Método</th><th>Monto</th><th>Estado</th><th>Motivo</th></tr></thead>
+          <tbody>{eco.valuations.map((v) => <tr key={v.id}><td>{v.version}</td><td>{new Date(v.createdAt).toLocaleString('es-CL')}</td><td>{v.method}</td><td>{money(v.amount)}</td><td>{v.status === 'VIGENTE' ? 'Vigente' : 'Reemplazada'}</td><td>{v.reason ?? '—'}</td></tr>)}</tbody>
+        </table>
+      )}
+      <h4>Movimientos</h4>
+      <table className="table">
+        <thead><tr><th>Fecha</th><th>Tipo</th><th>Importe</th><th>Institución / referencia</th><th>Comprobante</th><th>Detalle</th><th /></tr></thead>
+        <tbody>
+          {eco.entries.map((e) => (
+            <tr key={e.id} style={{ opacity: e.reversesId || reversed.has(e.id) ? 0.6 : 1 }}>
+              <td>{day(e.entryDate)}</td><td>{ENTRY_TYPES[e.type] ?? e.type}{e.reversesId ? ' (reverso)' : ''}</td><td>{money(e.amount)}</td><td>{[e.institutionName, e.reference].filter(Boolean).join(' · ') || '—'}</td>
+              <td>{e.document?.originalName ?? '—'}</td><td><small>{[e.category, e.basis, e.payrollReference && `Nómina: ${e.payrollReference}`, e.notes].filter(Boolean).join(' · ')}</small></td>
+              <td>{!e.reversesId && !reversed.has(e.id) && !detail.annulledAt && <button className="btn btn-sm" onClick={() => { const reason = window.prompt('Motivo del reverso (el movimiento original se conserva):'); if (reason) void act(() => api.post(`/medical-leaves/${detail.id}/economic-entries/${e.id}/reverse`, { reason }), 'Movimiento revertido'); }}>Revertir</button>}</td>
+            </tr>
+          ))}
+          {!eco.entries.length && <tr><td colSpan={7}>Sin movimientos</td></tr>}
+        </tbody>
+      </table>
+      {!detail.annulledAt && cur && (
+        <div className="form-grid">
+          <label>Tipo<select value={entry.type} onChange={setE('type')}>{Object.entries(ENTRY_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Fecha *<input type="date" value={entry.entryDate} onChange={setE('entryDate')} /></label>
+          <label>Importe *<input value={entry.amount} onChange={setE('amount')} /></label>
+          <label>Institución<input value={entry.institutionName ?? ''} onChange={setE('institutionName')} /></label>
+          <label>Referencia<input value={entry.reference ?? ''} onChange={setE('reference')} /></label>
+          <label>Comprobante<select value={entry.documentId ?? ''} onChange={setE('documentId')}><option value="">—</option>{detail.documents.filter((d) => d.status === 'ACTIVE').map((d) => <option key={d.id} value={d.id}>{d.originalName}</option>)}</select></label>
+          {entry.type === 'COSTO_EMPLEADOR' && <>
+            <label>Categoría<select value={entry.category ?? ''} onChange={setE('category')}><option value="">Seleccione</option><option value="CARENCIA">Carencia</option><option value="OTRO">Otro</option></select></label>
+            <label>Fundamento legal o contractual *<input value={entry.basis ?? ''} onChange={setE('basis')} /></label>
+            <label>Referencia en Nómina (si lo pagó)<input value={entry.payrollReference ?? ''} onChange={setE('payrollReference')} /></label>
+          </>}
+          <label>Notas{['AJUSTE', 'REGULARIZACION', 'RECHAZO'].includes(entry.type) ? ' (motivo) *' : ''}<input value={entry.notes ?? ''} onChange={setE('notes')} /></label>
+          <div><button className="btn btn-primary" onClick={() => void act(() => api.post(`/medical-leaves/${detail.id}/economic-entries`, Object.fromEntries(Object.entries({ ...entry, amount: entry.amount.replace(/\./g, '').replace(',', '.') }).filter(([, v]) => v !== '')))
+            .then(() => setEntry({ type: entry.type, entryDate: '', amount: '' })), 'Movimiento registrado')}>Registrar movimiento</button></div>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Ficha: antecedentes contractuales, previsionales y últimas tres liquidaciones definitivas. */
 function FichaView({ f }: { f: Ficha }) {
   return (
@@ -379,6 +486,8 @@ export function MedicalLeavesPage() {
           {!detail.annulledAt && detail.adminStatus === 'AUTORIZADA' && can('medical_leaves.workflow') && (
             <button className="btn" onClick={() => void run(() => api.post(`/medical-leaves/${detail.id}/leave-link`, {}), 'Licencia incorporada a Ausencias', detail.id)}>{detail.leave ? 'Sincronizar con Ausencias' : 'Incorporar a Ausencias'}</button>
           )}
+
+          {can('medical_leaves.finance') && <EconomicsPanel detail={detail} onChanged={() => void load()} />}
 
           <h3>Documentos de respaldo</h3>
           {can('medical_leaves.documents.view') ? (
