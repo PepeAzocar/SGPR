@@ -20,14 +20,21 @@ export class LeavesService {
    * CD-001: las licencias médicas alimentan la Clase de Datos LIC. Todo cambio de una
    * licencia médica (antes o después del cambio) genera su evento de integración.
    */
-  private emit(tx: Prisma.TransactionClient, row: Leave, operation: 'CREATE' | 'UPDATE' | 'DELETE', before?: Leave) {
+  emit(tx: Prisma.TransactionClient, row: Leave, operation: 'CREATE' | 'UPDATE' | 'DELETE', before?: Leave) {
     if (row.type !== 'SICK_LEAVE' && before?.type !== 'SICK_LEAVE') return Promise.resolve(0);
     const from = before && before.startDate < row.startDate ? before.startDate : row.startDate;
     const to = before && before.endDate > row.endDate ? before.endDate : row.endDate;
     return this.outbox.record(tx, { aggregateId: row.employeeId, sourceType: 'LEAVE', sourceTable: 'Leave', sourceId: row.id, operation, effectiveFrom: from, effectiveTo: to, version: row.updatedAt, payload: { status: row.status } });
   }
 
-  private write(id: string, data: Prisma.LeaveUpdateInput) {
+  /** LM-2b: la ausencia vinculada a una licencia médica solo se gestiona desde Licencias Médicas. */
+  private async assertNotLinked(id: string) {
+    const ml = await this.prisma.medicalLeave.findUnique({ where: { leaveId: id }, select: { leaveNumber: true } });
+    if (ml) throw new BadRequestException(`Ausencia vinculada a la licencia médica ${ml.leaveNumber}: gestiónela desde Licencias Médicas`);
+  }
+
+  private async write(id: string, data: Prisma.LeaveUpdateInput) {
+    await this.assertNotLinked(id);
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.leave.findUniqueOrThrow({ where: { id } });
       const after = await tx.leave.update({ where: { id }, data });
@@ -133,6 +140,7 @@ export class LeavesService {
   async update(id: string, dto: UpdateLeafDto) { await this.findOne(id); return this.write(id, dto); }
   async remove(id: string) {
     await this.findOne(id);
+    await this.assertNotLinked(id);
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.leave.findUniqueOrThrow({ where: { id } });
       await this.emit(tx, before, 'DELETE');

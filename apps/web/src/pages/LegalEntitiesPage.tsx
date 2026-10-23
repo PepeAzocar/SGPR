@@ -10,6 +10,12 @@ function statusBadge(row: any) {
   return <span className={`badge ${active ? 'active' : 'terminated'}`}>{active ? 'Activo' : 'Inactivo'}</span>;
 }
 
+/** LM-2b: determina el tratamiento remuneracional de las licencias médicas según el régimen. */
+const EMPLOYER_NATURES = [
+  { value: 'SERVICIO_PUBLICO', label: 'Servicio público' }, { value: 'MUNICIPALIDAD', label: 'Municipalidad' }, { value: 'CORPORACION_MUNICIPAL', label: 'Corporación municipal' },
+  { value: 'SLEP', label: 'Servicio Local de Educación Pública' }, { value: 'PARTICULAR_SUBVENCIONADO', label: 'Particular subvencionado' }, { value: 'PRIVADO', label: 'Privado' }, { value: 'OTRO', label: 'Otro' },
+];
+
 const columns: ColumnConfig[] = [
   { key: 'code', label: 'Código' },
   { key: 'name', label: 'Nombre' },
@@ -32,6 +38,7 @@ const fields: FieldConfig[] = [
   { key: 'effectiveFrom', label: 'Vigencia desde', type: 'date', required: true },
   { key: 'effectiveTo', label: 'Vigencia hasta', type: 'date' },
   { key: 'status', label: 'Estado', type: 'select', staticOptions: STATUS_OPTIONS },
+  { key: 'employerNature', label: 'Naturaleza jurídica del empleador', type: 'select', staticOptions: EMPLOYER_NATURES },
 ];
 
 /** LM-2: afiliación del empleador a CCAF y Ley 16.744 (fuente de la entidad pagadora de licencias). */

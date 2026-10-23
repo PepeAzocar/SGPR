@@ -51,6 +51,10 @@ export class MedicalLeavesController {
   @Post(':id/payer/resolve') @Permissions('medical_leaves.payer_resolution')
   resolvePayer(@Param('id') id: string, @Body() dto: ResolvePayerDto, @CurrentUser() user: AuthenticatedUser) { return this.service.resolvePayer(id, dto, user); }
 
+  /** Incorpora la licencia autorizada a Ausencias (alimenta la clase LIC), sin duplicar. */
+  @Post(':id/leave-link') @Permissions('medical_leaves.workflow')
+  linkLeave(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) { return this.service.linkLeave(id, user); }
+
   @Post(':id/annul') @Permissions('medical_leaves.annul')
   annul(@Param('id') id: string, @Body() dto: AnnulMedicalLeaveDto, @CurrentUser() user: AuthenticatedUser) { return this.service.annul(id, dto.reason, user); }
 

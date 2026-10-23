@@ -1,4 +1,4 @@
-import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { OrgUnitStatus } from '../../generated/prisma/enums.js';
 
 export class CreateLegalEntityDto {
@@ -25,4 +25,9 @@ export class CreateLegalEntityDto {
   @IsOptional()
   @IsEnum(OrgUnitStatus)
   status?: OrgUnitStatus;
+
+  /** LM-2b: naturaleza jurídica del empleador (tratamiento remuneracional de las licencias médicas). */
+  @IsOptional()
+  @IsIn(['SERVICIO_PUBLICO', 'MUNICIPALIDAD', 'CORPORACION_MUNICIPAL', 'SLEP', 'PARTICULAR_SUBVENCIONADO', 'PRIVADO', 'OTRO'])
+  employerNature?: string;
 }

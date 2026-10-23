@@ -18,16 +18,23 @@ interface Detail extends Row {
   observations: string | null; overlapResolution: string | null; annulReason: string | null; annulledBy: string | null; createdBy: string | null; documents: Doc[];
   payerRuleset: string | null; payerDetermination: { computedAt: string; inputs: Inputs; result: Determination | null } | null;
   payerResolvedBy: string | null; payerResolvedAt: string | null; payerResolutionReason: string | null;
+  payrollSnapshot: Ficha | null; leaveId: string | null; leave: { id: string; status: string; startDate: string; endDate: string; days: number } | null;
+}
+interface Ficha {
+  contract: { contractNumber: string; position: string; contractType: string; staffCategory: string; weeklyHours: number } & Span;
+  pension: ({ afp: string; fundType: string | null } & Span) | null; health: { name: string; type: string } | null;
+  payslips: { period: string; results: number; pensionable: number; healthBase: number; taxable: number }[];
 }
 type Party = { type: string; name: string } | null;
 interface Determination { ruleset: string; status: string; processing: Party; payer: Party; remuneration: Party; rules: { code: string; basis: string }[]; missing: string[]; exceptions: string[] }
 type Span = { effectiveFrom: string; effectiveTo: string | null };
 interface Inputs {
-  contract: { id: string; contractNumber: string } & Span; legalEntity: { id: string; name: string }; regime: { code: string; name: string };
+  contract: { id: string; contractNumber: string } & Span; legalEntity: { id: string; name: string; employerNature?: string | null; employerNatureSource?: string | null }; regime: { code: string; name: string };
+  contractType?: { code: string; name: string }; staffCategory?: string;
   health: ({ name: string; type: string } & Span) | null; ccaf: ({ status: string; name: string | null } & Span) | null; accident: ({ status: string; name: string | null } & Span) | null;
 }
 interface ContractOption { id: string; contractNumber: string; legalEntityId: string; legalEntityName: string; laborRegime: string; startDate: string; endDate: string | null }
-interface Preview { contracts: ContractOption[]; requiresContractChoice: boolean; inputs?: Inputs; determination?: Determination | null }
+interface Preview { contracts: ContractOption[]; requiresContractChoice: boolean; inputs?: Inputs; determination?: Determination | null; record?: Ficha }
 interface Audit { id: string; action: string; detail: Record<string, unknown> | null; performedBy: string | null; performedAt: string }
 
 const ADMIN_STATUS: Record<string, string> = { REGISTRADA: 'Registrada', RECIBIDA: 'Recibida', EN_REVISION: 'En revisión', TRAMITADA: 'Tramitada', PENDIENTE_RESOLUCION: 'Pendiente de resolución', AUTORIZADA: 'Autorizada', REDUCIDA: 'Reducida', RECHAZADA: 'Rechazada', EN_APELACION: 'En apelación', ANULADA: 'Anulada' };
@@ -37,9 +44,11 @@ const PROCESSING = ['COMPIN', 'ISAPRE', 'MUTUAL', 'ISL', 'EMPLEADOR', 'OTRA'];
 const PAYER_STATUS: Record<string, string> = { DETERMINADA: 'Determinada automáticamente', REQUIERE_RESOLUCION: 'Requiere resolución', RESUELTA: 'Resuelta por usuario autorizado' };
 const REMUNERATION: Record<string, string> = { SUBSIDIO: 'Subsidio de la entidad pagadora', EMPLEADOR: 'Empleador (mantiene la remuneración)', OTRO: 'Otro' };
 const AFFILIATION: Record<string, string> = { AFILIADA: 'Afiliada', SIN_AFILIACION: 'Sin afiliación a CCAF (declarada)', MUTUAL: 'Mutualidad', ISL: 'Instituto de Seguridad Laboral', ADMINISTRACION_DELEGADA: 'Administración delegada' };
+const NATURE: Record<string, string> = { SERVICIO_PUBLICO: 'Servicio público', MUNICIPALIDAD: 'Municipalidad', CORPORACION_MUNICIPAL: 'Corporación municipal', SLEP: 'Servicio Local de Educación Pública', PARTICULAR_SUBVENCIONADO: 'Particular subvencionado', PRIVADO: 'Privado', OTRO: 'Otro' };
+const clp = (n: number) => n.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
 const span = (r: Span | null | undefined) => (r ? `desde ${day(r.effectiveFrom)}${r.effectiveTo ? ` hasta ${day(r.effectiveTo)}` : ''}` : '');
 const DOC_TYPES: Array<[string, string]> = [['LICENCIA', 'Licencia médica'], ['RESOLUCION', 'Resolución'], ['COMPROBANTE_TRAMITACION', 'Comprobante de tramitación'], ['LIQUIDACION', 'Liquidación'], ['COMPROBANTE_PAGO', 'Comprobante de pago'], ['OTRO', 'Otro']];
-const AUDIT_ACTIONS: Record<string, string> = { CREATE: 'Registro', UPDATE: 'Modificación', ANNUL: 'Anulación', PAYER_REDETERMINE: 'Nueva determinación de pagador', PAYER_RESOLVE: 'Resolución de pagador', DOC_UPLOAD: 'Documento incorporado', DOC_REPLACE: 'Documento reemplazado', DOC_VIEW: 'Documento visualizado', DOC_DOWNLOAD: 'Documento descargado' };
+const AUDIT_ACTIONS: Record<string, string> = { CREATE: 'Registro', UPDATE: 'Modificación', ANNUL: 'Anulación', PAYER_REDETERMINE: 'Nueva determinación de pagador', PAYER_RESOLVE: 'Resolución de pagador', LEAVE_LINK: 'Incorporada a Ausencias (LIC)', LEAVE_RELEASE: 'Ausencia liberada (LIC)', DOC_UPLOAD: 'Documento incorporado', DOC_REPLACE: 'Documento reemplazado', DOC_VIEW: 'Documento visualizado', DOC_DOWNLOAD: 'Documento descargado' };
 const day = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
 const iso = (v: string | null | undefined) => (v ? v.slice(0, 10) : '');
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
@@ -56,7 +65,8 @@ function DeterminationView({ inputs, result }: { inputs: Inputs; result: Determi
   return (
     <dl className="detail-grid">
       <dt>Empresa / contrato</dt><dd>{inputs.legalEntity.name} · {inputs.contract.contractNumber} ({span(inputs.contract)})</dd>
-      <dt>Régimen jurídico</dt><dd>{inputs.regime.name}</dd>
+      <dt>Régimen jurídico / modalidad</dt><dd>{inputs.regime.name}{inputs.contractType ? ` · ${inputs.contractType.name}` : ''}{inputs.staffCategory ? ` · ${inputs.staffCategory}` : ''}</dd>
+      <dt>Naturaleza del empleador</dt><dd>{inputs.legalEntity.employerNature ? `${NATURE[inputs.legalEntity.employerNature] ?? inputs.legalEntity.employerNature}${inputs.legalEntity.employerNatureSource === 'PERFIL_APS' ? ' (perfil APS)' : ''}` : <em>No informada</em>}</dd>
       <dt>Institución de salud</dt><dd>{inputs.health ? `${inputs.health.name} (${inputs.health.type}) · ${span(inputs.health)}` : <em>Sin afiliación de salud vigente</em>}</dd>
       <dt>CCAF del empleador</dt><dd>{inputs.ccaf ? `${inputs.ccaf.name ?? AFFILIATION[inputs.ccaf.status]} · ${span(inputs.ccaf)}` : <em>Sin registro</em>}</dd>
       <dt>Ley 16.744 del empleador</dt><dd>{inputs.accident ? `${inputs.accident.name ?? AFFILIATION[inputs.accident.status]} · ${span(inputs.accident)}` : <em>Sin registro</em>}</dd>
@@ -68,6 +78,26 @@ function DeterminationView({ inputs, result }: { inputs: Inputs; result: Determi
         {(result.missing.length > 0 || result.exceptions.length > 0) && <><dt>Requiere resolución</dt><dd><ul>{[...result.missing.map((m) => `Falta: ${m}`), ...result.exceptions.map((e) => `Excepción: ${e}`)].map((m) => <li key={m}>{m}</li>)}</ul></dd></>}
       </>}
     </dl>
+  );
+}
+
+/** Ficha: antecedentes contractuales, previsionales y últimas tres liquidaciones definitivas. */
+function FichaView({ f }: { f: Ficha }) {
+  return (
+    <>
+      <dl className="detail-grid">
+        <dt>Contrato</dt><dd>{f.contract.contractNumber} · {f.contract.position} · {f.contract.contractType} · {f.contract.weeklyHours} h semanales ({span(f.contract)})</dd>
+        <dt>AFP</dt><dd>{f.pension ? `${f.pension.afp}${f.pension.fundType ? ` (fondo ${f.pension.fundType})` : ''} · ${span(f.pension)}` : <em>Sin afiliación vigente</em>}</dd>
+        <dt>Salud</dt><dd>{f.health ? `${f.health.name} (${f.health.type})` : <em>Sin afiliación vigente</em>}</dd>
+      </dl>
+      <table className="table">
+        <thead><tr><th>Período</th><th>Remuneración imponible</th><th>Base salud</th><th>Base tributable</th></tr></thead>
+        <tbody>
+          {f.payslips.map((x) => <tr key={x.period}><td>{x.period}{x.results > 1 ? ` (${x.results} liquidaciones)` : ''}</td><td>{clp(x.pensionable)}</td><td>{clp(x.healthBase)}</td><td>{clp(x.taxable)}</td></tr>)}
+          {!f.payslips.length && <tr><td colSpan={4}>Sin liquidaciones definitivas anteriores al inicio del reposo</td></tr>}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -278,6 +308,7 @@ export function MedicalLeavesPage() {
           {!form.employeeId || !form.startDate ? <p><small>Seleccione el colaborador y el inicio del reposo: los antecedentes se recuperan de GPR.</small></p>
             : preview?.inputs ? <>
               <DeterminationView inputs={preview.inputs} result={preview.determination} />
+              {preview.record && <><h3>Ficha del colaborador</h3><FichaView f={preview.record} /></>}
               {preview.determination?.status === 'REQUIERE_RESOLUCION' && <div className="alert alert-error">La licencia quedará como «Requiere resolución»: complete los antecedentes faltantes en GPR o un usuario autorizado deberá resolverla con fundamento.</div>}
             </> : preview?.requiresContractChoice ? <p><small>El colaborador tiene más de un contrato vigente al inicio del reposo: seleccione el contrato.</small></p> : null}
           <button className="btn btn-primary" onClick={() => void save()}>Guardar</button> <button className="btn" onClick={() => setForm(null)}>Cancelar</button>
@@ -338,6 +369,16 @@ export function MedicalLeavesPage() {
               </div>
             );
           })()}
+
+          <h3>Ficha del colaborador (al registrar)</h3>
+          {detail.payrollSnapshot ? <FichaView f={detail.payrollSnapshot} /> : <p><small>Sin ficha registrada.</small></p>}
+
+          <h3>Ausencias (clase LIC del motor)</h3>
+          {detail.leave ? <p>Vinculada a la ausencia del {day(detail.leave.startDate)} al {day(detail.leave.endDate)} ({detail.leave.days} días) · {detail.leave.status === 'APPROVED' ? 'Aprobada: el motor la lee como LIC' : 'Liberada: el motor no la considera'}</p>
+            : <p><small>No incorporada. Solo una licencia autorizada se incorpora a Ausencias, sin duplicar una ausencia existente.</small></p>}
+          {!detail.annulledAt && detail.adminStatus === 'AUTORIZADA' && can('medical_leaves.workflow') && (
+            <button className="btn" onClick={() => void run(() => api.post(`/medical-leaves/${detail.id}/leave-link`, {}), 'Licencia incorporada a Ausencias', detail.id)}>{detail.leave ? 'Sincronizar con Ausencias' : 'Incorporar a Ausencias'}</button>
+          )}
 
           <h3>Documentos de respaldo</h3>
           {can('medical_leaves.documents.view') ? (

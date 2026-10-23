@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { LeavesService } from '../leaves/leaves.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { openFile, saveFile, validateFile } from './private-storage.js';
@@ -22,6 +23,12 @@ const AUDITED = ['contractId', 'laborRegimeId', 'leaveNumber', 'leaveTypeCode', 
   'professionalRegistry', 'healthInstitutionId', 'processingInstitutionType', 'processingInstitutionName', 'payerType', 'payerName', 'remunerationResponsible', 'payerStatus', 'resolutionNumber', 'resolutionDate', 'resolutionNotes', 'observations', 'overlapResolution'] as const;
 /** Campos de la determinación de la entidad pagadora (LM-2). */
 const PAYER_AUDITED = ['contractId', 'laborRegimeId', 'healthInstitutionId', 'processingInstitutionType', 'processingInstitutionName', 'payerType', 'payerName', 'remunerationResponsible', 'payerStatus'] as const;
+/** Naturaleza jurídica del empleador: la informada en la empresa o, si falta, la del perfil APS. */
+const APS_NATURE: Record<string, string> = { MUNICIPALITY: 'MUNICIPALIDAD', MUNICIPAL_CORPORATION: 'CORPORACION_MUNICIPAL' };
+const employerNature = (le: { employerNature: string | null; apsAdministrativeEntityProfile: { entityType: string } | null }) =>
+  le.employerNature ? { employerNature: le.employerNature, employerNatureSource: 'EMPRESA' }
+    : APS_NATURE[le.apsAdministrativeEntityProfile?.entityType ?? ''] ? { employerNature: APS_NATURE[le.apsAdministrativeEntityProfile!.entityType], employerNatureSource: 'PERFIL_APS' }
+      : { employerNature: null, employerNatureSource: null };
 const plain = (v: unknown) => (v instanceof Date ? dayOfDate(v) : v ?? null);
 const diff = (keys: readonly string[], prev: object, next: object) => Object.fromEntries(keys.map((k) => [k, { prev: plain((prev as Record<string, unknown>)[k]), next: plain((next as Record<string, unknown>)[k]) }] as const).filter(([, v]) => JSON.stringify(v.prev) !== JSON.stringify(v.next)));
 
@@ -34,7 +41,7 @@ const diff = (keys: readonly string[], prev: object, next: object) => Object.fro
  */
 @Injectable()
 export class MedicalLeavesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly leaves: LeavesService) {}
 
   // ── Alcance por empresa ─────────────────────────────────────────────────
   /** Empresas permitidas (null = todas: administradores y usuarios sin restricción). */
@@ -97,6 +104,7 @@ export class MedicalLeavesService {
       include: {
         employee: { select: { firstName: true, lastName: true, rut: true } }, legalEntity: { select: { name: true } }, contract: { select: { contractNumber: true, startDate: true, endDate: true } },
         laborRegime: { select: { code: true, name: true } }, leaveType: true, healthInstitution: { select: { name: true, type: true } },
+        leave: { select: { id: true, status: true, startDate: true, endDate: true, days: true } },
         documents: { select: { id: true, documentType: true, originalName: true, mimeType: true, sizeBytes: true, status: true, replacedById: true, notes: true, uploadedBy: true, uploadedAt: true }, orderBy: { uploadedAt: 'asc' } },
       },
     });
@@ -124,7 +132,12 @@ export class MedicalLeavesService {
     if (legalEntityId && scope && !scope.includes(legalEntityId)) throw new ForbiddenException('No tiene acceso a las licencias de esta empresa');
     const contracts = await this.prisma.contract.findMany({
       where: { employeeId, ...(contractId ? { id: contractId } : {}), ...(legalEntityId ? { legalEntityId } : scope ? { legalEntityId: { in: scope } } : {}), startDate: { lte: start }, OR: [{ endDate: null }, { endDate: { gte: start } }] },
-      select: { id: true, contractNumber: true, startDate: true, endDate: true, legalEntityId: true, legalEntity: { select: { name: true } }, laborRegime: { select: { id: true, code: true, name: true, engineRegime: true } } },
+      select: {
+        id: true, contractNumber: true, startDate: true, endDate: true, legalEntityId: true, weeklyHours: true,
+        legalEntity: { select: { name: true, employerNature: true, apsAdministrativeEntityProfile: { select: { entityType: true } } } },
+        laborRegime: { select: { id: true, code: true, name: true, engineRegime: true } }, contractType: { select: { code: true, name: true } },
+        staffCategory: { select: { name: true } }, position: { select: { title: true } },
+      },
       orderBy: { startDate: 'desc' },
     });
     if (contractId && !contracts.length) throw new BadRequestException('El contrato no corresponde al colaborador, no pertenece a la empresa o no está vigente al inicio del reposo');
@@ -132,12 +145,28 @@ export class MedicalLeavesService {
     const contract = contracts.length === 1 ? contracts[0] : null;
     if (!contract) return { contract: null, contracts };
     const covering = { effectiveFrom: { lte: start }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: start } }] };
-    const [health, ccaf, accident] = await Promise.all([
+    const ymStart = start.getUTCFullYear() * 100 + start.getUTCMonth() + 1;
+    const [health, ccaf, accident, afp, results] = await Promise.all([
       this.prisma.healthAffiliation.findFirst({ where: { employeeId, status: { in: ['ACTIVE', 'FINISHED'] }, ...covering }, include: { healthInstitution: { select: { id: true, name: true, type: true } } }, orderBy: { effectiveFrom: 'desc' } }),
       this.prisma.legalEntitySocialAffiliation.findFirst({ where: { legalEntityId: contract.legalEntityId, kind: 'CCAF', ...covering }, include: { ccaf: { select: { tradeName: true, legalName: true } } } }),
       this.prisma.legalEntitySocialAffiliation.findFirst({ where: { legalEntityId: contract.legalEntityId, kind: 'LEY_16744', ...covering }, include: { mutuality: { select: { tradeName: true, legalName: true } } } }),
+      this.prisma.employeeAfp.findFirst({ where: { employeeId, status: { in: ['ACTIVE', 'FINISHED'] }, ...covering }, include: { afp: { select: { name: true } } }, orderBy: { effectiveFrom: 'desc' } }),
+      // Liquidaciones definitivas vigentes del colaborador en la empresa, anteriores al mes de inicio.
+      this.prisma.payrollResult.findMany({
+        where: { employeeId, isCurrent: true, status: 'FINAL', contract: { legalEntityId: contract.legalEntityId } },
+        select: { id: true, resultType: true, totalPensionable: true, totalHealthBase: true, totalTaxable: true, payrollPeriod: { select: { year: true, month: true } } },
+      }),
     ]);
-    return { contract, contracts, health, ccaf, accident };
+    const byPeriod = new Map<number, typeof results>();
+    for (const r of results) {
+      const ym = r.payrollPeriod.year * 100 + r.payrollPeriod.month;
+      if (ym < ymStart) byPeriod.set(ym, [...(byPeriod.get(ym) ?? []), r]);
+    }
+    const payslips = [...byPeriod.entries()].sort((x, y) => y[0] - x[0]).slice(0, 3).map(([ym, rs]) => ({
+      period: `${Math.floor(ym / 100)}-${String(ym % 100).padStart(2, '0')}`, results: rs.length, resultIds: rs.map((r) => r.id),
+      pensionable: rs.reduce((a, r) => a + Number(r.totalPensionable), 0), healthBase: rs.reduce((a, r) => a + Number(r.totalHealthBase), 0), taxable: rs.reduce((a, r) => a + Number(r.totalTaxable), 0),
+    }));
+    return { contract, contracts, health, ccaf, accident, afp, payslips };
   }
 
   /** Determinación con la instantánea de antecedentes y reglas utilizados (trazabilidad histórica). */
@@ -150,35 +179,44 @@ export class MedicalLeavesService {
     const inputs = {
       startDate: dayOfDate(start), leaveTypeCode: leaveTypeCode ?? null,
       contract: { id: c.id, contractNumber: c.contractNumber, ...span({ effectiveFrom: c.startDate, effectiveTo: c.endDate }) },
-      legalEntity: { id: c.legalEntityId, name: c.legalEntity.name },
+      legalEntity: { id: c.legalEntityId, name: c.legalEntity.name, ...employerNature(c.legalEntity) },
+      contractType: { code: c.contractType.code, name: c.contractType.name }, staffCategory: c.staffCategory.name,
       regime: { id: c.laborRegime.id, code: c.laborRegime.code, name: c.laborRegime.name, engineRegime: c.laborRegime.engineRegime ?? null },
       health: a.health ? { affiliationId: a.health.id, institutionId: a.health.healthInstitution.id, name: a.health.healthInstitution.name, type: a.health.healthInstitution.type, ...span(a.health) } : null,
       ccaf: a.ccaf ? { affiliationId: a.ccaf.id, status: a.ccaf.status, ccafId: a.ccaf.ccafId, name: a.ccaf.ccaf ? a.ccaf.ccaf.tradeName ?? a.ccaf.ccaf.legalName : null, ...span(a.ccaf) } : null,
       accident: a.accident ? { affiliationId: a.accident.id, status: a.accident.status, mutualityId: a.accident.mutualityId, name: a.accident.mutuality ? a.accident.mutuality.tradeName ?? a.accident.mutuality.legalName : null, ...span(a.accident) } : null,
     };
     const result = leaveTypeCode ? determinePayer({
-      leaveTypeCode, regime: inputs.regime,
+      leaveTypeCode, regime: inputs.regime, employerNature: inputs.legalEntity.employerNature,
       health: inputs.health ? { id: inputs.health.institutionId, name: inputs.health.name, type: inputs.health.type } : null,
       ccaf: inputs.ccaf ? { status: inputs.ccaf.status as 'AFILIADA' | 'SIN_AFILIACION', id: inputs.ccaf.ccafId, name: inputs.ccaf.name } : null,
       accident: inputs.accident ? { status: inputs.accident.status as 'MUTUAL' | 'ISL' | 'ADMINISTRACION_DELEGADA', id: inputs.accident.mutualityId, name: inputs.accident.name } : null,
     }) : null;
-    return { contract: c, contracts, snapshot: { ruleset: PAYER_RULESET, computedAt: new Date().toISOString(), inputs, result } };
+    // Ficha (no interviene en la determinación): antecedentes contractuales, previsionales y últimas tres liquidaciones definitivas.
+    const record = {
+      contract: { contractNumber: c.contractNumber, position: c.position.title, contractType: c.contractType.name, staffCategory: c.staffCategory.name, weeklyHours: c.weeklyHours, ...span({ effectiveFrom: c.startDate, effectiveTo: c.endDate }) },
+      pension: a.afp ? { afp: a.afp.afp.name, fundType: a.afp.fundType ?? null, ...span(a.afp) } : null,
+      health: inputs.health ? { name: inputs.health.name, type: inputs.health.type } : null,
+      payslips: a.payslips,
+    };
+    return { contract: c, contracts, snapshot: { ruleset: PAYER_RULESET, computedAt: new Date().toISOString(), inputs, result }, record };
   }
 
   /** Vista previa para el formulario: antecedentes recuperados y entidad determinada (solo lectura). */
   async preview(q: DeterminationQuery, user: AuthenticatedUser) {
     const start = new Date(`${q.startDate}T00:00:00Z`);
     const d = await this.determination(q.employeeId, start, q.leaveTypeCode, user, q.legalEntityId, q.contractId);
-    return { contracts: d.contracts, requiresContractChoice: !d.contract, ...(d.snapshot ? { inputs: d.snapshot.inputs, determination: d.snapshot.result } : {}) };
+    return { contracts: d.contracts, requiresContractChoice: !d.contract, ...(d.snapshot ? { inputs: d.snapshot.inputs, determination: d.snapshot.result, record: d.record } : {}) };
   }
 
-  private payerFields(snapshot: NonNullable<Awaited<ReturnType<MedicalLeavesService['determination']>>['snapshot']>) {
+  private payerFields(snapshot: NonNullable<Awaited<ReturnType<MedicalLeavesService['determination']>>['snapshot']>, record?: unknown) {
     const r = snapshot.result!;
     return {
       contractId: snapshot.inputs.contract.id, laborRegimeId: snapshot.inputs.regime.id, healthInstitutionId: snapshot.inputs.health?.institutionId ?? null,
       processingInstitutionType: r.processing?.type ?? null, processingInstitutionName: r.processing?.name ?? null, payerType: r.payer?.type ?? null, payerName: r.payer?.name ?? null,
       remunerationResponsible: r.remuneration?.type ?? null, payerStatus: r.status, payerRuleset: snapshot.ruleset, payerDetermination: snapshot as unknown as Prisma.InputJsonValue,
       payerResolvedBy: null, payerResolvedAt: null, payerResolutionReason: null,
+      ...(record ? { payrollSnapshot: record as Prisma.InputJsonValue } : {}),
     };
   }
 
@@ -225,7 +263,7 @@ export class MedicalLeavesService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const r = await tx.medicalLeave.create({
-          data: { ...this.fields(dto), ...this.payerFields(d.snapshot), legalEntityId: d.snapshot.inputs.legalEntity.id, employeeId: dto.employeeId, leaveNumber: dto.leaveNumber.trim(), leaveTypeCode: dto.leaveTypeCode, modality: dto.modality,
+          data: { ...this.fields(dto), ...this.payerFields(d.snapshot, d.record), legalEntityId: d.snapshot.inputs.legalEntity.id, employeeId: dto.employeeId, leaveNumber: dto.leaveNumber.trim(), leaveTypeCode: dto.leaveTypeCode, modality: dto.modality,
             issueDate: dto.issueDate, startDate: dto.startDate, endDate: dto.endDate, days, createdBy: user?.email ?? null, updatedBy: user?.email ?? null },
         });
         await this.audit(tx, r.id, 'CREATE', user, { next: Object.fromEntries(AUDITED.map((k) => [k, plain(r[k])])), determination: this.determinationSummary(d.snapshot) });
@@ -253,7 +291,7 @@ export class MedicalLeavesService {
       const d = await this.determination(cur.employeeId, next.startDate, next.leaveTypeCode, user, cur.legalEntityId, dto.contractId ?? (next.startDate.getTime() === cur.startDate.getTime() ? cur.contractId ?? undefined : undefined));
       if (!d.snapshot) throw new BadRequestException(`El colaborador tiene ${d.contracts.length} contratos vigentes al inicio del reposo: indique el contrato`);
       const prevInputs = (cur.payerDetermination as { inputs?: unknown } | null)?.inputs;
-      if (JSON.stringify(prevInputs) !== JSON.stringify(d.snapshot.inputs)) { payer = this.payerFields(d.snapshot); summary = this.determinationSummary(d.snapshot); }
+      if (JSON.stringify(prevInputs) !== JSON.stringify(d.snapshot.inputs)) { payer = this.payerFields(d.snapshot, d.record); summary = this.determinationSummary(d.snapshot); }
     }
     const merged = { ...next, ...payer, days } as typeof cur;
     const changes = Object.fromEntries(AUDITED.map((k) => [k, { prev: plain(cur[k]), next: plain(merged[k]) }]).filter(([, v]) => JSON.stringify((v as { prev: unknown }).prev) !== JSON.stringify((v as { next: unknown }).next)));
@@ -261,6 +299,7 @@ export class MedicalLeavesService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const r = await tx.medicalLeave.update({ where: { id }, data: { ...f, ...payer, days, updatedBy: user?.email ?? null } });
+        if (cur.leaveId && (changes.startDate || changes.endDate)) await this.syncLinkedLeave(tx, cur.leaveId, { startDate: r.startDate, endDate: r.endDate, days: r.days });
         await this.audit(tx, id, 'UPDATE', user, { reason: dto.reason, changes, ...(summary ? { determination: summary } : {}) });
         return r;
       });
@@ -280,7 +319,7 @@ export class MedicalLeavesService {
     if (!d.snapshot) throw new BadRequestException('El contrato registrado ya no está vigente al inicio del reposo');
     const prevInputs = (cur.payerDetermination as { inputs?: unknown } | null)?.inputs;
     if (JSON.stringify(prevInputs) === JSON.stringify(d.snapshot.inputs) && cur.payerStatus !== 'REQUIERE_RESOLUCION') return cur;
-    const payer = this.payerFields(d.snapshot);
+    const payer = this.payerFields(d.snapshot, d.record);
     const changes = diff(PAYER_AUDITED, cur, payer);
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.medicalLeave.update({ where: { id }, data: { ...payer, updatedBy: user?.email ?? null } });
@@ -333,7 +372,63 @@ export class MedicalLeavesService {
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.medicalLeave.update({ where: { id }, data: { adminStatus: 'ANULADA', annulledAt: new Date(), annulledBy: user?.email ?? null, annulReason: reason.trim(), updatedBy: user?.email ?? null } });
       await this.audit(tx, id, 'ANNUL', user, { reason: reason.trim(), prevStatus: cur.adminStatus });
+      if (cur.leaveId) {
+        await this.syncLinkedLeave(tx, cur.leaveId, { status: 'REJECTED' });
+        await this.audit(tx, id, 'LEAVE_RELEASE', user, { leaveId: cur.leaveId, status: 'REJECTED' });
+      }
       return r;
+    });
+  }
+
+  // ── Vinculación con Ausencias (Leave SICK_LEAVE → clase LIC) ───────────
+  private async syncLinkedLeave(tx: Tx, leaveId: string, data: Prisma.LeaveUpdateInput) {
+    const before = await tx.leave.findUniqueOrThrow({ where: { id: leaveId } });
+    const after = await tx.leave.update({ where: { id: leaveId }, data });
+    await this.leaves.emit(tx, after, 'UPDATE', before);
+    return after;
+  }
+
+  /**
+   * Incorpora una licencia AUTORIZADA a Ausencias para que el motor la lea por la clase LIC.
+   * Reutiliza una ausencia por licencia con las mismas fechas; si hay otra superpuesta, exige
+   * regularizarla (sin duplicar días). No recalcula liquidaciones ni modifica reglas de cálculo.
+   */
+  async linkLeave(id: string, user: AuthenticatedUser) {
+    const cur = await this.prisma.medicalLeave.findUnique({ where: { id } });
+    if (!cur) throw new NotFoundException('Licencia médica no encontrada');
+    await this.assertScope(user, cur.legalEntityId);
+    if (cur.annulledAt) throw new BadRequestException('Una licencia anulada no se incorpora a Ausencias');
+    if (cur.adminStatus !== 'AUTORIZADA') throw new BadRequestException('Solo una licencia AUTORIZADA se incorpora a Ausencias (clase LIC)');
+    const same = (l: { startDate: Date; endDate: Date }) => l.startDate.getTime() === cur.startDate.getTime() && l.endDate.getTime() === cur.endDate.getTime();
+    return this.prisma.$transaction(async (tx) => {
+      if (cur.leaveId) {
+        const l = await tx.leave.findUniqueOrThrow({ where: { id: cur.leaveId } });
+        if (same(l) && l.days === cur.days && l.status === 'APPROVED') return { mode: 'SIN_CAMBIOS', leaveId: l.id };
+        await this.syncLinkedLeave(tx, l.id, { startDate: cur.startDate, endDate: cur.endDate, days: cur.days, status: 'APPROVED' });
+        await this.audit(tx, id, 'LEAVE_LINK', user, { mode: 'ACTUALIZADA', leaveId: l.id });
+        return { mode: 'ACTUALIZADA', leaveId: l.id };
+      }
+      const overlapping = await tx.leave.findMany({
+        where: { employeeId: cur.employeeId, type: 'SICK_LEAVE', status: { not: 'REJECTED' }, startDate: { lte: cur.endDate }, endDate: { gte: cur.startDate } },
+        include: { medicalLeave: { select: { leaveNumber: true } } },
+      });
+      const reusable = overlapping.filter((l) => !l.medicalLeave && same(l));
+      if (overlapping.length > reusable.length || reusable.length > 1) {
+        throw new ConflictException(`El reposo se superpone con ausencia(s) por licencia: ${overlapping.map((l) => `${dayOfDate(l.startDate)} a ${dayOfDate(l.endDate)}${l.medicalLeave ? ` (licencia ${l.medicalLeave.leaveNumber})` : ''}`).join(', ')}. Regularícelas en Ausencias antes de incorporar esta licencia`);
+      }
+      let leave;
+      if (reusable.length) {
+        const before = reusable[0];
+        leave = await tx.leave.update({ where: { id: before.id }, data: { status: 'APPROVED', days: cur.days } });
+        await this.leaves.emit(tx, leave, 'UPDATE', before);
+      } else {
+        leave = await tx.leave.create({ data: { employeeId: cur.employeeId, type: 'SICK_LEAVE', status: 'APPROVED', startDate: cur.startDate, endDate: cur.endDate, days: cur.days, reason: `Licencia médica N° ${cur.leaveNumber}` } });
+        await this.leaves.emit(tx, leave, 'CREATE');
+      }
+      const mode = reusable.length ? 'EXISTENTE' : 'NUEVA';
+      await tx.medicalLeave.update({ where: { id }, data: { leaveId: leave.id, updatedBy: user?.email ?? null } });
+      await this.audit(tx, id, 'LEAVE_LINK', user, { mode, leaveId: leave.id, startDate: dayOfDate(cur.startDate), endDate: dayOfDate(cur.endDate), days: cur.days });
+      return { mode, leaveId: leave.id };
     });
   }
 

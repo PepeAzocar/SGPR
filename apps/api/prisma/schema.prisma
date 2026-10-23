@@ -40,6 +40,8 @@ model LegalEntity {
   legalRepresentativeName        String?                         @db.VarChar(200)
   legalRepresentativeRut         String?                         @db.VarChar(12)
   rut                            String?                         @db.VarChar(12)
+  /// LM-2b: SERVICIO_PUBLICO | MUNICIPALIDAD | CORPORACION_MUNICIPAL | SLEP | PARTICULAR_SUBVENCIONADO | PRIVADO | OTRO (NULL: no informada).
+  employerNature                 String?                         @db.VarChar(30)
   apsAdministrativeEntityProfile ApsAdministrativeEntityProfile?
   apsBaseSalaryScales            ApsBaseSalaryScale[]
   apsCareers                     ApsCareer[]
@@ -688,6 +690,7 @@ model Leave {
   updatedAt    DateTime             @updatedAt
   employee     Employee             @relation(fields: [employeeId], references: [id])
   reviewAudits RequestReviewAudit[]
+  medicalLeave MedicalLeave?
 }
 
 model RequestReviewAudit {
@@ -3670,6 +3673,10 @@ model MedicalLeave {
   payerResolvedBy            String?                @db.VarChar(150)
   payerResolvedAt            DateTime?
   payerResolutionReason      String?                @db.VarChar(500)
+  /// LM-2b: ausencia SICK_LEAVE vinculada (alimenta la clase LIC); a lo más una por licencia.
+  leaveId                    String?                @unique
+  /// LM-2b: ficha al registrar: antecedentes contractuales, previsionales y últimas tres liquidaciones.
+  payrollSnapshot            Json?
   adminStatus                String                 @default("REGISTRADA") @db.VarChar(24)
   financialStatus            String                 @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
   resolutionNumber           String?                @db.VarChar(60)
@@ -3690,6 +3697,7 @@ model MedicalLeave {
   laborRegime                LaborRegime?           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
   leaveType                  MedicalLeaveType       @relation(fields: [leaveTypeCode], references: [code], onDelete: Restrict)
   healthInstitution          HealthInstitution?     @relation(fields: [healthInstitutionId], references: [id], onDelete: Restrict)
+  leave                      Leave?                 @relation(fields: [leaveId], references: [id], onDelete: Restrict)
   documents                  MedicalLeaveDocument[]
   audits                     MedicalLeaveAudit[]
 
