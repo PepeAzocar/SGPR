@@ -27,6 +27,8 @@ export interface EngineState {
   notes: string[];
   /** PROC-001: aplicabilidad por contrato de los procedimientos con versión vigente. */
   applicability?: Map<string, ProcedureApplicability>;
+  /** PROC-002: regla aplicada por contrato (traza legible del procedimiento). */
+  rules?: Map<string, unknown[]>;
 }
 
 export interface AlgorithmRun {
@@ -71,6 +73,8 @@ export interface AlgorithmTrace {
   procedure?: ProcedureApplicability;
   /** PROC-002: definición configurable evaluada en paralelo y su comparación con el algoritmo legal. */
   definition?: DefinitionEvaluation;
+  /** PROC-002: regla aplicada por contrato (rama, antecedentes, tasas y montos). */
+  rules?: unknown[];
 }
 
 export class AlgorithmRegistryError extends Error {}

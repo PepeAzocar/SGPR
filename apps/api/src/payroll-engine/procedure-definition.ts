@@ -45,12 +45,15 @@ export const DEFINITION_TEMPLATES: Record<string, ProcedureDefinition> = {
   'CT-06': {
     operations: [
       { code: 'TIPO', label: 'Tipo de contrato con regla de cotización', output: 'VARIABLE', expression: "IF(TIPO_CONTRATO(FIN_PERIODO) = 'INDEFINIDO', 1, IF(TIPO_CONTRATO(FIN_PERIODO) = 'PLAZO_FIJO' OR TIPO_CONTRATO(FIN_PERIODO) = 'POR_OBRA_O_FAENA', 2, 0))" },
-      { code: 'TASA_TRABAJADOR', label: 'Tasa del trabajador (Ley 19.728)', output: 'VARIABLE', condition: 'TIPO > 0',
-        expression: "IF(TIPO = 1, IF(ANTIGUEDAD_ANOS(FIN_PERIODO) >= 11, PARAM('AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT'), PARAM('AFC_TRABAJADOR_INDEFINIDO_PCT')), PARAM('AFC_TRABAJADOR_PLAZO_FIJO_PCT'))" },
-      { code: 'TASA_EMPLEADOR', label: 'Tasa del empleador (Ley 19.728)', output: 'VARIABLE', condition: 'TIPO > 0',
-        expression: "IF(TIPO = 1, IF(ANTIGUEDAD_ANOS(FIN_PERIODO) >= 11, PARAM('AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT'), PARAM('AFC_EMPLEADOR_INDEFINIDO_PCT')), PARAM('AFC_EMPLEADOR_PLAZO_FIJO_PCT'))" },
-      { code: 'AFC', label: 'Seguro de cesantía (trabajador)', output: 'LINE', conceptCode: 'AFC', emit: 'IF_POSITIVE', rounding: 'PESO', condition: 'TIPO > 0', expression: 'BASE_AFC * TASA_TRABAJADOR / 100' },
-      { code: 'AFC_EMPLEADOR', label: 'Seguro de cesantía (empleador)', output: 'LINE', conceptCode: 'AFC_EMPLEADOR', employerCost: true, emit: 'ALWAYS', rounding: 'PESO', condition: 'TIPO > 0', expression: 'BASE_AFC * TASA_EMPLEADOR / 100' },
+      { code: 'ANOS_RELACION', label: 'Años de la relación laboral (límite de 11 años por relación)', output: 'VARIABLE', expression: 'ANTIGUEDAD_RELACION_ANOS(FIN_PERIODO)' },
+      { code: 'VERIFICABLE', label: 'La continuidad no acreditada no cambia la regla', output: 'VARIABLE',
+        expression: "IF(TIPO = 1 AND CONTINUIDAD_RELACION(FIN_PERIODO) = 'NO_ACREDITADA' AND (ANOS_RELACION >= 11) <> (ANTIGUEDAD_ANOS(FIN_PERIODO) >= 11), 0, 1)" },
+      { code: 'TASA_TRABAJADOR', label: 'Tasa del trabajador (Ley 19.728)', output: 'VARIABLE', condition: 'TIPO > 0 AND VERIFICABLE = 1',
+        expression: "IF(TIPO = 1, IF(ANOS_RELACION >= 11, PARAM('AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT'), PARAM('AFC_TRABAJADOR_INDEFINIDO_PCT')), PARAM('AFC_TRABAJADOR_PLAZO_FIJO_PCT'))" },
+      { code: 'TASA_EMPLEADOR', label: 'Tasa del empleador (Ley 19.728)', output: 'VARIABLE', condition: 'TIPO > 0 AND VERIFICABLE = 1',
+        expression: "IF(TIPO = 1, IF(ANOS_RELACION >= 11, PARAM('AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT'), PARAM('AFC_EMPLEADOR_INDEFINIDO_PCT')), PARAM('AFC_EMPLEADOR_PLAZO_FIJO_PCT'))" },
+      { code: 'AFC', label: 'Seguro de cesantía (trabajador)', output: 'LINE', conceptCode: 'AFC', emit: 'IF_POSITIVE', rounding: 'PESO', condition: 'TIPO > 0 AND VERIFICABLE = 1', expression: 'BASE_AFC * TASA_TRABAJADOR / 100' },
+      { code: 'AFC_EMPLEADOR', label: 'Seguro de cesantía (empleador)', output: 'LINE', conceptCode: 'AFC_EMPLEADOR', employerCost: true, emit: 'ALWAYS', rounding: 'PESO', condition: 'TIPO > 0 AND VERIFICABLE = 1', expression: 'BASE_AFC * TASA_EMPLEADOR / 100' },
     ],
   },
 };

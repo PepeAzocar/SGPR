@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { bienniumPlan } from '../bienniums/biennium-policy.js';
+import { employmentRelationship, type RelationshipContract } from './employment-relationship.js';
 import {
   canonicalNumber,
   clampToContract,
@@ -111,6 +112,33 @@ export class PayrollDataSourcesService {
         })),
         departments,
       ));
+    }
+    // PROC-002: relación laboral de cada contrato (inicio y continuidad acreditada) para el
+    // límite del Seguro de cesantía, desde los contratos del trabajador y sus motivos y términos.
+    const employeeIds = [...new Set(contracts.map((c) => c.employeeId))];
+    const siblings = await db.contract.findMany({
+      where: { employeeId: { in: employeeIds } },
+      select: { id: true, employeeId: true, legalEntityId: true, startDate: true, endDate: true, eventReason: { select: { code: true, eventType: { select: { code: true } } } } },
+    });
+    const terminations = await db.employeeEvent.findMany({
+      where: { contractId: { in: siblings.map((x) => x.id) }, status: 'APPLIED', eventType: { code: 'TERMINATION' } },
+      select: { contractId: true, effectiveDate: true, eventReason: { select: { code: true } } }, orderBy: { effectiveDate: 'desc' },
+    });
+    const rel = (x: (typeof siblings)[number]): RelationshipContract => ({
+      id: x.id, legalEntityId: x.legalEntityId, start: dayOf(x.startDate), end: x.endDate ? dayOf(x.endDate) : null,
+      eventType: x.eventReason?.eventType.code ?? null, eventReason: x.eventReason?.code ?? null,
+      terminationReason: terminations.find((t) => t.contractId === x.id)?.eventReason?.code ?? null,
+    });
+    for (const c of contracts) {
+      const all = siblings.filter((x) => x.employeeId === c.employeeId).map(rel);
+      const r = employmentRelationship(all.find((x) => x.id === c.id)!, all);
+      const subject = { employeeId: c.employeeId, contractId: c.id, legalEntityId: null, instanceKey: null };
+      const p = prov('CONTRACT', 'Contract', c.id);
+      const to = c.endDate ? dayOf(c.endDate) : null;
+      out.get(c.id)!.push(
+        ...rowSegment('CTR.INICIO_RELACION', subject, dayOf(c.startDate), to, { kind: 'date', value: r.start }, p),
+        ...rowSegment('CTR.CONTINUIDAD', subject, dayOf(c.startDate), to, { kind: 'text', value: r.continuity }, p),
+      );
     }
     return out;
   }

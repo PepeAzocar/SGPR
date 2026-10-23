@@ -64,7 +64,7 @@ export class PayrollEngineService implements EmployeeCalculator {
       if (ctx.simulation) return this.simulateConceptsOnly(ctx, regime);
       return { kind: 'NOT_CALCULATED', code: NOT_CALCULATED_REGIME, message: `El régimen ${regime ?? ctx.laborRegime.code} no tiene cálculo implementado` };
     }
-    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map() };
+    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map(), rules: new Map() };
     const params = new EngineParameters(this.legal);
     const executed: AlgorithmTrace[] = [];
     try {
@@ -92,6 +92,7 @@ export class PayrollEngineService implements EmployeeCalculator {
           linesAdded: state.lines.slice(before).map((l) => l.conceptCode), parameters: used,
           ...(procedure ? { procedure } : {}),
           ...(definition ? { definition } : {}),
+          ...(state.rules?.has(a.code) ? { rules: state.rules.get(a.code) } : {}),
         });
       }
     } catch (err) {
@@ -143,7 +144,7 @@ export class PayrollEngineService implements EmployeeCalculator {
    * puede autorizarse para pago).
    */
   private async simulateConceptsOnly(ctx: CalcContext, regime: PayrollEngineRegime | null): Promise<Outcome> {
-    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map() };
+    const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map(), rules: new Map() };
     const params = new EngineParameters(this.legal);
     prepareStandalone(ctx, state);
     const procedures = [];

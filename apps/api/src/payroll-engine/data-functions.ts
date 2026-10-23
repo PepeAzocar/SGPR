@@ -86,6 +86,8 @@ export const DATA_FUNCTIONS: DataFunctionDef[] = [
   { code: 'FACTOR_BIENIOS', description: 'Factor de bienios del régimen jurídico para los bienios reconocidos a la fecha (tabla de factores vigente)', dataClass: 'BIE, CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Régimen y tramo de bienios vigentes a la fecha; versión ACTIVA de la tabla de factores que cubre la fecha', validations: 'Requiere contrato vigente, bienios integrados y tabla de factores activa para el régimen (posición máxima 15)', missing: NV_MISSING },
   { code: 'TIPO_CONTRATO', description: 'Código del tipo de contrato del contrato evaluado a la fecha (p. ej. INDEFINIDO, PLAZO_FIJO)', dataClass: 'CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'CODIGO', temporal: 'Tipo de contrato vigente a la fecha', validations: 'Requiere un contrato vigente con tipo integrado', missing: NV_MISSING },
   { code: 'ANTIGUEDAD_ANOS', description: 'Años completos desde el inicio del contrato evaluado hasta la fecha', dataClass: 'CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Desde CTR.FECHA_INICIO hasta la fecha (años cumplidos)', validations: 'Requiere un contrato vigente con fecha de inicio', missing: NV_MISSING },
+  { code: 'ANTIGUEDAD_RELACION_ANOS', description: 'Años completos de la relación laboral del contrato evaluado (CTR.INICIO_RELACION; sin integrar, desde el inicio del contrato)', dataClass: 'CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Desde el inicio de la relación laboral hasta la fecha', validations: 'Requiere un contrato vigente; no es antigüedad reconocida ni cotizaciones enteradas', missing: NV_MISSING },
+  { code: 'CONTINUIDAD_RELACION', description: 'Continuidad de la relación laboral del contrato evaluado: NUEVA, CONTINUA, NO_ACREDITADA o NO_INTEGRADA', dataClass: 'CTR', params: [{ name: 'fecha', type: 'FECHA' }], result: 'CODIGO', temporal: 'Antecedente del contrato vigente a la fecha', validations: 'Requiere un contrato vigente', missing: 'Sin antecedente integrado: NO_INTEGRADA' },
   { code: 'CARGAS_RECONOCIDAS', description: 'Cargas familiares reconocidas a la fecha', dataClass: 'AFA', params: [{ name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Reconocimiento vigente a la fecha', validations: 'Fecha AAAA-MM-DD', missing: NV_MISSING },
   { code: 'HORAS_CAPACITACION', description: 'Horas de capacitación registradas en el período', dataClass: 'CAP', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Cursos cuya vigencia intersecta el período', validations: 'Período AAAA-MM', missing: NV_MISSING },
   { code: 'CURSO_APROBADO', description: 'Indica si el curso fue aprobado en el período', dataClass: 'CAP', params: [{ name: 'codigo', type: 'CODIGO' }, { name: 'periodo', type: 'PERIODO' }], result: 'BOOLEANO', temporal: 'Registro del curso cuya vigencia intersecta el período', validations: 'Código del curso', missing: NV_MISSING },
@@ -301,6 +303,22 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
       const start = byContract('CTR.FECHA_INICIO', cid)[0];
       if (!start) throw nv('ANTIGUEDAD_ANOS', 'sin fecha de inicio integrada para el contrato');
       return completedYears(String(start.value), day);
+    }),
+    ANTIGUEDAD_RELACION_ANOS: wrap('ANTIGUEDAD_RELACION_ANOS', ([d], used) => {
+      const day = asDay(d, 'ANTIGUEDAD_RELACION_ANOS');
+      const cid = contractAt(day, 'ANTIGUEDAD_RELACION_ANOS', used);
+      const rel = byContract('CTR.INICIO_RELACION', cid).find((x) => covers(x, day));
+      const start = rel ?? byContract('CTR.FECHA_INICIO', cid)[0];
+      if (!start) throw nv('ANTIGUEDAD_RELACION_ANOS', 'sin fecha de inicio integrada para el contrato');
+      if (rel) used.push(rel);
+      return completedYears(String(start.value), day);
+    }),
+    CONTINUIDAD_RELACION: wrap('CONTINUIDAD_RELACION', ([d], used) => {
+      const day = asDay(d, 'CONTINUIDAD_RELACION');
+      const cid = contractAt(day, 'CONTINUIDAD_RELACION', used);
+      const r = byContract('CTR.CONTINUIDAD', cid).find((x) => covers(x, day));
+      if (r) used.push(r);
+      return r ? String(r.value) : 'NO_INTEGRADA';
     }),
     CARGAS_RECONOCIDAS: wrap('CARGAS_RECONOCIDAS', ([d], used) => {
       const day = asDay(d, 'CARGAS_RECONOCIDAS');

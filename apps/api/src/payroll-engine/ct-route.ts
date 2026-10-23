@@ -221,25 +221,54 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
 
   const ct06: PayrollAlgorithm = {
     code: 'CT-06', version: 1, regimes: CT, dependsOn: ['CT-03'],
-    description: 'Seguro de cesantía (Ley 19.728) por contrato: tasa según tipo de contrato y antigüedad (11 años), trabajador y empleador',
+    description: 'Seguro de cesantía (Ley 19.728) por contrato: tasa según tipo de contrato y años de la relación laboral (límite de 11 años por relación), trabajador y empleador',
     async run({ ctx, state, params }) {
       let worker = ZERO();
+      // PROC-002: regla aplicada por contrato. El saldo y los giros de la Cuenta Individual no
+      // condicionan la obligación de cotizar: no son antecedentes del procedimiento.
+      const rules: Array<Record<string, unknown>> = [];
+      state.rules?.set('CT-06', rules);
+      const optional = async (code: string) => { try { return await params.number(code, ctx.period.end); } catch { return null; } };
       for (const c of state.contracts) {
         // PROC-001: un contrato excluido por la versión vigente del procedimiento no cotiza.
         const gate = state.applicability?.get('CT-06')?.contracts.find((x) => x.contractId === c.contractId);
-        if (gate && !gate.applicable) { state.notes.push(`Seguro de cesantía no aplica al contrato ${c.contractId}: ${gate.reason ?? 'excluido'}`); continue; }
+        if (gate && !gate.applicable) { state.notes.push(`Seguro de cesantía no aplica al contrato ${c.contractId}: ${gate.reason ?? 'excluido'}`); rules.push({ contractId: c.contractId, branch: 'EXCLUIDO', reason: gate.reason, applicability: { versionId: state.applicability?.get('CT-06')?.versionId, applicable: false } }); continue; }
         const base = state.values.get(`AFC_BASE:${c.contractId}`)!;
         const type = state.info.get(`TIPO:${c.contractId}`);
-        const start = (ctx.contracts.find((x) => x.contractId === c.contractId)!.values['CTR.FECHA_INICIO']?.value.value as string | undefined) ?? c.from;
-        let w: string, e: string;
+        const values = ctx.contracts.find((x) => x.contractId === c.contractId)!.values;
+        const start = (values['CTR.FECHA_INICIO']?.value.value as string | undefined) ?? c.from;
+        // Límite de 11 años por RELACIÓN laboral (no por contrato ni por antigüedad reconocida).
+        const relStart = values['CTR.INICIO_RELACION']?.value.value as string | undefined;
+        const continuity = (values['CTR.CONTINUIDAD']?.value.value as string | undefined) ?? null;
+        const from = relStart ?? start;
+        const years = completedYears(from, ctx.period.end);
+        const rule: Record<string, unknown> = {
+          contractId: c.contractId, contractType: type || null, contractStart: start, relationshipStart: from,
+          relationshipSource: relStart ? 'CTR.INICIO_RELACION' : 'CTR.FECHA_INICIO (inicio de relación no integrado)', continuity, yearsInRelationship: years,
+          note: 'El saldo y los giros de la Cuenta Individual de Cesantía no condicionan la cotización',
+        };
+        rules.push(rule);
+        if (gate) rule.applicability = { versionId: state.applicability?.get('CT-06')?.versionId, applicable: true };
+        let w: string, e: string, fcs: string | null = null;
         if (type === 'INDEFINIDO') {
-          const eleven = completedYears(start, ctx.period.end) >= 11;
+          // Continuidad no acreditada: si cambia la rama del límite, no se supone.
+          if (continuity === 'NO_ACREDITADA' && (completedYears(start, ctx.period.end) >= 11) !== (years >= 11)) {
+            rule.branch = 'NO VERIFICABLE';
+            params.block(`Seguro de cesantía: continuidad de la relación laboral no acreditada para el contrato ${c.contractId} (el límite de 11 años depende de ella); registre el motivo del contrato`);
+            continue;
+          }
+          const eleven = years >= 11;
           w = eleven ? 'AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT' : 'AFC_TRABAJADOR_INDEFINIDO_PCT';
           e = eleven ? 'AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT' : 'AFC_EMPLEADOR_INDEFINIDO_PCT';
+          fcs = eleven ? null : 'AFC_EMPLEADOR_INDEFINIDO_FCS_PCT';
+          rule.branch = eleven ? 'INDEFINIDO — 11 o más años en la relación laboral' : 'INDEFINIDO — menos de 11 años en la relación laboral';
         } else if (type === 'PLAZO_FIJO' || type === 'POR_OBRA_O_FAENA') {
           w = 'AFC_TRABAJADOR_PLAZO_FIJO_PCT';
           e = 'AFC_EMPLEADOR_PLAZO_FIJO_PCT';
+          fcs = 'AFC_EMPLEADOR_PLAZO_FIJO_FCS_PCT';
+          rule.branch = `${type} — plazo, obra o faena`;
         } else {
+          rule.branch = 'SIN REGLA';
           params.block(`Seguro de cesantía: el tipo de contrato ${type || '(sin tipo)'} no tiene regla de cotización`);
           continue;
         }
@@ -248,6 +277,14 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           params.required(e, ctx.period.end, 'Seguro de cesantía (empleador)'),
         ]);
         const wa = wr ? pct(base, wr) : ZERO();
+        Object.assign(rule, { base: base.toFixed(0), workerParameter: w, employerParameter: e, workerRate: wr?.toString() ?? null, employerRate: er?.toString() ?? null, worker: wa.toFixed(0), employer: er ? pct(base, er).toFixed(0) : null });
+        // Destino del aporte del empleador: Cuenta Individual y Fondo de Cesantía Solidario (informativo).
+        if (er) {
+          const fr = rule.branch === 'INDEFINIDO — 11 o más años en la relación laboral' ? er : fcs ? await optional(fcs) : null;
+          rule.employerDestination = fr && fr.lessThanOrEqualTo(er)
+            ? { fondoSolidarioRate: fr.toString(), cuentaIndividualRate: er.minus(fr).toString(), fondoSolidario: pct(base, fr).toFixed(0), cuentaIndividual: pct(base, er).minus(pct(base, fr)).toFixed(0), parameter: rule.branch === 'INDEFINIDO — 11 o más años en la relación laboral' ? e : fcs }
+            : { detail: `Sin desglose: falta el parámetro aprobado ${fcs} (el total del empleador no cambia)` };
+        }
         const cv = ctx.contracts.find((x) => x.contractId === c.contractId)!.values;
         const tr = { dataItemCode: 'CTR.CALIDAD', dataRecordIds: rec(cv, 'CTR.CALIDAD', 'CTR.FECHA_INICIO'), base };
         if (wa.greaterThan(0)) state.lines.push(legal('AFC', wa, c.contractId, { ...tr, rate: wr, formula: `base AFC × tasa trabajador (${type})` }));
