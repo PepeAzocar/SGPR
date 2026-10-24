@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
+import { ENGINE_CONFIGURABLE_CODES, SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePayrollConceptDto } from './dto/create-payroll-concept.dto.js';
 import { UpdatePayrollConceptDto } from './dto/update-payroll-concept.dto.js';
@@ -60,6 +60,8 @@ export class PayrollConceptsService {
     await this.assertCoherent({ ...current, ...dto } as Partial<CreatePayrollConceptDto>);
     if (dto.periodicity !== undefined) this.assertPeriodicity(dto.type ?? current.type, dto.category ?? current.category, dto.periodicity);
     const { laborRegimeIds, effectiveFrom, effectiveTo, ...data } = dto;
+    // LM-7: cambiar el tratamiento previsional o tributario anula su validación documentada.
+    const treatmentChanged = (['pensionTaxable', 'healthTaxable', 'afcTaxable', 'incomeTaxable', 'category'] as const).some((k) => dto[k] !== undefined && dto[k] !== current[k]);
     return this.prisma.$transaction(async (tx) => {
       if (laborRegimeIds) {
         await tx.payrollConceptLaborRegime.deleteMany({ where: { conceptId: id } });
@@ -68,6 +70,7 @@ export class PayrollConceptsService {
         where: { id },
         data: {
           ...data,
+          ...(treatmentChanged ? { treatmentValidatedAt: null, treatmentValidatedBy: null, treatmentValidationRef: null } : {}),
           updatedBy: actingUserEmail,
           ...(effectiveFrom !== undefined ? { effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : null } : {}),
           ...(effectiveTo !== undefined ? { effectiveTo: effectiveTo ? new Date(effectiveTo) : null } : {}),
@@ -76,6 +79,17 @@ export class PayrollConceptsService {
         include,
       });
     });
+  }
+
+  /**
+   * LM-7: validación documentada del tratamiento previsional y tributario de un concepto configurable que
+   * genera el motor (sin ella el motor no lo aplica automáticamente y la liquidación queda bloqueada).
+   */
+  async validateTreatment(id: string, reference: string, actingUserEmail: string) {
+    const current = await this.findOne(id);
+    if (!(ENGINE_CONFIGURABLE_CODES as readonly string[]).includes(current.code)) throw new BadRequestException(`${current.code} no es un concepto configurable del motor: su tratamiento lo define la norma o el mantenedor`);
+    if (!reference?.trim() || reference.trim().length < 5) throw new BadRequestException('Indique el respaldo de la validación (dictamen, oficio o informe; mínimo 5 caracteres)');
+    return this.prisma.payrollConcept.update({ where: { id }, data: { treatmentValidatedAt: new Date(), treatmentValidatedBy: actingUserEmail, treatmentValidationRef: reference.trim().slice(0, 300), updatedBy: actingUserEmail }, include });
   }
 
   async remove(id: string) {

@@ -95,7 +95,11 @@ interface Economics { financialStatus: string; remunerationResponsible: string |
   payroll: { resultId: string; period: string; sueldoBase: number; sueldoPactado: number | null; fullMonthPaid: boolean; registered: (string | null)[] }[];
   balances: { projected: number | null; projectedRecoverable: number; recognized: number | null; recovered: number; pending: number; difference: number | null; recoverable: boolean; target: number;
     reimbursementRight: { kind: string | null; basis: string | null } | null; referentialSubsidy: number; rejected: number; recoveries: number; advancedByPayroll: number;
-    contributions: { carencia: Nature; tope: Nature; other: Nature; totalProjected: number; totalPaid: number; total: number } } }
+    gap: Gap | null;
+    contributions: { carencia: Nature; tope: Nature; other: Nature; totalProjected: number; totalAccrued?: number; totalPaid: number; total: number; pendingPayment?: { carencia: number; tope: number; other: number; total: number } } } }
+/** LM-7: brecha remuneracional de la licencia (por días subsidiados). */
+interface Gap { determinable: boolean; habitualDaily: number | null; appliedDaily: number | null; subsidizedDays: number; habitualAmount: number | null; subsidy: number; capGap: number; otherGap: number | null; totalGap: number | null;
+  coverage: { kind: string; base: string | null; pct: number | null; basis: string | null }; coveredCap: number; coveredOther: number; covered: number; complementDaily: number; maintainedBySalary: number }
 const CATEGORIES: Record<string, string> = { CARENCIA: 'Aporte por carencia', DIFERENCIA_TOPE: 'Aporte por diferencia de tope legal', OTRO: 'Otro complemento empresarial' };
 const ENTRY_TYPES: Record<string, string> = { RECONOCIMIENTO: 'Reconocimiento de la entidad', RECHAZO: 'Rechazo', AJUSTE: 'Ajuste (±)', RECUPERACION: 'Recuperación (ingreso)', REGULARIZACION: 'Regularización (±)', COSTO_EMPLEADOR: 'Aporte empresarial efectivo (pagado)' };
 const money = (v: string | number | null | undefined) => (v === null || v === undefined ? '—' : clp(Number(v)));
@@ -131,6 +135,20 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
         <dt>Efectivamente recuperado</dt><dd>{money(b.recovered)} · {b.recoveries} pago(s){b.rejected > 0 && <> · rechazado {money(b.rejected)}</>}</dd>
         <dt>Saldo pendiente de recuperación</dt><dd><strong>{money(b.pending)}</strong>{b.pending > 0 && ' (pendiente de cobro, no constituye pérdida)'}</dd>
       </dl>
+      {b.gap && (<>
+        <h4>Brecha remuneracional (días subsidiados)</h4>
+        {b.gap.determinable ? (
+          <dl className="detail-grid">
+            <dt>Remuneración habitual neta comparable</dt><dd>{money(b.gap.habitualAmount)} ({money(b.gap.habitualDaily)} diarios × {b.gap.subsidizedDays} días)</dd>
+            <dt>Subsidio institucional estimado</dt><dd>{money(b.gap.subsidy)}</dd>
+            <dt>Diferencia atribuible al tope imponible</dt><dd>{money(b.gap.capGap)}</dd>
+            <dt>Otras diferencias de base</dt><dd>{money(b.gap.otherGap)}</dd>
+            <dt>Brecha económica total</dt><dd><strong>{money(b.gap.totalGap)}</strong></dd>
+            <dt>Cobertura</dt><dd>{b.gap.coverage.kind === 'OBLIGACION' ? `Obligación (${b.gap.coverage.basis}): ${b.gap.coverage.pct} % de la ${b.gap.coverage.base === 'TOTAL' ? 'brecha total' : 'diferencia por tope'} → ${money(b.gap.covered)}` : b.gap.coverage.kind === 'CONTINUIDAD' ? `Mantención de remuneraciones (${b.gap.coverage.basis}): ${money(b.gap.maintainedBySalary)} cubiertos por la remuneración, sin complemento adicional` : 'Sin obligación de complementar: brecha referencial (no es aporte)'}</dd>
+            {b.gap.covered > 0 && <><dt>Complemento: devengado / pagado / pendiente de pago</dt><dd>{money((b.contributions.tope.accrued ?? 0) + (b.contributions.other.accrued ?? 0))} / {money(b.contributions.tope.paid + b.contributions.other.paid)} / <strong>{money((b.contributions.pendingPayment?.tope ?? 0) + (b.contributions.pendingPayment?.other ?? 0))}</strong></dd></>}
+          </dl>
+        ) : <p><small>No determinable: requiere los meses de la base con liquidaciones definitivas (o la valorización de la licencia inicial de la serie).</small></p>}
+      </>)}
       <h4>Aporte empresarial</h4>
       <table className="table">
         <thead><tr><th>Naturaleza</th><th>Valor referencial</th><th>Potencial condicionado (con obligación)</th><th>Devengado (Nómina / comprobante)</th><th>Pagado (cierre / comprobante)</th><th>Obligación</th></tr></thead>
@@ -238,6 +256,8 @@ const POLICY_FIELDS: FieldConfig[] = [
   { key: 'benefit', label: 'Beneficio', type: 'select', required: true, staticOptions: Object.entries(BENEFITS).map(([value, label]) => ({ value, label })) },
   { key: 'payerType', label: 'Tipo de entidad pagadora (opcional)', type: 'select', staticOptions: ['CCAF', 'ISAPRE', 'FONASA', 'COMPIN', 'MUTUAL', 'ISL', 'OTRA'].map((v) => ({ value: v, label: v })) },
   { key: 'payerName', label: 'Entidad pagadora específica (opcional)', type: 'text', maxLength: 200 },
+  { key: 'coverageBase', label: 'Complemento: base cubierta (solo complemento)', type: 'select', staticOptions: [{ value: 'TOPE', label: 'Diferencia por tope imponible' }, { value: 'TOTAL', label: 'Brecha total' }] },
+  { key: 'coveragePct', label: 'Complemento: porcentaje cubierto (vacío = 100 %)', type: 'number' },
   { key: 'mode', label: 'Modalidad', type: 'select', required: true, staticOptions: [{ value: 'PAGA', label: 'La empresa paga' }, { value: 'NO_PAGA', label: 'La empresa no paga' }] },
   { key: 'basisType', label: 'Tipo de fundamento', type: 'select', required: true, staticOptions: [{ value: 'CONTRATO', label: 'Contrato individual' }, { value: 'CONVENIO_COLECTIVO', label: 'Convenio o contrato colectivo' }, { value: 'REGLAMENTO_INTERNO', label: 'Reglamento interno' }, { value: 'POLITICA', label: 'Política de la empresa' }] },
   { key: 'reference', label: 'Referencia (cláusula, instrumento, fecha)', type: 'text', required: true, maxLength: 200 },
@@ -250,7 +270,9 @@ const GROUPS: Record<string, string> = { legalEntity: 'Empresa', employee: 'Cola
 type ReportRow = { key: string; label: string; leaves?: number; projectedRecoverable?: number; recognized?: number; recovered?: number; pending?: number; carenciaProjected?: number; carenciaPaid?: number; topeProjected?: number; topePaid?: number; otherPaid?: number; totalContribution?: number; projected?: number | null; paid?: number | null };
 
 type Indicators = {
-  A_aportesEmpresariales: { potencial: number; valorReferencialCarencia: number; potencialCondicionado: number; devengado: number; pagado: number };
+  A_aportesEmpresariales: { potencial: number; valorReferencialCarencia: number; potencialCondicionado: number; devengado: number; pagado: number; pendientePago?: number;
+    carencia?: { devengado: number; pagado: number; pendientePago: number }; complementoTope?: { devengado: number; pagado: number; pendientePago: number }; otrosComplementos?: { devengado: number; pagado: number; pendientePago: number };
+    brechaReferencial?: { total: number; porTope: number; otrasDiferencias: number; cubiertaPorObligacion: number; cubiertaPorRemuneracion: number } };
   B_recuperableProyectado: { licenciasConDerecho: number; recuperableProyectado: number; subsidioReferencialSinDerecho: number; anticipadoPorNomina: number };
   C_recuperacionesEfectivas: { reconocido: number; recuperado: number; pagos: number; rechazado: number; pendiente: number; estadoCobranza: Record<string, number> };
 };
@@ -279,7 +301,9 @@ function EconomicReport({ entities }: { entities: LegalEntity[] }) {
       </div>
       {data?.indicators && (() => { const { A_aportesEmpresariales: A, B_recuperableProyectado: B, C_recuperacionesEfectivas: C } = data.indicators; return (
         <div className="detail-grid">
-          <dt>A · Aportes empresariales</dt><dd>devengado {money(A.devengado)} · pagado {money(A.pagado)} · potencial condicionado a obligación {money(A.potencialCondicionado)} <small>(valor referencial de la carencia {money(A.valorReferencialCarencia)}: informativo, no es gasto)</small></dd>
+          <dt>A · Aportes empresariales</dt><dd>devengado {money(A.devengado)} · pagado {money(A.pagado)} · <strong>pendiente de pago {money(A.pendientePago ?? 0)}</strong> · potencial condicionado a obligación {money(A.potencialCondicionado)} <small>(valor referencial de la carencia {money(A.valorReferencialCarencia)}: informativo, no es gasto)</small>
+            {A.carencia && A.complementoTope && A.otrosComplementos && <><br /><small>Carencia empresarial {money(A.carencia.devengado)} / {money(A.carencia.pagado)} / {money(A.carencia.pendientePago)} · complementos por tope {money(A.complementoTope.devengado)} / {money(A.complementoTope.pagado)} / {money(A.complementoTope.pendientePago)} · otros complementos {money(A.otrosComplementos.devengado)} / {money(A.otrosComplementos.pagado)} / {money(A.otrosComplementos.pendientePago)} (devengado / pagado / pendiente)</small></>}
+            {A.brechaReferencial && <><br /><small>Brecha remuneracional referencial {money(A.brechaReferencial.total)} (tope {money(A.brechaReferencial.porTope)}, otras {money(A.brechaReferencial.otrasDiferencias)}); cubierta por obligación {money(A.brechaReferencial.cubiertaPorObligacion)}; por mantención de remuneraciones {money(A.brechaReferencial.cubiertaPorRemuneracion)}</small></>}</dd>
           <dt>B · Recuperable proyectado</dt><dd>{money(B.recuperableProyectado)} ({B.licenciasConDerecho} licencia(s) con derecho) · referencial sin derecho {money(B.subsidioReferencialSinDerecho)} · anticipado en Nómina {money(B.anticipadoPorNomina)}</dd>
           <dt>C · Recuperaciones efectivas</dt><dd>reconocido {money(C.reconocido)} · recuperado {money(C.recuperado)} en {C.pagos} pago(s) · rechazado {money(C.rechazado)} · pendiente {money(C.pendiente)} · {Object.entries(C.estadoCobranza).map(([k, n]) => `${FIN_STATUS[k] ?? k}: ${n}`).join(' · ')}</dd>
         </div>); })()}

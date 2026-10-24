@@ -117,6 +117,9 @@ export class EmployerPolicyDto {
   /** LM-5A: alcance por entidad pagadora (vacío = cualquiera). */
   @IsOptional() @IsIn(PAYER_TYPES) payerType?: string;
   @IsOptional() @IsString() @MaxLength(200) payerName?: string;
+  /** LM-7 (complemento): base cubierta (TOPE = diferencia por tope; TOTAL = brecha total) y porcentaje. */
+  @IsOptional() @IsIn(['TOPE', 'TOTAL']) coverageBase?: string;
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(100) coveragePct?: number;
   @IsOptional() @IsIn(['PAGA', 'NO_PAGA']) mode?: string;
   @IsOptional() @IsIn(['CONTRATO', 'CONVENIO_COLECTIVO', 'REGLAMENTO_INTERNO', 'POLITICA']) basisType?: string;
   @IsOptional() @IsString() @MaxLength(200) reference?: string;
@@ -191,7 +194,7 @@ export class ListReimbursementsQuery {
 
 export class CubeQuery {
   /** Dimensiones en orden de anidación, separadas por coma. */
-  @IsOptional() @Matches(/^(legalEntity|institution|institutionType|employee|leave|period|financialStatus|regime|leaveType)(,(legalEntity|institution|institutionType|employee|leave|period|financialStatus|regime|leaveType))*$/, { message: 'Dimensiones inválidas' }) dimensions?: string;
+  @IsOptional() @Matches(/^(legalEntity|institution|institutionType|employee|leave|period|financialStatus|regime|leaveType|gapCoverage)(,(legalEntity|institution|institutionType|employee|leave|period|financialStatus|regime|leaveType|gapCoverage))*$/, { message: 'Dimensiones inválidas' }) dimensions?: string;
   @IsOptional() @IsIn(['LICENCIA', 'RECONOCIMIENTO', 'RECEPCION']) dateBasis?: string;
   @IsOptional() @IsIn(['month', 'quarter', 'year']) granularity?: 'month' | 'quarter' | 'year';
   @IsOptional() @Matches(DAY_RE) from?: string;
@@ -207,7 +210,7 @@ export class CubeQuery {
   @IsOptional() @IsString() employeeId?: string;
   @IsOptional() @IsString() laborRegimeId?: string;
   @IsOptional() @IsString() @MaxLength(40) financialStatus?: string;
-  @IsOptional() @IsIn(['projected', 'projectedRecoverable', 'recognized', 'recovered', 'pending', 'rejected', 'difference', 'contributions', 'days', 'licences', 'label']) sort?: 'projected' | 'projectedRecoverable' | 'recognized' | 'recovered' | 'pending' | 'rejected' | 'difference' | 'contributions' | 'days' | 'licences' | 'label';
+  @IsOptional() @IsIn(['projected', 'projectedRecoverable', 'recognized', 'recovered', 'pending', 'rejected', 'difference', 'contributions', 'gap', 'gapCap', 'gapCovered', 'contributionsPending', 'days', 'licences', 'label']) sort?: 'projected' | 'projectedRecoverable' | 'recognized' | 'recovered' | 'pending' | 'rejected' | 'difference' | 'contributions' | 'gap' | 'gapCap' | 'gapCovered' | 'contributionsPending' | 'days' | 'licences' | 'label';
   @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   @IsOptional() @IsIn(['json', 'xlsx', 'csv']) format?: string;
 }

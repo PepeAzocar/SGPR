@@ -211,7 +211,7 @@ export class PayrollDataSourcesService {
       const subj: Subject = { employeeId, contractId: m.contractId, legalEntityId: null, instanceKey: m.id };
       const from = dayOf(m.startDate), to = dayOf(m.endDate), p = prov('MEDICAL_LEAVE', 'MedicalLeave', m.id);
       const v = m.valuations[0];
-      const det = v?.detail as { reimbursementRight?: { kind?: string } | null; contributions?: { carencia?: { obligation?: unknown }; tope?: { dailyDifference?: number; obligation?: unknown } } } | undefined;
+      const det = v?.detail as { gap?: { complementDaily?: number } | null; reimbursementRight?: { kind?: string } | null; contributions?: { carencia?: { obligation?: unknown }; tope?: { dailyDifference?: number; obligation?: unknown } } } | undefined;
       const add = (code: string, value: DataValue | null) => { if (value) segs.push(...rowSegment(code, subj, from, to, value, p)); };
       add('LIC.MEDICA', { kind: 'numeric', value: String(m.days) });
       add('LIC.MEDICA_RESPONSABLE', m.remunerationResponsible ? { kind: 'text', value: m.remunerationResponsible } : null);
@@ -219,7 +219,8 @@ export class PayrollDataSourcesService {
       if (v) {
         add('LIC.MEDICA_CARENCIA_DIAS', { kind: 'numeric', value: String(v.carenciaDays) });
         add('LIC.MEDICA_CARENCIA_EMPLEADOR', { kind: 'bool', value: !!det?.contributions?.carencia?.obligation });
-        const comp = det?.contributions?.tope?.obligation ? Number(det.contributions.tope.dailyDifference ?? 0) : 0;
+        // LM-7: complemento diario = parte de la brecha cubierta por la obligación (valorizaciones anteriores: diferencia por tope).
+        const comp = det?.gap ? Number(det.gap.complementDaily ?? 0) : det?.contributions?.tope?.obligation ? Number(det.contributions.tope.dailyDifference ?? 0) : 0;
         add('LIC.MEDICA_COMPLEMENTO_DIARIO', { kind: 'numeric', value: canonicalNumber(String(Math.round(comp * 10000) / 10000)) ?? '0' });
         add('LIC.MEDICA_SUBSIDIO_DIARIO', v.dailyBase ? { kind: 'numeric', value: canonicalNumber(v.dailyBase.toString()) ?? '0' } : null);
         // LM-5A: convenio de anticipo (el empleador paga el subsidio y lo recupera de la entidad).

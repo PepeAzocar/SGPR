@@ -1338,6 +1338,10 @@ model PayrollConcept {
   budgetCostCenterId     String?
   budgetCostCenter       CostCenter?                   @relation("ConceptBudgetCostCenter", fields: [budgetCostCenterId], references: [id], onDelete: Restrict)
   /// Aporte institucional (costo del empleador): no afecta el líquido del trabajador.
+  /// LM-7: validación documentada del tratamiento previsional y tributario (conceptos configurables del motor)
+  treatmentValidatedAt   DateTime?
+  treatmentValidatedBy   String?                       @db.VarChar(150)
+  treatmentValidationRef String?                       @db.VarChar(300)
   isEmployerContribution Boolean                       @default(false)
   effectiveFrom          DateTime?
   effectiveTo            DateTime?
@@ -3833,33 +3837,33 @@ model MedicalLeaveValuation {
 
 /// LM-3: movimiento económico append-only (las correcciones se registran como reverso o ajuste).
 model MedicalLeaveEconomicEntry {
-  id               String                     @id @default(cuid())
+  id               String                      @id @default(cuid())
   leaveId          String
   /// RECONOCIMIENTO | RECHAZO | AJUSTE | RECUPERACION | REGULARIZACION | COSTO_EMPLEADOR
-  type             String                     @db.VarChar(16)
-  entryDate        DateTime                   @db.Date
-  amount           Decimal                    @db.Decimal(18, 2)
-  institutionName  String?                    @db.VarChar(200)
-  reference        String?                    @db.VarChar(120)
+  type             String                      @db.VarChar(16)
+  entryDate        DateTime                    @db.Date
+  amount           Decimal                     @db.Decimal(18, 2)
+  institutionName  String?                     @db.VarChar(200)
+  reference        String?                     @db.VarChar(120)
   documentId       String?
   /// COSTO_EMPLEADOR: CARENCIA | OTRO
-  category         String?                    @db.VarChar(20)
-  basis            String?                    @db.VarChar(500)
-  payrollReference String?                    @db.VarChar(120)
+  category         String?                     @db.VarChar(20)
+  basis            String?                     @db.VarChar(500)
+  payrollReference String?                     @db.VarChar(120)
   /// LM-3b: liquidación de Nómina que respalda el aporte efectivo (evita duplicarlo).
   payrollResultId  String?
-  payrollResult    PayrollResult?             @relation(fields: [payrollResultId], references: [id], onDelete: Restrict, map: "MLE_payrollResultId_fkey")
+  payrollResult    PayrollResult?              @relation(fields: [payrollResultId], references: [id], onDelete: Restrict, map: "MLE_payrollResultId_fkey")
   /// LM-5B: reintegro institucional del que esta recuperación es una asignación.
   reimbursementId  String?
   reimbursement    InstitutionalReimbursement? @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "MLE_reimbursementId_fkey")
-  notes            String?                    @db.VarChar(500)
-  reversesId       String?                    @unique
-  createdBy        String?                    @db.VarChar(150)
-  createdAt        DateTime                   @default(now())
-  leave            MedicalLeave               @relation(fields: [leaveId], references: [id], onDelete: Restrict, map: "MLE_leaveId_fkey")
-  document         MedicalLeaveDocument?      @relation(fields: [documentId], references: [id], onDelete: Restrict, map: "MLE_documentId_fkey")
-  reverses         MedicalLeaveEconomicEntry? @relation("EntryReversal", fields: [reversesId], references: [id], onDelete: Restrict, map: "MLE_reversesId_fkey")
-  reversedBy       MedicalLeaveEconomicEntry? @relation("EntryReversal")
+  notes            String?                     @db.VarChar(500)
+  reversesId       String?                     @unique
+  createdBy        String?                     @db.VarChar(150)
+  createdAt        DateTime                    @default(now())
+  leave            MedicalLeave                @relation(fields: [leaveId], references: [id], onDelete: Restrict, map: "MLE_leaveId_fkey")
+  document         MedicalLeaveDocument?       @relation(fields: [documentId], references: [id], onDelete: Restrict, map: "MLE_documentId_fkey")
+  reverses         MedicalLeaveEconomicEntry?  @relation("EntryReversal", fields: [reversesId], references: [id], onDelete: Restrict, map: "MLE_reversesId_fkey")
+  reversedBy       MedicalLeaveEconomicEntry?  @relation("EntryReversal")
 
   @@index([leaveId])
   @@index([reimbursementId], map: "MLE_reimbursementId_idx")
@@ -3876,6 +3880,10 @@ model MedicalLeaveEmployerPolicy {
   /// LM-5A: alcance por entidad pagadora (nulo = cualquiera)
   payerType     String?      @db.VarChar(20)
   payerName     String?      @db.VarChar(200)
+  /// LM-7 (solo COMPLEMENTO_TOPE): TOPE (diferencia por tope) | TOTAL (brecha total); nulo = TOPE
+  coverageBase  String?      @db.VarChar(10)
+  /// LM-7: porcentaje cubierto de la base (nulo = 100)
+  coveragePct   Decimal?     @db.Decimal(5, 2)
   /// PAGA | NO_PAGA
   mode          String       @db.VarChar(10)
   /// CONTRATO | CONVENIO_COLECTIVO | REGLAMENTO_INTERNO | POLITICA

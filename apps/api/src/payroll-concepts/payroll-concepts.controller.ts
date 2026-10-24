@@ -42,6 +42,13 @@ export class PayrollConceptsController {
     return this.payrollConceptsService.update(id, dto, user.email);
   }
 
+  /** LM-7: validación documentada del tratamiento de un concepto configurable del motor (solo administrador). */
+  @Post(':id/treatment-validation')
+  @Roles('ADMIN')
+  validateTreatment(@Param('id') id: string, @Body() body: { reference: string }, @CurrentUser() user: AuthenticatedUser) {
+    return this.payrollConceptsService.validateTreatment(id, body?.reference, user.email);
+  }
+
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.payrollConceptsService.remove(id);

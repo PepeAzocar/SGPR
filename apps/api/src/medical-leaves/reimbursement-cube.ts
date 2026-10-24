@@ -4,11 +4,12 @@
  * pedidas, con subtotales por nivel y total general. Los montos se suman en centavos enteros: la
  * suma de los hijos es exactamente la del padre (conciliación detalle = subtotales = total).
  */
-export const CUBE_DIMENSIONS = ['legalEntity', 'institution', 'institutionType', 'employee', 'leave', 'period', 'financialStatus', 'regime', 'leaveType'] as const;
+export const CUBE_DIMENSIONS = ['legalEntity', 'institution', 'institutionType', 'employee', 'leave', 'period', 'financialStatus', 'regime', 'leaveType', 'gapCoverage'] as const;
 export type CubeDimension = (typeof CUBE_DIMENSIONS)[number];
 export const DATE_BASES = ['LICENCIA', 'RECONOCIMIENTO', 'RECEPCION'] as const;
 export type DateBasis = (typeof DATE_BASES)[number];
-export const AMOUNT_MEASURES = ['projected', 'projectedRecoverable', 'recognized', 'recovered', 'pending', 'rejected', 'difference', 'contributions'] as const;
+/** LM-7: gap = brecha remuneracional total, gapCap = por tope, gapCovered = cubierta por obligación, contributionsPending = aporte pendiente de pago. */
+export const AMOUNT_MEASURES = ['projected', 'projectedRecoverable', 'recognized', 'recovered', 'pending', 'rejected', 'difference', 'contributions', 'gap', 'gapCap', 'gapCovered', 'contributionsPending'] as const;
 export type AmountMeasure = (typeof AMOUNT_MEASURES)[number];
 export const AGING_BUCKETS = ['notDue', 'd0_30', 'd31_60', 'd61_90', 'd91_180', 'd180'] as const;
 export type AgingBucket = (typeof AGING_BUCKETS)[number];

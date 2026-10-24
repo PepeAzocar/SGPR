@@ -17,8 +17,8 @@ const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const DAY = (s: string) => new Date(`${s}T00:00:00Z`);
 const addDays = (d: Date, n: number) => dayOfDate(new Date(d.getTime() + n * 86_400_000));
-const DIM_LABEL: Record<CubeDimension, string> = { legalEntity: 'Empresa', institution: 'Institución', institutionType: 'Tipo de institución', employee: 'Colaborador', leave: 'Licencia', period: 'Período', financialStatus: 'Estado financiero', regime: 'Régimen', leaveType: 'Tipo de licencia' };
-const MEASURE_LABEL: Record<string, string> = { projected: 'Subsidio proyectado', projectedRecoverable: 'Recuperable proyectado', recognized: 'Reconocido', recovered: 'Recuperado', pending: 'Pendiente', rejected: 'Rechazado', difference: 'Diferencia reconocido − proyectado', contributions: 'Aportes empresariales', target: 'Monto a recuperar', days: 'Días', licences: 'Licencias', employees: 'Colaboradores', recoveryPct: '% recuperación' };
+const DIM_LABEL: Record<CubeDimension, string> = { gapCoverage: 'Cobertura de la brecha', legalEntity: 'Empresa', institution: 'Institución', institutionType: 'Tipo de institución', employee: 'Colaborador', leave: 'Licencia', period: 'Período', financialStatus: 'Estado financiero', regime: 'Régimen', leaveType: 'Tipo de licencia' };
+const MEASURE_LABEL: Record<string, string> = { projected: 'Subsidio proyectado', projectedRecoverable: 'Recuperable proyectado', recognized: 'Reconocido', recovered: 'Recuperado', pending: 'Pendiente', rejected: 'Rechazado', difference: 'Diferencia reconocido − proyectado', contributions: 'Aportes empresariales', gap: 'Brecha remuneracional', gapCap: 'Brecha por tope', gapCovered: 'Brecha cubierta por obligación', contributionsPending: 'Aporte pendiente de pago', target: 'Monto a recuperar', days: 'Días', licences: 'Licencias', employees: 'Colaboradores', recoveryPct: '% recuperación' };
 const AGING_LABEL: Record<string, string> = { notDue: 'No vencido', d0_30: '0–30 días', d31_60: '31–60 días', d61_90: '61–90 días', d91_180: '91–180 días', d180: '> 180 días' };
 
 /**
@@ -190,10 +190,15 @@ export class InstitutionalReimbursementsService {
         financialStatus: { key: l.financialStatus, label: l.financialStatus },
         regime: { key: l.laborRegimeId ?? '-', label: l.laborRegime?.name ?? 'Sin régimen' },
         leaveType: { key: l.leaveTypeCode, label: l.leaveType.name },
+        gapCoverage: (() => { const g = b.gap as { coverage?: { kind?: string; base?: string | null; pct?: number | null } } | null; const k = g?.coverage?.kind ?? 'SIN_DETERMINAR';
+          const key = k === 'OBLIGACION' ? `OBLIGACION_${g!.coverage!.base}_${g!.coverage!.pct}` : k;
+          return { key, label: k === 'OBLIGACION' ? `Obligación: ${g!.coverage!.pct} % de la ${g!.coverage!.base === 'TOTAL' ? 'brecha total' : 'diferencia por tope'}` : k === 'CONTINUIDAD' ? 'Mantención de remuneraciones' : k === 'SIN_OBLIGACION' ? 'Sin obligación (referencial)' : 'Sin brecha determinada' }; })(),
       };
       const cents = {
         projected: toCents(b.projected ?? 0), projectedRecoverable: toCents(b.projectedRecoverable), recognized: toCents(b.recognized ?? 0), recovered: toCents(b.recovered),
         pending: toCents(b.pending), rejected: toCents(b.rejected), difference: toCents(b.difference ?? 0), contributions: toCents(b.contributions.total),
+        gap: toCents(Number((b.gap as { totalGap?: number | null } | null)?.totalGap ?? 0)), gapCap: toCents(Number((b.gap as { capGap?: number } | null)?.capGap ?? 0)),
+        gapCovered: toCents(Number((b.gap as { covered?: number } | null)?.covered ?? 0)), contributionsPending: toCents(b.contributions.pendingPayment.total),
       };
       const dueDate = addDays(firstRecognition ? DAY(firstRecognition) : l.endDate, dueDays);
       const base = { leaveId: l.id, employeeId: l.employeeId, dims, dueDate };

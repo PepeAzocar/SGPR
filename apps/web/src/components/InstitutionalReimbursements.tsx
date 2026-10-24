@@ -13,8 +13,8 @@ const day = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(
 const msgOf = (e: unknown, f: string) => (e instanceof ApiError ? e.message : f);
 const TYPES = ['CCAF', 'ISAPRE', 'FONASA', 'COMPIN', 'MUTUAL', 'ISL', 'OTRA'];
 const STATUS: Record<string, string> = { SIN_ASIGNAR: 'Sin asignar', EN_CONCILIACION: 'En conciliación', CONCILIADO: 'Conciliado', ANULADO: 'Anulado' };
-const DIMS: Record<string, string> = { institution: 'Institución', institutionType: 'Tipo de institución', legalEntity: 'Empresa', employee: 'Colaborador', leave: 'Licencia', period: 'Período', financialStatus: 'Estado financiero', regime: 'Régimen', leaveType: 'Tipo de licencia' };
-const MEASURES: Array<[string, string]> = [['projected', 'Proyectado'], ['projectedRecoverable', 'Recuperable proy.'], ['recognized', 'Reconocido'], ['recovered', 'Recuperado'], ['pending', 'Pendiente'], ['rejected', 'Rechazado'], ['difference', 'Dif. reconocido − proy.'], ['contributions', 'Aportes empresa']];
+const DIMS: Record<string, string> = { institution: 'Institución', gapCoverage: 'Cobertura de la brecha', institutionType: 'Tipo de institución', legalEntity: 'Empresa', employee: 'Colaborador', leave: 'Licencia', period: 'Período', financialStatus: 'Estado financiero', regime: 'Régimen', leaveType: 'Tipo de licencia' };
+const MEASURES: Array<[string, string]> = [['projected', 'Proyectado'], ['projectedRecoverable', 'Recuperable proy.'], ['recognized', 'Reconocido'], ['recovered', 'Recuperado'], ['pending', 'Pendiente'], ['rejected', 'Rechazado'], ['difference', 'Dif. reconocido − proy.'], ['contributions', 'Aportes empresa'], ['gap', 'Brecha remun.'], ['gapCap', 'Brecha por tope'], ['gapCovered', 'Brecha cubierta'], ['contributionsPending', 'Aporte pend. pago']];
 const AGING: Array<[string, string]> = [['notDue', 'No vencido'], ['d0_30', '0–30'], ['d31_60', '31–60'], ['d61_90', '61–90'], ['d91_180', '91–180'], ['d180', '> 180']];
 
 type Measures = Record<string, number> & { licences: number; employees: number; days: number; recoveryPct: number | null; aging: Record<string, number> };

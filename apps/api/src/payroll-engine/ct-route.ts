@@ -124,13 +124,13 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   const ct01l: PayrollAlgorithm = {
     code: 'CT-01L', version: 1, regimes: CT, dependsOn: ['CT-01'],
     description: 'Licencias médicas: ajuste de días subsidiados, carencia y complemento pagados por el empleador con obligación; días y subsidio informativos',
-    async run({ ctx, state }) {
+    async run({ ctx, state, params }) {
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
       const conceptFlags = async (code: string) => {
         const f = await deps.prisma.payrollConcept.findUnique({ where: { code }, select: { pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } });
         return { taxable: f?.incomeTaxable ?? false, incomeTaxable: f?.incomeTaxable ?? false, pensionable: f?.pensionTaxable ?? false, healthTaxable: f?.healthTaxable ?? false, unemploymentTaxable: f?.afcTaxable ?? false };
       };
-      const complementConcept = await deps.prisma.payrollConcept.findUnique({ where: { code: 'LICENCIA_MEDICA_COMPLEMENTO_TOPE' }, select: { pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } });
+      const complementConcept = await deps.prisma.payrollConcept.findUnique({ where: { code: 'LICENCIA_MEDICA_COMPLEMENTO_TOPE' }, select: { pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true, treatmentValidatedAt: true, treatmentValidationRef: true } });
       const advanceFlags = await conceptFlags('LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO');
       const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
       const calendarDays = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1;
@@ -170,10 +170,13 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
             state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_CARENCIA', amount, ...EARNING_FLAGS, base: monthly, quantity: new Dec(carComm), formula: `sueldo base mensual × ${carComm} / 30 días de carencia pagados por obligación legal o pactada (${cf} a ${ct})` });
           }
           const compDaily = new Dec(String(complement.get(id)?.value.value ?? 0));
-          if (compDaily.greaterThan(0) && subsidized > 0) {
+          if (compDaily.greaterThan(0) && subsidized > 0 && !complementConcept?.treatmentValidatedAt) {
+            // LM-7: sin tratamiento previsional y tributario validado no se aplica automáticamente (bloquea el cierre).
+            params.block(`Licencia ${id}: complemento de la brecha (${peso(compDaily.times(subsidized)).toFixed(0)}) pendiente de parametrización validada del tratamiento previsional y tributario de LICENCIA_MEDICA_COMPLEMENTO_TOPE`);
+          } else if (compDaily.greaterThan(0) && subsidized > 0) {
             const amount = peso(compDaily.times(subsidized));
             paid = paid.plus(amount);
-            state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', amount, rate: compDaily, quantity: new Dec(subsidized), formula: `complemento diario pactado ${compDaily.toFixed(2)} × ${subsidized} días subsidiados`,
+            state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', amount, rate: compDaily, quantity: new Dec(subsidized), formula: `complemento diario por obligación ${compDaily.toFixed(4)} × ${subsidized} días subsidiados (obligación y cobertura en la valorización ${valState}; tratamiento validado: ${complementConcept?.treatmentValidationRef ?? 's/r'})`,
               taxable: complementConcept?.incomeTaxable ?? true, incomeTaxable: complementConcept?.incomeTaxable ?? true, pensionable: complementConcept?.pensionTaxable ?? false,
               healthTaxable: complementConcept?.healthTaxable ?? false, unemploymentTaxable: complementConcept?.afcTaxable ?? false });
           }

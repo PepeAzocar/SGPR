@@ -23,7 +23,8 @@ export const VALUATION_RULESET = 'LM-VALOR-2026.3';
 export type MonthStatus = 'DATA' | 'ZERO' | 'MISSING' | 'OUT';
 /** remuneration: neta computable con tope legal; netUncapped: la misma neta sin tope (comparación homogénea). */
 export type MonthNet = { ym: number; status: MonthStatus; remuneration: number; netUncapped: number; subsidy: number; uncertain: string[] };
-export type Obligation = { kind: 'LEGAL' | 'POLITICA'; basis: string } | null;
+/** coverage (LM-7, complemento): base TOPE (diferencia por tope) o TOTAL (brecha total) y porcentaje cubierto. */
+export type Obligation = { kind: 'LEGAL' | 'POLITICA'; basis: string; coverage?: { base: 'TOPE' | 'TOTAL'; pct: number } } | null;
 export type Contributions = {
   dailyGross: number | null;
   /**
@@ -34,6 +35,20 @@ export type Contributions = {
    */
   carencia: { days: number; referential: number; conditional: number; potential: number; projected: number; obligation: Obligation };
   tope: { dailyDifference: number; potential: number; projected: number; obligation: Obligation; months: string[] };
+  /** LM-7: otras diferencias de base (no atribuibles al tope) y su parte cubierta por la obligación (base TOTAL). */
+  other: { potential: number; projected: number };
+};
+/**
+ * LM-7 — Brecha remuneracional de la licencia (por días subsidiados; la carencia se controla aparte):
+ * neta habitual comparable sin tope − subsidio estimado = diferencia por tope + otras diferencias de base.
+ * covered = parte que la obligación obliga a complementar (Nómina); maintainedBySalary = brecha cubierta
+ * por la mantención de remuneraciones del régimen (sin complemento adicional).
+ */
+export type Gap = {
+  determinable: boolean; habitualDaily: number | null; appliedDaily: number | null; subsidizedDays: number; habitualAmount: number | null; subsidy: number;
+  capGap: number; otherGap: number | null; totalGap: number | null;
+  coverage: { kind: 'SIN_OBLIGACION' | 'OBLIGACION' | 'CONTINUIDAD'; base: 'TOPE' | 'TOTAL' | null; pct: number | null; basis: string | null };
+  coveredCap: number; coveredOther: number; covered: number; complementDaily: number; maintainedBySalary: number;
 };
 export type ValuationInput = {
   leaveTypeCode: string;
@@ -47,7 +62,7 @@ export type ValuationInput = {
   /** Variación del IPC para el límite maternal: oficial (parámetro INE aprobado) o informada manualmente. */
   ipc: { variationPct: number; official: boolean; source: string } | null;
   /** Licencia continuada declarada: base de la inicial y días de la serie. */
-  series: { rootLeaveNumber: string; rootDaily: number; rootMethod: string; daysBefore: number; seriesDays: number } | null;
+  series: { rootLeaveNumber: string; rootDaily: number; rootMethod: string; daysBefore: number; seriesDays: number; rootGap?: { habitualDaily: number; capDaily: number } | null } | null;
   /** Hay una licencia contigua no declarada como continuación (no se sabe si es el mismo diagnóstico). */
   contiguousUndeclared: boolean;
   /** Días de toda la serie continuada (= días de la licencia si no forma parte de una serie). */
@@ -69,6 +84,7 @@ export type Valuation = {
   totalDays: number; carenciaDays: number; subsidizedDays: number; amount: number; recoverableAmount: number | null; employerContinuityCost: number;
   /** LM-5A: derecho del empleador a recuperar el subsidio (legal por régimen o por convenio); nulo = referencial. */
   reimbursementRight: { kind: 'LEGAL' | 'CONVENIO'; basis: string } | null;
+  gap: Gap;
   contributions: Contributions;
   formula: string[]; rules: { code: string; basis: string }[]; warnings: string[];
 };
@@ -203,15 +219,35 @@ export function valuate(i: ValuationInput): Valuation {
   // por tope legal (neta habitual sin tope vs. neta con tope, mismos meses / 90, por día subsidiado).
   // Solo se proyectan con obligación legal (régimen) o pactada (política); si no, quedan como potenciales.
   const carPotential = i.dailyGross === null ? 0 : Math.round(i.dailyGross * carenciaDays);
+  // LM-7: bases netas comparables (mismos meses de la base o la remuneración pactada; en una serie, las de
+  // la licencia inicial). Nunca bruto menos subsidio.
   const byContract = !i.series && source === 'CONTRATO' && !!i.contractNet;
   const comparable = byContract || (!i.series && !missing.length && used.length > 0);
-  const topeDaily = byContract ? Math.max(0, (i.contractNet!.netUncapped - i.contractNet!.net) / 30)
-    : comparable ? Math.max(0, used.reduce((a, m) => a + (m.netUncapped - m.remuneration), 0) / 90) : 0;
+  const rootGap = i.series?.rootGap ?? null;
+  let habitualDaily: number | null = null, topeDaily = 0;
+  if (byContract) { habitualDaily = Math.max(0, i.contractNet!.netUncapped) / 30; topeDaily = Math.max(0, (i.contractNet!.netUncapped - i.contractNet!.net) / 30); }
+  else if (comparable) { habitualDaily = used.reduce((a, m) => a + m.netUncapped + m.subsidy, 0) / 90; topeDaily = Math.max(0, used.reduce((a, m) => a + (m.netUncapped - m.remuneration), 0) / 90); }
+  else if (rootGap) { habitualDaily = rootGap.habitualDaily; topeDaily = rootGap.capDaily; }
   const topePotential = Math.round(topeDaily * subsidizedDays);
+  const habitualAmount = habitualDaily === null || dailyApplied === null ? null : Math.round(habitualDaily * subsidizedDays);
+  const totalGap = habitualAmount === null ? null : habitualAmount - amount;
+  const otherGap = totalGap === null ? null : totalGap - topePotential;
+  const tob = i.topeObligation, continuity = tob?.kind === 'LEGAL';
+  const cov = tob && !continuity ? { base: tob.coverage?.base ?? 'TOPE', pct: tob.coverage?.pct ?? 100 } : null;
+  const coveredCap = cov ? Math.round(topePotential * cov.pct / 100) : 0;
+  const coveredOther = cov && cov.base === 'TOTAL' && otherGap !== null && otherGap > 0 ? Math.round(otherGap * cov.pct / 100) : 0;
+  const gap: Gap = {
+    determinable: habitualAmount !== null, habitualDaily: habitualDaily === null ? null : r4(habitualDaily), appliedDaily: dailyApplied === null ? null : r4(dailyApplied), subsidizedDays,
+    habitualAmount, subsidy: amount, capGap: topePotential, otherGap, totalGap,
+    coverage: continuity ? { kind: 'CONTINUIDAD', base: null, pct: null, basis: tob!.basis } : cov ? { kind: 'OBLIGACION', base: cov.base, pct: cov.pct, basis: tob!.basis } : { kind: 'SIN_OBLIGACION', base: null, pct: null, basis: null },
+    coveredCap, coveredOther, covered: coveredCap + coveredOther, complementDaily: subsidizedDays > 0 ? r4((coveredCap + coveredOther) / subsidizedDays) : 0,
+    maintainedBySalary: continuity && totalGap !== null ? Math.max(0, totalGap) : 0,
+  };
   const contributions: Contributions = {
     dailyGross: i.dailyGross === null ? null : r2(i.dailyGross),
     carencia: { days: carenciaDays, referential: carPotential, conditional: i.carenciaObligation ? carPotential : 0, potential: carPotential, projected: i.carenciaObligation ? carPotential : 0, obligation: i.carenciaObligation },
-    tope: { dailyDifference: r4(topeDaily), potential: topePotential, projected: i.topeObligation ? topePotential : 0, obligation: i.topeObligation, months: byContract ? ['CONTRATO'] : comparable ? used.map((m) => ymLabel(m.ym)) : [] },
+    tope: { dailyDifference: r4(topeDaily), potential: topePotential, projected: coveredCap, obligation: continuity ? null : tob, months: byContract ? ['CONTRATO'] : comparable ? used.map((m) => ymLabel(m.ym)) : rootGap ? [`serie ${i.series!.rootLeaveNumber}`] : [] },
+    other: { potential: otherGap !== null && otherGap > 0 ? otherGap : 0, projected: coveredOther },
   };
   if (carenciaDays && i.dailyGross !== null) {
     formula.push(`Valor referencial de la carencia = ${r2(i.dailyGross)} × ${carenciaDays} días de carencia legal = ${carPotential} (informativo: no es obligación ni gasto del empleador)`);
@@ -219,8 +255,15 @@ export function valuate(i: ValuationInput): Valuation {
       ? `Aporte potencial condicionado = ${carPotential} (obligación ${i.carenciaObligation.kind === 'LEGAL' ? 'legal' : 'pactada'}: ${i.carenciaObligation.basis}); se devenga en Nómina y se paga al cierre`
       : 'Aporte potencial condicionado = 0 (sin obligación legal, contractual, colectiva ni política aplicable)');
   }
-  if (topePotential) formula.push(`Diferencia por tope = ${r4(topeDaily)} × ${subsidizedDays} días = ${topePotential}${i.topeObligation ? '' : ' (sin obligación de complementar: no se proyecta)'}`);
-  if (!comparable && !i.series) warnings.push('Diferencia por tope no determinable: requiere los meses de la base con liquidaciones definitivas.');
+  if (gap.determinable) {
+    rules.push({ code: 'BRECHA_REMUNERACIONAL', basis: 'Brecha = neta habitual comparable (sin tope, mismos meses de la base o remuneración pactada) × días subsidiados − subsidio estimado; se separa la diferencia atribuible al tope de las demás diferencias de base. Solo constituye aporte con obligación legal, contractual, colectiva o política, en la parte que el instrumento cubre.' });
+    formula.push(`Brecha remuneracional = ${r4(habitualDaily!)} × ${subsidizedDays} días − subsidio ${amount} = ${totalGap} (tope ${topePotential}; otras diferencias ${otherGap})`);
+  }
+  if (topePotential) formula.push(`Diferencia por tope = ${r4(topeDaily)} × ${subsidizedDays} días = ${topePotential}`);
+  if (continuity) formula.push(`Brecha cubierta por la mantención de remuneraciones del régimen (${tob!.basis}): ${gap.maintainedBySalary}; sin complemento adicional`);
+  else if (cov) formula.push(`Complemento por obligación (${tob!.basis}; base ${cov.base === 'TOTAL' ? 'brecha total' : 'diferencia por tope'}, ${cov.pct} %) = ${coveredCap}${coveredOther ? ` + ${coveredOther} (otras diferencias)` : ''} = ${gap.covered}; diario ${gap.complementDaily}`);
+  else if (gap.totalGap) formula.push('Sin obligación de complementar: la brecha es referencial (no es aporte)');
+  if (!gap.determinable) warnings.push('Brecha y diferencia por tope no determinables: requieren los meses de la base con liquidaciones definitivas (o la valorización de la licencia inicial de la serie).');
   if (i.remunerationResponsible === 'EMPLEADOR') employerContinuityCost = contributions.carencia.projected;
 
   return {
@@ -228,7 +271,7 @@ export function valuate(i: ValuationInput): Valuation {
     ruleset: VALUATION_RULESET, method: estimated ? 'ESTIMADA' : 'LEGAL', source, completeness: completeness!, origin,
     monthsUsed: used.map((m) => ymLabel(m.ym)), monthsSkipped: skipped.map(ymLabel), monthsMissing: missing.map(ymLabel),
     monthlyBase: monthlyBase === null ? null : r2(monthlyBase), dailyBase: dailyBase === null ? null : r4(dailyBase), dailyApplied: dailyApplied === null ? null : r4(dailyApplied),
-    maternalLimit, minimumDaily: minimumDaily === null ? null : r4(minimumDaily), totalDays: i.totalDays, carenciaDays, subsidizedDays, amount, recoverableAmount, employerContinuityCost, reimbursementRight,
+    maternalLimit, minimumDaily: minimumDaily === null ? null : r4(minimumDaily), totalDays: i.totalDays, carenciaDays, subsidizedDays, amount, recoverableAmount, employerContinuityCost, reimbursementRight, gap,
     formula, rules, warnings,
   };
 }
