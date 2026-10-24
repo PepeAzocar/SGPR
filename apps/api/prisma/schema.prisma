@@ -466,21 +466,21 @@ model StaffCategory {
 }
 
 model Contract {
-  id                     String                  @id @default(cuid())
+  id                     String                   @id @default(cuid())
   employeeId             String
   positionId             String
   startDate              DateTime
   endDate                DateTime?
-  baseSalary             Decimal                 @db.Decimal(12, 2)
-  weeklyHours            Int                     @default(45)
-  isActive               Boolean                 @default(true)
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
-  contractNumber         String                  @db.VarChar(30)
+  baseSalary             Decimal                  @db.Decimal(12, 2)
+  weeklyHours            Int                      @default(45)
+  isActive               Boolean                  @default(true)
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  contractNumber         String                   @db.VarChar(30)
   contractTypeId         String
   laborRegimeId          String
   legalEntityId          String
-  sequenceNumber         Int                     @default(1)
+  sequenceNumber         Int                      @default(1)
   /// Obligatorio para contratos nuevos (validado en backend); NULL solo en contratos anteriores a la regla.
   costCenterId           String?
   /// Matriz contractual con la que se originó el contrato (trazabilidad documental).
@@ -490,23 +490,26 @@ model Contract {
   /// Estamento del contrato (D10). Restricción de exclusión en PostgreSQL:
   /// "Contract_no_overlap_same_staff_category" (ver migración b1_staff_category_honorarios).
   staffCategoryId        String
-  staffCategory          StaffCategory           @relation(fields: [staffCategoryId], references: [id], onDelete: Restrict)
+  staffCategory          StaffCategory            @relation(fields: [staffCategoryId], references: [id], onDelete: Restrict)
   /// C2 (D8): modalidad de gratificación pactada. NULL: no configurada (no se calcula gratificación).
   gratificationMode      GratificationMode?
-  costCenter             CostCenter?             @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
-  matrix                 ContractMatrix?         @relation(fields: [matrixId], references: [id], onDelete: Restrict)
-  eventReason            EventReason?            @relation(fields: [eventReasonId], references: [id], onDelete: Restrict)
+  /// GPR-C01: Código del Trabajo, trabajador excluido de la limitación de jornada (ART_22_INC_2).
+  workdayExemption       String?                  @db.VarChar(20)
+  costCenter             CostCenter?              @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  matrix                 ContractMatrix?          @relation(fields: [matrixId], references: [id], onDelete: Restrict)
+  eventReason            EventReason?             @relation(fields: [eventReasonId], references: [id], onDelete: Restrict)
   annexes                ContractAnnex[]
   /// Versión de configuración del motivo con la que se creó el acuerdo.
   eventReasonVersionId   String?
-  eventReasonVersion     EventReasonVersion?     @relation(fields: [eventReasonVersionId], references: [id], onDelete: Restrict)
+  eventReasonVersion     EventReasonVersion?      @relation(fields: [eventReasonVersionId], references: [id], onDelete: Restrict)
   eventValues            AgreementEventValue[]
   apsContractProfile     ApsContractProfile?
-  contractType           ContractType            @relation(fields: [contractTypeId], references: [id])
-  employee               Employee                @relation(fields: [employeeId], references: [id])
-  laborRegime            LaborRegime             @relation(fields: [laborRegimeId], references: [id])
-  legalEntity            LegalEntity             @relation(fields: [legalEntityId], references: [id])
-  position               Position                @relation(fields: [positionId], references: [id])
+  teacherProfiles        TeacherContractProfile[]
+  contractType           ContractType             @relation(fields: [contractTypeId], references: [id])
+  employee               Employee                 @relation(fields: [employeeId], references: [id])
+  laborRegime            LaborRegime              @relation(fields: [laborRegimeId], references: [id])
+  legalEntity            LegalEntity              @relation(fields: [legalEntityId], references: [id])
+  position               Position                 @relation(fields: [positionId], references: [id])
   generatedDocuments     GeneratedDocument[]
   payrollInputs          PayrollInput[]
   payrollResults         PayrollResult[]
@@ -2975,6 +2978,30 @@ model ApsSpecialTemporaryAssignment {
   updatedAt                DateTime             @updatedAt
   administrativeEntity     LegalEntity          @relation(fields: [administrativeEntityId], references: [id])
   category                 ApsEmployeeCategory? @relation(fields: [categoryId], references: [id])
+}
+
+/// GPR-C01: atributos del contrato bajo el Estatuto Docente (versionados; no se editan).
+model TeacherContractProfile {
+  id                String    @id @default(cuid())
+  contractId        String
+  version           Int
+  /// ACTIVE | SUPERSEDED
+  status            String    @default("ACTIVE") @db.VarChar(12)
+  effectiveFrom     DateTime  @db.Date
+  effectiveTo       DateTime? @db.Date
+  /// Horas cronológicas semanales de docencia de aula (excluidos recreos).
+  teachingHours     Decimal   @db.Decimal(5, 2)
+  /// RBD del establecimiento y su nombre.
+  establishmentCode String?   @db.VarChar(20)
+  establishmentName String?   @db.VarChar(200)
+  /// Tramo del Sistema de Desarrollo Profesional Docente (Ley 20.903).
+  careerStep        String?   @db.VarChar(20)
+  notes             String?   @db.VarChar(500)
+  createdBy         String?   @db.VarChar(150)
+  createdAt         DateTime  @default(now())
+  contract          Contract  @relation(fields: [contractId], references: [id], onDelete: Restrict)
+
+  @@unique([contractId, version])
 }
 
 model ApsContractProfile {

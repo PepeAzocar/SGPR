@@ -8,6 +8,9 @@ import { Modal } from '../components/Modal';
 import { ContractDocumentPanel } from '../components/contracts/ContractDocumentPanel';
 import { ContractAnnexesMaintainer } from '../components/contracts/ContractAnnexesMaintainer';
 import { ReasonSelect } from '../components/contracts/ReasonSelect';
+
+/** GPR-C01: jornada ordinaria máxima del Código del Trabajo (Ley 21.561) a la fecha de inicio. */
+const ctMaxWeeklyHours = (day: string) => (day >= '2028-04-26' ? 40 : day >= '2026-04-26' ? 42 : day >= '2024-04-26' ? 44 : 45);
 import type {
   ApsContractProfile,
   ApsEmployeeCategory,
@@ -42,6 +45,41 @@ const emptyApsProfileForm = {
 // Perfil remuneracional APS del contrato — sólo aplica cuando el régimen
 // jurídico del contrato es Ley N°19.378. Nunca se edita: cada guardado crea
 // una nueva versión (ver ApsContractProfilesService.create en el backend).
+/** GPR-C01: perfil del contrato docente (versionado): docencia de aula, establecimiento y tramo. */
+function TeacherContractProfilePanel({ contractId, weeklyHours }: { contractId: string; weeklyHours: number }) {
+  type Profile = { id: string; version: number; status: string; effectiveFrom: string; effectiveTo: string | null; teachingHours: string; establishmentCode: string | null; establishmentName: string | null; careerStep: string | null };
+  const [history, setHistory] = useState<Profile[]>([]);
+  const [form, setForm] = useState({ effectiveFrom: '', teachingHours: '', establishmentCode: '', establishmentName: '', careerStep: '' });
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = () => api.get<Profile[]>(`/contracts/${contractId}/teacher-profile/history`).then(setHistory).catch(() => setHistory([]));
+  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [contractId]);
+  const save = async () => {
+    setMsg(null);
+    try {
+      await api.post(`/contracts/${contractId}/teacher-profile`, { ...Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '')), teachingHours: Number(form.teachingHours.replace(',', '.')) });
+      setForm({ effectiveFrom: '', teachingHours: '', establishmentCode: '', establishmentName: '', careerStep: '' }); await load(); setMsg('Versión registrada (la anterior se conserva)');
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'No se pudo registrar'); }
+  };
+  return (
+    <section className="card">
+      <h3>Perfil docente (Ley 19.070)</h3>
+      <p className="hint">Docencia de aula máxima para {weeklyHours} h: {Math.round(weeklyHours * 28.5 / 44 * 100) / 100} h (art. 69). La función es el estamento del contrato.</p>
+      {msg && <p className="hint">{msg}</p>}
+      <table className="table"><thead><tr><th>Versión</th><th>Vigencia</th><th>Aula (h)</th><th>Establecimiento</th><th>Tramo</th><th>Estado</th></tr></thead>
+        <tbody>{history.map((h) => <tr key={h.id}><td>{h.version}</td><td>{h.effectiveFrom.slice(0, 10)}{h.effectiveTo ? ` → ${h.effectiveTo.slice(0, 10)}` : ''}</td><td>{h.teachingHours}</td><td>{[h.establishmentCode, h.establishmentName].filter(Boolean).join(' · ') || '—'}</td><td>{h.careerStep ?? '—'}</td><td>{h.status === 'ACTIVE' ? 'Vigente' : 'Reemplazada'}</td></tr>)}
+          {!history.length && <tr><td colSpan={6}>Sin perfil docente</td></tr>}</tbody></table>
+      <div className="form-grid">
+        <label>Vigente desde<input type="date" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} /></label>
+        <label>Horas de docencia de aula<input value={form.teachingHours} onChange={(e) => setForm({ ...form, teachingHours: e.target.value })} /></label>
+        <label>RBD<input value={form.establishmentCode} onChange={(e) => setForm({ ...form, establishmentCode: e.target.value })} /></label>
+        <label>Establecimiento<input value={form.establishmentName} onChange={(e) => setForm({ ...form, establishmentName: e.target.value })} /></label>
+        <label>Tramo (Ley 20.903)<select value={form.careerStep} onChange={(e) => setForm({ ...form, careerStep: e.target.value })}><option value="">—</option>{['ACCESO', 'INICIAL', 'TEMPRANO', 'AVANZADO', 'EXPERTO_I', 'EXPERTO_II'].map((t) => <option key={t} value={t}>{t.replace('_', ' ').toLowerCase()}</option>)}</select></label>
+        <div><button type="button" onClick={() => void save()}>Registrar versión</button></div>
+      </div>
+    </section>
+  );
+}
+
 function ApsContractProfilePanel({ contractId }: { contractId: string }) {
   const [profile, setProfile] = useState<ApsContractProfile | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -302,12 +340,13 @@ const emptyForm = {
   startDate: '',
   endDate: '',
   baseSalary: '',
-  weeklyHours: '45',
+  weeklyHours: '',
   isActive: 'true',
   costCenterId: '',
   matrixId: '',
   eventReasonId: '',
   gratificationMode: '',
+  workdayExemption: '',
 };
 
 function contractToForm(c: Contract): typeof emptyForm {
@@ -329,6 +368,7 @@ function contractToForm(c: Contract): typeof emptyForm {
     matrixId: c.matrixId ?? '',
     eventReasonId: c.eventReasonId ?? '',
     gratificationMode: c.gratificationMode ?? '',
+    workdayExemption: c.workdayExemption ?? '',
   };
 }
 
@@ -416,6 +456,11 @@ export function ContractsPage() {
   const readOnly = mode === 'view';
   const selectedLaborRegime = laborRegimes.find((lr) => lr.id === form.laborRegimeId);
   const isApsRegime = selectedLaborRegime?.code === 'LEY_19378';
+  const isTeacherRegime = selectedLaborRegime?.code === 'LEY_19070';
+  const isCtRegime = selectedLaborRegime?.code === 'CODIGO_TRABAJO';
+  const isFeeRegime = selectedLaborRegime?.engineRegime === 'HONORARIOS';
+  // GPR-C01: jornada máxima por régimen (Ley 21.561 para el Código del Trabajo; 44 h en los estatutos).
+  const hoursHint = isCtRegime ? `Máximo ${ctMaxWeeklyHours(form.startDate || new Date().toISOString().slice(0, 10))} h (Ley 21.561), salvo exclusión del art. 22` : isTeacherRegime ? 'Hasta 44 h cronológicas por empleador (Estatuto Docente)' : isApsRegime ? 'Jornada ordinaria 44 h; parcial C–F ≥ 22 h (Ley 19.378, art. 15)' : isFeeRegime ? 'Honorarios: horas del servicio convenido (no es jornada laboral)' : '';
   const editingContract = contracts.find((c) => c.id === editingId);
   // La matriz de origen se elige al crear (o se asigna por primera vez a un contrato anterior a la regla).
   const matrixLocked = mode !== 'create' && !!editingContract?.matrixId;
@@ -484,6 +529,7 @@ export function ContractsPage() {
       matrixId: matrixLocked ? undefined : form.matrixId || undefined,
       eventReasonId: form.eventReasonId || undefined,
       gratificationMode: form.gratificationMode || null,
+      workdayExemption: form.workdayExemption || null,
     };
     try {
       let created: Contract | null = null;
@@ -762,7 +808,17 @@ export function ContractsPage() {
               disabled={readOnly}
               onChange={(e) => setForm({ ...form, weeklyHours: e.target.value })}
             />
+            {hoursHint && <span className="hint">{hoursHint}</span>}
           </label>
+          {isCtRegime && (
+            <label>
+              Limitación de jornada
+              <select value={form.workdayExemption} disabled={readOnly} onChange={(e) => setForm({ ...form, workdayExemption: e.target.value })}>
+                <option value="">Sujeto a jornada ordinaria</option>
+                <option value="ART_22_INC_2">Excluido (art. 22 inc. 2°)</option>
+              </select>
+            </label>
+          )}
           <label>
             Modalidad de gratificación
             <select value={form.gratificationMode} disabled={readOnly} onChange={(e) => setForm({ ...form, gratificationMode: e.target.value })}>
@@ -798,6 +854,7 @@ export function ContractsPage() {
       )}
 
       {mode !== 'closed' && mode !== 'create' && editingId && isApsRegime && <ApsContractProfilePanel contractId={editingId} />}
+      {mode !== 'closed' && mode !== 'create' && editingId && isTeacherRegime && <TeacherContractProfilePanel contractId={editingId} weeklyHours={Number(form.weeklyHours) || 0} />}
 
       <h3 className="section-title">Historial contractual</h3>
       <table className="table">

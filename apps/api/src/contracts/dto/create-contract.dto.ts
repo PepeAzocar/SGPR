@@ -79,4 +79,9 @@ export class CreateContractDto {
   @IsOptional()
   @IsIn(['ART_47', 'ART_50', null])
   gratificationMode?: 'ART_47' | 'ART_50' | null;
+
+  /** GPR-C01: Código del Trabajo, trabajador excluido de la limitación de jornada (art. 22 inc. 2°). */
+  @IsOptional()
+  @IsIn(['ART_22_INC_2', null])
+  workdayExemption?: 'ART_22_INC_2' | null;
 }

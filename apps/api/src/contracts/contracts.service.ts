@@ -11,6 +11,11 @@ import { IntegrationOutboxService } from '../integration/integration-outbox.serv
 import { PayrollDataSourcesService } from '../payroll-data/payroll-data-sources.service.js';
 import { findOverlappingContract, type ContractPeriod } from './contract-overlap.js';
 import { ContractDocumentDto } from './dto/contract-document.dto.js';
+import { regimeTermsErrors } from './regime-rules.js';
+
+/** GPR-C01: campos que no se modifican en un contrato alcanzado por nóminas iniciadas o cerradas. */
+const PAYROLL_PROTECTED = ['employeeId', 'legalEntityId', 'laborRegimeId', 'contractTypeId', 'staffCategoryId', 'startDate', 'baseSalary', 'weeklyHours', 'gratificationMode', 'workdayExemption'] as const;
+const APS_NATURE: Record<string, string> = { MUNICIPALITY: 'MUNICIPALIDAD', MUNICIPAL_CORPORATION: 'CORPORACION_MUNICIPAL' };
 
 const include = {
   employee: true,
@@ -74,6 +79,8 @@ export class ContractsService {
     checkMatrix: boolean;
     /** Exige vigencia del tipo y del estamento solo cuando se asignan (alta o cambio). */
     checkClassification: boolean;
+    /** GPR-C01: reglas del régimen (jornada, gratificación, tipo según empleador) en alta o cambio de esos términos. */
+    regimeTerms?: { legalEntityId: string; weeklyHours: number | null | undefined; gratificationMode: string | null | undefined; workdayExemption: string | null | undefined };
   }) {
     if (data.endDate && dayOf(data.endDate) < dayOf(data.startDate)) {
       throw new BadRequestException('La fecha de término del contrato no puede ser anterior a la fecha de inicio');
@@ -86,6 +93,18 @@ export class ContractsService {
     }
     if (data.checkClassification && !contractType.isActive) {
       throw new BadRequestException(`El tipo de contrato ${contractType.code} no está activo`);
+    }
+    if (data.regimeTerms) {
+      const [regime, le] = await Promise.all([
+        this.prisma.laborRegime.findUnique({ where: { id: data.laborRegimeId }, select: { code: true, engineRegime: true } }),
+        this.prisma.legalEntity.findUnique({ where: { id: data.regimeTerms.legalEntityId }, select: { employerNature: true, apsAdministrativeEntityProfile: { select: { entityType: true } } } }),
+      ]);
+      const errors = regimeTermsErrors({
+        regimeCode: regime?.code ?? '', engineRegime: regime?.engineRegime ?? null, contractTypeCode: contractType.code, weeklyHours: data.regimeTerms.weeklyHours, startDay: dayOf(data.startDate),
+        gratificationMode: data.regimeTerms.gratificationMode, workdayExemption: data.regimeTerms.workdayExemption,
+        employerNature: le?.employerNature ?? APS_NATURE[le?.apsAdministrativeEntityProfile?.entityType ?? ''] ?? null,
+      });
+      if (errors.length) throw new BadRequestException(errors.join('; '));
     }
 
     if (!data.staffCategoryId) throw new BadRequestException('Debe seleccionar el Estamento del contrato');
@@ -148,7 +167,8 @@ export class ContractsService {
 
   async create(dto: CreateContractDto) {
     const isActive = dto.isActive ?? true;
-    await this.validateAgreement({ ...dto, endDate: dto.endDate ?? null, checkMatrix: true, checkClassification: true });
+    await this.validateAgreement({ ...dto, endDate: dto.endDate ?? null, checkMatrix: true, checkClassification: true,
+      regimeTerms: { legalEntityId: dto.legalEntityId, weeklyHours: dto.weeklyHours, gratificationMode: dto.gratificationMode, workdayExemption: dto.workdayExemption } });
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertNoOverlap(tx, { ...dto, endDate: dto.endDate ?? null, isActive });
@@ -183,6 +203,22 @@ export class ContractsService {
 
   async update(id: string, dto: UpdateContractDto) {
     const current = await this.findOne(id);
+    // GPR-C01: sin modificaciones retroactivas: un contrato alcanzado por nóminas iniciadas o cerradas
+    // cambia sus términos por anexo o evento con fecha (no reescribiendo el origen).
+    const same = (k: (typeof PAYROLL_PROTECTED)[number]) => {
+      const a = (dto as Record<string, unknown>)[k], b = (current as Record<string, unknown>)[k];
+      if (a === undefined) return true;
+      if (a instanceof Date || b instanceof Date) return a !== null && b !== null && dayOf(new Date(a as Date)) === dayOf(new Date(b as Date));
+      if (typeof a === 'number' || (b !== null && typeof b === 'object')) return Number(a) === Number(b);
+      return (a ?? null) === (b ?? null);
+    };
+    const changed = PAYROLL_PROTECTED.filter((k) => !same(k));
+    if (changed.length) {
+      const reached = await this.reachedPeriods(current);
+      if (reached.length) {
+        throw new ConflictException(`El contrato está alcanzado por nóminas iniciadas o cerradas (${reached.join(', ')}): ${changed.join(', ')} no se modifica retroactivamente; registre el cambio mediante anexo o evento con fecha`);
+      }
+    }
     // La matriz de origen no se reemplaza una vez registrada (trazabilidad);
     // un contrato anterior a la regla puede recibirla por primera vez.
     if (dto.matrixId !== undefined && current.matrixId && dto.matrixId !== current.matrixId) {
@@ -215,6 +251,10 @@ export class ContractsService {
         next.contractTypeId !== current.contractTypeId ||
         next.staffCategoryId !== current.staffCategoryId ||
         next.laborRegimeId !== current.laborRegimeId,
+      // Reglas del régimen solo si cambian los términos que gobiernan (sin exigencia retroactiva a contratos antiguos).
+      regimeTerms: (['laborRegimeId', 'contractTypeId', 'weeklyHours', 'startDate', 'gratificationMode', 'workdayExemption', 'legalEntityId'] as const).some((k) => !same(k))
+        ? { legalEntityId: dto.legalEntityId ?? current.legalEntityId, weeklyHours: dto.weeklyHours ?? current.weeklyHours, gratificationMode: dto.gratificationMode !== undefined ? dto.gratificationMode : current.gratificationMode, workdayExemption: dto.workdayExemption !== undefined ? dto.workdayExemption : current.workdayExemption }
+        : undefined,
     });
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -231,6 +271,19 @@ export class ContractsService {
     } catch (err) {
       rethrowAsHttpError(err);
     }
+  }
+
+  /** Períodos (MM-AAAA) de nóminas regulares iniciadas o cerradas que alcanzan la vigencia del contrato. */
+  async reachedPeriods(contract: { legalEntityId: string; laborRegimeId: string; startDate: Date; endDate: Date | null }) {
+    const periods = await this.prisma.payrollProcess.findMany({
+      where: { type: 'REGULAR', status: { not: 'PLANNED' }, legalEntityId: contract.legalEntityId, laborRegimeId: contract.laborRegimeId },
+      select: { payrollPeriod: { select: { year: true, month: true } } },
+    });
+    const start = dayOf(contract.startDate), end = contract.endDate ? dayOf(contract.endDate) : '9999-12-31';
+    return periods.map(({ payrollPeriod: p }) => p).filter((p) => {
+      const from = `${p.year}-${String(p.month).padStart(2, '0')}-01`, to = new Date(Date.UTC(p.year, p.month, 0)).toISOString().slice(0, 10);
+      return from <= end && to >= start;
+    }).map((p) => `${String(p.month).padStart(2, '0')}-${p.year}`).sort();
   }
 
   async remove(id: string) {
