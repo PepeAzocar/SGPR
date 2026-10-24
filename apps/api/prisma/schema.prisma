@@ -68,6 +68,8 @@ model LegalEntity {
   orgUnits                       Department[]
   orgLevelLabels                 OrgLevelLabel[]
   orgReorganizations             OrgReorganization[]
+  positionCatalogItems           PositionCatalogItem[]
+  salaryBands                    SalaryBand[]
 }
 
 model BusinessUnit {
@@ -133,6 +135,10 @@ model CostCenter {
   contractAnnexes       ContractAnnex[]
   hrSupplementalRecords HrSupplementalRecord[]
   budgetConcepts        PayrollConcept[]       @relation("ConceptBudgetCostCenter")
+  /// POS-01: centro de costo contable y unidad responsable.
+  accountingCode        String?                @db.VarChar(50)
+  responsibleUnitId     String?
+  responsibleUnit       Department?            @relation("CostCenterResponsibleUnit", fields: [responsibleUnitId], references: [id], onDelete: Restrict)
 }
 
 model Cargo {
@@ -151,6 +157,19 @@ model Cargo {
   apsResponsibilityAssignments ApsResponsibilityAssignment[]
   apsStaffingPositions         ApsStaffingPosition[]
   positions                    Position[]
+  /// POS-01: clasificación del cargo (catálogos de posiciones).
+  occupationalFamilyId         String?
+  classificationId             String?
+  responsibilityLevelId        String?
+  professionalCategoryId       String?
+  competencyProfileId          String?
+  educationRequirements        String?                       @db.VarChar(500)
+  competencies                 String?                       @db.VarChar(1000)
+  occupationalFamily           PositionCatalogItem?          @relation("CargoFamily", fields: [occupationalFamilyId], references: [id], onDelete: Restrict)
+  classification               PositionCatalogItem?          @relation("CargoClassification", fields: [classificationId], references: [id], onDelete: Restrict)
+  responsibilityLevel          PositionCatalogItem?          @relation("CargoResponsibility", fields: [responsibilityLevelId], references: [id], onDelete: Restrict)
+  professionalCategory         PositionCatalogItem?          @relation("CargoCategory", fields: [professionalCategoryId], references: [id], onDelete: Restrict)
+  competencyProfile            PositionCatalogItem?          @relation("CargoCompetency", fields: [competencyProfileId], references: [id], onDelete: Restrict)
 }
 
 model Department {
@@ -184,6 +203,7 @@ model Department {
   legalEntity           LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
   responsible           Employee?        @relation("OrgUnitResponsible", fields: [responsibleEmployeeId], references: [id], onDelete: Restrict)
   versions              OrgUnitVersion[]
+  responsibleCostCenters CostCenter[]    @relation("CostCenterResponsibleUnit")
 
   @@index([legalEntityId, level])
 }
@@ -4061,4 +4081,77 @@ model OrgReorganization {
   legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
 
   @@index([legalEntityId, status])
+}
+
+/// POS-01: catálogo genérico de clasificaciones de posiciones (código, descripción, estado y vigencia).
+model PositionCatalogItem {
+  id                  String        @id @default(cuid())
+  /// OCCUPATIONAL_FAMILY | POSITION_TYPE | HIERARCHY_LEVEL | RESPONSIBILITY_LEVEL | CARGO_CLASSIFICATION | PROFESSIONAL_CATEGORY | GRADE | COMPETENCY_PROFILE | PROFESSIONAL_REQUIREMENT | WORKPLACE | WORKDAY_MODALITY | ADMIN_STATUS | BUDGET_STATUS
+  catalogType         String        @db.VarChar(40)
+  code                String        @db.VarChar(50)
+  name                String        @db.VarChar(150)
+  description         String?       @db.VarChar(500)
+  legalEntityId       String?
+  attributes          Json?
+  status              OrgUnitStatus @default(ACTIVE)
+  effectiveFrom       DateTime      @db.Date
+  effectiveTo         DateTime?     @db.Date
+  createdBy           String?       @db.VarChar(150)
+  updatedBy           String?       @db.VarChar(150)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  legalEntity         LegalEntity?  @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  cargosFamily        Cargo[]       @relation("CargoFamily")
+  cargosClassification Cargo[]      @relation("CargoClassification")
+  cargosResponsibility Cargo[]      @relation("CargoResponsibility")
+  cargosCategory      Cargo[]       @relation("CargoCategory")
+  cargosCompetency    Cargo[]       @relation("CargoCompetency")
+  bandsFamily         SalaryBand[]  @relation("BandFamily")
+  bandsGrade          SalaryBand[]  @relation("BandGrade")
+
+  @@unique([catalogType, code])
+  @@index([catalogType, status])
+}
+
+/// POS-01: banda salarial (referencia; no reemplaza la remuneración pactada en el contrato).
+model SalaryBand {
+  id                   String               @id @default(cuid())
+  code                 String               @unique @db.VarChar(50)
+  name                 String               @db.VarChar(150)
+  legalEntityId        String?
+  currency             String               @default("CLP") @db.VarChar(3)
+  minValue             Decimal              @db.Decimal(14, 2)
+  referenceValue       Decimal              @db.Decimal(14, 2)
+  maxValue             Decimal              @db.Decimal(14, 2)
+  /// MENSUAL | ANUAL | HORA
+  periodicity          String               @default("MENSUAL") @db.VarChar(10)
+  referenceWeeklyHours Decimal?             @db.Decimal(5, 2)
+  occupationalFamilyId String?
+  gradeId              String?
+  status               OrgUnitStatus        @default(ACTIVE)
+  effectiveFrom        DateTime             @db.Date
+  effectiveTo          DateTime?            @db.Date
+  createdBy            String?              @db.VarChar(150)
+  updatedBy            String?              @db.VarChar(150)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  legalEntity          LegalEntity?         @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  occupationalFamily   PositionCatalogItem? @relation("BandFamily", fields: [occupationalFamilyId], references: [id], onDelete: Restrict)
+  grade                PositionCatalogItem? @relation("BandGrade", fields: [gradeId], references: [id], onDelete: Restrict)
+}
+
+/// POS-01: perfil sectorial versionado (esquema de atributos del perfil autorizado de la posición).
+model SectorProfile {
+  id            String        @id
+  code          String        @db.VarChar(30)
+  name          String        @db.VarChar(150)
+  version       Int
+  description   String?       @db.VarChar(500)
+  schema        Json
+  status        OrgUnitStatus @default(ACTIVE)
+  effectiveFrom DateTime      @db.Date
+  createdBy     String?       @db.VarChar(150)
+  createdAt     DateTime      @default(now())
+
+  @@unique([code, version])
 }

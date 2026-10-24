@@ -105,6 +105,7 @@ const menuTree: NavNode[] = [
       link('/divisions', 'Divisiones', PEOPLE_ADMIN),
       link('/departments', 'Departamentos'),
       link('/cargos', 'Cargos', PEOPLE_ADMIN),
+      link('/position-catalogs', 'Catálogos de posiciones'),
       link('/cost-centers', 'Centros de costo', PAYROLL_ADMIN),
     ]),
     group('Parámetros del sistema', [

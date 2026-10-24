@@ -25,4 +25,13 @@ export class CreateCargoDto {
   @IsOptional()
   @IsEnum(OrgUnitStatus)
   status?: OrgUnitStatus;
+
+  /** POS-01: clasificación del cargo (catálogos de posiciones). */
+  @IsOptional() @IsString() occupationalFamilyId?: string;
+  @IsOptional() @IsString() classificationId?: string;
+  @IsOptional() @IsString() responsibilityLevelId?: string;
+  @IsOptional() @IsString() professionalCategoryId?: string;
+  @IsOptional() @IsString() competencyProfileId?: string;
+  @IsOptional() @IsString() @MaxLength(500) educationRequirements?: string;
+  @IsOptional() @IsString() @MaxLength(1000) competencies?: string;
 }

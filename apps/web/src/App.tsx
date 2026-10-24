@@ -19,6 +19,7 @@ import { DivisionsPage } from "./pages/DivisionsPage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
 import { OrgStructurePage } from "./pages/OrgStructurePage";
 import { OrgDesignerPage } from "./pages/OrgDesignerPage";
+import { PositionCatalogsPage } from "./pages/PositionCatalogsPage";
 import { CostCentersPage } from "./pages/CostCentersPage";
 import { CargosPage } from "./pages/CargosPage";
 import { PositionsPage } from "./pages/PositionsPage";
@@ -113,6 +114,7 @@ export default function App() {
               }
             />
             <Route path="/org-designer" element={<OrgDesignerPage />} />
+            <Route path="/position-catalogs" element={<PositionCatalogsPage />} />
             <Route path="/org-structure" element={<RequireRole roles={["ADMIN", "RRHH"]}><OrgStructurePage /></RequireRole>} />
             <Route path="/departments" element={<DepartmentsPage />} />
             <Route

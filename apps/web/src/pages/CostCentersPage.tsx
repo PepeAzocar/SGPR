@@ -25,6 +25,8 @@ const fields: FieldConfig[] = [
   { key: 'description', label: 'Descripción', type: 'textarea', maxLength: 500 },
   { key: 'legalEntityId', label: 'Entidad legal (opcional)', type: 'select', options: { resource: '/legal-entities' } },
   { key: 'parentId', label: 'Centro de costo padre (opcional)', type: 'select', options: { resource: '/cost-centers' } },
+  { key: 'accountingCode', label: 'Centro de costo contable', type: 'text', maxLength: 50 },
+  { key: 'responsibleUnitId', label: 'Unidad responsable', type: 'select', options: { resource: '/org-units?status=ACTIVE', labelKey: 'name' } },
   { key: 'effectiveFrom', label: 'Vigencia desde', type: 'date', required: true },
   { key: 'effectiveTo', label: 'Vigencia hasta', type: 'date' },
   { key: 'status', label: 'Estado', type: 'select', staticOptions: STATUS_OPTIONS },

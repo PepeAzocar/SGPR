@@ -11,6 +11,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { DepartmentsModule } from './departments/departments.module.js';
 import { OrgUnitsModule } from './org-units/org-units.module.js';
+import { PositionCatalogsModule } from './position-catalogs/position-catalogs.module.js';
 import { PositionsModule } from './positions/positions.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { LeavesModule } from './leaves/leaves.module.js';
@@ -80,6 +81,7 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     EmployeesModule,
     DepartmentsModule,
     OrgUnitsModule,
+    PositionCatalogsModule,
     PositionsModule,
     ContractsModule,
     LeavesModule,

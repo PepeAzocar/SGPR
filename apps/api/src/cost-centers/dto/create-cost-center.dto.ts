@@ -37,4 +37,8 @@ export class CreateCostCenterDto {
   @IsOptional()
   @IsString()
   managerEmployeeId?: string;
+
+  /** POS-01: centro de costo contable y unidad responsable. */
+  @IsOptional() @IsString() @MaxLength(50) accountingCode?: string;
+  @IsOptional() @IsString() responsibleUnitId?: string;
 }
