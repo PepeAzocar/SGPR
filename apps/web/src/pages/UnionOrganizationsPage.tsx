@@ -39,7 +39,7 @@ function Checks({ legend, items, value, onChange }: { legend: string; items: Ref
     <fieldset className="check-grid" style={{ gridColumn: '1 / -1', border: '1px solid var(--border)', borderRadius: 6, padding: '0.5rem 0.75rem', margin: 0 }}>
       <legend style={{ fontSize: '0.85rem' }}>{legend}</legend>
       {items.map((i) => (
-        <label key={i.id}><input type="checkbox" checked={value.includes(i.id)} onChange={(e) => onChange(e.target.checked ? [...value, i.id] : value.filter((x) => x !== i.id))} />{i.code ? `${i.code} · ` : ''}{i.name}</label>
+        <label key={i.id} style={{ flexDirection: 'row', alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={value.includes(i.id)} onChange={(e) => onChange(e.target.checked ? [...value, i.id] : value.filter((x) => x !== i.id))} />{i.code ? `${i.code} · ` : ''}{i.name}</label>
       ))}
     </fieldset>
   );
@@ -84,7 +84,7 @@ function Organizations({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="card">
       <h2>Organizaciones</h2>
-      {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
+      {msg && !form && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       {canWrite && <button className="btn" onClick={() => setForm({ code: '', name: '', organizationType: 'SINDICATO', effectiveFrom: new Date().toISOString().slice(0, 10), legalEntityIds: [], laborRegimeIds: [] })}>Nueva organización</button>}
       <table className="table">
         <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>RUT</th><th>Empresas</th><th>Concepto</th><th>Cuota ordinaria vigente</th><th>Afiliaciones</th><th>Estado</th><th /></tr></thead>
