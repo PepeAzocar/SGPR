@@ -78,7 +78,7 @@ const menuTree: NavNode[] = [
     link('/work-requests?tipo=OVERTIME', 'Reg. Hrs. Extras'),
     link('/aps-training-years', 'Registro de Capacitación'),
     link('/biennium-control', 'Control de Bienios'),
-    pending('Sindicatos & Gremios'),
+    link('/unions', 'Sindicatos & Gremios'),
     moduleGroup(DOCUMENT_MANAGEMENT),
     moduleGroup(ELECTRONIC_SIGNATURE),
     // Registro bancario: se accede desde Ficha Persona → Información asociada.
@@ -114,6 +114,7 @@ const menuTree: NavNode[] = [
       link('/catalogs', 'Catálogos'),
       link('/legal-parameters', 'Parámetros legales'),
       link('/geo-catalogs', 'Catálogos geográficos'),
+      link('/union-organizations', 'Sindicatos y Gremios'),
     ]),
     link('/payroll-formulas', 'Def. Proc. Cálculo'),
     link('/contract-documents', 'Matrices de contrato'),

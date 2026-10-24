@@ -416,8 +416,79 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     },
   };
 
+  const ct07s: PayrollAlgorithm = {
+    code: 'CT-07S', version: 1, regimes: CT, dependsOn: ['CT-03'],
+    description: 'Cuotas sindicales y gremiales: por afiliación vigente en el período, la cuota aprobada vigente en cada tramo (pesos, porcentaje sobre la base definida o UF) y la regla de mes parcial de la cuota',
+    async run({ ctx, state, params }) {
+      const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
+      const primary = state.contracts.find((c) => c.isPrimary);
+      const conceptIds = new Map<string, string | null>();
+      const conceptOf = async (code: string) => {
+        if (!conceptIds.has(code)) conceptIds.set(code, (await deps.prisma.payrollConcept.findUnique({ where: { code }, select: { id: true, type: true } }))?.id ?? null);
+        return conceptIds.get(code)!;
+      };
+      for (const c of state.contracts) {
+        const rows = await deps.reader.instances('SIN.AFILIACION', { contractId: c.contractId }, c.from, c.to, ctx.asOf);
+        if (!rows.length) continue;
+        const byKey = async (code: string) => new Map((await deps.reader.instances(code, { contractId: c.contractId }, c.from, c.to, ctx.asOf)).map((r) => [`${r.instanceKey}|${r.validFrom}`, r]));
+        const [tipo, valor, base, concepto, clase] = await Promise.all(['SIN.CUOTA_TIPO', 'SIN.CUOTA_VALOR', 'SIN.CUOTA_BASE', 'SIN.CONCEPTO', 'SIN.CUOTA_CLASE'].map(byKey));
+        // Bases por contrato (los haberes sin contrato, como la gratificación del total, van al principal).
+        const mine = state.lines.filter((l) => isEarning(l, codes) && (l.contractId === c.contractId || (l.contractId === null && c.isPrimary)));
+        const imponible = mine.filter((l) => l.pensionable).reduce((s, l) => s.plus(l.amount), ZERO());
+        const totalImponible = state.values.get('IMPONIBLE') ?? ZERO(), topado = state.values.get('IMPONIBLE_TOPADO') ?? ZERO();
+        const bases: Record<string, Decimal> = {
+          IMPONIBLE: imponible, TOTAL_HABERES: mine.reduce((s, l) => s.plus(l.amount), ZERO()),
+          SUELDO_BASE: mine.filter((l) => l.conceptCode === 'SUELDO_BASE' || l.conceptCode === 'LICENCIA_MEDICA_AJUSTE').reduce((s, l) => s.plus(l.amount), ZERO()),
+          IMPONIBLE_TOPADO: totalImponible.greaterThan(0) ? peso(topado.times(imponible).dividedBy(totalImponible)) : ZERO(),
+        };
+        const instances = new Map<string, typeof rows>();
+        for (const r of rows) instances.set(r.instanceKey ?? r.sourceId ?? '', [...(instances.get(r.instanceKey ?? r.sourceId ?? '') ?? []), r]);
+        for (const [key, segs] of instances) {
+          segs.sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+          const affiliationId = segs[0].sourceId!, org = String(segs[0].value.value);
+          let amount = ZERO();
+          const parts: string[] = [];
+          const records: string[] = [];
+          let coveredDays = 0;
+          for (const [i, s] of segs.entries()) {
+            const k = `${key}|${s.validFrom}`;
+            const from = s.validFrom > c.from ? s.validFrom : c.from, to = s.validTo && s.validTo < c.to ? s.validTo : c.to;
+            if (from > to) continue;
+            const days = commercialDays(from, to);
+            coveredDays += days;
+            const type = String(tipo.get(k)?.value.value ?? ''), value = new Dec(String(valor.get(k)?.value.value ?? 0));
+            const [pctBase, partial, ufDate] = String(base.get(k)?.value.value ?? '-|PROPORCIONAL|FIN_PERIODO').split('|');
+            let monthly: Decimal | null = null;
+            if (type === 'PESOS') monthly = value;
+            else if (type === 'PORCENTAJE') { const b = bases[pctBase]; if (!b) { params.block(`Cuota ${org}: base porcentual ${pctBase} no definida`); continue; } monthly = pct(b, value); }
+            else if (type === 'UF') { const uf = await params.required('UF', ufDate === 'INICIO_PERIODO' ? ctx.period.start : ctx.period.end, `Cuota ${org} en UF`); monthly = uf ? value.times(uf) : null; }
+            else { params.block(`Cuota ${org}: tipo ${type || '(sin cuota vigente)'} no reconocido`); continue; }
+            if (!monthly) continue;
+            const isLast = i === segs.length - 1 || (segs[i + 1] && segs[i + 1].validFrom > c.to);
+            const share = partial === 'PROPORCIONAL' ? monthly.times(days).dividedBy(30) : partial === 'COMPLETA' ? (isLast ? monthly : ZERO()) : null;
+            if (share === null) { if (isLast) amount = amount.plus(monthly); } else amount = amount.plus(share);
+            parts.push(`${type === 'PORCENTAJE' ? `${value.toString()} % de ${pctBase} ${bases[pctBase].toFixed(0)}` : type === 'UF' ? `${value.toString()} UF` : `$${value.toFixed(0)}`}${partial === 'PROPORCIONAL' ? ` × ${days}/30` : ''} (${from} a ${to})`);
+            for (const m of [tipo, valor, base, concepto, clase]) { const r = m.get(k); if (r) records.push(r.recordId); }
+            records.push(s.recordId);
+          }
+          // Sin cobro en mes parcial: solo si la afiliación cubre el período completo del contrato.
+          const lastBase = String(base.get(`${key}|${segs[segs.length - 1].validFrom}`)?.value.value ?? '').split('|')[1];
+          if (lastBase === 'SIN_COBRO' && coveredDays < commercialDays(c.from, c.to)) { state.notes.push(`Cuota ${org}: mes parcial sin cobro según la cuota aprobada`); continue; }
+          amount = peso(amount);
+          if (amount.lessThanOrEqualTo(0)) continue;
+          const conceptCode = String(concepto.get(`${key}|${segs[0].validFrom}`)?.value.value ?? '');
+          const conceptId = conceptCode ? await conceptOf(conceptCode) : null;
+          if (!conceptId) { params.block(`Cuota ${org}: concepto de descuento ${conceptCode || '(sin concepto)'} inexistente`); continue; }
+          state.lines.push({ conceptCode, conceptId, amount, contractId: c.contractId, origin: 'PERSON_MASTER', sourceRecordId: affiliationId, dataItemCode: 'SIN.AFILIACION', dataRecordIds: [...new Set(records)],
+            formula: `Cuota ${String(clase.get(`${key}|${segs[0].validFrom}`)?.value.value ?? 'ORDINARIA').toLowerCase()} ${org}: ${parts.join(' + ')}` });
+        }
+      }
+      void primary;
+    },
+  };
+
   const ct08: PayrollAlgorithm = {
-    code: 'CT-08', version: 1, regimes: CT, dependsOn: ['CT-04', 'CT-05', 'CT-06', 'CT-07'],
+    code: 'CT-08', version: 1, regimes: CT, dependsOn: ['CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-07S'],
     description: 'Impuesto Único: tributable menos cotizaciones obligatorias (AFP y comisión, salud legal, AFC) y APV régimen B con tope mensual',
     async run({ ctx, state, params }) {
       const v = (k: string) => state.values.get(k) ?? ZERO();
@@ -501,7 +572,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     },
   };
 
-  const route = [antecedentes, ct01, ct01l, ct02, ct03, ct04, ct05, ct06, ct07, ct08, ct10, ct09];
+  const route = [antecedentes, ct01, ct01l, ct02, ct03, ct04, ct05, ct06, ct07, ct07s, ct08, ct10, ct09];
   for (const a of route) Object.assign(a, CT_CATALOG[a.code]);
   return route;
 }
@@ -517,6 +588,7 @@ const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'p
   'CT-05': { kind: 'LEGAL', concepts: ['SALUD', 'SALUD_ADICIONAL'], parameterCodes: ['SALUD_COTIZACION_PCT', 'UF'] },
   'CT-06': { kind: 'LEGAL', applicability: 'PER_CONTRACT', concepts: ['AFC', 'AFC_EMPLEADOR'], parameterCodes: ['AFC_TRABAJADOR_INDEFINIDO_PCT', 'AFC_TRABAJADOR_PLAZO_FIJO_PCT', 'AFC_EMPLEADOR_INDEFINIDO_PCT', 'AFC_EMPLEADOR_PLAZO_FIJO_PCT', 'AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT', 'AFC_EMPLEADOR_INDEFINIDO_11_ANIOS_PCT'] },
   'CT-07': { kind: 'LEGAL', concepts: ['APV_A', 'APV_B', 'AHORRO_VOLUNTARIO'], parameterCodes: ['APV_B_TOPE_MENSUAL_UF', 'UF'] },
+  'CT-07S': { kind: 'LEGAL', concepts: [], parameterCodes: ['UF'] },
   'CT-08': { kind: 'LEGAL', concepts: ['IMPUESTO_UNICO'], parameterCodes: ['UTM', 'IUSC_TABLA_MENSUAL'] },
   'CT-10': { kind: 'LEGAL', concepts: ['SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL'], parameterCodes: ['SIS_TASA_PCT', 'APORTE_EMPLEADOR_21735_CCI_PCT', 'APORTE_EMPLEADOR_21735_CEV_PCT', 'APORTE_EMPLEADOR_21735_CRP_PCT', 'MUTUAL_COTIZACION_BASICA_PCT', 'MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', 'MUTUAL_SANNA_PCT', 'MUTUAL_COTIZACION_ADICIONAL_PCT'] },
   'CT-09': { kind: 'LEGAL', concepts: ['Totales y líquido'], parameterCodes: [] },

@@ -24,6 +24,9 @@ model User {
 
 model LegalEntity {
   id                             String                          @id @default(cuid())
+  unionRemittances               UnionRemittance[]
+  unionAffiliations              UnionAffiliation[]
+  unionEntities                  UnionOrganizationEntity[]
   code                           String                          @unique @db.VarChar(50)
   name                           String                          @db.VarChar(150)
   description                    String?                         @db.VarChar(500)
@@ -416,6 +419,7 @@ model Nationality {
 
 model Employee {
   id                               String                            @id @default(cuid())
+  unionAffiliations              UnionAffiliation[]
 responsibleOrgUnits            Department[]                    @relation("OrgUnitResponsible")
   rut                              String?                           @unique @db.VarChar(12)
   firstName                        String
@@ -562,6 +566,9 @@ model EmployeePhone {
 
 model LaborRegime {
   id                     String                       @id @default(cuid())
+  unionAffiliations              UnionAffiliation[]
+  unionEligibilityRules          UnionEligibilityRule[]
+  unionRegimes                   UnionOrganizationRegime[]
   positionRegimes                PositionLaborRegime[]
   code                   String                       @unique @db.VarChar(30)
   name                   String                       @db.VarChar(150)
@@ -593,6 +600,7 @@ model LaborRegime {
 
 model ContractType {
   id                         String           @id @default(cuid())
+  unionEligibilityRules  UnionEligibilityRule[]
   code                       String           @db.VarChar(30)
   name                       String           @db.VarChar(100)
   laborRegimeId              String
@@ -635,6 +643,7 @@ model StaffCategory {
 
 model Contract {
   id                     String                   @id @default(cuid())
+  unionAffiliations      UnionAffiliation[]
   employeeId             String
   positionId             String
   startDate              DateTime
@@ -786,6 +795,7 @@ model EmployeeEventChange {
 
 model Bank {
   id            String                @id @default(cuid())
+  unionOrganizations UnionOrganization[]
   code          String                @unique @db.VarChar(10)
   name          String                @unique @db.VarChar(100)
   regulatorCode String?               @db.VarChar(20)
@@ -1479,6 +1489,7 @@ model PayrollProcessEvent {
 
 model PayrollConcept {
   id                     String                        @id @default(cuid())
+  unionOrganization      UnionOrganization?
   code                   String                        @unique
   name                   String
   type                   ConceptType
@@ -3380,6 +3391,7 @@ enum PayrollDataOrigin {
   SUPPLEMENTAL
   BIENNIUM
   MEDICAL_LEAVE
+  UNION_AFFILIATION
 }
 
 enum PayrollProcessType {
@@ -4263,4 +4275,188 @@ model SectorProfile {
   positions     Position[]
 
   @@unique([code, version])
+}
+
+/// SG-01: organización sindical o gremial (cuotas versionadas en UnionFee; concepto de descuento propio).
+model UnionOrganization {
+  id                   String                    @id @default(cuid())
+  code                 String                    @unique @db.VarChar(30)
+  name                 String                    @db.VarChar(200)
+  /// SINDICATO | ASOCIACION_FUNCIONARIOS | ASOCIACION_GREMIAL
+  organizationType     String                    @db.VarChar(25)
+  rut                  String?                   @db.VarChar(12)
+  status               OrgUnitStatus             @default(ACTIVE)
+  effectiveFrom        DateTime                  @db.Date
+  effectiveTo          DateTime?                 @db.Date
+  conceptId            String                    @unique
+  bankId               String?
+  bankAccountNumber    String?                   @db.VarChar(30)
+  bankAccountHolderRut String?                   @db.VarChar(12)
+  notes                String?                   @db.VarChar(500)
+  createdBy            String?                   @db.VarChar(150)
+  updatedBy            String?                   @db.VarChar(150)
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+  concept              PayrollConcept            @relation(fields: [conceptId], references: [id], onDelete: Restrict)
+  bank                 Bank?                     @relation(fields: [bankId], references: [id], onDelete: Restrict)
+  entities             UnionOrganizationEntity[]
+  regimes              UnionOrganizationRegime[]
+  fees                 UnionFee[]
+  affiliations         UnionAffiliation[]
+  benefitRequirements  UnionBenefitRequirement[]
+  remittances          UnionRemittance[]
+}
+
+model UnionOrganizationEntity {
+  organizationId String
+  legalEntityId  String
+  organization   UnionOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  legalEntity    LegalEntity       @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, legalEntityId])
+}
+
+model UnionOrganizationRegime {
+  organizationId String
+  laborRegimeId  String
+  organization   UnionOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  laborRegime    LaborRegime       @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, laborRegimeId])
+}
+
+/// SG-01: cuota aprobada (ordinaria o extraordinaria) con vigencia; no se modifica (se cierra y se registra otra).
+model UnionFee {
+  id                String            @id @default(cuid())
+  organizationId    String
+  /// ORDINARIA | EXTRAORDINARIA
+  feeKind           String            @default("ORDINARIA") @db.VarChar(15)
+  /// PESOS | PORCENTAJE | UF
+  feeType           String            @db.VarChar(12)
+  value             Decimal           @db.Decimal(14, 4)
+  /// IMPONIBLE | IMPONIBLE_TOPADO | SUELDO_BASE | TOTAL_HABERES
+  percentageBase    String?           @db.VarChar(20)
+  periodicity       String            @default("MENSUAL") @db.VarChar(10)
+  /// PROPORCIONAL | COMPLETA | SIN_COBRO
+  partialMonthRule  String            @default("PROPORCIONAL") @db.VarChar(12)
+  /// FIN_PERIODO | INICIO_PERIODO
+  ufValuationDate   String            @default("FIN_PERIODO") @db.VarChar(15)
+  effectiveFrom     DateTime          @db.Date
+  effectiveTo       DateTime?         @db.Date
+  approvalReference String            @db.VarChar(300)
+  notes             String?           @db.VarChar(500)
+  createdBy         String?           @db.VarChar(150)
+  createdAt         DateTime          @default(now())
+  organization      UnionOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, effectiveFrom])
+}
+
+/// SG-01: matriz de elegibilidad (régimen × tipo de organización × naturaleza del empleador × tipo de contrato).
+model UnionEligibilityRule {
+  id                 String        @id @default(cuid())
+  laborRegimeId      String
+  organizationType   String        @db.VarChar(25)
+  employerNature     String?       @db.VarChar(30)
+  contractTypeId     String?
+  allowed            Boolean       @default(true)
+  singleActivePolicy Boolean       @default(false)
+  legalBasis         String        @db.VarChar(500)
+  validated          Boolean       @default(false)
+  effectiveFrom      DateTime      @db.Date
+  effectiveTo        DateTime?     @db.Date
+  updatedBy          String?       @db.VarChar(150)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  laborRegime        LaborRegime   @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  contractType       ContractType? @relation(fields: [contractTypeId], references: [id], onDelete: Restrict)
+}
+
+/// SG-01: evento de afiliación (período; vigencia abierta 9999-12-31) o desafiliación (cierra el período).
+model UnionAffiliation {
+  id               String             @id @default(cuid())
+  /// AFILIACION | DESAFILIACION
+  eventType        String             @db.VarChar(15)
+  employeeId       String
+  legalEntityId    String
+  contractId       String
+  laborRegimeId    String
+  organizationId   String
+  organizationType String             @db.VarChar(25)
+  effectiveFrom    DateTime           @db.Date
+  effectiveTo      DateTime           @default(dbgenerated("'9999-12-31'::date")) @db.Date
+  /// VIGENTE | FINALIZADA | ANULADA
+  status           String             @default("VIGENTE") @db.VarChar(12)
+  affiliationId    String?
+  correctsId       String?
+  reason           String             @db.VarChar(300)
+  documentName     String?            @db.VarChar(255)
+  documentKey      String?            @db.VarChar(300)
+  documentSha256   String?            @db.Char(64)
+  notes            String?            @db.VarChar(500)
+  annulReason      String?            @db.VarChar(300)
+  createdBy        String?            @db.VarChar(150)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  employee         Employee           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  legalEntity      LegalEntity        @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  contract         Contract           @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  laborRegime      LaborRegime        @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  organization     UnionOrganization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  affiliation      UnionAffiliation?  @relation("UnionDisaffiliation", fields: [affiliationId], references: [id], onDelete: Restrict)
+  disaffiliations  UnionAffiliation[] @relation("UnionDisaffiliation")
+  corrects         UnionAffiliation?  @relation("UnionCorrection", fields: [correctsId], references: [id], onDelete: Restrict)
+  corrections      UnionAffiliation[] @relation("UnionCorrection")
+
+  @@index([employeeId])
+  @@index([organizationId])
+}
+
+/// SG-01: auditoría append-only de organizaciones, cuotas y afiliaciones.
+model UnionAudit {
+  id          String   @id @default(cuid())
+  entity      String   @db.VarChar(20)
+  entityId    String
+  action      String   @db.VarChar(30)
+  detail      Json?
+  performedBy String?  @db.VarChar(150)
+  performedAt DateTime @default(now())
+
+  @@index([entity, entityId, performedAt], map: "UnionAudit_entity_idx")
+}
+
+/// SG-01: requisito de antigüedad de afiliación para un beneficio (meses; continua o acumulada).
+model UnionBenefitRequirement {
+  id               String             @id @default(cuid())
+  code             String             @unique @db.VarChar(30)
+  name             String             @db.VarChar(150)
+  organizationId   String?
+  organizationType String?            @db.VarChar(25)
+  requiredMonths   Int
+  /// CONTINUA | ACUMULADA
+  seniorityMode    String             @db.VarChar(10)
+  status           OrgUnitStatus      @default(ACTIVE)
+  effectiveFrom    DateTime           @db.Date
+  effectiveTo      DateTime?          @db.Date
+  notes            String?            @db.VarChar(500)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  organization     UnionOrganization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+/// SG-01: remesa (monto destinado) a una organización por período, para conciliar con los descuentos.
+model UnionRemittance {
+  id             String            @id @default(cuid())
+  organizationId String
+  legalEntityId  String
+  periodYear     Int
+  periodMonth    Int
+  amount         Decimal           @db.Decimal(14, 2)
+  transferDate   DateTime          @db.Date
+  reference      String            @db.VarChar(120)
+  notes          String?           @db.VarChar(500)
+  createdBy      String?           @db.VarChar(150)
+  createdAt      DateTime          @default(now())
+  organization   UnionOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  legalEntity    LegalEntity       @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
 }

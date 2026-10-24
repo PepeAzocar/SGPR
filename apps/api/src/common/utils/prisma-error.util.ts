@@ -25,6 +25,11 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   PayrollDataRecord_validity_check: 'La vigencia hasta del antecedente no puede ser anterior a la vigencia desde',
   PayrollDataRecord_single_value_check: 'Un antecedente de nómina registra exactamente un valor',
   PayrollDataRecord_sourceKey_current_key: 'Ya existe un antecedente vigente con la misma clave de origen',
+  UnionAffiliation_no_duplicate: 'El contrato ya tiene una afiliación a esta organización con vigencia traslapada',
+  UnionAffiliation_single_union: 'Un mismo empleo no puede afiliarse a más de un sindicato con vigencias traslapadas',
+  UnionFee_no_overlap: 'Ya existe una cuota ordinaria vigente traslapada para esta organización',
+  UnionFee_type_check: 'Cuota inválida: el valor debe ser positivo y un porcentaje (≤ 100) requiere su base',
+  UnionBenefitRequirement_check: 'Requisito inválido: meses positivos y modalidad continua o acumulada',
 };
 
 /** Prefijos de los mensajes de los triggers de protección (migraciones B2, B3, B4 y ORG-01). */

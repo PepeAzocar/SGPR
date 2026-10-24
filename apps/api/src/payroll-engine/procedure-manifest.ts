@@ -137,6 +137,15 @@ export const PROCEDURE_MANIFESTS: Record<string, ProcedureManifest> = {
     outputs: { concepts: ['APV_A', 'APV_B', 'AHORRO_VOLUNTARIO'], values: ['APV_B'] },
     functional: 'Ahorro previsional voluntario con descuento por planilla.', normativeBasis: ['DL 3.500 (ahorro previsional voluntario)', 'Ley sobre Impuesto a la Renta art. 42 bis (régimen tributario B)'],
   },
+  'CT-07S': {
+    code: 'CT-07S', version: 1, granularity: 'CONTRATO',
+    inputs: [d('SIN.AFILIACION', 'Organización (vigencia = afiliación)'), d('SIN.CUOTA_TIPO', 'Pesos, porcentaje o UF'), d('SIN.CUOTA_VALOR', 'Valor de la cuota vigente'), d('SIN.CUOTA_BASE', 'Base porcentual, mes parcial y fecha de la UF'),
+      d('SIN.CONCEPTO', 'Concepto de descuento de la organización'), d('SIN.CUOTA_CLASE', 'Ordinaria o extraordinaria'), v('IMPONIBLE', 'Base porcentual inicial (imponible del contrato)'), v('UF', 'Conversión de cuotas en UF')],
+    operations: ['Por tramo de cuota vigente: pesos; porcentaje × base definida; UF × valor UF a la fecha configurada', 'Mes parcial: proporcional (días comerciales), completa o sin cobro, según la cuota aprobada', 'Una línea por afiliación y clase de cuota, con el concepto de la organización'],
+    conditions: ['Solo afiliaciones vigentes en el período (la desafiliación cierra la vigencia)'], exceptions: ['Base o tipo de cuota no definidos o concepto inexistente: bloquea'],
+    outputs: { concepts: [], values: [] },
+    functional: 'Cuotas sindicales y gremiales descontadas por planilla.', normativeBasis: ['Código del Trabajo arts. 58 y 261 (descuento de cuotas sindicales)', 'Ley 19.296 (asociaciones de funcionarios)'],
+  },
   'CT-08': {
     code: 'CT-08', version: 1, granularity: 'COLABORADOR',
     inputs: [v('TRIBUTABLE_BRUTO', 'CT-03'), v('AFP_TRABAJADOR', 'CT-04'), v('SALUD_LEGAL', 'CT-05'), v('AFC_TRABAJADOR', 'CT-06'), v('APV_B', 'CT-07'), { kind: 'TABLA', ref: 'IUSC_TABLA_MENSUAL', description: 'Tabla del Impuesto Único' }],

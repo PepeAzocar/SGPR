@@ -227,6 +227,30 @@ export class PayrollDataSourcesService {
         add('LIC.MEDICA_ANTICIPO', { kind: 'bool', value: det?.reimbursementRight?.kind === 'CONVENIO' });
       }
     }
+    // SG-01: afiliaciones sindicales y gremiales (no anuladas) con la cuota aprobada vigente en cada tramo.
+    // Instancia = afiliación y clase de cuota (ordinaria, o cada extraordinaria); vigencia 9999-12-31 = abierta.
+    const unions = await db.unionAffiliation.findMany({
+      where: { employeeId, eventType: 'AFILIACION', status: { not: 'ANULADA' } },
+      include: { organization: { include: { concept: { select: { code: true } }, fees: true } } },
+    });
+    for (const a of unions) {
+      const from = dayOf(a.effectiveFrom), to = dayOf(a.effectiveTo) >= '9999-12-31' ? null : dayOf(a.effectiveTo);
+      const p = prov('UNION_AFFILIATION', 'UnionAffiliation', a.id);
+      for (const fee of a.organization.fees) {
+        const fFrom = dayOf(fee.effectiveFrom), fTo = fee.effectiveTo ? dayOf(fee.effectiveTo) : null;
+        const sFrom = fFrom > from ? fFrom : from, sTo = fTo === null ? to : to === null ? fTo : fTo < to ? fTo : to;
+        if (sTo !== null && sTo < sFrom) continue;
+        const subj: Subject = { employeeId, contractId: a.contractId, legalEntityId: null, instanceKey: fee.feeKind === 'ORDINARIA' ? `${a.id}:ORD` : `${a.id}:EXT:${fee.id}` };
+        const add = (code: string, value: DataValue) => segs.push(...rowSegment(code, subj, sFrom, sTo, value, p));
+        add('SIN.AFILIACION', { kind: 'text', value: a.organization.code });
+        add('SIN.TIPO_ORGANIZACION', { kind: 'text', value: a.organizationType });
+        add('SIN.CONCEPTO', { kind: 'text', value: a.organization.concept.code });
+        add('SIN.CUOTA_CLASE', { kind: 'text', value: fee.feeKind });
+        add('SIN.CUOTA_TIPO', { kind: 'text', value: fee.feeType });
+        add('SIN.CUOTA_VALOR', { kind: 'numeric', value: canonicalNumber(fee.value.toString()) ?? '0' });
+        add('SIN.CUOTA_BASE', { kind: 'text', value: `${fee.percentageBase ?? '-'}|${fee.partialMonthRule}|${fee.ufValuationDate}` });
+      }
+    }
     // CD-001: antecedentes complementarios vigentes (no anulados) del colaborador y de sus contratos.
     const supplemental = await db.hrSupplementalRecord.findMany({ where: { employeeId, status: 'ACTIVE' }, include: { dataItem: true } });
     for (const r of supplemental) {

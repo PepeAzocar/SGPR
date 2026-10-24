@@ -50,7 +50,7 @@ const SOURCE_CLASSES: Record<string, string[]> = {
   CONTRACT: ['CTR.', 'BIE.'], CONTRACT_ANNEX: ['CTR.'], EMPLOYEE_EVENT: ['CTR.'], POSITION: ['CTR.'],
   EMPLOYEE_AFP: ['PRE.'], HEALTH_AFFILIATION: ['SAL.'], PENSION_SAVING: ['APV.'], BANK_ACCOUNT: ['BAN.'],
   EMPLOYEE: ['TRI.'], LEGAL_ENTITY: ['EMP.'], MANUAL_RECONCILE: ['*'], EXCEPTION_RECHECK: ['*'],
-  LEAVE: ['LIC.'], SUPPLEMENTAL: ['DTE.', 'DEM.', 'ASI.', 'AFA.', 'CAP.', 'IND.'], EXPERIENCE: ['BIE.'], BIENNIUM_POLICY: ['BIE.'], MEDICAL_LEAVE: ['LIC.'],
+  LEAVE: ['LIC.'], SUPPLEMENTAL: ['DTE.', 'DEM.', 'ASI.', 'AFA.', 'CAP.', 'IND.'], EXPERIENCE: ['BIE.'], BIENNIUM_POLICY: ['BIE.'], MEDICAL_LEAVE: ['LIC.'], UNION_AFFILIATION: ['SIN.'],
 };
 
 function relatedToConflicts(sourceType: string, conflicts: Array<{ itemCode: string }>): boolean {
