@@ -60,6 +60,10 @@ const menuTree: NavNode[] = [
   link('/portal', 'Portal del Colaborador', { icon: 'portal' }),
   link('/team-requests', 'Solicitudes de mi equipo', { permission: 'requests.team.review', strict: true, icon: 'team' }),
   group('Gestión de Personas', [
+    group('Estructura Organizacional', [
+      link('/org-designer', 'Diseñador Organizacional'),
+      link('/org-structure', 'Mantenedor de Unidades'),
+    ]),
     link('/positions', 'Posiciones'),
     pending('Perfil del Colaborador'),
     link('/employees', 'Ficha Persona'),
@@ -99,8 +103,6 @@ const menuTree: NavNode[] = [
   group('Utilidades', [
     group('Define compañía', [
       link('/legal-entities', 'Entidades legales', PEOPLE_ADMIN),
-      link('/org-structure', 'Estructura organizacional'),
-      link('/org-designer', 'Diseñador organizacional'),
       link('/business-units', 'Unidades de negocio', PEOPLE_ADMIN),
       link('/divisions', 'Divisiones', PEOPLE_ADMIN),
       link('/departments', 'Departamentos'),

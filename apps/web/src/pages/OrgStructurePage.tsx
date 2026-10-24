@@ -99,7 +99,7 @@ export function OrgStructurePage() {
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Estructura organizacional</h1>
+        <h1>Mantenedor de Unidades</h1>
         <div>
           <button className="btn" onClick={() => setLabels(levels.filter((l) => l.level <= 3))}>Denominaciones de niveles</button>{' '}
           <button className="btn btn-primary" disabled={!f.legalEntityId} onClick={() => { setEditing(null); setForm({ ...empty }); }}>Nueva unidad</button>

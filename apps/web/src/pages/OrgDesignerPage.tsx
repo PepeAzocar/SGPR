@@ -156,7 +156,7 @@ export function OrgDesignerPage() {
 
   return (
     <div className="page">
-      <div className="page-header"><h1>Diseñador organizacional</h1></div>
+      <div className="page-header"><h1>Diseñador Organizacional</h1></div>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <div className="card">
         <div className="form-grid">
