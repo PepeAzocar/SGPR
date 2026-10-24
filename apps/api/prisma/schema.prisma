@@ -64,6 +64,7 @@ model LegalEntity {
   userScopes                     UserLegalEntityScope[]
   socialAffiliations             LegalEntitySocialAffiliation[]
   medicalLeavePolicies           MedicalLeaveEmployerPolicy[]
+  institutionalReimbursements    InstitutionalReimbursement[]
 }
 
 model BusinessUnit {
@@ -3848,6 +3849,9 @@ model MedicalLeaveEconomicEntry {
   /// LM-3b: liquidación de Nómina que respalda el aporte efectivo (evita duplicarlo).
   payrollResultId  String?
   payrollResult    PayrollResult?             @relation(fields: [payrollResultId], references: [id], onDelete: Restrict, map: "MLE_payrollResultId_fkey")
+  /// LM-5B: reintegro institucional del que esta recuperación es una asignación.
+  reimbursementId  String?
+  reimbursement    InstitutionalReimbursement? @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "MLE_reimbursementId_fkey")
   notes            String?                    @db.VarChar(500)
   reversesId       String?                    @unique
   createdBy        String?                    @db.VarChar(150)
@@ -3858,6 +3862,7 @@ model MedicalLeaveEconomicEntry {
   reversedBy       MedicalLeaveEconomicEntry? @relation("EntryReversal")
 
   @@index([leaveId])
+  @@index([reimbursementId], map: "MLE_reimbursementId_idx")
 }
 
 /// LM-3b: política del empleador que obliga a pagar la carencia o complementar el tope.
@@ -3911,4 +3916,59 @@ model UserLegalEntityScope {
   legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Cascade)
 
   @@id([userId, legalEntityId])
+}
+
+/// LM-5B: ingreso de una entidad pagadora (cabecera). Lo asignado y el saldo por conciliar se derivan
+/// de sus asignaciones (movimientos RECUPERACION); el ingreso no se modifica ni elimina (se anula).
+model InstitutionalReimbursement {
+  id              String                               @id @default(cuid())
+  legalEntityId   String
+  /// CCAF | ISAPRE | FONASA | COMPIN | MUTUAL | ISL | OTRA
+  institutionType String                               @db.VarChar(20)
+  institutionName String                               @db.VarChar(200)
+  receiptDate     DateTime                             @db.Date
+  amount          Decimal                              @db.Decimal(18, 2)
+  reference       String                               @db.VarChar(120)
+  notes           String?                              @db.VarChar(500)
+  annulledAt      DateTime?
+  annulReason     String?                              @db.VarChar(500)
+  createdBy       String?                              @db.VarChar(150)
+  createdAt       DateTime                             @default(now())
+  updatedAt       DateTime                             @updatedAt
+  legalEntity     LegalEntity                          @relation(fields: [legalEntityId], references: [id], onDelete: Restrict, map: "IRB_legalEntityId_fkey")
+  allocations     MedicalLeaveEconomicEntry[]
+  documents       InstitutionalReimbursementDocument[]
+  events          InstitutionalReimbursementEvent[]
+
+  @@unique([legalEntityId, institutionName, reference], map: "IRB_reference_key")
+  @@index([legalEntityId, receiptDate], map: "IRB_legalEntity_receipt_idx")
+}
+
+model InstitutionalReimbursementDocument {
+  id              String                     @id @default(cuid())
+  reimbursementId String
+  documentType    String                     @db.VarChar(30)
+  originalName    String                     @db.VarChar(255)
+  mimeType        String                     @db.VarChar(60)
+  sizeBytes       Int
+  sha256          String                     @db.Char(64)
+  storageKey      String                     @unique(map: "IRD_storageKey_key") @db.VarChar(300)
+  notes           String?                    @db.VarChar(500)
+  uploadedBy      String?                    @db.VarChar(150)
+  uploadedAt      DateTime                   @default(now())
+  reimbursement   InstitutionalReimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "IRD_reimbursementId_fkey")
+
+  @@index([reimbursementId], map: "IRD_reimbursementId_idx")
+}
+
+model InstitutionalReimbursementEvent {
+  id              String                     @id @default(cuid())
+  reimbursementId String
+  action          String                     @db.VarChar(30)
+  detail          Json?
+  performedBy     String?                    @db.VarChar(150)
+  performedAt     DateTime                   @default(now())
+  reimbursement   InstitutionalReimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "IRE_reimbursementId_fkey")
+
+  @@index([reimbursementId, performedAt], map: "IRE_reimbursement_idx")
 }

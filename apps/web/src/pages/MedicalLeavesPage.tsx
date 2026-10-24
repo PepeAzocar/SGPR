@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { Employee, LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
+import { InstitutionalReimbursementsPanel } from '../components/InstitutionalReimbursements';
 
 interface LeaveType { code: string; name: string }
 interface Row {
@@ -333,7 +334,7 @@ export function MedicalLeavesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previous, setPrevious] = useState<Row[]>([]);
-  const [panel, setPanel] = useState<'policies' | 'reports' | null>(null);
+  const [panel, setPanel] = useState<'policies' | 'reports' | 'reimbursements' | null>(null);
   const [resolving, setResolving] = useState<Record<string, string> | null>(null);
   const [filters, setFilters] = useState({ q: '', legalEntityId: '', payerType: '', payerStatus: '', adminStatus: '', financialStatus: '', from: '', to: '', includeAnnulled: false });
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'startDate', dir: 'desc' });
@@ -465,6 +466,7 @@ export function MedicalLeavesPage() {
         <h1>Licencias Médicas</h1>
         <div>
           {can('medical_leaves.finance') && <button className="btn" onClick={() => setPanel(panel === 'reports' ? null : 'reports')}>Reportes económicos</button>}{' '}
+          {can('medical_leaves.finance') && <button className="btn" onClick={() => setPanel(panel === 'reimbursements' ? null : 'reimbursements')}>Reintegros institucionales</button>}{' '}
           {can('medical_leaves.policies') && <button className="btn" onClick={() => setPanel(panel === 'policies' ? null : 'policies')}>Políticas de aportes</button>}{' '}
           {can('medical_leaves.manage') && <button className="btn btn-primary" onClick={startCreate}>Registrar licencia</button>}
         </div>
@@ -472,6 +474,7 @@ export function MedicalLeavesPage() {
       {error && <div className="alert alert-error">{error}</div>}
       {info && <div className="alert alert-success">{info}</div>}
       {panel === 'reports' && <EconomicReport entities={entities} />}
+      {panel === 'reimbursements' && <InstitutionalReimbursementsPanel entities={entities} />}
       {panel === 'policies' && (
         <OrgMaintainerPage title="Políticas de aportes del empleador (carencia y complemento de tope)" resource="/medical-leaves/policies" columns={POLICY_COLUMNS} fields={POLICY_FIELDS} canWrite={can('medical_leaves.policies')} />
       )}

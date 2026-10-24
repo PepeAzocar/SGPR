@@ -320,7 +320,7 @@ export class MedicalLeaveEconomicsService {
   }
 
   /** LM-5: aportes pagados en liquidaciones definitivas vigentes (Nómina), como movimientos sintéticos. */
-  private async payrollContributions(leaveIds: string[]) {
+  async payrollContributions(leaveIds: string[]) {
     const rows = leaveIds.length ? await this.prisma.payrollResultDetail.findMany({
       where: { sourceRecordId: { in: leaveIds }, conceptCode: { in: [...Object.keys(PAYROLL_CONTRIBUTION), PAYROLL_ADVANCE] }, payrollResult: { status: 'FINAL', isCurrent: true } },
       select: { sourceRecordId: true, conceptCode: true, amount: true, payrollResultId: true },
@@ -461,6 +461,59 @@ export class MedicalLeaveEconomicsService {
     });
   }
 
+  /**
+   * LM-5B: asignación de un reintegro institucional a una licencia (movimiento RECUPERACION ligado a la
+   * cabecera), con las mismas reglas que una recuperación: derecho a reembolso, valorización vigente y
+   * sin exceder lo reconocido (o proyectado). Se ejecuta dentro de la transacción de la cabecera.
+   */
+  async allocateRecovery(tx: Prisma.TransactionClient, leaveId: string, header: { id: string; legalEntityId: string; institutionType: string; institutionName: string; receiptDate: Date; reference: string }, amount: number, user: AuthenticatedUser) {
+    const l = await tx.medicalLeave.findUnique({ where: { id: leaveId }, include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: true } });
+    if (!l) throw new NotFoundException(`Licencia ${leaveId} no encontrada`);
+    await this.leaves.assertScope(user, l.legalEntityId);
+    const tag = `Licencia ${l.leaveNumber}`;
+    if (l.annulledAt) throw new BadRequestException(`${tag}: anulada`);
+    if (l.legalEntityId !== header.legalEntityId) throw new BadRequestException(`${tag}: pertenece a otra empresa que el reintegro`);
+    if (l.payerType && l.payerType !== header.institutionType) throw new BadRequestException(`${tag}: su entidad pagadora (${l.payerType}) no es la del reintegro (${header.institutionType})`);
+    if (!(amount > 0)) throw new BadRequestException(`${tag}: el monto asignado debe ser positivo`);
+    const current = l.valuations[0];
+    if (!current) throw new BadRequestException(`${tag}: valorice la licencia antes de asignarle un reintegro`);
+    if (!rightOf(l, current)) throw new BadRequestException(`${tag}: sin derecho a reembolso (continuidad remuneracional o convenio de anticipo): no admite recuperaciones`);
+    const b = this.balances(l, current, [...l.economicEntries, { type: 'RECUPERACION', amount }]);
+    if (b.recovered > b.target + 0.005) throw new ConflictException(`${tag}: lo recuperado (${b.recovered}) excedería el monto a recuperar (${b.target})`);
+    const e = await tx.medicalLeaveEconomicEntry.create({
+      data: { leaveId, type: 'RECUPERACION', entryDate: header.receiptDate, amount, institutionName: header.institutionName, reference: header.reference, reimbursementId: header.id, notes: 'Asignación de reintegro institucional', createdBy: user?.email ?? null },
+    });
+    await this.leaves.audit(tx, leaveId, 'ECONOMIC_ENTRY', user, { type: e.type, amount, entryDate: dayOfDate(e.entryDate), reference: e.reference, reimbursementId: header.id });
+    await this.syncStatus(tx, leaveId);
+    return e;
+  }
+
+  /**
+   * LM-5B: cuenta corriente de la licencia: movimientos en orden cronológico con el saldo por
+   * cobrar después de cada uno (derivado con las mismas reglas de saldos; sin totales guardados).
+   */
+  async account(id: string, user: AuthenticatedUser) {
+    const l = await this.leave(id, user);
+    const [current, entries] = await Promise.all([
+      this.prisma.medicalLeaveValuation.findFirst({ where: { leaveId: id, status: 'VIGENTE' } }),
+      this.prisma.medicalLeaveEconomicEntry.findMany({ where: { leaveId: id }, orderBy: [{ entryDate: 'asc' }, { createdAt: 'asc' }], include: { reimbursement: { select: { id: true, reference: true, receiptDate: true } } } }),
+    ]);
+    const payroll = (await this.payrollContributions([id])).get(id) ?? [];
+    const seen: Entry[] = [...payroll];
+    const start = this.balances(l, current, seen);
+    const movements = entries.map((e) => {
+      seen.push(e);
+      const b = this.balances(l, current, seen);
+      return { id: e.id, date: dayOfDate(e.entryDate), type: e.type, amount: num(e.amount), category: e.category, institutionName: e.institutionName, reference: e.reference, reversesId: e.reversesId,
+        reimbursement: e.reimbursement ? { id: e.reimbursement.id, reference: e.reimbursement.reference, receiptDate: dayOfDate(e.reimbursement.receiptDate) } : null,
+        recognized: b.recognized, recovered: b.recovered, target: b.target, balance: b.pending };
+    });
+    const end = this.balances(l, current, seen);
+    return { leaveId: id, leaveNumber: l.leaveNumber, financialStatus: l.financialStatus, reimbursementRight: end.reimbursementRight,
+      opening: { projected: start.projected, projectedRecoverable: start.projectedRecoverable, balance: start.pending, advancedByPayroll: start.advancedByPayroll },
+      movements, closing: { recognized: end.recognized, recovered: end.recovered, rejected: end.rejected, target: end.target, balance: end.pending, recoveries: end.recoveries } };
+  }
+
   /** Reverso de un movimiento (no se modifica ni elimina el original). */
   async reverse(id: string, entryId: string, reason: string, user: AuthenticatedUser) {
     await this.leave(id, user);
@@ -471,9 +524,10 @@ export class MedicalLeaveEconomicsService {
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.medicalLeaveEconomicEntry.create({
         data: { leaveId: id, type: e.type, entryDate: new Date(`${dayOfDate(new Date())}T00:00:00Z`), amount: -num(e.amount), institutionName: e.institutionName, reference: e.reference, category: e.category,
-          notes: `Reverso: ${reason.trim()}`, reversesId: e.id, createdBy: user?.email ?? null },
+          notes: `Reverso: ${reason.trim()}`, reversesId: e.id, reimbursementId: e.reimbursementId, createdBy: user?.email ?? null },
       });
-      await this.leaves.audit(tx, id, 'ECONOMIC_REVERSE', user, { reverses: e.id, type: e.type, amount: -num(e.amount), reason: reason.trim() });
+      await this.leaves.audit(tx, id, 'ECONOMIC_REVERSE', user, { reverses: e.id, type: e.type, amount: -num(e.amount), reason: reason.trim(), reimbursementId: e.reimbursementId });
+      if (e.reimbursementId) await tx.institutionalReimbursementEvent.create({ data: { reimbursementId: e.reimbursementId, action: 'REVERSO_ASIGNACION', detail: { entryId: e.id, leaveId: id, amount: -num(e.amount), reason: reason.trim() }, performedBy: user?.email ?? null } });
       await this.syncStatus(tx, id);
       return r;
     });

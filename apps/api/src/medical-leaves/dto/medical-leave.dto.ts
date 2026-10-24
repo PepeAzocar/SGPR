@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { toDateOnly } from '../../common/utils/date-only.js';
 
 const date = () => Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]));
@@ -152,4 +152,62 @@ export class ListMedicalLeavesQuery {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
   @IsOptional() @IsIn(['true', 'false']) includeAnnulled?: string;
+}
+
+// ── LM-5B: Reintegros Institucionales ──────────────────────────────────
+export const INSTITUTION_TYPES = ['CCAF', 'ISAPRE', 'FONASA', 'COMPIN', 'MUTUAL', 'ISL', 'OTRA'];
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export class CreateReimbursementDto {
+  @IsString() legalEntityId: string;
+  @IsIn(INSTITUTION_TYPES, { message: `Tipo de institución: ${INSTITUTION_TYPES.join(', ')}` }) institutionType: string;
+  @IsString() @MinLength(2) @MaxLength(200) institutionName: string;
+  @IsDate({ message: 'Fecha de recepción inválida' }) @date() receiptDate: Date;
+  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Monto inválido' }) @Min(0.01, { message: 'El monto debe ser positivo' }) amount: number;
+  /** N.° de transferencia, depósito o comprobante de la entidad. */
+  @IsString() @MinLength(1) @MaxLength(120) reference: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
+export class ReimbursementAllocationDto {
+  @IsString() leaveId: string;
+  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Monto asignado inválido' }) amount: number;
+}
+
+export class AllocateReimbursementDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ReimbursementAllocationDto) allocations: ReimbursementAllocationDto[];
+  /** Exige que la distribución cubra exactamente el saldo por conciliar. */
+  @IsOptional() @IsBoolean() exact?: boolean;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
+export class ListReimbursementsQuery {
+  @IsOptional() @IsString() legalEntityId?: string;
+  @IsOptional() @IsIn(INSTITUTION_TYPES) institutionType?: string;
+  @IsOptional() @Matches(DAY_RE) from?: string;
+  @IsOptional() @Matches(DAY_RE) to?: string;
+  @IsOptional() @IsIn(['SIN_ASIGNAR', 'EN_CONCILIACION', 'CONCILIADO', 'ANULADO']) status?: string;
+}
+
+export class CubeQuery {
+  /** Dimensiones en orden de anidación, separadas por coma. */
+  @IsOptional() @Matches(/^(legalEntity|institution|institutionType|employee|leave|period|financialStatus|regime|leaveType)(,(legalEntity|institution|institutionType|employee|leave|period|financialStatus|regime|leaveType))*$/, { message: 'Dimensiones inválidas' }) dimensions?: string;
+  @IsOptional() @IsIn(['LICENCIA', 'RECONOCIMIENTO', 'RECEPCION']) dateBasis?: string;
+  @IsOptional() @IsIn(['month', 'quarter', 'year']) granularity?: 'month' | 'quarter' | 'year';
+  @IsOptional() @Matches(DAY_RE) from?: string;
+  @IsOptional() @Matches(DAY_RE) to?: string;
+  @IsOptional() @Matches(DAY_RE) compareFrom?: string;
+  @IsOptional() @Matches(DAY_RE) compareTo?: string;
+  /** Días hasta el vencimiento, desde el reconocimiento (o el término de la licencia si no hay). */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3650) dueDays?: number;
+  /** Fecha de corte para la antigüedad. */
+  @IsOptional() @Matches(DAY_RE) asOf?: string;
+  @IsOptional() @IsString() legalEntityId?: string;
+  @IsOptional() @IsIn(INSTITUTION_TYPES) institutionType?: string;
+  @IsOptional() @IsString() employeeId?: string;
+  @IsOptional() @IsString() laborRegimeId?: string;
+  @IsOptional() @IsString() @MaxLength(40) financialStatus?: string;
+  @IsOptional() @IsIn(['projected', 'projectedRecoverable', 'recognized', 'recovered', 'pending', 'rejected', 'difference', 'contributions', 'days', 'licences', 'label']) sort?: 'projected' | 'projectedRecoverable' | 'recognized' | 'recovered' | 'pending' | 'rejected' | 'difference' | 'contributions' | 'days' | 'licences' | 'label';
+  @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
+  @IsOptional() @IsIn(['json', 'xlsx', 'csv']) format?: string;
 }
