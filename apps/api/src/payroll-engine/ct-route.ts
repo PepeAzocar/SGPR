@@ -126,15 +126,20 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     description: 'Licencias médicas: ajuste de días subsidiados, carencia y complemento pagados por el empleador con obligación; días y subsidio informativos',
     async run({ ctx, state }) {
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
+      const conceptFlags = async (code: string) => {
+        const f = await deps.prisma.payrollConcept.findUnique({ where: { code }, select: { pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } });
+        return { taxable: f?.incomeTaxable ?? false, incomeTaxable: f?.incomeTaxable ?? false, pensionable: f?.pensionTaxable ?? false, healthTaxable: f?.healthTaxable ?? false, unemploymentTaxable: f?.afcTaxable ?? false };
+      };
       const complementConcept = await deps.prisma.payrollConcept.findUnique({ where: { code: 'LICENCIA_MEDICA_COMPLEMENTO_TOPE' }, select: { pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } });
+      const advanceFlags = await conceptFlags('LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO');
       const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
       const calendarDays = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1;
       for (const c of state.contracts) {
         const leaves = await deps.reader.instances('LIC.MEDICA', { contractId: c.contractId }, c.from, c.to, ctx.asOf);
         if (!leaves.length) continue;
         const bySource = async (code: string) => new Map((await deps.reader.instances(code, { contractId: c.contractId }, c.from, c.to, ctx.asOf)).map((r) => [r.sourceId, r]));
-        const [carencia, carenciaPaid, complement, subsidy, responsible, valuation] = await Promise.all(
-          ['LIC.MEDICA_CARENCIA_DIAS', 'LIC.MEDICA_CARENCIA_EMPLEADOR', 'LIC.MEDICA_COMPLEMENTO_DIARIO', 'LIC.MEDICA_SUBSIDIO_DIARIO', 'LIC.MEDICA_RESPONSABLE', 'LIC.MEDICA_VALORIZACION'].map(bySource));
+        const [carencia, carenciaPaid, complement, subsidy, responsible, valuation, advance] = await Promise.all(
+          ['LIC.MEDICA_CARENCIA_DIAS', 'LIC.MEDICA_CARENCIA_EMPLEADOR', 'LIC.MEDICA_COMPLEMENTO_DIARIO', 'LIC.MEDICA_SUBSIDIO_DIARIO', 'LIC.MEDICA_RESPONSABLE', 'LIC.MEDICA_VALORIZACION', 'LIC.MEDICA_ANTICIPO'].map(bySource));
         const monthly = new Dec(String(c.baseSalary));
         let remaining = Number(state.values.get(`DIAS:${c.contractId}`) ?? 0);
         for (const lic of leaves) {
@@ -148,7 +153,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           const cf = carTo && carFrom <= to && carTo >= from ? (carFrom > from ? carFrom : from) : null, ct = cf ? (carTo! < to ? carTo! : to) : null;
           const carCal = cf ? calendarDays(cf, ct!) : 0, carComm = cf ? commercialDays(cf, ct!) : 0;
           const subsidized = calDays - carCal;
-          const records = [lic.recordId, ...[carencia, carenciaPaid, complement, subsidy, responsible, valuation].map((m) => m.get(id)?.recordId).filter((x): x is string => !!x)];
+          const records = [lic.recordId, ...[carencia, carenciaPaid, complement, subsidy, responsible, valuation, advance].map((m) => m.get(id)?.recordId).filter((x): x is string => !!x)];
           const trace = { sourceRecordId: id, dataItemCode: 'LIC.MEDICA', dataRecordIds: records, origin: 'SYSTEM_CALCULATION' as const, contractId: c.contractId };
           const valState = String(valuation.get(id)?.value.value ?? 'SIN_VALORIZAR');
           // Línea de días (informativa): cantidad = días del período; base = días subsidiados; tasa = días de carencia.
@@ -174,14 +179,18 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           }
           if (paid.greaterThan(0)) state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_APORTE_EMPLEADOR', amount: paid, informative: true, formula: 'Informativo: carencia y complemento pagados por el empleador en este período (ya incluidos en sus conceptos)' });
           const daily = new Dec(String(subsidy.get(id)?.value.value ?? 0));
-          if (daily.greaterThan(0) && subsidized > 0) {
+          if (daily.greaterThan(0) && subsidized > 0 && advance.get(id)?.value.value === true) {
+            // LM-5A: convenio de anticipo: el empleador paga el subsidio (recuperable de la entidad, no es aporte).
+            state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO', amount: peso(daily.times(subsidized)), ...advanceFlags, rate: daily, quantity: new Dec(subsidized),
+              formula: `subsidio diario ${daily.toFixed(2)} × ${subsidized} días anticipado por convenio con la entidad pagadora (recuperable; ${valState})` });
+          } else if (daily.greaterThan(0) && subsidized > 0) {
             state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL', amount: peso(daily.times(subsidized)), informative: true, rate: daily, quantity: new Dec(subsidized),
               formula: `Informativo, no pagado por el empleador: subsidio diario ${daily.toFixed(2)} × ${subsidized} días (${valState})` });
           }
           if (valState === 'SIN_VALORIZAR') state.notes.push(`Licencia ${id}: sin valorización; se descuenta el reposo y no se calculan carencia ni complemento`);
         }
       }
-      for (const code of ['LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE']) codes.add(code);
+      for (const code of ['LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO']) codes.add(code);
       state.info.set('EARNING_CODES', [...codes].join(','));
     },
   };
@@ -498,7 +507,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
 const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'parameterCodes' | 'applicability'>> = {
   'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas'], parameterCodes: [] },
   'CT-01': { kind: 'LEGAL', concepts: ['SUELDO_BASE'], parameterCodes: [] },
-  'CT-01L': { kind: 'LEGAL', concepts: ['LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL'], parameterCodes: [] },
+  'CT-01L': { kind: 'LEGAL', concepts: ['LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL', 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO'], parameterCodes: [] },
   'CT-02': { kind: 'LEGAL', concepts: ['GRATIFICACION'], parameterCodes: ['GRATIF_ART50_PCT', 'GRATIF_ART50_TOPE_IMM', 'IMM_GENERAL'] },
   'CT-03': { kind: 'LEGAL', concepts: [], parameterCodes: ['UF', 'TOPE_IMPONIBLE_AFP_SALUD_UF', 'TOPE_IMPONIBLE_AFC_UF'] },
   'CT-04': { kind: 'LEGAL', concepts: ['AFP', 'AFP_COMISION'], parameterCodes: ['AFP_COTIZACION_OBLIGATORIA_PCT', 'AFP_COMISION_PCT'] },

@@ -3866,8 +3866,11 @@ model MedicalLeaveEmployerPolicy {
   legalEntityId String
   laborRegimeId String?
   employeeId    String?
-  /// CARENCIA | COMPLEMENTO_TOPE
+  /// CARENCIA | COMPLEMENTO_TOPE | ANTICIPO_SUBSIDIO (LM-5A: convenio de anticipo con la entidad pagadora)
   benefit       String       @db.VarChar(20)
+  /// LM-5A: alcance por entidad pagadora (nulo = cualquiera)
+  payerType     String?      @db.VarChar(20)
+  payerName     String?      @db.VarChar(200)
   /// PAGA | NO_PAGA
   mode          String       @db.VarChar(10)
   /// CONTRATO | CONVENIO_COLECTIVO | REGLAMENTO_INTERNO | POLITICA

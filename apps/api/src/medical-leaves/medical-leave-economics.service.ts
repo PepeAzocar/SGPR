@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
-import { incomeTax } from '../payroll-engine/ct-rules.js';
+import { completedYears, incomeTax } from '../payroll-engine/ct-rules.js';
 import { MedicalLeavesService } from './medical-leaves.service.js';
 import { LOOKBACK_MONTHS, type MonthNet, type Obligation, valuate, VALUATION_RULESET, ymLabel } from './valuation-rules.js';
 import type { EconomicEntryDto, EconomicReportQuery, EmployerPolicyDto, ValuateDto } from './dto/medical-leave.dto.js';
@@ -21,6 +21,12 @@ const TAX_CODE = 'IMPUESTO_UNICO', HEALTH = 'SALUD', HEALTH_EXTRA = 'SALUD_ADICI
 export const CONTRIBUTION_CATEGORIES = ['CARENCIA', 'DIFERENCIA_TOPE', 'OTRO'] as const;
 /** LM-5: conceptos de Nómina que constituyen aporte empresarial efectivo, por naturaleza. */
 const PAYROLL_CONTRIBUTION: Record<string, string> = { LICENCIA_MEDICA_CARENCIA: 'CARENCIA', LICENCIA_MEDICA_COMPLEMENTO_TOPE: 'DIFERENCIA_TOPE' };
+/** LM-5A: subsidio anticipado por Nómina (convenio): recuperable de la entidad, no es aporte empresarial. */
+const PAYROLL_ADVANCE = 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO';
+type Right = { kind?: string; basis?: string } | null | undefined;
+/** Derecho a reembolso: legal por continuidad remuneracional o pactado (convenio de anticipo) en la valorización vigente. */
+const rightOf = (l: { remunerationResponsible: string | null }, v: { detail?: unknown } | null): Right =>
+  l.remunerationResponsible === 'EMPLEADOR' ? { kind: 'LEGAL', basis: 'continuidad remuneracional' } : (v?.detail as { reimbursementRight?: Right } | undefined)?.reimbursementRight ?? null;
 type Entry = { id?: string; type: string; amount: Prisma.Decimal | number; reversesId?: string | null; category?: string | null; payrollResultId?: string | null; payroll?: boolean };
 /** Hay pronunciamiento de la entidad: un reconocimiento o rechazo no revertido. */
 const recognitionActive = (entries: Entry[]) => {
@@ -39,7 +45,7 @@ export class MedicalLeaveEconomicsService {
   constructor(private readonly prisma: PrismaService, private readonly leaves: MedicalLeavesService, private readonly legal: LegalParameterResolverService) {}
 
   private async leave(id: string, user: AuthenticatedUser) {
-    const l = await this.prisma.medicalLeave.findUnique({ where: { id }, include: { contract: { select: { baseSalary: true } }, laborRegime: { select: { name: true } } } });
+    const l = await this.prisma.medicalLeave.findUnique({ where: { id }, include: { contract: { select: { baseSalary: true, startDate: true, contractType: { select: { code: true } } } }, laborRegime: { select: { name: true } } } });
     if (!l) throw new NotFoundException('Licencia médica no encontrada');
     await this.leaves.assertScope(user, l.legalEntityId);
     return l;
@@ -120,6 +126,61 @@ export class MedicalLeaveEconomicsService {
     return months;
   }
 
+  /**
+   * LM-5A — Neta estimada de la remuneración pactada (sin liquidaciones previas): mismas reglas que
+   * netByMonth sobre el sueldo del contrato, con los parámetros legales vigentes al inicio de la
+   * licencia (tope imponible en UF, cotización y comisión de su AFP, salud legal o plan Isapre en UF,
+   * seguro de cesantía según tipo de contrato e impuesto teórico). Un parámetro ausente no se
+   * supone: el descuento se omite y queda declarado como incertidumbre.
+   */
+  private async contractNet(l: { employeeId: string; startDate: Date; contract: { baseSalary: Prisma.Decimal; startDate: Date; contractType: { code: string } } | null }) {
+    if (!l.contract) return null;
+    const on = l.startDate, gross = num(l.contract.baseSalary), uncertain: string[] = [];
+    const opt = async (code: string, label: string, scope?: string | null) => {
+      try { return num((await this.legal.resolveNumber(code, on, scope)).value); } catch { uncertain.push(`sin parámetro ${code} vigente (${label}): no se descuenta`); return null; }
+    };
+    const active = { employeeId: l.employeeId, status: { in: ['ACTIVE' as const, 'FINISHED' as const] }, effectiveFrom: { lte: on }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] };
+    const [afp, health] = await Promise.all([
+      this.prisma.employeeAfp.findFirst({ where: active, orderBy: { effectiveFrom: 'desc' }, select: { afpId: true, afp: { select: { name: true } } } }),
+      this.prisma.healthAffiliation.findFirst({ where: active, orderBy: { effectiveFrom: 'desc' }, select: { planUfValue: true, healthInstitution: { select: { name: true, type: true } } } }),
+    ]);
+    const [uf, capUf, capAfcUf] = await Promise.all([opt('UF', 'valor UF'), opt('TOPE_IMPONIBLE_AFP_SALUD_UF', 'tope imponible AFP y salud'), opt('TOPE_IMPONIBLE_AFC_UF', 'tope imponible AFC')]);
+    const cap = uf !== null && capUf !== null ? Math.round(capUf * uf) : null;
+    const capAfc = uf !== null && capAfcUf !== null ? Math.round(capAfcUf * uf) : null;
+    if (cap === null) uncertain.push('sin tope imponible verificable: la neta se estima sobre la remuneración completa');
+    const base = cap === null ? gross : Math.min(gross, cap), afcBase = capAfc === null ? gross : Math.min(gross, capAfc);
+    const pension: { code: string; rate: number | null; base: number; amount: number }[] = [];
+    const add = (code: string, rate: number | null, b: number) => { if (rate !== null) pension.push({ code, rate, base: b, amount: Math.round(b * rate / 100) }); };
+    if (afp) {
+      add('AFP', await opt('AFP_COTIZACION_OBLIGATORIA_PCT', 'cotización AFP'), base);
+      add('AFP_COMISION', await opt('AFP_COMISION_PCT', `comisión ${afp.afp.name}`, afp.afpId), base);
+    } else uncertain.push('sin afiliación AFP vigente al inicio: no se descuenta cotización previsional');
+    const type = l.contract.contractType.code;
+    if (type === 'INDEFINIDO') {
+      const eleven = completedYears(dayOfDate(l.contract.startDate), dayOfDate(on)) >= 11;
+      add('AFC', await opt(eleven ? 'AFC_TRABAJADOR_INDEFINIDO_11_ANIOS_PCT' : 'AFC_TRABAJADOR_INDEFINIDO_PCT', 'seguro de cesantía'), afcBase);
+    } else if (type === 'PLAZO_FIJO' || type === 'POR_OBRA_O_FAENA') add('AFC', await opt('AFC_TRABAJADOR_PLAZO_FIJO_PCT', 'seguro de cesantía'), afcBase);
+    else uncertain.push(`tipo de contrato ${type}: sin regla de seguro de cesantía del trabajador`);
+    const healthPct = await opt('SALUD_COTIZACION_PCT', 'cotización de salud');
+    const salud = healthPct === null ? 0 : Math.round(base * healthPct / 100);
+    const plan = health?.healthInstitution.type === 'ISAPRE' && health.planUfValue && uf !== null ? Math.round(num(health.planUfValue) * uf) : 0;
+    if (!health) uncertain.push('sin afiliación de salud vigente al inicio');
+    const healthDed = Math.max(salud, plan);
+    const pensionSum = pension.reduce((a, p) => a + p.amount, 0);
+    let tc: { utm: Prisma.Decimal; brackets: Parameters<typeof incomeTax>[2] } | null = null;
+    try { const [t, utm] = await Promise.all([this.legal.resolveTaxTable(on), this.legal.resolveNumber('UTM', on)]); tc = { utm: utm.value, brackets: t.brackets }; } catch { uncertain.push('sin tabla del Impuesto Único o UTM vigente: impuesto teórico no descontado'); }
+    const tax = (b: number) => (tc ? num(incomeTax(new Prisma.Decimal(Math.max(0, b - pensionSum - salud)), tc.utm, tc.brackets)) : 0);
+    const taxCapped = tax(base), taxUncapped = tax(gross);
+    return {
+      net: base - pensionSum - healthDed - taxCapped, netUncapped: gross - pensionSum - healthDed - taxUncapped, uncertain,
+      detail: {
+        remuneracionPactada: gross, uf, topeUf: capUf, tope: cap, imponibleConTope: base, cotizaciones: pension,
+        salud: { institucion: health?.healthInstitution.name ?? null, legal7: salud, pactada: plan, descontada: healthDed },
+        impuesto: { conTope: taxCapped, sinTope: taxUncapped, teorico: !!tc }, neta: r2(base - pensionSum - healthDed - taxCapped), netaSinTope: r2(gross - pensionSum - healthDed - taxUncapped),
+      },
+    };
+  }
+
   /** Serie continuada declarada: licencias anteriores (hasta la inicial) y posteriores. */
   private async series(l: { id: string; continuationOfId: string | null; days: number }) {
     const before: { id: string; leaveNumber: string; days: number }[] = [];
@@ -168,13 +229,15 @@ export class MedicalLeaveEconomicsService {
   }
 
   /** Obligación del empleador: legal por régimen con continuidad o pactada (política más específica vigente). */
-  private async obligation(l: { legalEntityId: string; laborRegimeId: string | null; employeeId: string; startDate: Date; remunerationResponsible: string | null; laborRegime: { name: string } | null }, benefit: 'CARENCIA' | 'COMPLEMENTO_TOPE'): Promise<Obligation> {
-    if (l.remunerationResponsible === 'EMPLEADOR') return { kind: 'LEGAL', basis: `${l.laborRegime?.name ?? 'Régimen'}: el empleador mantiene la remuneración íntegra durante la licencia (continuidad remuneracional)` };
+  private async obligation(l: { legalEntityId: string; laborRegimeId: string | null; employeeId: string; startDate: Date; remunerationResponsible: string | null; payerType: string | null; payerName: string | null; laborRegime: { name: string } | null }, benefit: 'CARENCIA' | 'COMPLEMENTO_TOPE' | 'ANTICIPO_SUBSIDIO'): Promise<Obligation> {
+    if (benefit !== 'ANTICIPO_SUBSIDIO' && l.remunerationResponsible === 'EMPLEADOR') return { kind: 'LEGAL', basis: `${l.laborRegime?.name ?? 'Régimen'}: el empleador mantiene la remuneración íntegra durante la licencia (continuidad remuneracional)` };
     const policies = await this.prisma.medicalLeaveEmployerPolicy.findMany({
       where: { legalEntityId: l.legalEntityId, benefit, effectiveFrom: { lte: l.startDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: l.startDate } }],
-        AND: [{ OR: [{ employeeId: null }, { employeeId: l.employeeId }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: l.laborRegimeId }] }] },
+        AND: [{ OR: [{ employeeId: null }, { employeeId: l.employeeId }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: l.laborRegimeId }] }, { OR: [{ payerType: null }, { payerType: l.payerType }] },
+          { OR: [{ payerName: null }, ...(l.payerName ? [{ payerName: { equals: l.payerName, mode: 'insensitive' as const } }] : [])] }] },
     });
-    const p = policies.sort((a, b) => (b.employeeId ? 2 : 0) + (b.laborRegimeId ? 1 : 0) - ((a.employeeId ? 2 : 0) + (a.laborRegimeId ? 1 : 0)))[0];
+    const rank = (p: (typeof policies)[number]) => (p.employeeId ? 8 : 0) + (p.payerName ? 4 : 0) + (p.payerType ? 2 : 0) + (p.laborRegimeId ? 1 : 0);
+    const p = policies.sort((a, b) => rank(b) - rank(a))[0];
     return p?.mode === 'PAGA' ? { kind: 'POLITICA', basis: `${p.basisType}: ${p.reference}` } : null;
   }
 
@@ -219,12 +282,13 @@ export class MedicalLeaveEconomicsService {
     const imm = await this.parameter('IMM_NO_REMUNERACIONAL', l.startDate);
     const prev = await this.prisma.medicalLeave.findFirst({ where: { employeeId: l.employeeId, id: { not: id }, annulledAt: null, endDate: new Date(l.startDate.getTime() - MS) }, select: { id: true } });
     const ipc = l.leaveTypeCode === 'TIPO_3' ? (await this.officialIpc(startYm)) ?? (dto.ipcVariationPct === undefined ? null : { variationPct: dto.ipcVariationPct, official: false, source: dto.ipcSource! }) : null;
-    const [carOb, topeOb] = await Promise.all([this.obligation(l, 'CARENCIA'), this.obligation(l, 'COMPLEMENTO_TOPE')]);
+    const [carOb, topeOb, advance] = await Promise.all([this.obligation(l, 'CARENCIA'), this.obligation(l, 'COMPLEMENTO_TOPE'), this.obligation(l, 'ANTICIPO_SUBSIDIO')]);
+    const contractNet = await this.contractNet(l);
     const v = valuate({
       leaveTypeCode: l.leaveTypeCode, startYm, totalDays: l.days, remunerationResponsible: l.remunerationResponsible, months,
       contractSalary: l.contract ? num(l.contract.baseSalary) : null, minimumIncome: imm?.numericValue ? num(imm.numericValue) : null, ipc, series,
       contiguousUndeclared: !!prev && prev.id !== l.continuationOfId, seriesTotalDays: ser.total, dailyGross: l.contract ? num(l.contract.baseSalary) / 30 : null,
-      carenciaObligation: carOb, topeObligation: topeOb,
+      carenciaObligation: carOb, topeObligation: topeOb, contractNet, advanceAgreement: advance,
     });
     if (ser.root && ser.total > 10) {
       const rv = await this.prisma.medicalLeaveValuation.findFirst({ where: { leaveId: ser.root.id, status: 'VIGENTE' }, select: { carenciaDays: true } });
@@ -233,6 +297,7 @@ export class MedicalLeaveEconomicsService {
     const detail = {
       ...v,
       months: months.filter((m) => m.status !== 'OUT').map((m) => ({ period: ymLabel(m.ym), status: m.status, remuneration: r2(m.remuneration), netUncapped: r2(m.netUncapped), subsidy: r2(m.subsidy), payslips: net.get(m.ym)?.payslips ?? [], subsidies: subs.get(m.ym)?.items ?? [] })),
+      contractNet: v.source === 'CONTRATO' ? contractNet?.detail ?? null : null,
       parameters: { IMM_NO_REMUNERACIONAL: imm ? { id: imm.id, value: num(imm.numericValue), effectiveFrom: dayOfDate(imm.effectiveFrom), source: imm.sourceName } : null, ipc },
       payer: { payerType: l.payerType, payerName: l.payerName, payerStatus: l.payerStatus, remunerationResponsible: l.remunerationResponsible },
     };
@@ -257,11 +322,15 @@ export class MedicalLeaveEconomicsService {
   /** LM-5: aportes pagados en liquidaciones definitivas vigentes (Nómina), como movimientos sintéticos. */
   private async payrollContributions(leaveIds: string[]) {
     const rows = leaveIds.length ? await this.prisma.payrollResultDetail.findMany({
-      where: { sourceRecordId: { in: leaveIds }, conceptCode: { in: Object.keys(PAYROLL_CONTRIBUTION) }, payrollResult: { status: 'FINAL', isCurrent: true } },
+      where: { sourceRecordId: { in: leaveIds }, conceptCode: { in: [...Object.keys(PAYROLL_CONTRIBUTION), PAYROLL_ADVANCE] }, payrollResult: { status: 'FINAL', isCurrent: true } },
       select: { sourceRecordId: true, conceptCode: true, amount: true, payrollResultId: true },
     }) : [];
     const out = new Map<string, Entry[]>();
-    for (const r of rows) out.set(r.sourceRecordId!, [...(out.get(r.sourceRecordId!) ?? []), { type: 'COSTO_EMPLEADOR', category: PAYROLL_CONTRIBUTION[r.conceptCode], amount: r.amount, payrollResultId: r.payrollResultId, payroll: true }]);
+    for (const r of rows) {
+      const e: Entry = r.conceptCode === PAYROLL_ADVANCE ? { type: 'ANTICIPO_NOMINA', amount: r.amount, payrollResultId: r.payrollResultId, payroll: true }
+        : { type: 'COSTO_EMPLEADOR', category: PAYROLL_CONTRIBUTION[r.conceptCode], amount: r.amount, payrollResultId: r.payrollResultId, payroll: true };
+      out.set(r.sourceRecordId!, [...(out.get(r.sourceRecordId!) ?? []), e]);
+    }
     return out;
   }
 
@@ -271,7 +340,8 @@ export class MedicalLeaveEconomicsService {
     const recognitions = sum((e) => e.type === 'RECONOCIMIENTO');
     const recognized = recognitions + sum((e) => e.type === 'AJUSTE') - sum((e) => e.type === 'RECHAZO');
     const hasRecognition = recognitionActive(entries);
-    const recoverable = l.remunerationResponsible === 'EMPLEADOR';
+    const right = rightOf(l, v ?? null);
+    const recoverable = !!right;
     const projectedRecoverable = recoverable ? num(v?.recoverableAmount) : 0;
     const recovered = sum((e) => RECOVERY.has(e.type));
     const target = recoverable ? (hasRecognition ? recognized : projectedRecoverable) : 0;
@@ -286,6 +356,10 @@ export class MedicalLeaveEconomicsService {
     const effective = (x: { projected: number; paid: number }) => (x.paid > 0 ? x.paid : x.projected);
     return {
       projected: v ? num(v.amount) : null, projectedRecoverable: r2(projectedRecoverable), recognized: hasRecognition ? r2(recognized) : null, recovered: r2(recovered), recoverable,
+      // LM-5A: sin derecho a reembolso el subsidio es solo referencial (lo paga la entidad al trabajador).
+      reimbursementRight: right ? { kind: right.kind ?? null, basis: right.basis ?? null } : null, referentialSubsidy: v && !recoverable ? r2(num(v.amount)) : 0,
+      rejected: r2(sum((e) => e.type === 'RECHAZO')), recoveries: entries.filter((e) => e.type === 'RECUPERACION' && !e.reversesId && !entries.some((x) => x.reversesId && x.reversesId === e.id)).length,
+      advancedByPayroll: r2(sum((e) => e.type === 'ANTICIPO_NOMINA')),
       pending: recoverable ? r2(Math.max(0, target - recovered)) : 0, difference: hasRecognition && v ? r2(recognized - num(v.amount)) : null, target: r2(target),
       contributions: { ...c, totalProjected: r2(c.carencia.projected + c.tope.projected), totalPaid: r2(c.carencia.paid + c.tope.paid + c.other.paid), total: r2(effective(c.carencia) + effective(c.tope) + effective(c.other)) },
     };
@@ -341,7 +415,7 @@ export class MedicalLeaveEconomicsService {
     if (!['AJUSTE', 'REGULARIZACION'].includes(dto.type) && dto.amount <= 0) throw new BadRequestException('El importe debe ser positivo');
     if (dto.amount === 0) throw new BadRequestException('El importe no puede ser cero');
     if (['AJUSTE', 'REGULARIZACION', 'RECHAZO'].includes(dto.type) && !t(dto.notes)) throw new BadRequestException('Indique el motivo en las notas');
-    if (RECOVERY.has(dto.type) && l.remunerationResponsible !== 'EMPLEADOR') throw new BadRequestException('El subsidio lo percibe el trabajador: un pago a él no constituye recuperación del empleador');
+    if (RECOVERY.has(dto.type) && !rightOf(l, current)) throw new BadRequestException('Sin derecho a reembolso (continuidad remuneracional del régimen o convenio de anticipo): el subsidio lo percibe el trabajador y su pago no constituye recuperación del empleador');
     if (dto.type === 'RECUPERACION' && (!t(dto.institutionName) || !t(dto.reference) || !dto.documentId)) throw new BadRequestException('Una recuperación requiere institución, referencia y comprobante');
     if (dto.documentId) {
       const doc = await this.prisma.medicalLeaveDocument.findUnique({ where: { id: dto.documentId }, select: { leaveId: true, status: true } });
@@ -411,7 +485,9 @@ export class MedicalLeaveEconomicsService {
     const scope = await this.leaves.scope(user);
     const leaves = await this.prisma.medicalLeave.findMany({
       where: { annulledAt: null, ...(scope ? { legalEntityId: { in: scope } } : {}), ...(q.legalEntityId ? { legalEntityId: q.legalEntityId } : {}),
-        ...(q.from ? { startDate: { gte: new Date(`${q.from}T00:00:00Z`) } } : {}), ...(q.to ? { endDate: { lte: new Date(`${q.to}T00:00:00Z`) } } : {}) },
+        ...(q.from ? { startDate: { gte: new Date(`${q.from}T00:00:00Z`) } } : {}), ...(q.to ? { endDate: { lte: new Date(`${q.to}T00:00:00Z`) } } : {}),
+        ...(q.employeeId ? { employeeId: q.employeeId } : {}), ...(q.laborRegimeId ? { laborRegimeId: q.laborRegimeId } : {}), ...(q.payerType ? { payerType: q.payerType } : {}),
+        ...(q.financialStatus ? { financialStatus: q.financialStatus } : {}) },
       include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: true, employee: { select: { rut: true, firstName: true, lastName: true } }, legalEntity: { select: { name: true } }, laborRegime: { select: { name: true } }, leaveType: { select: { name: true } } },
     });
     const groupBy = q.groupBy ?? 'legalEntity';
@@ -426,23 +502,35 @@ export class MedicalLeaveEconomicsService {
         default: return [l.legalEntityId, l.legalEntity.name];
       }
     };
-    const zero = () => ({ leaves: 0, valued: 0, projectedRecoverable: 0, recognized: 0, recovered: 0, pending: 0, carenciaProjected: 0, carenciaPaid: 0, topeProjected: 0, topePaid: 0, topePotential: 0, otherPaid: 0, totalContribution: 0 });
+    const zero = () => ({ leaves: 0, valued: 0, withRight: 0, projectedRecoverable: 0, referentialSubsidy: 0, recognized: 0, recovered: 0, recoveries: 0, rejected: 0, pending: 0, advancedByPayroll: 0,
+      carenciaPotential: 0, carenciaProjected: 0, carenciaPaid: 0, topeProjected: 0, topePaid: 0, topePotential: 0, otherPaid: 0, totalContribution: 0 });
+    const statuses: Record<string, number> = {};
     const rows = new Map<string, { key: string; label: string } & ReturnType<typeof zero>>();
     const totals = zero();
     for (const l of leaves) {
       const b = this.balances(l, l.valuations[0] ?? null, [...l.economicEntries, ...(fromPayroll.get(l.id) ?? [])]);
       const add = (t: ReturnType<typeof zero>) => {
         t.leaves += 1; t.valued += l.valuations[0] ? 1 : 0; t.projectedRecoverable += b.projectedRecoverable; t.recognized += b.recognized ?? 0; t.recovered += b.recovered; t.pending += b.pending;
+        t.withRight += b.recoverable ? 1 : 0; t.referentialSubsidy += b.referentialSubsidy; t.recoveries += b.recoveries; t.rejected += b.rejected; t.advancedByPayroll += b.advancedByPayroll; t.carenciaPotential += b.contributions.carencia.potential;
         t.carenciaProjected += b.contributions.carencia.projected; t.carenciaPaid += b.contributions.carencia.paid; t.topeProjected += b.contributions.tope.projected; t.topePaid += b.contributions.tope.paid;
         t.topePotential += b.contributions.tope.potential; t.otherPaid += b.contributions.other.paid; t.totalContribution += b.contributions.total;
       };
       if (groupBy !== 'nature') { const [k, label] = key(l); const row = rows.get(k) ?? { key: k, label, ...zero() }; add(row); rows.set(k, row); }
       add(totals);
+      statuses[l.financialStatus] = (statuses[l.financialStatus] ?? 0) + 1;
     }
+    // LM-5A: tres indicadores independientes (no se suman entre sí).
     const round = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v])) as T;
+    const T = round(totals);
+    const indicators = {
+      A_aportesEmpresariales: { potencial: r2(T.carenciaPotential + T.topePotential), devengado: r2(T.carenciaProjected + T.topeProjected), pagado: r2(T.carenciaPaid + T.topePaid + T.otherPaid),
+        carencia: { potencial: T.carenciaPotential, devengado: T.carenciaProjected, pagado: T.carenciaPaid }, tope: { potencial: T.topePotential, devengado: T.topeProjected, pagado: T.topePaid }, otros: { pagado: T.otherPaid } },
+      B_recuperableProyectado: { licenciasConDerecho: T.withRight, recuperableProyectado: T.projectedRecoverable, subsidioReferencialSinDerecho: T.referentialSubsidy, anticipadoPorNomina: T.advancedByPayroll },
+      C_recuperacionesEfectivas: { reconocido: T.recognized, recuperado: T.recovered, pagos: T.recoveries, rechazado: T.rejected, pendiente: T.pending, estadoCobranza: statuses },
+    };
     if (groupBy === 'nature') {
       const t = round(totals);
-      return { groupBy, totals: t, rows: [
+      return { groupBy, totals: t, indicators, rows: [
         { key: 'SUBSIDIO_PROYECTADO_RECUPERABLE', label: 'Subsidio proyectado recuperable', projected: t.projectedRecoverable, paid: null },
         { key: 'SUBSIDIO_RECONOCIDO', label: 'Subsidio reconocido', projected: t.recognized, paid: null },
         { key: 'SUBSIDIO_RECUPERADO', label: 'Subsidio efectivamente recuperado', projected: null, paid: t.recovered },
@@ -453,7 +541,7 @@ export class MedicalLeaveEconomicsService {
         { key: 'TOTAL_APORTE', label: 'Total aporte empresarial (sin duplicar)', projected: r2(t.carenciaProjected + t.topeProjected), paid: t.totalContribution },
       ] };
     }
-    return { groupBy, totals: round(totals), rows: [...rows.values()].map(round).sort((a, b) => a.label.localeCompare(b.label)) };
+    return { groupBy, totals: T, indicators, rows: [...rows.values()].map(round).sort((a, b) => a.label.localeCompare(b.label)) };
   }
 
   // ── Políticas del empleador ────────────────────────────────────────────
@@ -465,6 +553,7 @@ export class MedicalLeaveEconomicsService {
     if (!d.legalEntityId || !d.benefit || !d.mode || !d.basisType || !d.reference?.trim() || !d.effectiveFrom) throw new BadRequestException('Indique empresa, beneficio, modalidad, tipo y referencia del fundamento y vigencia desde');
     if (d.effectiveTo && d.effectiveTo < d.effectiveFrom) throw new BadRequestException('La vigencia hasta no puede ser anterior a la vigencia desde');
     return { legalEntityId: d.legalEntityId, laborRegimeId: d.laborRegimeId || null, employeeId: d.employeeId || null, benefit: d.benefit, mode: d.mode, basisType: d.basisType,
+      payerType: d.payerType || null, payerName: d.payerName?.trim() || null,
       reference: d.reference.trim(), effectiveFrom: d.effectiveFrom, effectiveTo: d.effectiveTo ?? null, notes: d.notes?.trim() || null };
   }
 

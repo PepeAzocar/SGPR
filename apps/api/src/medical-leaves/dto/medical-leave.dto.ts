@@ -102,6 +102,10 @@ export class EconomicReportQuery {
   @IsOptional() @IsString() legalEntityId?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
+  @IsOptional() @IsString() employeeId?: string;
+  @IsOptional() @IsString() laborRegimeId?: string;
+  @IsOptional() @IsIn(PAYER_TYPES) payerType?: string;
+  @IsOptional() @IsString() @MaxLength(40) financialStatus?: string;
 }
 
 /** LM-3b: obligación pactada del empleador (contrato, convenio, reglamento o política). */
@@ -109,7 +113,10 @@ export class EmployerPolicyDto {
   @IsOptional() @IsString() legalEntityId?: string;
   @IsOptional() @IsString() laborRegimeId?: string;
   @IsOptional() @IsString() employeeId?: string;
-  @IsOptional() @IsIn(['CARENCIA', 'COMPLEMENTO_TOPE']) benefit?: string;
+  @IsOptional() @IsIn(['CARENCIA', 'COMPLEMENTO_TOPE', 'ANTICIPO_SUBSIDIO']) benefit?: string;
+  /** LM-5A: alcance por entidad pagadora (vacío = cualquiera). */
+  @IsOptional() @IsIn(PAYER_TYPES) payerType?: string;
+  @IsOptional() @IsString() @MaxLength(200) payerName?: string;
   @IsOptional() @IsIn(['PAGA', 'NO_PAGA']) mode?: string;
   @IsOptional() @IsIn(['CONTRATO', 'CONVENIO_COLECTIVO', 'REGLAMENTO_INTERNO', 'POLITICA']) basisType?: string;
   @IsOptional() @IsString() @MaxLength(200) reference?: string;

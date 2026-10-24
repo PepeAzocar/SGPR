@@ -12,8 +12,11 @@
  * (art. 30): DFL 44 arts. 7, 8, 10 y 17, desde el primer día. Licencia continuada (mismo
  * diagnóstico, sin interrupción): conserva la base de la inicial y la carencia se aplica a la serie.
  * Todo lo que no tenga respaldo verificable se marca como PROYECCIÓN ADMINISTRATIVA (ESTIMADA).
+ * 2026.3 (LM-5A): sin remuneraciones previas, la base es la NETA estimada de la remuneración pactada
+ * (tope imponible, cotizaciones, salud e impuesto teórico vigentes), no la bruta; la diferencia por
+ * tope se determina con esa misma estimación.
  */
-export const VALUATION_RULESET = 'LM-VALOR-2026.2';
+export const VALUATION_RULESET = 'LM-VALOR-2026.3';
 
 /** DATA: hay remuneración o subsidio. ZERO: liquidación definitiva sin remuneración y sin subsidio.
  *  MISSING: contrato vigente sin liquidación definitiva en GPR. OUT: anterior al contrato. */
@@ -48,12 +51,18 @@ export type ValuationInput = {
   /** Obligación del empleador de pagar la carencia o complementar el tope (régimen o política pactada). */
   carenciaObligation: Obligation;
   topeObligation: Obligation;
+  /** LM-5A: neta estimada de la remuneración pactada (con y sin tope) e incertidumbres de la estimación. */
+  contractNet?: { net: number; netUncapped: number; uncertain: string[] } | null;
+  /** LM-5A: derecho pactado a recuperar el subsidio (convenio de anticipo con la entidad pagadora). */
+  advanceAgreement?: Obligation;
 };
 export type Valuation = {
   ruleset: string; method: 'LEGAL' | 'ESTIMADA'; source: 'LIQUIDACIONES' | 'ULTIMA_LIQUIDACION' | 'CONTRATO' | 'NINGUNA'; completeness: string;
   origin: 'COMUN' | 'MATERNAL' | 'LABORAL'; monthsUsed: string[]; monthsSkipped: string[]; monthsMissing: string[]; monthlyBase: number | null; dailyBase: number | null; dailyApplied: number | null;
   maternalLimit: { months: string[]; dailyLimit: number | null; factor: number | null } | null; minimumDaily: number | null;
   totalDays: number; carenciaDays: number; subsidizedDays: number; amount: number; recoverableAmount: number | null; employerContinuityCost: number;
+  /** LM-5A: derecho del empleador a recuperar el subsidio (legal por régimen o por convenio); nulo = referencial. */
+  reimbursementRight: { kind: 'LEGAL' | 'CONVENIO'; basis: string } | null;
   contributions: Contributions;
   formula: string[]; rules: { code: string; basis: string }[]; warnings: string[];
 };
@@ -111,9 +120,18 @@ export function valuate(i: ValuationInput): Valuation {
       if (skipped.length) rules.push({ code: 'BUSQUEDA_RETROACTIVA', basis: `Meses sin remuneración ni subsidio (${skipped.map(ymLabel).join(', ')}): se consideraron meses anteriores (SUSESO).` });
       completeness = `${used.length}/3 meses (${used.map((m) => ymLabel(m.ym)).join(', ')})`;
     } else if (i.contractSalary) {
-      source = 'CONTRATO'; monthlyBase = i.contractSalary; dailyBase = monthlyBase / 30; completeness = '0/3 meses; remuneración pactada (bruta)';
-      estimate(origin === 'LABORAL' ? 'Ley 16.744 sin remuneraciones previas: corresponde la neta pactada en el contrato (SUSESO); se usa la bruta por no disponer de sus descuentos.' : 'Sin remuneraciones ni subsidios: proyección con la remuneración pactada (bruta); no sustituye la determinación de la entidad pagadora.');
-      formula.push('Base mensual = remuneración pactada en el contrato (bruta)');
+      source = 'CONTRATO';
+      if (i.contractNet) {
+        monthlyBase = Math.max(0, i.contractNet.net); completeness = '0/3 meses; neta pactada estimada';
+        estimate(origin === 'LABORAL' ? 'Ley 16.744 sin remuneraciones previas: neta de la remuneración pactada en el contrato (SUSESO), estimada con el tope imponible, las cotizaciones y el impuesto teórico vigentes.' : 'Sin remuneraciones ni subsidios: proyección con la neta estimada de la remuneración pactada (tope imponible, cotizaciones, salud e impuesto teórico vigentes); no sustituye la determinación de la entidad pagadora.');
+        for (const u of i.contractNet.uncertain) estimate(`Neta pactada: ${u}`);
+        formula.push(`Base mensual = neta estimada de la remuneración pactada ${r2(i.contractNet.net)} (bruta ${r2(i.contractSalary)}; sin tope ${r2(i.contractNet.netUncapped)})`);
+      } else {
+        monthlyBase = i.contractSalary; completeness = '0/3 meses; remuneración pactada (bruta)';
+        estimate('Sin remuneraciones ni subsidios y sin antecedentes para estimar la neta: proyección con la remuneración pactada (bruta); no sustituye la determinación de la entidad pagadora.');
+        formula.push('Base mensual = remuneración pactada en el contrato (bruta)');
+      }
+      dailyBase = monthlyBase / 30;
     } else { source = 'NINGUNA'; completeness = 'sin antecedentes remuneracionales'; estimate('Sin remuneraciones, subsidios ni remuneración pactada: no es posible proyectar el subsidio.'); }
     if (dailyBase !== null) formula.push(`Base diaria = ${r4(dailyBase)}`);
     void reachedContractStart;
@@ -163,9 +181,13 @@ export function valuate(i: ValuationInput): Valuation {
   if (origin !== 'LABORAL') warnings.push('Requisitos de afiliación y cotización del DFL 44 (art. 4) no evaluados: los determina la entidad pagadora.');
 
   let recoverableAmount: number | null = null, employerContinuityCost = 0;
+  let reimbursementRight: Valuation['reimbursementRight'] = null;
   if (i.remunerationResponsible === 'EMPLEADOR') {
-    recoverableAmount = amount;
+    recoverableAmount = amount; reimbursementRight = { kind: 'LEGAL', basis: 'Continuidad remuneracional del régimen: el empleador recupera de la entidad pagadora el equivalente al subsidio' };
     rules.push({ code: 'CONTINUIDAD', basis: 'Régimen con continuidad remuneracional: el empleador mantiene la remuneración (Nómina) y recupera de la entidad pagadora el equivalente al subsidio; los días de carencia no son reembolsables.' });
+  } else if (i.remunerationResponsible === 'SUBSIDIO' && i.advanceAgreement) {
+    recoverableAmount = amount; reimbursementRight = { kind: 'CONVENIO', basis: i.advanceAgreement.basis };
+    rules.push({ code: 'CONVENIO_ANTICIPO', basis: `Convenio de anticipo con la entidad pagadora (${i.advanceAgreement.basis}): el empleador paga el subsidio en la liquidación y lo recupera de la entidad; no es aporte empresarial.` });
   } else if (i.remunerationResponsible === 'SUBSIDIO') {
     recoverableAmount = 0;
     rules.push({ code: 'SUBSIDIO_TRABAJADOR', basis: 'El subsidio lo paga la entidad al trabajador: no constituye recuperación del empleador.' });
@@ -175,13 +197,15 @@ export function valuate(i: ValuationInput): Valuation {
   // por tope legal (neta habitual sin tope vs. neta con tope, mismos meses / 90, por día subsidiado).
   // Solo se proyectan con obligación legal (régimen) o pactada (política); si no, quedan como potenciales.
   const carPotential = i.dailyGross === null ? 0 : Math.round(i.dailyGross * carenciaDays);
-  const comparable = !i.series && !missing.length && used.length > 0;
-  const topeDaily = comparable ? Math.max(0, used.reduce((a, m) => a + (m.netUncapped - m.remuneration), 0) / 90) : 0;
+  const byContract = !i.series && source === 'CONTRATO' && !!i.contractNet;
+  const comparable = byContract || (!i.series && !missing.length && used.length > 0);
+  const topeDaily = byContract ? Math.max(0, (i.contractNet!.netUncapped - i.contractNet!.net) / 30)
+    : comparable ? Math.max(0, used.reduce((a, m) => a + (m.netUncapped - m.remuneration), 0) / 90) : 0;
   const topePotential = Math.round(topeDaily * subsidizedDays);
   const contributions: Contributions = {
     dailyGross: i.dailyGross === null ? null : r2(i.dailyGross),
     carencia: { days: carenciaDays, potential: carPotential, projected: i.carenciaObligation ? carPotential : 0, obligation: i.carenciaObligation },
-    tope: { dailyDifference: r4(topeDaily), potential: topePotential, projected: i.topeObligation ? topePotential : 0, obligation: i.topeObligation, months: comparable ? used.map((m) => ymLabel(m.ym)) : [] },
+    tope: { dailyDifference: r4(topeDaily), potential: topePotential, projected: i.topeObligation ? topePotential : 0, obligation: i.topeObligation, months: byContract ? ['CONTRATO'] : comparable ? used.map((m) => ymLabel(m.ym)) : [] },
   };
   if (carenciaDays && i.dailyGross !== null) formula.push(`Aporte por carencia (potencial) = ${r2(i.dailyGross)} × ${carenciaDays} días = ${carPotential}${i.carenciaObligation ? '' : ' (sin obligación legal ni pactada: no se proyecta)'}`);
   if (topePotential) formula.push(`Diferencia por tope = ${r4(topeDaily)} × ${subsidizedDays} días = ${topePotential}${i.topeObligation ? '' : ' (sin obligación de complementar: no se proyecta)'}`);
@@ -193,7 +217,7 @@ export function valuate(i: ValuationInput): Valuation {
     ruleset: VALUATION_RULESET, method: estimated ? 'ESTIMADA' : 'LEGAL', source, completeness: completeness!, origin,
     monthsUsed: used.map((m) => ymLabel(m.ym)), monthsSkipped: skipped.map(ymLabel), monthsMissing: missing.map(ymLabel),
     monthlyBase: monthlyBase === null ? null : r2(monthlyBase), dailyBase: dailyBase === null ? null : r4(dailyBase), dailyApplied: dailyApplied === null ? null : r4(dailyApplied),
-    maternalLimit, minimumDaily: minimumDaily === null ? null : r4(minimumDaily), totalDays: i.totalDays, carenciaDays, subsidizedDays, amount, recoverableAmount, employerContinuityCost,
+    maternalLimit, minimumDaily: minimumDaily === null ? null : r4(minimumDaily), totalDays: i.totalDays, carenciaDays, subsidizedDays, amount, recoverableAmount, employerContinuityCost, reimbursementRight,
     formula, rules, warnings,
   };
 }

@@ -93,6 +93,7 @@ interface Nature { projected: number; paid: number; potential: number }
 interface Economics { financialStatus: string; remunerationResponsible: string | null; valuations: Valuation[]; entries: Entry[];
   payroll: { resultId: string; period: string; sueldoBase: number; sueldoPactado: number | null; fullMonthPaid: boolean; registered: (string | null)[] }[];
   balances: { projected: number | null; projectedRecoverable: number; recognized: number | null; recovered: number; pending: number; difference: number | null; recoverable: boolean; target: number;
+    reimbursementRight: { kind: string | null; basis: string | null } | null; referentialSubsidy: number; rejected: number; recoveries: number; advancedByPayroll: number;
     contributions: { carencia: Nature; tope: Nature; other: Nature; totalProjected: number; totalPaid: number; total: number } } }
 const CATEGORIES: Record<string, string> = { CARENCIA: 'Aporte por carencia', DIFERENCIA_TOPE: 'Aporte por diferencia de tope legal', OTRO: 'Otro complemento empresarial' };
 const ENTRY_TYPES: Record<string, string> = { RECONOCIMIENTO: 'Reconocimiento de la entidad', RECHAZO: 'Rechazo', AJUSTE: 'Ajuste (±)', RECUPERACION: 'Recuperación (ingreso)', REGULARIZACION: 'Regularización (±)', COSTO_EMPLEADOR: 'Aporte empresarial efectivo (pagado)' };
@@ -122,8 +123,10 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
       <dl className="detail-grid">
         <dt>Subsidio proyectado</dt><dd>{money(b.projected)}{cur && <> · {cur.method === 'LEGAL' ? 'Determinación según la norma' : <strong>Proyección administrativa (estimada)</strong>} · {cur.completeness}</>}</dd>
         <dt>Reconocido por la entidad</dt><dd>{money(b.recognized)}{b.difference !== null && <> · diferencia con la proyección {money(b.difference)}</>}</dd>
-        <dt>Proyectado por recuperar (empleador)</dt><dd>{b.recoverable ? money(b.projectedRecoverable) : <>$0 · el subsidio lo percibe directamente el trabajador (no es recuperable por la empresa)</>}</dd>
-        <dt>Efectivamente recuperado</dt><dd>{money(b.recovered)}</dd>
+        <dt>Derecho a reembolso</dt><dd>{b.reimbursementRight ? `${b.reimbursementRight.kind === 'CONVENIO' ? 'Convenio de anticipo' : 'Legal (continuidad remuneracional)'}: ${b.reimbursementRight.basis ?? ''}` : 'Sin derecho legal ni convenio: el subsidio es referencial'}</dd>
+        <dt>Proyectado por recuperar (empleador)</dt><dd>{b.recoverable ? money(b.projectedRecoverable) : <>$0 · el subsidio lo percibe directamente el trabajador (referencial {money(b.referentialSubsidy)}; no es recuperable por la empresa)</>}</dd>
+        {b.advancedByPayroll > 0 && <><dt>Anticipado en Nómina (convenio)</dt><dd>{money(b.advancedByPayroll)}</dd></>}
+        <dt>Efectivamente recuperado</dt><dd>{money(b.recovered)} · {b.recoveries} pago(s){b.rejected > 0 && <> · rechazado {money(b.rejected)}</>}</dd>
         <dt>Saldo pendiente de recuperación</dt><dd><strong>{money(b.pending)}</strong>{b.pending > 0 && ' (pendiente de cobro, no constituye pérdida)'}</dd>
       </dl>
       <h4>Aporte empresarial</h4>
@@ -214,11 +217,13 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
   );
 }
 
+const BENEFITS: Record<string, string> = { CARENCIA: 'Pago de días de carencia', COMPLEMENTO_TOPE: 'Complemento sobre tope legal', ANTICIPO_SUBSIDIO: 'Anticipo del subsidio por convenio (recuperable)' };
 /** LM-3b: obligaciones pactadas del empleador; sin registro no se proyecta aporte (no se presume la obligación). */
 const POLICY_COLUMNS: ColumnConfig[] = [
   { key: 'legalEntity', label: 'Empresa', render: (r) => r.legalEntity?.name },
   { key: 'scope', label: 'Alcance', render: (r) => r.employee ? `${r.employee.rut} · ${r.employee.firstName} ${r.employee.lastName}` : r.laborRegime?.name ?? 'Toda la empresa' },
-  { key: 'benefit', label: 'Beneficio', format: (v) => (v === 'CARENCIA' ? 'Pago de días de carencia' : 'Complemento sobre tope legal') },
+  { key: 'benefit', label: 'Beneficio', format: (v) => BENEFITS[String(v)] ?? String(v) },
+  { key: 'payer', label: 'Entidad pagadora', render: (r) => [r.payerType, r.payerName].filter(Boolean).join(' · ') || 'Cualquiera' },
   { key: 'mode', label: 'Modalidad', format: (v) => (v === 'PAGA' ? 'La empresa paga' : 'La empresa no paga') },
   { key: 'reference', label: 'Fundamento', render: (r) => `${r.basisType}: ${r.reference}` },
   { key: 'effectiveFrom', label: 'Desde', format: (v) => day(String(v ?? '')) },
@@ -228,7 +233,9 @@ const POLICY_FIELDS: FieldConfig[] = [
   { key: 'legalEntityId', label: 'Empresa', type: 'select', required: true, options: { resource: '/legal-entities' } },
   { key: 'laborRegimeId', label: 'Régimen jurídico (opcional)', type: 'select', options: { resource: '/labor-regimes' } },
   { key: 'employeeId', label: 'Colaborador (cláusula individual, opcional)', type: 'select', options: { resource: '/employees', labelKey: 'rut' } },
-  { key: 'benefit', label: 'Beneficio', type: 'select', required: true, staticOptions: [{ value: 'CARENCIA', label: 'Pago de días de carencia' }, { value: 'COMPLEMENTO_TOPE', label: 'Complemento sobre tope legal' }] },
+  { key: 'benefit', label: 'Beneficio', type: 'select', required: true, staticOptions: Object.entries(BENEFITS).map(([value, label]) => ({ value, label })) },
+  { key: 'payerType', label: 'Tipo de entidad pagadora (opcional)', type: 'select', staticOptions: ['CCAF', 'ISAPRE', 'FONASA', 'COMPIN', 'MUTUAL', 'ISL', 'OTRA'].map((v) => ({ value: v, label: v })) },
+  { key: 'payerName', label: 'Entidad pagadora específica (opcional)', type: 'text', maxLength: 200 },
   { key: 'mode', label: 'Modalidad', type: 'select', required: true, staticOptions: [{ value: 'PAGA', label: 'La empresa paga' }, { value: 'NO_PAGA', label: 'La empresa no paga' }] },
   { key: 'basisType', label: 'Tipo de fundamento', type: 'select', required: true, staticOptions: [{ value: 'CONTRATO', label: 'Contrato individual' }, { value: 'CONVENIO_COLECTIVO', label: 'Convenio o contrato colectivo' }, { value: 'REGLAMENTO_INTERNO', label: 'Reglamento interno' }, { value: 'POLITICA', label: 'Política de la empresa' }] },
   { key: 'reference', label: 'Referencia (cláusula, instrumento, fecha)', type: 'text', required: true, maxLength: 200 },
@@ -240,14 +247,19 @@ const POLICY_FIELDS: FieldConfig[] = [
 const GROUPS: Record<string, string> = { legalEntity: 'Empresa', employee: 'Colaborador', period: 'Período (inicio)', regime: 'Régimen jurídico', payer: 'Institución pagadora', leaveType: 'Tipo de licencia', nature: 'Naturaleza económica' };
 type ReportRow = { key: string; label: string; leaves?: number; projectedRecoverable?: number; recognized?: number; recovered?: number; pending?: number; carenciaProjected?: number; carenciaPaid?: number; topeProjected?: number; topePaid?: number; otherPaid?: number; totalContribution?: number; projected?: number | null; paid?: number | null };
 
+type Indicators = {
+  A_aportesEmpresariales: { potencial: number; devengado: number; pagado: number };
+  B_recuperableProyectado: { licenciasConDerecho: number; recuperableProyectado: number; subsidioReferencialSinDerecho: number; anticipadoPorNomina: number };
+  C_recuperacionesEfectivas: { reconocido: number; recuperado: number; pagos: number; rechazado: number; pendiente: number; estadoCobranza: Record<string, number> };
+};
 /** LM-3b: acumulados de recuperación y aporte empresarial. */
 function EconomicReport({ entities }: { entities: LegalEntity[] }) {
   const [q, setQ] = useState({ groupBy: 'legalEntity', legalEntityId: '', from: '', to: '' });
-  const [data, setData] = useState<{ groupBy: string; rows: ReportRow[]; totals: ReportRow } | null>(null);
+  const [data, setData] = useState<{ groupBy: string; rows: ReportRow[]; totals: ReportRow; indicators?: Indicators } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const run = () => {
     const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
-    api.get<{ groupBy: string; rows: ReportRow[]; totals: ReportRow }>(`/medical-leaves/reports/economics?${params.toString()}`).then((d) => { setData(d); setErr(null); }).catch((e) => setErr(e instanceof ApiError ? e.message : 'No se pudo generar el reporte'));
+    api.get<{ groupBy: string; rows: ReportRow[]; totals: ReportRow; indicators?: Indicators }>(`/medical-leaves/reports/economics?${params.toString()}`).then((d) => { setData(d); setErr(null); }).catch((e) => setErr(e instanceof ApiError ? e.message : 'No se pudo generar el reporte'));
   };
   useEffect(run, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cols: Array<[keyof ReportRow, string]> = [['leaves', 'Licencias'], ['projectedRecoverable', 'Proyectado por recuperar'], ['recognized', 'Reconocido'], ['recovered', 'Recuperado'], ['pending', 'Saldo pendiente'],
@@ -263,6 +275,12 @@ function EconomicReport({ entities }: { entities: LegalEntity[] }) {
         <label>Reposo hasta<input type="date" value={q.to} onChange={(e) => setQ({ ...q, to: e.target.value })} /></label>
         <div><button className="btn btn-primary" onClick={run}>Consultar</button></div>
       </div>
+      {data?.indicators && (() => { const { A_aportesEmpresariales: A, B_recuperableProyectado: B, C_recuperacionesEfectivas: C } = data.indicators; return (
+        <div className="detail-grid">
+          <dt>A · Aportes empresariales</dt><dd>potencial {money(A.potencial)} · devengado {money(A.devengado)} · pagado {money(A.pagado)}</dd>
+          <dt>B · Recuperable proyectado</dt><dd>{money(B.recuperableProyectado)} ({B.licenciasConDerecho} licencia(s) con derecho) · referencial sin derecho {money(B.subsidioReferencialSinDerecho)} · anticipado en Nómina {money(B.anticipadoPorNomina)}</dd>
+          <dt>C · Recuperaciones efectivas</dt><dd>reconocido {money(C.reconocido)} · recuperado {money(C.recuperado)} en {C.pagos} pago(s) · rechazado {money(C.rechazado)} · pendiente {money(C.pendiente)} · {Object.entries(C.estadoCobranza).map(([k, n]) => `${FIN_STATUS[k] ?? k}: ${n}`).join(' · ')}</dd>
+        </div>); })()}
       {data && (data.groupBy === 'nature' ? (
         <table className="table">
           <thead><tr><th>Naturaleza económica</th><th>Proyectado / devengado</th><th>Efectivo</th></tr></thead>

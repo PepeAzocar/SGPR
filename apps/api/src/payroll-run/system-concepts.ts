@@ -10,7 +10,7 @@ export const SYSTEM_CONCEPT_CODES = [
  * LM-5: conceptos que genera el motor pero cuya naturaleza previsional/tributaria configura el
  * mantenedor (no son legales protegidos): el motor toma sus marcas del concepto.
  */
-export const ENGINE_CONFIGURABLE_CODES = ['LICENCIA_MEDICA_COMPLEMENTO_TOPE'] as const;
+export const ENGINE_CONFIGURABLE_CODES = ['LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO'] as const;
 export type SystemConceptCode = (typeof SYSTEM_CONCEPT_CODES)[number];
 
 const DEFAULTS: Record<SystemConceptCode, { name: string; type: 'EARNING' | 'DEDUCTION'; category: 'TAXABLE' | 'NON_TAXABLE' | 'LEGAL_DEDUCTION' | 'OTHER_DEDUCTION' }> = {
