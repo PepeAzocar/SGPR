@@ -63,3 +63,16 @@ export class OrgUnitQuery {
   @IsOptional() @Transform(({ value }) => value === true || value === 'true') @IsBoolean() validOnly?: boolean;
   @IsOptional() @IsString() @MaxLength(100) q?: string;
 }
+
+/** ORG-02: reorganización en borrador (lista de cambios del diseñador). */
+export class ReorganizationDto {
+  @IsOptional() @IsString() legalEntityId?: string;
+  @IsOptional() @IsString() @MinLength(3) @MaxLength(150) name?: string;
+  @IsOptional() @IsString() @MaxLength(500) description?: string;
+  /** Se conservan tal cual (la conversión global los vaciaría); la validación real es el ensayo en la base. */
+  @IsOptional() @Transform(({ obj }) => (obj as { changes?: unknown }).changes) @IsArray() @ArrayMaxSize(500) changes?: Array<Record<string, unknown>>;
+}
+
+export class PublishReorganizationDto {
+  @Matches(DAY_RE, { message: 'Fecha de efecto inválida (AAAA-MM-DD)' }) effectiveDate: string;
+}

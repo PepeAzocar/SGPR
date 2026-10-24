@@ -67,6 +67,7 @@ model LegalEntity {
   institutionalReimbursements    InstitutionalReimbursement[]
   orgUnits                       Department[]
   orgLevelLabels                 OrgLevelLabel[]
+  orgReorganizations             OrgReorganization[]
 }
 
 model BusinessUnit {
@@ -4038,4 +4039,26 @@ model InstitutionalReimbursementEvent {
   reimbursement   InstitutionalReimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "IRE_reimbursementId_fkey")
 
   @@index([reimbursementId, performedAt], map: "IRE_reimbursement_idx")
+}
+
+/// ORG-02: reorganización preparada en el diseñador (borrador) y su publicación inmediata o con fecha futura.
+model OrgReorganization {
+  id            String      @id @default(cuid())
+  legalEntityId String
+  name          String      @db.VarChar(150)
+  description   String?     @db.VarChar(500)
+  /// BORRADOR | PUBLICADA | APLICADA | DESCARTADA
+  status        String      @default("BORRADOR") @db.VarChar(12)
+  effectiveDate DateTime?   @db.Date
+  changes       Json        @default("[]")
+  result        Json?
+  createdBy     String?     @db.VarChar(150)
+  publishedBy   String?     @db.VarChar(150)
+  publishedAt   DateTime?
+  appliedAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+
+  @@index([legalEntityId, status])
 }

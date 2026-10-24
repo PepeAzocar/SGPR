@@ -100,6 +100,7 @@ const menuTree: NavNode[] = [
     group('Define compañía', [
       link('/legal-entities', 'Entidades legales', PEOPLE_ADMIN),
       link('/org-structure', 'Estructura organizacional'),
+      link('/org-designer', 'Diseñador organizacional'),
       link('/business-units', 'Unidades de negocio', PEOPLE_ADMIN),
       link('/divisions', 'Divisiones', PEOPLE_ADMIN),
       link('/departments', 'Departamentos'),

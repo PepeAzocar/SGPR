@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
-import type { CreateOrgUnitDto, OrgLevelsDto, OrgUnitQuery, OrgUnitStatusDto, UpdateOrgUnitDto } from './dto/org-unit.dto.js';
+import type { CreateOrgUnitDto, OrgLevelsDto, OrgUnitQuery, OrgUnitStatusDto, ReorganizationDto, UpdateOrgUnitDto } from './dto/org-unit.dto.js';
 
 /** Modelo inicial aprobado: tres niveles estándar; la persistencia admite hasta 9 sin reconstruir la estructura. */
 export const APPROVED_LEVELS = 3;
@@ -83,6 +83,7 @@ export class OrgUnitsService {
    * efecto ≤ fecha y vigencia que cubre la fecha); sin `on`, el registro actual.
    */
   async list(q: OrgUnitQuery, user: AuthenticatedUser) {
+    await this.applyDue(q.legalEntityId);
     const scope = await this.scope(user);
     const on = q.on ? DAY(q.on) : DAY(dayOfDate(new Date()));
     // El alcance del usuario siempre se aplica; el filtro por empresa lo acota más (nunca lo amplía).
@@ -217,4 +218,143 @@ export class OrgUnitsService {
       });
     } catch (err) { dbRule(err); }
   }
+  // ── ORG-02: reorganizaciones (borrador → publicación inmediata o con fecha futura) ──────────────
+  /** Aplica una lista de cambios en la transacción dada (mismas reglas de la base que el mantenedor). */
+  private async applyOps(tx: Tx, legalEntityId: string, ops: ReorgOp[], user: AuthenticatedUser, reason: string, effectiveDate: string) {
+    await this.context(tx, user, reason, effectiveDate);
+    const refs = new Map<string, string>();
+    const own = async (unitId: string) => {
+      const u = await tx.department.findUnique({ where: { id: unitId }, select: { legalEntityId: true } });
+      if (!u || u.legalEntityId !== legalEntityId) throw new BadRequestException(`La unidad ${unitId} no pertenece a la empresa de la reorganización`);
+    };
+    const parentOf = (op: { parentId?: string | null; parentRef?: string | null }) => (op.parentRef ? refs.get(op.parentRef) ?? null : op.parentId ?? null);
+    const out: Array<{ index: number; op: string; unitId: string }> = [];
+    for (const [index, op] of ops.entries()) {
+      try {
+        if (op.op === 'CREATE') {
+          await this.checkRefs(legalEntityId, op);
+          const u = await tx.department.create({ data: { legalEntityId, level: op.level, parentId: parentOf(op), code: op.code.trim(), name: op.name.trim(), description: op.description?.trim() || null,
+            costCenterId: op.costCenterId || null, responsibleEmployeeId: op.responsibleEmployeeId || null, location: op.location?.trim() || null, effectiveFrom: DAY(effectiveDate), status: 'ACTIVE', createdBy: user?.email ?? null, updatedBy: user?.email ?? null } });
+          if (op.ref) refs.set(op.ref, u.id);
+          out.push({ index, op: op.op, unitId: u.id });
+        } else if (op.op === 'UPDATE') {
+          await own(op.unitId); await this.checkRefs(legalEntityId, op.data);
+          const d = op.data;
+          await tx.department.update({ where: { id: op.unitId }, data: { ...(d.code !== undefined ? { code: d.code.trim() } : {}), ...(d.name !== undefined ? { name: d.name.trim() } : {}), ...(d.description !== undefined ? { description: d.description?.trim() || null } : {}),
+            ...(d.costCenterId !== undefined ? { costCenterId: d.costCenterId || null } : {}), ...(d.responsibleEmployeeId !== undefined ? { responsibleEmployeeId: d.responsibleEmployeeId || null } : {}), ...(d.location !== undefined ? { location: d.location?.trim() || null } : {}), updatedBy: user?.email ?? null } });
+          out.push({ index, op: op.op, unitId: op.unitId });
+        } else if (op.op === 'MOVE') {
+          await own(op.unitId);
+          const parentId = parentOf(op);
+          const parent = parentId ? await tx.department.findUnique({ where: { id: parentId }, select: { level: true } }) : null;
+          const level = parent ? parent.level + 1 : 1;
+          const cur = await tx.department.findUniqueOrThrow({ where: { id: op.unitId }, select: { level: true } });
+          if (level !== cur.level && await tx.department.count({ where: { parentId: op.unitId, status: 'ACTIVE' } })) throw new BadRequestException('Cambiar de nivel una unidad con dependientes activas alteraría toda su rama: reubique primero sus dependientes');
+          await tx.department.update({ where: { id: op.unitId }, data: { parentId, level, updatedBy: user?.email ?? null } });
+          out.push({ index, op: op.op, unitId: op.unitId });
+        } else if (op.op === 'DEACTIVATE') {
+          await own(op.unitId);
+          await tx.department.update({ where: { id: op.unitId }, data: { status: 'INACTIVE', effectiveTo: DAY(effectiveDate), updatedBy: user?.email ?? null } });
+          out.push({ index, op: op.op, unitId: op.unitId });
+        } else throw new BadRequestException(`Operación desconocida: ${(op as { op: string }).op}`);
+      } catch (err) {
+        throw new ReorgError(index, messageOf(err));
+      }
+    }
+    return out;
+  }
+
+  /** Ensayo sin efecto: ejecuta los cambios y revierte la transacción. */
+  private async dryRun(r: { legalEntityId: string; name: string; changes: unknown }, user: AuthenticatedUser, date: string) {
+    try {
+      await this.prisma.$transaction(async (tx) => { await this.applyOps(tx, r.legalEntityId, r.changes as ReorgOp[], user, `Ensayo: ${r.name}`, date); throw new ReorgRollback(); });
+    } catch (err) {
+      if (err instanceof ReorgRollback) return { ok: true, errors: [] as Array<{ index: number; message: string }> };
+      if (err instanceof ReorgError) return { ok: false, errors: [{ index: err.index, message: err.message }] };
+      throw err;
+    }
+    return { ok: true, errors: [] };
+  }
+
+  /** Aplica las reorganizaciones publicadas cuya fecha de efecto llegó (sin adelantar las futuras). */
+  async applyDue(legalEntityId?: string) {
+    const due = await this.prisma.orgReorganization.findMany({ where: { status: 'PUBLICADA', effectiveDate: { lte: DAY(dayOfDate(new Date())) }, ...(legalEntityId ? { legalEntityId } : {}) }, orderBy: [{ effectiveDate: 'asc' }, { publishedAt: 'asc' }] });
+    for (const r of due) {
+      const user = { email: r.publishedBy ?? 'sistema', role: 'ADMIN' } as AuthenticatedUser;
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const result = await this.applyOps(tx, r.legalEntityId, r.changes as unknown as ReorgOp[], user, `Reorganización «${r.name}»`, dayOfDate(r.effectiveDate!));
+          await tx.orgReorganization.update({ where: { id: r.id }, data: { status: 'APLICADA', appliedAt: new Date(), result: result as unknown as Prisma.InputJsonValue } });
+        });
+      } catch (err) {
+        // Queda publicada con el motivo del rechazo (se informa en la lista de reorganizaciones).
+        const error = err instanceof ReorgError ? { index: err.index, message: err.message } : { message: messageOf(err) };
+        await this.prisma.$executeRaw`UPDATE "OrgReorganization" SET result = ${JSON.stringify({ error })}::jsonb WHERE id = ${r.id} AND status = 'PUBLICADA'`.catch(() => undefined);
+      }
+    }
+  }
+
+  async reorganizations(legalEntityId: string, user: AuthenticatedUser) {
+    await this.assertScope(user, legalEntityId);
+    await this.applyDue(legalEntityId);
+    return this.prisma.orgReorganization.findMany({ where: { legalEntityId }, orderBy: { createdAt: 'desc' } });
+  }
+
+  private async reorg(id: string, user: AuthenticatedUser) {
+    const r = await this.prisma.orgReorganization.findUnique({ where: { id } });
+    if (!r) throw new NotFoundException('Reorganización no encontrada');
+    await this.assertScope(user, r.legalEntityId);
+    return r;
+  }
+
+  async saveReorganization(dto: ReorganizationDto, user: AuthenticatedUser, id?: string) {
+    if (id) {
+      const r = await this.reorg(id, user);
+      if (r.status !== 'BORRADOR') throw new BadRequestException('Solo un borrador se modifica');
+      try {
+        return await this.prisma.orgReorganization.update({ where: { id }, data: { ...(dto.name ? { name: dto.name.trim() } : {}), ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}), ...(dto.changes ? { changes: dto.changes as unknown as Prisma.InputJsonValue } : {}) } });
+      } catch (err) { dbRule(err); }
+    }
+    if (!dto.legalEntityId || !dto.name) throw new BadRequestException('Indique empresa y nombre de la reorganización');
+    await this.assertScope(user, dto.legalEntityId);
+    return this.prisma.orgReorganization.create({ data: { legalEntityId: dto.legalEntityId, name: dto.name.trim(), description: dto.description?.trim() || null, changes: (dto.changes ?? []) as unknown as Prisma.InputJsonValue, createdBy: user?.email ?? null } });
+  }
+
+  async validateReorganization(id: string, user: AuthenticatedUser, effectiveDate?: string) {
+    const r = await this.reorg(id, user);
+    return this.dryRun(r, user, effectiveDate ?? dayOfDate(new Date()));
+  }
+
+  /** Publicación: se valida (ensayo); con fecha de hoy o pasada se aplica de inmediato; futura, queda programada. */
+  async publishReorganization(id: string, effectiveDate: string, user: AuthenticatedUser) {
+    const r = await this.reorg(id, user);
+    if (r.status !== 'BORRADOR') throw new BadRequestException('Solo un borrador se publica');
+    if (!(r.changes as unknown[]).length) throw new BadRequestException('La reorganización no tiene cambios');
+    const check = await this.dryRun(r, user, effectiveDate);
+    if (!check.ok) throw new BadRequestException(`Cambio ${check.errors[0].index + 1}: ${check.errors[0].message}`);
+    await this.prisma.orgReorganization.update({ where: { id }, data: { status: 'PUBLICADA', effectiveDate: DAY(effectiveDate), publishedAt: new Date(), publishedBy: user?.email ?? null } });
+    await this.applyDue(r.legalEntityId);
+    return this.prisma.orgReorganization.findUniqueOrThrow({ where: { id } });
+  }
+
+  async discardReorganization(id: string, user: AuthenticatedUser) {
+    const r = await this.reorg(id, user);
+    if (r.status === 'APLICADA' || r.status === 'DESCARTADA') throw new BadRequestException('La reorganización ya fue aplicada o descartada');
+    try { return await this.prisma.orgReorganization.update({ where: { id }, data: { status: 'DESCARTADA' } }); } catch (err) { dbRule(err); }
+  }
 }
+
+class ReorgRollback extends Error {}
+class ReorgError extends Error { constructor(public index: number, message: string) { super(message); } }
+/** Mensaje legible de un error de validación o de una regla de la base. */
+function messageOf(err: unknown): string {
+  const r = (err as { response?: { message?: unknown } })?.response?.message;
+  if (r) return Array.isArray(r) ? r.join(', ') : String(r);
+  try { dbRule(err); } catch (e) { const m = (e as { response?: { message?: unknown }; message?: string }); return String(m.response?.message ?? m.message); }
+  return String(err);
+}
+export type ReorgOp =
+  | { op: 'CREATE'; ref?: string; level: number; parentId?: string | null; parentRef?: string | null; code: string; name: string; description?: string; costCenterId?: string; responsibleEmployeeId?: string; location?: string }
+  | { op: 'UPDATE'; unitId: string; data: { code?: string; name?: string; description?: string | null; costCenterId?: string | null; responsibleEmployeeId?: string | null; location?: string | null } }
+  | { op: 'MOVE'; unitId: string; parentId?: string | null; parentRef?: string | null }
+  | { op: 'DEACTIVATE'; unitId: string };
