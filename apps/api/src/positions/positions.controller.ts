@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { PositionsService } from './positions.service.js';
@@ -25,23 +26,30 @@ export class PositionsController {
   @Post()
   @Roles('ADMIN')
   create(@Body() dto: CreatePositionDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.positionsService.create(dto, user.email);
+    return this.positionsService.create(dto, user.email, user);
   }
 
   @Get()
-  findAll() {
-    return this.positionsService.findAll();
+  findAll(@Query() q: { legalEntityId?: string; departmentId?: string; status?: string; q?: string; on?: string }, @CurrentUser() user: AuthenticatedUser) {
+    return this.positionsService.findAll(q, user);
+  }
+
+  /** POS-02: capacidad autorizada, ocupación (contratos vigentes) y disponibilidad a una fecha. */
+  @Get(':id/capacity')
+  async capacity(@Param('id') id: string, @Query('on') on: string | undefined, @CurrentUser() user: AuthenticatedUser) {
+    await this.positionsService.findOne(id, user);
+    return (await this.positionsService.occupancy([id], on ?? new Date().toISOString().slice(0, 10))).get(id);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.positionsService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.positionsService.findOne(id, user);
   }
 
   @Patch(':id')
   @Roles('ADMIN')
   update(@Param('id') id: string, @Body() dto: UpdatePositionDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.positionsService.update(id, dto, user.email);
+    return this.positionsService.update(id, dto, user.email, user);
   }
 
   @Delete(':id')

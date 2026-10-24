@@ -70,6 +70,7 @@ model LegalEntity {
   orgReorganizations             OrgReorganization[]
   positionCatalogItems           PositionCatalogItem[]
   salaryBands                    SalaryBand[]
+  positions                      Position[]
 }
 
 model BusinessUnit {
@@ -139,6 +140,7 @@ model CostCenter {
   accountingCode        String?                @db.VarChar(50)
   responsibleUnitId     String?
   responsibleUnit       Department?            @relation("CostCenterResponsibleUnit", fields: [responsibleUnitId], references: [id], onDelete: Restrict)
+  positionAllocations   PositionCostCenterAllocation[]
 }
 
 model Cargo {
@@ -270,6 +272,89 @@ model Position {
   cargo         Cargo?        @relation(fields: [cargoId], references: [id])
   costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id])
   department    Department    @relation(fields: [departmentId], references: [id])
+  /// POS-02: posición universal (empresa derivada de su unidad por trigger).
+  legalEntityId          String?
+  positionTypeId         String?
+  occupationalFamilyId   String?
+  parentPositionId       String?
+  establishmentId        String?
+  workplaceId            String?
+  responsibilityLevelId  String?
+  salaryBandId           String?
+  gradeId                String?
+  workdayModalityId      String?
+  adminStatusId          String?
+  budgetStatusId         String?
+  /// Cupos autorizados (INDIVIDUAL = 1).
+  authorizedSlots        Int                    @default(1)
+  /// Jornada semanal autorizada (total de la posición) y jornada completa de referencia (FTE = autorizada / referencia).
+  authorizedWeeklyHours  Decimal?               @db.Decimal(6, 2)
+  referenceWeeklyHours   Decimal?               @db.Decimal(5, 2)
+  budgetAmount           Decimal?               @db.Decimal(14, 2)
+  /// INDIVIDUAL | COMPARTIDA | MULTIPLE
+  occupancyMode          String                 @default("INDIVIDUAL") @db.VarChar(12)
+  requirements           Json?
+  sectorProfileId        String?
+  sectorAttributes       Json?
+  /// La dotación (cupos/horas) está definida: solo entonces se valida la capacidad al contratar.
+  staffingDefined        Boolean                @default(false)
+  legalEntity            LegalEntity?           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  parentPosition         Position?              @relation("PositionHierarchy", fields: [parentPositionId], references: [id], onDelete: Restrict)
+  childPositions         Position[]             @relation("PositionHierarchy")
+  salaryBand             SalaryBand?            @relation(fields: [salaryBandId], references: [id], onDelete: Restrict)
+  sectorProfile          SectorProfile?         @relation(fields: [sectorProfileId], references: [id], onDelete: Restrict)
+  positionType           PositionCatalogItem?   @relation("PosType", fields: [positionTypeId], references: [id], onDelete: Restrict)
+  occupationalFamily     PositionCatalogItem?   @relation("PosFamily", fields: [occupationalFamilyId], references: [id], onDelete: Restrict)
+  establishment          PositionCatalogItem?   @relation("PosEstablishment", fields: [establishmentId], references: [id], onDelete: Restrict)
+  workplace              PositionCatalogItem?   @relation("PosWorkplace", fields: [workplaceId], references: [id], onDelete: Restrict)
+  responsibilityLevel    PositionCatalogItem?   @relation("PosResponsibility", fields: [responsibilityLevelId], references: [id], onDelete: Restrict)
+  grade                  PositionCatalogItem?   @relation("PosGrade", fields: [gradeId], references: [id], onDelete: Restrict)
+  workdayModality        PositionCatalogItem?   @relation("PosWorkday", fields: [workdayModalityId], references: [id], onDelete: Restrict)
+  adminStatus            PositionCatalogItem?   @relation("PosAdminStatus", fields: [adminStatusId], references: [id], onDelete: Restrict)
+  budgetStatus           PositionCatalogItem?   @relation("PosBudgetStatus", fields: [budgetStatusId], references: [id], onDelete: Restrict)
+  laborRegimes           PositionLaborRegime[]
+  costCenterAllocations  PositionCostCenterAllocation[]
+  versions               PositionVersion[]
+
+  @@index([legalEntityId])
+}
+
+/// POS-02: regímenes laborales permitidos en la posición.
+model PositionLaborRegime {
+  positionId    String
+  laborRegimeId String
+  position      Position    @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  laborRegime   LaborRegime @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+
+  @@id([positionId, laborRegimeId])
+}
+
+/// POS-02: distribución porcentual de la posición entre centros de costo (suma 100 %).
+model PositionCostCenterAllocation {
+  id           String     @id @default(cuid())
+  positionId   String
+  costCenterId String
+  percentage   Decimal    @db.Decimal(5, 2)
+  position     Position   @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  costCenter   CostCenter @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+
+  @@unique([positionId, costCenterId])
+}
+
+/// POS-02: versión de la posición (append-only; la escribe un trigger diferido al confirmar).
+model PositionVersion {
+  id            String   @id
+  positionId    String
+  version       Int
+  changeType    String   @db.VarChar(20)
+  effectiveDate DateTime @db.Date
+  snapshot      Json
+  reason        String?  @db.VarChar(500)
+  performedBy   String?  @db.VarChar(150)
+  performedAt   DateTime @default(now())
+  position      Position @relation(fields: [positionId], references: [id], onDelete: Restrict)
+
+  @@unique([positionId, version])
 }
 
 model Country {
@@ -476,6 +561,7 @@ model EmployeePhone {
 
 model LaborRegime {
   id                     String                       @id @default(cuid())
+  positionRegimes                PositionLaborRegime[]
   code                   String                       @unique @db.VarChar(30)
   name                   String                       @db.VarChar(150)
   mainNorm               String?                      @db.VarChar(200)
@@ -4108,6 +4194,15 @@ model PositionCatalogItem {
   cargosCompetency    Cargo[]       @relation("CargoCompetency")
   bandsFamily         SalaryBand[]  @relation("BandFamily")
   bandsGrade          SalaryBand[]  @relation("BandGrade")
+  posType             Position[]    @relation("PosType")
+  posFamily           Position[]    @relation("PosFamily")
+  posEstablishment    Position[]    @relation("PosEstablishment")
+  posWorkplace        Position[]    @relation("PosWorkplace")
+  posResponsibility   Position[]    @relation("PosResponsibility")
+  posGrade            Position[]    @relation("PosGrade")
+  posWorkday          Position[]    @relation("PosWorkday")
+  posAdminStatus      Position[]    @relation("PosAdminStatus")
+  posBudgetStatus     Position[]    @relation("PosBudgetStatus")
 
   @@unique([catalogType, code])
   @@index([catalogType, status])
@@ -4138,6 +4233,7 @@ model SalaryBand {
   legalEntity          LegalEntity?         @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
   occupationalFamily   PositionCatalogItem? @relation("BandFamily", fields: [occupationalFamilyId], references: [id], onDelete: Restrict)
   grade                PositionCatalogItem? @relation("BandGrade", fields: [gradeId], references: [id], onDelete: Restrict)
+  positions            Position[]
 }
 
 /// POS-01: perfil sectorial versionado (esquema de atributos del perfil autorizado de la posición).
@@ -4152,6 +4248,7 @@ model SectorProfile {
   effectiveFrom DateTime      @db.Date
   createdBy     String?       @db.VarChar(150)
   createdAt     DateTime      @default(now())
+  positions     Position[]
 
   @@unique([code, version])
 }
