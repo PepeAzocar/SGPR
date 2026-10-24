@@ -44,6 +44,8 @@ export interface OutLine {
   incomeTaxable?: boolean;
   /** C2: cotización de cargo del empleador (no integra totales ni líquido). */
   employerCost?: boolean;
+  /** LM-5: línea informativa (días o subsidio referencial de licencia): no integra totales ni líquido. */
+  informative?: boolean;
   // Trazabilidad del cálculo (detalle del cálculo / anexo de auditoría).
   dataItemCode?: string | null;
   dataRecordIds?: string[];

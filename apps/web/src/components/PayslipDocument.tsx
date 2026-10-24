@@ -17,6 +17,9 @@ export interface PayslipData {
   totals: { totalEarnings: string; totalDeductions: string; netAmount: string };
   netAmountInWords?: string;
   correction: { previousNetAmount: string | null; differenceAmount: string | null } | null;
+  /** LM-5: licencias médicas del período (solo si la liquidación las incorpora). */
+  medicalLeaves?: Array<{ leaveNumber: string | null; from: string | null; to: string | null; daysInPeriod: number | null; subsidizedDays: number | null; carenciaDays: number | null;
+    adjustment: string; carenciaContribution: string; capComplement: string; referenceSubsidy: string }>;
 }
 
 const money = (v: string | null | undefined) => Number(v ?? 0).toLocaleString('es-CL');
@@ -119,6 +122,20 @@ export function PayslipDocument({ data }: { data: PayslipData }) {
             </p>
           )}
           {data.netAmountInWords && <p className="payslip-words">En palabras son: {data.netAmountInWords}.</p>}
+
+          {!!data.medicalLeaves?.length && (
+            <>
+              <h2 className="payslip-section">Licencias médicas:</h2>
+              <table className="payslip-lines">
+                <thead><tr><th>Licencia / período</th><th className="num">Días mes</th><th className="num">Subsidiados</th><th className="num">Carencia</th><th className="num">Ajuste remuneración</th><th className="num">Aporte carencia</th><th className="num">Complemento tope</th><th className="num">Subsidio referencial*</th></tr></thead>
+                <tbody>{data.medicalLeaves.map((l, i) => (
+                  <tr key={i}><td>{l.leaveNumber ?? '—'} ({l.from} a {l.to})</td><td className="num">{l.daysInPeriod ?? '—'}</td><td className="num">{l.subsidizedDays ?? '—'}</td><td className="num">{l.carenciaDays ?? '—'}</td>
+                    <td className="num">{money(l.adjustment)}</td><td className="num">{money(l.carenciaContribution)}</td><td className="num">{money(l.capComplement)}</td><td className="num">{money(l.referenceSubsidy)}</td></tr>
+                ))}</tbody>
+              </table>
+              <p className="payslip-note">* Subsidio referencial informativo: lo paga la entidad pagadora (COMPIN, CCAF, Isapre o mutualidad), no el empleador; no integra haberes ni líquido. El ajuste y los aportes del empleador ya están incluidos en los haberes.</p>
+            </>
+          )}
 
           <h2 className="payslip-section">Comunicaciones:</h2>
           {/* Reservado: la administración y envío de mensajes al colaborador es una mejora futura. */}

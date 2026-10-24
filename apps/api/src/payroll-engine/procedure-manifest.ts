@@ -69,6 +69,18 @@ export const PROCEDURE_MANIFESTS: Record<string, ProcedureManifest> = {
     outputs: { concepts: ['SUELDO_BASE'], values: ['DIAS:<contrato>', 'DIAS_TRABAJADOS'] },
     functional: 'Sueldo base devengado del período, prorrateado por los tramos de vigencia del sueldo y del contrato.', normativeBasis: ['Código del Trabajo: remuneración convenida (sueldo)'],
   },
+  'CT-01L': {
+    code: 'CT-01L', version: 1, granularity: 'CONTRATO',
+    inputs: [d('LIC.MEDICA', 'Licencias médicas del período (módulo de Licencias Médicas)'), d('LIC.MEDICA_CARENCIA_DIAS', 'Días de carencia de la valorización vigente'),
+      d('LIC.MEDICA_CARENCIA_EMPLEADOR', 'Obligación legal o pactada de pagar la carencia'), d('LIC.MEDICA_COMPLEMENTO_DIARIO', 'Complemento diario pactado por tope'),
+      d('LIC.MEDICA_SUBSIDIO_DIARIO', 'Subsidio diario referencial'), d('LIC.MEDICA_RESPONSABLE', 'Responsable de remuneraciones durante el reposo'), v('DIAS:<contrato>', 'Días comerciales del contrato (tope del ajuste)')],
+    operations: ['LICENCIA_MEDICA_AJUSTE = − sueldo mensual × días comerciales de licencia / 30', 'LICENCIA_MEDICA_CARENCIA = sueldo mensual × días comerciales de carencia / 30 (solo con obligación)',
+      'LICENCIA_MEDICA_COMPLEMENTO_TOPE = complemento diario × días subsidiados (solo pactado)', 'LICENCIA_MEDICA_DIAS, _SUBSIDIO_REFERENCIAL y _APORTE_EMPLEADOR: informativos (no integran totales)'],
+    conditions: ['Responsable EMPLEADOR (continuidad remuneracional): sin ajuste', 'Sin valorización: solo ajuste; carencia y complemento no se calculan'], exceptions: [],
+    outputs: { concepts: ['LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL', 'LICENCIA_MEDICA_APORTE_EMPLEADOR'], values: [] },
+    functional: 'Efectos de las licencias médicas en la remuneración: el subsidio de la entidad pagadora reemplaza la remuneración de los días de licencia; el empleador solo paga carencia o complementos con obligación.',
+    normativeBasis: ['DFL 44 de 1978 (subsidio por incapacidad laboral, art. 14 carencia)', 'Código del Trabajo: la remuneración corresponde a los días trabajados'],
+  },
   'CT-02': {
     code: 'CT-02', version: 1, granularity: 'COLABORADOR',
     inputs: [d('CTR.GRATIF_MODALIDAD', 'Modalidad de gratificación pactada (contrato principal)'), { kind: 'LINEAS', ref: 'Haberes imponibles del período', description: 'Base de la gratificación' }, v('DIAS:<contrato principal>', 'Días del contrato principal (tope proporcional)')],

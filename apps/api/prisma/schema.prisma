@@ -1519,7 +1519,7 @@ model PayrollResultDetail {
   id                    String               @id @default(cuid())
   payrollResultId       String
   conceptId             String
-  conceptCode           String               @db.VarChar(30)
+  conceptCode           String               @db.VarChar(50)
   conceptName           String               @db.VarChar(200)
   conceptType           ConceptType
   sequence              Int?
@@ -1533,6 +1533,8 @@ model PayrollResultDetail {
   unemploymentTaxable   Boolean              @default(false)
   incomeTaxable         Boolean              @default(false)
   employerCost          Boolean              @default(false)
+  /// LM-5: línea informativa (días o subsidio referencial de licencia): no integra haberes, descuentos ni líquido.
+  informative           Boolean              @default(false)
   origin                PayrollDetailOrigin?
   sourceRecordId        String?
   /// B6: contrato del que proviene la línea (NULL en líneas calculadas sobre el total del colaborador).
@@ -3194,6 +3196,7 @@ enum PayrollDataOrigin {
   LEAVE
   SUPPLEMENTAL
   BIENNIUM
+  MEDICAL_LEAVE
 }
 
 enum PayrollProcessType {

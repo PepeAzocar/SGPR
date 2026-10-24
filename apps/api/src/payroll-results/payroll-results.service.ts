@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { displayValue, maskAccount, paymentConsistency, receiptSections, type ReceiptField } from './payroll-receipt.js';
+import { displayValue, maskAccount, medicalLeaveSection, paymentConsistency, receiptSections, type ReceiptField } from './payroll-receipt.js';
 import { DataClassReader, type DataReading } from '../payroll-data/data-class-reader.service.js';
 import { pesosInWords } from './amount-in-words.js';
 
@@ -139,6 +139,10 @@ export class PayrollResultsService {
     const name = [r.employee.firstName, r.employee.lastName, r.employee.secondLastName].filter(Boolean).join(' ');
     const periodEnd = new Date(Date.UTC(r.payrollPeriod.year, r.payrollPeriod.month, 0)).toISOString().slice(0, 10);
     const identification = await this.identification(r, periodEnd, sections.employerContributions, name);
+    // LM-5: sección de licencias médicas (si la liquidación las incorpora).
+    const leaveIds = [...new Set(r.details.filter((d) => d.conceptCode.startsWith('LICENCIA_MEDICA_') && d.sourceRecordId).map((d) => d.sourceRecordId!))];
+    const leaves = leaveIds.length ? await this.prisma.medicalLeave.findMany({ where: { id: { in: leaveIds } }, select: { id: true, leaveNumber: true, startDate: true, endDate: true } }) : [];
+    const medicalLeaves = medicalLeaveSection(r.details, new Map(leaves.map((l) => [l.id, l])));
     return {
       id: r.id,
       kind: isCorrection ? 'CORRECTION' : 'REGULAR',
@@ -151,7 +155,7 @@ export class PayrollResultsService {
       netAmountInWords: pesosInWords(r.netAmount.toNumber()),
       contract: { number: r.contract.contractNumber, position: r.contract.position?.title ?? null, startDate: r.contract.startDate, endDate: r.contract.endDate },
       contracts: r.contracts.map((c) => ({ contractId: c.contractId, number: c.contract.contractNumber, baseSalary: c.baseSalary.toFixed(0) })),
-      sections, subtotals,
+      sections, subtotals, medicalLeaves,
       totals: {
         totalEarnings: r.totalEarnings.toFixed(0), totalPensionable: r.totalPensionable.toFixed(0), totalTaxable: r.totalTaxable.toFixed(0),
         totalLegalDeductions: r.totalLegalDeductions.toFixed(0), totalOtherDeductions: r.totalOtherDeductions.toFixed(0),

@@ -12,6 +12,7 @@ export interface PriorLine {
   contractId: string | null;
   amount: Decimal;
   employerCost?: boolean;
+  informative?: boolean;
 }
 
 export const TOTAL_KEYS: Array<keyof Totals> = [
@@ -31,7 +32,7 @@ export function diffLines(should: OutLine[], prior: PriorLine[]): OutLine[] {
   for (const p of prior) {
     const k = key(p);
     const cur = acc.get(k);
-    const line: OutLine = cur?.line ?? { conceptCode: p.conceptCode, conceptId: p.conceptId, amount: new Dec(0), contractId: p.contractId, origin: 'CORRECTION', employerCost: p.employerCost };
+    const line: OutLine = cur?.line ?? { conceptCode: p.conceptCode, conceptId: p.conceptId, amount: new Dec(0), contractId: p.contractId, origin: 'CORRECTION', employerCost: p.employerCost, informative: p.informative };
     acc.set(k, { line, amount: (cur?.amount ?? new Dec(0)).minus(p.amount) });
   }
   return [...acc.values()]

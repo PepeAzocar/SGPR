@@ -201,6 +201,29 @@ export class PayrollDataSourcesService {
     for (const l of leaves) {
       segs.push(...rowSegment('LIC.LICENCIA_MEDICA', { ...subject, instanceKey: l.id }, dayOf(l.startDate), dayOf(l.endDate), { kind: 'numeric', value: String(l.days) }, prov('LEAVE', 'Leave', l.id)));
     }
+    // LM-5: licencias del módulo de Licencias Médicas (no anuladas ni rechazadas), una instancia por
+    // licencia y contrato, con los antecedentes de su valorización vigente para el motor de Nómina.
+    const medical = await db.medicalLeave.findMany({
+      where: { employeeId, annulledAt: null, adminStatus: { not: 'RECHAZADA' }, contractId: { not: null } },
+      include: { valuations: { where: { status: 'VIGENTE' } } },
+    });
+    for (const m of medical) {
+      const subj: Subject = { employeeId, contractId: m.contractId, legalEntityId: null, instanceKey: m.id };
+      const from = dayOf(m.startDate), to = dayOf(m.endDate), p = prov('MEDICAL_LEAVE', 'MedicalLeave', m.id);
+      const v = m.valuations[0];
+      const det = v?.detail as { contributions?: { carencia?: { obligation?: unknown }; tope?: { dailyDifference?: number; obligation?: unknown } } } | undefined;
+      const add = (code: string, value: DataValue | null) => { if (value) segs.push(...rowSegment(code, subj, from, to, value, p)); };
+      add('LIC.MEDICA', { kind: 'numeric', value: String(m.days) });
+      add('LIC.MEDICA_RESPONSABLE', m.remunerationResponsible ? { kind: 'text', value: m.remunerationResponsible } : null);
+      add('LIC.MEDICA_VALORIZACION', { kind: 'text', value: v ? `${v.method} v${v.version}` : 'SIN_VALORIZAR' });
+      if (v) {
+        add('LIC.MEDICA_CARENCIA_DIAS', { kind: 'numeric', value: String(v.carenciaDays) });
+        add('LIC.MEDICA_CARENCIA_EMPLEADOR', { kind: 'bool', value: !!det?.contributions?.carencia?.obligation });
+        const comp = det?.contributions?.tope?.obligation ? Number(det.contributions.tope.dailyDifference ?? 0) : 0;
+        add('LIC.MEDICA_COMPLEMENTO_DIARIO', { kind: 'numeric', value: canonicalNumber(String(Math.round(comp * 10000) / 10000)) ?? '0' });
+        add('LIC.MEDICA_SUBSIDIO_DIARIO', v.dailyBase ? { kind: 'numeric', value: canonicalNumber(v.dailyBase.toString()) ?? '0' } : null);
+      }
+    }
     // CD-001: antecedentes complementarios vigentes (no anulados) del colaborador y de sus contratos.
     const supplemental = await db.hrSupplementalRecord.findMany({ where: { employeeId, status: 'ACTIVE' }, include: { dataItem: true } });
     for (const r of supplemental) {

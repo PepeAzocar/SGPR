@@ -21,7 +21,8 @@ export type IntegrationSourceType =
   | 'LEAVE'
   | 'SUPPLEMENTAL'
   | 'EXPERIENCE'
-  | 'BIENNIUM_POLICY';
+  | 'BIENNIUM_POLICY'
+  | 'MEDICAL_LEAVE';
 
 export interface OutboxEntry {
   aggregateType?: DataAggregateType;

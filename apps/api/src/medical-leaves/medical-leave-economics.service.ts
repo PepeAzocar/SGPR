@@ -19,7 +19,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const RECOVERY = new Set(['RECUPERACION', 'REGULARIZACION']);
 const TAX_CODE = 'IMPUESTO_UNICO', HEALTH = 'SALUD', HEALTH_EXTRA = 'SALUD_ADICIONAL';
 export const CONTRIBUTION_CATEGORIES = ['CARENCIA', 'DIFERENCIA_TOPE', 'OTRO'] as const;
-type Entry = { id?: string; type: string; amount: Prisma.Decimal | number; reversesId?: string | null; category?: string | null };
+/** LM-5: conceptos de Nómina que constituyen aporte empresarial efectivo, por naturaleza. */
+const PAYROLL_CONTRIBUTION: Record<string, string> = { LICENCIA_MEDICA_CARENCIA: 'CARENCIA', LICENCIA_MEDICA_COMPLEMENTO_TOPE: 'DIFERENCIA_TOPE' };
+type Entry = { id?: string; type: string; amount: Prisma.Decimal | number; reversesId?: string | null; category?: string | null; payrollResultId?: string | null; payroll?: boolean };
 /** Hay pronunciamiento de la entidad: un reconocimiento o rechazo no revertido. */
 const recognitionActive = (entries: Entry[]) => {
   const reversed = new Set(entries.map((e) => e.reversesId).filter(Boolean));
@@ -246,9 +248,21 @@ export class MedicalLeaveEconomicsService {
         },
       });
       await this.leaves.audit(tx, id, 'VALUATION', user, { version: created.version, method: v.method, source: v.source, amount: v.amount, carencia: v.contributions.carencia.projected, tope: v.contributions.tope.projected, reason: created.reason });
+      await this.leaves.emitPayroll(tx, l, 'UPDATE');
       await this.syncStatus(tx, id);
       return created;
     });
+  }
+
+  /** LM-5: aportes pagados en liquidaciones definitivas vigentes (Nómina), como movimientos sintéticos. */
+  private async payrollContributions(leaveIds: string[]) {
+    const rows = leaveIds.length ? await this.prisma.payrollResultDetail.findMany({
+      where: { sourceRecordId: { in: leaveIds }, conceptCode: { in: Object.keys(PAYROLL_CONTRIBUTION) }, payrollResult: { status: 'FINAL', isCurrent: true } },
+      select: { sourceRecordId: true, conceptCode: true, amount: true, payrollResultId: true },
+    }) : [];
+    const out = new Map<string, Entry[]>();
+    for (const r of rows) out.set(r.sourceRecordId!, [...(out.get(r.sourceRecordId!) ?? []), { type: 'COSTO_EMPLEADOR', category: PAYROLL_CONTRIBUTION[r.conceptCode], amount: r.amount, payrollResultId: r.payrollResultId, payroll: true }]);
+    return out;
   }
 
   // ── Control económico ──────────────────────────────────────────────────
@@ -313,7 +327,9 @@ export class MedicalLeaveEconomicsService {
       this.prisma.medicalLeaveEconomicEntry.findMany({ where: { leaveId: id }, orderBy: [{ entryDate: 'asc' }, { createdAt: 'asc' }], include: { document: { select: { originalName: true, documentType: true } } } }),
     ]);
     const current = valuations.find((v) => v.status === 'VIGENTE') ?? null;
-    return { financialStatus: l.financialStatus, remunerationResponsible: l.remunerationResponsible, balances: this.balances(l, current, entries), payroll: await this.payrollEvidence(l, entries), valuations, entries };
+    const fromPayroll = (await this.payrollContributions([id])).get(id) ?? [];
+    return { financialStatus: l.financialStatus, remunerationResponsible: l.remunerationResponsible, balances: this.balances(l, current, [...entries, ...fromPayroll]), payroll: await this.payrollEvidence(l, entries),
+      payrollContributions: fromPayroll.map((e) => ({ category: e.category, amount: Number(e.amount), payrollResultId: e.payrollResultId })), valuations, entries };
   }
 
   async addEntry(id: string, dto: EconomicEntryDto, user: AuthenticatedUser) {
@@ -342,12 +358,14 @@ export class MedicalLeaveEconomicsService {
           throw new BadRequestException('La liquidación debe ser definitiva y vigente, del colaborador y de un mes de la licencia');
         }
         const reversed = new Set(entries.map((e) => e.reversesId).filter(Boolean));
+        const inPayroll = ((await this.payrollContributions([id])).get(id) ?? []).some((e) => e.category === dto.category && e.payrollResultId === dto.payrollResultId);
+        if (inPayroll) throw new ConflictException('Ese aporte ya fue pagado e incorporado por Nómina en esa liquidación (se contabiliza automáticamente)');
         if (entries.some((e) => e.type === 'COSTO_EMPLEADOR' && e.category === dto.category && e.payrollResultId === dto.payrollResultId && !e.reversesId && !reversed.has(e.id))) {
           throw new ConflictException('Ese pago de Nómina ya está registrado como aporte de la misma naturaleza en esta licencia');
         }
       }
       const det = current.detail as { contributions?: { carencia?: { potential?: number; obligation?: Obligation }; tope?: { potential?: number; obligation?: Obligation } } };
-      const b = this.balances(l, current, entries);
+      const b = this.balances(l, current, [...entries, ...((await this.payrollContributions([id])).get(id) ?? [])]);
       const cap = dto.category === 'CARENCIA' ? det.contributions?.carencia?.potential : dto.category === 'DIFERENCIA_TOPE' ? det.contributions?.tope?.potential : undefined;
       const already = dto.category === 'CARENCIA' ? b.contributions.carencia.paid : dto.category === 'DIFERENCIA_TOPE' ? b.contributions.tope.paid : 0;
       if (cap !== undefined && already + dto.amount > cap + 0.5) throw new ConflictException(`El aporte (${already + dto.amount}) excede el valor determinado para esta naturaleza (${cap}): revise la valorización o registre como otro complemento con su fundamento`);
@@ -397,6 +415,7 @@ export class MedicalLeaveEconomicsService {
       include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: true, employee: { select: { rut: true, firstName: true, lastName: true } }, legalEntity: { select: { name: true } }, laborRegime: { select: { name: true } }, leaveType: { select: { name: true } } },
     });
     const groupBy = q.groupBy ?? 'legalEntity';
+    const fromPayroll = await this.payrollContributions(leaves.map((l) => l.id));
     const key = (l: (typeof leaves)[number]): [string, string] => {
       switch (groupBy) {
         case 'employee': return [l.employeeId, `${l.employee.rut ?? ''} · ${l.employee.firstName} ${l.employee.lastName}`];
@@ -411,7 +430,7 @@ export class MedicalLeaveEconomicsService {
     const rows = new Map<string, { key: string; label: string } & ReturnType<typeof zero>>();
     const totals = zero();
     for (const l of leaves) {
-      const b = this.balances(l, l.valuations[0] ?? null, l.economicEntries);
+      const b = this.balances(l, l.valuations[0] ?? null, [...l.economicEntries, ...(fromPayroll.get(l.id) ?? [])]);
       const add = (t: ReturnType<typeof zero>) => {
         t.leaves += 1; t.valued += l.valuations[0] ? 1 : 0; t.projectedRecoverable += b.projectedRecoverable; t.recognized += b.recognized ?? 0; t.recovered += b.recovered; t.pending += b.pending;
         t.carenciaProjected += b.contributions.carencia.projected; t.carenciaPaid += b.contributions.carencia.paid; t.topeProjected += b.contributions.tope.projected; t.topePaid += b.contributions.tope.paid;

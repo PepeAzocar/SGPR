@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LeavesService } from '../leaves/leaves.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { openFile, saveFile, validateFile } from './private-storage.js';
@@ -41,7 +42,24 @@ const diff = (keys: readonly string[], prev: object, next: object) => Object.fro
  */
 @Injectable()
 export class MedicalLeavesService {
-  constructor(private readonly prisma: PrismaService, private readonly leaves: LeavesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly leaves: LeavesService, private readonly outbox: IntegrationOutboxService) {}
+
+  // ── LM-5: integración con Nómina ─────────────────────────────────────────
+  /** Evento de integración: la licencia alimenta la Clase LIC (se recalculan solo los períodos abiertos). */
+  emitPayroll(tx: Tx, after: { id: string; employeeId: string; startDate: Date; endDate: Date; updatedAt: Date }, operation: 'CREATE' | 'UPDATE', before?: { startDate: Date; endDate: Date } | null) {
+    const from = before && before.startDate < after.startDate ? before.startDate : after.startDate;
+    const to = before && before.endDate > after.endDate ? before.endDate : after.endDate;
+    return this.outbox.record(tx, { aggregateId: after.employeeId, sourceType: 'MEDICAL_LEAVE', sourceTable: 'MedicalLeave', sourceId: after.id, operation, effectiveFrom: from, effectiveTo: to, version: after.updatedAt });
+  }
+
+  /** Liquidaciones definitivas que ya incorporaron la licencia (sus términos no se reescriben). */
+  async usedInFinalPayroll(id: string) {
+    const rows = await this.prisma.payrollResultDetail.findMany({
+      where: { sourceRecordId: id, conceptCode: { startsWith: 'LICENCIA_MEDICA_' }, payrollResult: { status: 'FINAL', isCurrent: true } },
+      select: { payrollResult: { select: { payrollPeriod: { select: { year: true, month: true } } } } },
+    });
+    return [...new Set(rows.map((r) => `${String(r.payrollResult.payrollPeriod.month).padStart(2, '0')}-${r.payrollResult.payrollPeriod.year}`))].sort();
+  }
 
   // ── Alcance por empresa ─────────────────────────────────────────────────
   /** Empresas permitidas (null = todas: administradores y usuarios sin restricción). */
@@ -275,6 +293,7 @@ export class MedicalLeavesService {
             issueDate: dto.issueDate, startDate: dto.startDate, endDate: dto.endDate, days, createdBy: user?.email ?? null, updatedBy: user?.email ?? null },
         });
         await this.audit(tx, r.id, 'CREATE', user, { next: Object.fromEntries(AUDITED.map((k) => [k, plain(r[k])])), determination: this.determinationSummary(d.snapshot) });
+        await this.emitPayroll(tx, r, 'CREATE');
         return r;
       });
     } catch (err) {
@@ -290,6 +309,11 @@ export class MedicalLeavesService {
     if (cur.annulledAt) throw new BadRequestException('Una licencia anulada no se modifica');
     const f = this.fields(dto);
     const next = { ...cur, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) } as typeof cur;
+    const structural = next.startDate.getTime() !== cur.startDate.getTime() || next.endDate.getTime() !== cur.endDate.getTime() || next.leaveTypeCode !== cur.leaveTypeCode || (dto.contractId !== undefined && dto.contractId !== cur.contractId);
+    if (structural) {
+      const used = await this.usedInFinalPayroll(id);
+      if (used.length) throw new ConflictException(`La licencia ya fue incorporada en liquidaciones definitivas (${used.join(', ')}): sus fechas, tipo y contrato no se modifican; corrija mediante una nómina de corrección`);
+    }
     const days = await this.validate(next, id);
     // Los antecedentes se vuelven a recuperar solo si cambian el inicio, el tipo o el contrato.
     const redetermine = next.startDate.getTime() !== cur.startDate.getTime() || next.leaveTypeCode !== cur.leaveTypeCode || (dto.contractId !== undefined && dto.contractId !== cur.contractId);
@@ -309,6 +333,7 @@ export class MedicalLeavesService {
         const r = await tx.medicalLeave.update({ where: { id }, data: { ...f, ...payer, days, updatedBy: user?.email ?? null } });
         if (cur.leaveId && (changes.startDate || changes.endDate)) await this.syncLinkedLeave(tx, cur.leaveId, { startDate: r.startDate, endDate: r.endDate, days: r.days });
         await this.audit(tx, id, 'UPDATE', user, { reason: dto.reason, changes, ...(summary ? { determination: summary } : {}) });
+        await this.emitPayroll(tx, r, 'UPDATE', cur);
         return r;
       });
     } catch (err) {
@@ -332,6 +357,7 @@ export class MedicalLeavesService {
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.medicalLeave.update({ where: { id }, data: { ...payer, updatedBy: user?.email ?? null } });
       await this.audit(tx, id, 'PAYER_REDETERMINE', user, { changes, determination: this.determinationSummary(d.snapshot) });
+      await this.emitPayroll(tx, r, 'UPDATE');
       return r;
     });
   }
@@ -367,6 +393,7 @@ export class MedicalLeavesService {
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.medicalLeave.update({ where: { id }, data });
       await this.audit(tx, id, 'PAYER_RESOLVE', user, { reason: dto.reason.trim(), changes, missing: det?.missing ?? [], exceptions: det?.exceptions ?? [] });
+      await this.emitPayroll(tx, r, 'UPDATE');
       return r;
     });
   }
@@ -377,9 +404,12 @@ export class MedicalLeavesService {
     if (!cur) throw new NotFoundException('Licencia médica no encontrada');
     await this.assertScope(user, cur.legalEntityId);
     if (cur.annulledAt) throw new BadRequestException('La licencia ya está anulada');
+    const used = await this.usedInFinalPayroll(id);
+    if (used.length) throw new ConflictException(`La licencia ya fue incorporada en liquidaciones definitivas (${used.join(', ')}): no se anula; corrija mediante una nómina de corrección`);
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.medicalLeave.update({ where: { id }, data: { adminStatus: 'ANULADA', annulledAt: new Date(), annulledBy: user?.email ?? null, annulReason: reason.trim(), updatedBy: user?.email ?? null } });
       await this.audit(tx, id, 'ANNUL', user, { reason: reason.trim(), prevStatus: cur.adminStatus });
+      await this.emitPayroll(tx, r, 'UPDATE');
       if (cur.leaveId) {
         await this.syncLinkedLeave(tx, cur.leaveId, { status: 'REJECTED' });
         await this.audit(tx, id, 'LEAVE_RELEASE', user, { leaveId: cur.leaveId, status: 'REJECTED' });

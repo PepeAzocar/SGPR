@@ -175,7 +175,7 @@ export class RegularPayrollService {
               conceptId: concept.id, conceptCode: concept.code, conceptName: concept.name, conceptType: concept.type, sequence: (i + 1) * 10,
               amount: l.amount, taxable: l.taxable ?? false, pensionable: l.pensionable ?? false, healthTaxable: l.healthTaxable ?? false,
               unemploymentTaxable: l.unemploymentTaxable ?? false, incomeTaxable: l.incomeTaxable ?? false, origin: l.origin,
-              sourceRecordId: l.sourceRecordId ?? null, contractId: l.contractId, employerCost: l.employerCost ?? false,
+              sourceRecordId: l.sourceRecordId ?? null, contractId: l.contractId, employerCost: l.employerCost ?? false, informative: l.informative ?? false,
               baseAmount: l.base ?? null, rate: l.rate ?? null, quantity: l.quantity ?? null,
               algorithmCode: l.algorithmCode ?? null, algorithmVersion: l.algorithmVersion ?? null, dataItemCode: l.dataItemCode ?? null,
               dataRecordIds: l.dataRecordIds ?? (l.sourceRecordId ? [l.sourceRecordId] : []), formula: l.formula?.slice(0, 300) ?? null,

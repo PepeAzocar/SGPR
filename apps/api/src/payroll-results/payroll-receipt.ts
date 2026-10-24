@@ -26,6 +26,7 @@ export interface ReceiptLine {
 type DetailRow = {
   conceptCode: string; conceptName: string; conceptType: 'EARNING' | 'DEDUCTION'; amount: Dec; quantity: Dec | null; rate: Dec | null; baseAmount: Dec | null;
   pensionable: boolean; employerCost: boolean; concept: { category: string };
+  informative?: boolean; sourceRecordId?: string | null;
 };
 
 const line = (d: DetailRow): ReceiptLine => ({
@@ -40,7 +41,7 @@ const sum = (xs: DetailRow[]) => xs.reduce((a, d) => a.plus(d.amount), new D(0))
  * (informativos, no afectan el líquido), con la verificación de cuadratura de totales.
  */
 export function receiptSections(details: DetailRow[], totals: { totalEarnings: Dec; totalDeductions: Dec; netAmount: Dec }) {
-  const worker = details.filter((d) => !d.employerCost);
+  const worker = details.filter((d) => !d.employerCost && !d.informative);
   const earnings = worker.filter((d) => d.conceptType === 'EARNING');
   const deductions = worker.filter((d) => d.conceptType === 'DEDUCTION');
   const taxableEarnings = earnings.filter((d) => d.pensionable);
@@ -66,6 +67,27 @@ export function receiptSections(details: DetailRow[], totals: { totalEarnings: D
     },
     issues,
   };
+}
+
+/**
+ * LM-5: sección «Licencias médicas» del recibo, desde el detalle persistido (se reproduce tal cual):
+ * por licencia, días del mes, subsidiados y de carencia (línea informativa de días), ajuste de
+ * remuneración, aportes del empleador y subsidio referencial (informativo, no pagado por el empleador).
+ */
+export function medicalLeaveSection(details: DetailRow[], leaves: Map<string, { leaveNumber: string; startDate: Date; endDate: Date }>) {
+  const lm = details.filter((d) => d.conceptCode.startsWith('LICENCIA_MEDICA_') && d.sourceRecordId);
+  const ids = [...new Set(lm.map((d) => d.sourceRecordId!))];
+  const amount = (id: string, code: string) => sum(lm.filter((d) => d.sourceRecordId === id && d.conceptCode === code));
+  return ids.map((id) => {
+    const days = lm.find((d) => d.sourceRecordId === id && d.conceptCode === 'LICENCIA_MEDICA_DIAS');
+    const l = leaves.get(id);
+    return {
+      leaveId: id, leaveNumber: l?.leaveNumber ?? null, from: l ? l.startDate.toISOString().slice(0, 10) : null, to: l ? l.endDate.toISOString().slice(0, 10) : null,
+      daysInPeriod: days?.quantity?.toNumber() ?? null, subsidizedDays: days?.baseAmount?.toNumber() ?? null, carenciaDays: days?.rate?.toNumber() ?? null,
+      adjustment: amount(id, 'LICENCIA_MEDICA_AJUSTE').toFixed(0), carenciaContribution: amount(id, 'LICENCIA_MEDICA_CARENCIA').toFixed(0),
+      capComplement: amount(id, 'LICENCIA_MEDICA_COMPLEMENTO_TOPE').toFixed(0), referenceSubsidy: amount(id, 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL').toFixed(0),
+    };
+  });
 }
 
 type Instr = { id: string; amount: Dec; status: string; confirmedAmount: Dec | null; accountNumber: string; accountTypeName: string; bankCode: string; confirmedAt: Date | null; reissueOfId: string | null };

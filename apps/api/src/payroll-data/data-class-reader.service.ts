@@ -110,6 +110,21 @@ export class DataClassReader {
   }
 
   /**
+   * LM-5: tramos de un elemento multi-instancia (p. ej. una licencia médica por instancia) que
+   * se superponen con [from, to], con su instancia; mismas reglas de sujeto y corte de lectura.
+   */
+  async instances(itemCode: string, subject: DataSubject, from: Day, to: Day, asOf?: Date): Promise<Array<DataReading & { instanceKey: string | null }>> {
+    const item = await this.prisma.payrollDataItem.findUnique({ where: { code: itemCode } });
+    if (!item) throw new NotFoundException(`Elemento de datos ${itemCode} no existe`);
+    if (item.storage !== 'COMMON' || !item.multiInstance) throw new BadRequestException(`${itemCode} no es un elemento multi-instancia común`);
+    const rows = await this.prisma.payrollDataRecord.findMany({
+      where: { AND: [{ dataItemId: item.id, ...this.subjectWhere(item.scope, subject), validFrom: { lte: dateOf(to) } }, { OR: [{ validTo: null }, { validTo: { gte: dateOf(from) } }] }, this.knownAt(asOf)] },
+      orderBy: [{ validFrom: 'asc' }, { instanceKey: 'asc' }],
+    });
+    return rows.map((r) => ({ ...this.reading(itemCode, r), instanceKey: r.instanceKey }));
+  }
+
+  /**
    * Antecedentes comunes de un colaborador a una fecha: los de cada contrato vigente
    * (o del indicado), los propios del colaborador y los del empleador de cada contrato.
    */

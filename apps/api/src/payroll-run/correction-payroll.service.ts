@@ -40,7 +40,7 @@ export class CorrectionPayrollService {
     const open = earlier.find((c) => !['APPROVED', 'CLOSED'].includes(c.process!.status));
     if (open) throw new ConflictException(`la corrección anterior N° ${open.process?.correctionNumber} del colaborador aún no está aprobada`);
     const results = [...(regularResult ? [regularResult] : []), ...earlier];
-    const lines: PriorLine[] = results.flatMap((r) => r.details.map((d) => ({ conceptCode: d.conceptCode, conceptId: d.conceptId, contractId: d.contractId, amount: new Prisma.Decimal(d.amount.toString()), employerCost: d.employerCost })));
+    const lines: PriorLine[] = results.flatMap((r) => r.details.map((d) => ({ conceptCode: d.conceptCode, conceptId: d.conceptId, contractId: d.contractId, amount: new Prisma.Decimal(d.amount.toString()), employerCost: d.employerCost, informative: d.informative })));
     return { regularResult, results, lines, totals: sumTotals(results) };
   }
 

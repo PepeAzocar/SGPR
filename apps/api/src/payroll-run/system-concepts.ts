@@ -4,10 +4,16 @@ import type { PayrollConcept } from '../generated/prisma/client.js';
 export const SYSTEM_CONCEPT_CODES = [
   'SUELDO_BASE', 'GRATIFICACION', 'AFP', 'AFP_COMISION', 'SALUD', 'SALUD_ADICIONAL', 'AFC', 'IMPUESTO_UNICO', 'APV_A', 'APV_B', 'AHORRO_VOLUNTARIO',
   'AFC_EMPLEADOR', 'SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL',
+  'LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL',
 ] as const;
+/**
+ * LM-5: conceptos que genera el motor pero cuya naturaleza previsional/tributaria configura el
+ * mantenedor (no son legales protegidos): el motor toma sus marcas del concepto.
+ */
+export const ENGINE_CONFIGURABLE_CODES = ['LICENCIA_MEDICA_COMPLEMENTO_TOPE'] as const;
 export type SystemConceptCode = (typeof SYSTEM_CONCEPT_CODES)[number];
 
-const DEFAULTS: Record<SystemConceptCode, { name: string; type: 'EARNING' | 'DEDUCTION'; category: 'TAXABLE' | 'LEGAL_DEDUCTION' | 'OTHER_DEDUCTION' }> = {
+const DEFAULTS: Record<SystemConceptCode, { name: string; type: 'EARNING' | 'DEDUCTION'; category: 'TAXABLE' | 'NON_TAXABLE' | 'LEGAL_DEDUCTION' | 'OTHER_DEDUCTION' }> = {
   SUELDO_BASE: { name: 'Sueldo base', type: 'EARNING', category: 'TAXABLE' },
   GRATIFICACION: { name: 'Gratificación legal', type: 'EARNING', category: 'TAXABLE' },
   AFP: { name: 'Cotización AFP', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
@@ -29,6 +35,12 @@ const DEFAULTS: Record<SystemConceptCode, { name: string; type: 'EARNING' | 'DED
   MUTUAL_EXTRAORDINARIA: { name: 'Ley 16.744 cotización extraordinaria (empleador)', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
   MUTUAL_SANNA: { name: 'Seguro SANNA (empleador)', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
   MUTUAL_ADICIONAL: { name: 'Ley 16.744 cotización adicional (empleador)', type: 'DEDUCTION', category: 'LEGAL_DEDUCTION' },
+  // LM-5: licencias médicas (los informativos no integran haberes, descuentos ni líquido).
+  LICENCIA_MEDICA_DIAS: { name: 'Días de licencia médica', type: 'EARNING', category: 'NON_TAXABLE' },
+  LICENCIA_MEDICA_AJUSTE: { name: 'Ajuste de remuneración por licencia médica', type: 'EARNING', category: 'TAXABLE' },
+  LICENCIA_MEDICA_CARENCIA: { name: 'Remuneración de días de carencia (empleador)', type: 'EARNING', category: 'TAXABLE' },
+  LICENCIA_MEDICA_APORTE_EMPLEADOR: { name: 'Aporte empresarial por licencia médica', type: 'EARNING', category: 'NON_TAXABLE' },
+  LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL: { name: 'Subsidio por incapacidad laboral (referencial)', type: 'EARNING', category: 'NON_TAXABLE' },
 };
 
 /** Conceptos del sistema que usa el cálculo (se crean una vez si faltan). */
@@ -38,5 +50,7 @@ export async function ensureSystemConcepts(prisma: PrismaService): Promise<Recor
   for (const code of SYSTEM_CONCEPT_CODES) {
     if (!byCode.has(code)) byCode.set(code, await prisma.payrollConcept.create({ data: { code, ...DEFAULTS[code], isSystem: true } }));
   }
+  // Conceptos del motor configurables en el mantenedor (los crea la migración LM-5).
+  for (const c of await prisma.payrollConcept.findMany({ where: { code: { in: [...ENGINE_CONFIGURABLE_CODES] } } })) byCode.set(c.code, c);
   return Object.fromEntries(byCode) as Record<SystemConceptCode, PayrollConcept>;
 }
