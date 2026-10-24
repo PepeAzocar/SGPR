@@ -26,7 +26,13 @@ export type MonthNet = { ym: number; status: MonthStatus; remuneration: number; 
 export type Obligation = { kind: 'LEGAL' | 'POLITICA'; basis: string } | null;
 export type Contributions = {
   dailyGross: number | null;
-  carencia: { days: number; potential: number; projected: number; obligation: Obligation };
+  /**
+   * LM-6: days = carencia legal del subsidio (DFL 44, art. 14); referential = valor económico de esos días
+   * (toda licencia común de hasta 10 días; informativo, no es gasto); conditional = aporte potencial
+   * condicionado a una obligación (legal, contractual, colectiva o política; 0 sin ella); projected = alias
+   * de conditional (columna carenciaContribution); potential = alias LM-3 de referential.
+   */
+  carencia: { days: number; referential: number; conditional: number; potential: number; projected: number; obligation: Obligation };
   tope: { dailyDifference: number; potential: number; projected: number; obligation: Obligation; months: string[] };
 };
 export type ValuationInput = {
@@ -204,10 +210,15 @@ export function valuate(i: ValuationInput): Valuation {
   const topePotential = Math.round(topeDaily * subsidizedDays);
   const contributions: Contributions = {
     dailyGross: i.dailyGross === null ? null : r2(i.dailyGross),
-    carencia: { days: carenciaDays, potential: carPotential, projected: i.carenciaObligation ? carPotential : 0, obligation: i.carenciaObligation },
+    carencia: { days: carenciaDays, referential: carPotential, conditional: i.carenciaObligation ? carPotential : 0, potential: carPotential, projected: i.carenciaObligation ? carPotential : 0, obligation: i.carenciaObligation },
     tope: { dailyDifference: r4(topeDaily), potential: topePotential, projected: i.topeObligation ? topePotential : 0, obligation: i.topeObligation, months: byContract ? ['CONTRATO'] : comparable ? used.map((m) => ymLabel(m.ym)) : [] },
   };
-  if (carenciaDays && i.dailyGross !== null) formula.push(`Aporte por carencia (potencial) = ${r2(i.dailyGross)} × ${carenciaDays} días = ${carPotential}${i.carenciaObligation ? '' : ' (sin obligación legal ni pactada: no se proyecta)'}`);
+  if (carenciaDays && i.dailyGross !== null) {
+    formula.push(`Valor referencial de la carencia = ${r2(i.dailyGross)} × ${carenciaDays} días de carencia legal = ${carPotential} (informativo: no es obligación ni gasto del empleador)`);
+    formula.push(i.carenciaObligation
+      ? `Aporte potencial condicionado = ${carPotential} (obligación ${i.carenciaObligation.kind === 'LEGAL' ? 'legal' : 'pactada'}: ${i.carenciaObligation.basis}); se devenga en Nómina y se paga al cierre`
+      : 'Aporte potencial condicionado = 0 (sin obligación legal, contractual, colectiva ni política aplicable)');
+  }
   if (topePotential) formula.push(`Diferencia por tope = ${r4(topeDaily)} × ${subsidizedDays} días = ${topePotential}${i.topeObligation ? '' : ' (sin obligación de complementar: no se proyecta)'}`);
   if (!comparable && !i.series) warnings.push('Diferencia por tope no determinable: requiere los meses de la base con liquidaciones definitivas.');
   if (i.remunerationResponsible === 'EMPLEADOR') employerContinuityCost = contributions.carencia.projected;

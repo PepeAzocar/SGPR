@@ -301,6 +301,21 @@ export class MedicalLeaveEconomicsService {
       parameters: { IMM_NO_REMUNERACIONAL: imm ? { id: imm.id, value: num(imm.numericValue), effectiveFrom: dayOfDate(imm.effectiveFrom), source: imm.sourceName } : null, ipc },
       payer: { payerType: l.payerType, payerName: l.payerName, payerStatus: l.payerStatus, remunerationResponsible: l.remunerationResponsible },
     };
+    // LM-6: solo se genera una versión nueva si cambian los resultados (la vigente se conserva tal cual).
+    if (current) {
+      const n = (x: unknown) => (x === null || x === undefined ? null : Math.round(Number(x) * 10000) / 10000);
+      const curDet = current.detail as { reimbursementRight?: { kind?: string } | null; contributions?: { carencia?: { potential?: number; referential?: number } } } | null;
+      const same = current.method === v.method && current.source === v.source && current.completeness === v.completeness
+        && n(current.monthlyBase) === n(v.monthlyBase) && n(current.dailyBase) === n(v.dailyApplied) && current.totalDays === v.totalDays && current.carenciaDays === v.carenciaDays
+        && current.subsidizedDays === v.subsidizedDays && n(current.amount) === n(v.amount) && n(current.recoverableAmount) === n(v.recoverableAmount) && n(current.employerContinuityCost) === n(v.employerContinuityCost)
+        && n(current.carenciaContribution) === n(v.contributions.carencia.projected) && n(current.topeContribution) === n(v.contributions.tope.projected) && n(current.topeDifference) === n(v.contributions.tope.potential)
+        && (curDet?.reimbursementRight?.kind ?? null) === (v.reimbursementRight?.kind ?? null)
+        && n(curDet?.contributions?.carencia?.referential ?? curDet?.contributions?.carencia?.potential ?? 0) === n(v.contributions.carencia.referential);
+      if (same) {
+        await this.leaves.audit(this.prisma, id, 'VALUATION_UNCHANGED', user, { version: current.version, ruleset: VALUATION_RULESET, reason: dto.reason?.trim() || null });
+        return { ...current, unchanged: true };
+      }
+    }
     return this.prisma.$transaction(async (tx) => {
       if (current) await tx.medicalLeaveValuation.update({ where: { id: current.id }, data: { status: 'REEMPLAZADA' } });
       const created = await tx.medicalLeaveValuation.create({
@@ -322,13 +337,16 @@ export class MedicalLeaveEconomicsService {
   /** LM-5: aportes pagados en liquidaciones definitivas vigentes (Nómina), como movimientos sintéticos. */
   async payrollContributions(leaveIds: string[]) {
     const rows = leaveIds.length ? await this.prisma.payrollResultDetail.findMany({
-      where: { sourceRecordId: { in: leaveIds }, conceptCode: { in: [...Object.keys(PAYROLL_CONTRIBUTION), PAYROLL_ADVANCE] }, payrollResult: { status: 'FINAL', isCurrent: true } },
-      select: { sourceRecordId: true, conceptCode: true, amount: true, payrollResultId: true },
+      where: { sourceRecordId: { in: leaveIds }, conceptCode: { in: [...Object.keys(PAYROLL_CONTRIBUTION), PAYROLL_ADVANCE] }, payrollResult: { isCurrent: true } },
+      select: { sourceRecordId: true, conceptCode: true, amount: true, payrollResultId: true, payrollResult: { select: { status: true } } },
     }) : [];
     const out = new Map<string, Entry[]>();
     for (const r of rows) {
+      // LM-6: liquidación calculada vigente = devengado; definitiva (cierre) = pagado.
+      const final = r.payrollResult.status === 'FINAL';
+      if (r.conceptCode === PAYROLL_ADVANCE && !final) continue;
       const e: Entry = r.conceptCode === PAYROLL_ADVANCE ? { type: 'ANTICIPO_NOMINA', amount: r.amount, payrollResultId: r.payrollResultId, payroll: true }
-        : { type: 'COSTO_EMPLEADOR', category: PAYROLL_CONTRIBUTION[r.conceptCode], amount: r.amount, payrollResultId: r.payrollResultId, payroll: true };
+        : { type: final ? 'COSTO_EMPLEADOR' : 'DEVENGO_NOMINA', category: PAYROLL_CONTRIBUTION[r.conceptCode], amount: r.amount, payrollResultId: r.payrollResultId, payroll: true };
       out.set(r.sourceRecordId!, [...(out.get(r.sourceRecordId!) ?? []), e]);
     }
     return out;
@@ -346,14 +364,18 @@ export class MedicalLeaveEconomicsService {
     const recovered = sum((e) => RECOVERY.has(e.type));
     const target = recoverable ? (hasRecognition ? recognized : projectedRecoverable) : 0;
     const paid = (cat: string) => r2(sum((e) => e.type === 'COSTO_EMPLEADOR' && e.category === cat));
-    const potentialCarencia = num((v?.detail as { contributions?: { carencia?: { potential?: number } } } | undefined)?.contributions?.carencia?.potential);
+    // LM-6: devengado = pagado (cierre o comprobante) + calculado en Nómina aún no cerrado.
+    const accrued = (cat: string) => r2(paid(cat) + sum((e) => e.type === 'DEVENGO_NOMINA' && e.category === cat));
+    const carDet = (v?.detail as { contributions?: { carencia?: { potential?: number; referential?: number } } } | undefined)?.contributions?.carencia;
+    const referentialCarencia = num(carDet?.referential ?? carDet?.potential);
+    // Por naturaleza: valor referencial (informativo), potencial condicionado a obligación (projected), devengado y pagado.
     const c = {
-      carencia: { projected: num(v?.carenciaContribution), paid: paid('CARENCIA'), potential: potentialCarencia },
-      tope: { projected: num(v?.topeContribution), paid: paid('DIFERENCIA_TOPE'), potential: num(v?.topeDifference) },
-      other: { projected: 0, paid: paid('OTRO'), potential: 0 },
+      carencia: { referential: referentialCarencia, potential: referentialCarencia, conditional: num(v?.carenciaContribution), projected: num(v?.carenciaContribution), accrued: accrued('CARENCIA'), paid: paid('CARENCIA') },
+      tope: { referential: num(v?.topeDifference), potential: num(v?.topeDifference), conditional: num(v?.topeContribution), projected: num(v?.topeContribution), accrued: accrued('DIFERENCIA_TOPE'), paid: paid('DIFERENCIA_TOPE') },
+      other: { referential: 0, potential: 0, conditional: 0, projected: 0, accrued: accrued('OTRO'), paid: paid('OTRO') },
     };
-    // Total sin duplicar: por naturaleza, lo efectivamente pagado si está registrado; si no, lo devengado (proyectado).
-    const effective = (x: { projected: number; paid: number }) => (x.paid > 0 ? x.paid : x.projected);
+    // Total sin duplicar, por naturaleza: lo pagado; si no, lo devengado; si aún no se devenga, lo condicionado a la obligación.
+    const effective = (x: { projected: number; accrued: number; paid: number }) => (x.paid > 0 ? x.paid : x.accrued > 0 ? x.accrued : x.projected);
     return {
       projected: v ? num(v.amount) : null, projectedRecoverable: r2(projectedRecoverable), recognized: hasRecognition ? r2(recognized) : null, recovered: r2(recovered), recoverable,
       // LM-5A: sin derecho a reembolso el subsidio es solo referencial (lo paga la entidad al trabajador).
@@ -361,7 +383,7 @@ export class MedicalLeaveEconomicsService {
       rejected: r2(sum((e) => e.type === 'RECHAZO')), recoveries: entries.filter((e) => e.type === 'RECUPERACION' && !e.reversesId && !entries.some((x) => x.reversesId && x.reversesId === e.id)).length,
       advancedByPayroll: r2(sum((e) => e.type === 'ANTICIPO_NOMINA')),
       pending: recoverable ? r2(Math.max(0, target - recovered)) : 0, difference: hasRecognition && v ? r2(recognized - num(v.amount)) : null, target: r2(target),
-      contributions: { ...c, totalProjected: r2(c.carencia.projected + c.tope.projected), totalPaid: r2(c.carencia.paid + c.tope.paid + c.other.paid), total: r2(effective(c.carencia) + effective(c.tope) + effective(c.other)) },
+      contributions: { ...c, totalProjected: r2(c.carencia.projected + c.tope.projected), totalAccrued: r2(c.carencia.accrued + c.tope.accrued + c.other.accrued), totalPaid: r2(c.carencia.paid + c.tope.paid + c.other.paid), total: r2(effective(c.carencia) + effective(c.tope) + effective(c.other)) },
     };
   }
 
@@ -557,7 +579,7 @@ export class MedicalLeaveEconomicsService {
       }
     };
     const zero = () => ({ leaves: 0, valued: 0, withRight: 0, projectedRecoverable: 0, referentialSubsidy: 0, recognized: 0, recovered: 0, recoveries: 0, rejected: 0, pending: 0, advancedByPayroll: 0,
-      carenciaPotential: 0, carenciaProjected: 0, carenciaPaid: 0, topeProjected: 0, topePaid: 0, topePotential: 0, otherPaid: 0, totalContribution: 0 });
+      carenciaPotential: 0, carenciaProjected: 0, carenciaAccrued: 0, carenciaPaid: 0, topeProjected: 0, topeAccrued: 0, topePaid: 0, topePotential: 0, otherAccrued: 0, otherPaid: 0, totalContribution: 0 });
     const statuses: Record<string, number> = {};
     const rows = new Map<string, { key: string; label: string } & ReturnType<typeof zero>>();
     const totals = zero();
@@ -565,7 +587,7 @@ export class MedicalLeaveEconomicsService {
       const b = this.balances(l, l.valuations[0] ?? null, [...l.economicEntries, ...(fromPayroll.get(l.id) ?? [])]);
       const add = (t: ReturnType<typeof zero>) => {
         t.leaves += 1; t.valued += l.valuations[0] ? 1 : 0; t.projectedRecoverable += b.projectedRecoverable; t.recognized += b.recognized ?? 0; t.recovered += b.recovered; t.pending += b.pending;
-        t.withRight += b.recoverable ? 1 : 0; t.referentialSubsidy += b.referentialSubsidy; t.recoveries += b.recoveries; t.rejected += b.rejected; t.advancedByPayroll += b.advancedByPayroll; t.carenciaPotential += b.contributions.carencia.potential;
+        t.withRight += b.recoverable ? 1 : 0; t.referentialSubsidy += b.referentialSubsidy; t.recoveries += b.recoveries; t.rejected += b.rejected; t.advancedByPayroll += b.advancedByPayroll; t.carenciaPotential += b.contributions.carencia.potential; t.carenciaAccrued += b.contributions.carencia.accrued; t.topeAccrued += b.contributions.tope.accrued; t.otherAccrued += b.contributions.other.accrued;
         t.carenciaProjected += b.contributions.carencia.projected; t.carenciaPaid += b.contributions.carencia.paid; t.topeProjected += b.contributions.tope.projected; t.topePaid += b.contributions.tope.paid;
         t.topePotential += b.contributions.tope.potential; t.otherPaid += b.contributions.other.paid; t.totalContribution += b.contributions.total;
       };
@@ -577,8 +599,9 @@ export class MedicalLeaveEconomicsService {
     const round = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v])) as T;
     const T = round(totals);
     const indicators = {
-      A_aportesEmpresariales: { potencial: r2(T.carenciaPotential + T.topePotential), devengado: r2(T.carenciaProjected + T.topeProjected), pagado: r2(T.carenciaPaid + T.topePaid + T.otherPaid),
-        carencia: { potencial: T.carenciaPotential, devengado: T.carenciaProjected, pagado: T.carenciaPaid }, tope: { potencial: T.topePotential, devengado: T.topeProjected, pagado: T.topePaid }, otros: { pagado: T.otherPaid } },
+      // LM-6: valor referencial de la carencia (informativo, no es gasto), potencial condicionado a obligación, devengado y pagado.
+      A_aportesEmpresariales: { potencial: r2(T.carenciaPotential + T.topePotential), valorReferencialCarencia: T.carenciaPotential, potencialCondicionado: r2(T.carenciaProjected + T.topeProjected), devengado: r2(T.carenciaAccrued + T.topeAccrued + T.otherAccrued), pagado: r2(T.carenciaPaid + T.topePaid + T.otherPaid),
+        carencia: { valorReferencial: T.carenciaPotential, potencialCondicionado: T.carenciaProjected, devengado: T.carenciaAccrued, pagado: T.carenciaPaid }, tope: { potencial: T.topePotential, potencialCondicionado: T.topeProjected, devengado: T.topeAccrued, pagado: T.topePaid }, otros: { devengado: T.otherAccrued, pagado: T.otherPaid } },
       B_recuperableProyectado: { licenciasConDerecho: T.withRight, recuperableProyectado: T.projectedRecoverable, subsidioReferencialSinDerecho: T.referentialSubsidy, anticipadoPorNomina: T.advancedByPayroll },
       C_recuperacionesEfectivas: { reconocido: T.recognized, recuperado: T.recovered, pagos: T.recoveries, rechazado: T.rejected, pendiente: T.pending, estadoCobranza: statuses },
     };

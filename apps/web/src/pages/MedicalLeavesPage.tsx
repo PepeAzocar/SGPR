@@ -90,7 +90,7 @@ interface Valuation {
 }
 interface Entry { id: string; type: string; entryDate: string; amount: string; institutionName: string | null; reference: string | null; category: string | null; basis: string | null; payrollReference: string | null; notes: string | null; reversesId: string | null; document: { originalName: string } | null; createdBy: string | null }
 interface Contribution { days?: number; potential: number; projected: number; obligation: { kind: string; basis: string } | null }
-interface Nature { projected: number; paid: number; potential: number }
+interface Nature { projected: number; paid: number; potential: number; referential?: number; accrued?: number }
 interface Economics { financialStatus: string; remunerationResponsible: string | null; valuations: Valuation[]; entries: Entry[];
   payroll: { resultId: string; period: string; sueldoBase: number; sueldoPactado: number | null; fullMonthPaid: boolean; registered: (string | null)[] }[];
   balances: { projected: number | null; projectedRecoverable: number; recognized: number | null; recovered: number; pending: number; difference: number | null; recoverable: boolean; target: number;
@@ -122,7 +122,8 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <h4>Recuperación de subsidios</h4>
       <dl className="detail-grid">
-        <dt>Subsidio proyectado</dt><dd>{money(b.projected)}{cur && <> · {cur.method === 'LEGAL' ? 'Determinación según la norma' : <strong>Proyección administrativa (estimada)</strong>} · {cur.completeness}</>}</dd>
+        {cur && <><dt>Carencia legal del subsidio (DFL 44, art. 14)</dt><dd>{cur.carenciaDays} día(s) sin subsidio · {cur.subsidizedDays} día(s) subsidiables de {cur.totalDays}</dd></>}
+        <dt>Subsidio institucional estimado</dt><dd>{money(b.projected)}{cur && <> · {cur.method === 'LEGAL' ? 'Determinación según la norma' : <strong>Proyección administrativa (estimada)</strong>} · {cur.completeness}</>}</dd>
         <dt>Reconocido por la entidad</dt><dd>{money(b.recognized)}{b.difference !== null && <> · diferencia con la proyección {money(b.difference)}</>}</dd>
         <dt>Derecho a reembolso</dt><dd>{b.reimbursementRight ? `${b.reimbursementRight.kind === 'CONVENIO' ? 'Convenio de anticipo' : 'Legal (continuidad remuneracional)'}: ${b.reimbursementRight.basis ?? ''}` : 'Sin derecho legal ni convenio: el subsidio es referencial'}</dd>
         <dt>Proyectado por recuperar (empleador)</dt><dd>{b.recoverable ? money(b.projectedRecoverable) : <>$0 · el subsidio lo percibe directamente el trabajador (referencial {money(b.referentialSubsidy)}; no es recuperable por la empresa)</>}</dd>
@@ -132,10 +133,10 @@ function EconomicsPanel({ detail, onChanged }: { detail: Detail; onChanged: () =
       </dl>
       <h4>Aporte empresarial</h4>
       <table className="table">
-        <thead><tr><th>Naturaleza</th><th>Valor potencial</th><th>Devengado (con obligación)</th><th>Pagado (con respaldo)</th><th>Obligación</th></tr></thead>
+        <thead><tr><th>Naturaleza</th><th>Valor referencial</th><th>Potencial condicionado (con obligación)</th><th>Devengado (Nómina / comprobante)</th><th>Pagado (cierre / comprobante)</th><th>Obligación</th></tr></thead>
         <tbody>
           {([['CARENCIA', b.contributions.carencia, cur?.detail.contributions?.carencia ?? null], ['DIFERENCIA_TOPE', b.contributions.tope, cur?.detail.contributions?.tope ?? null], ['OTRO', b.contributions.other, null]] as Array<[string, Nature, Contribution | null]>).map(([k, n, c]) => (
-            <tr key={k}><td>{CATEGORIES[k]}{k === 'CARENCIA' && c?.days ? ` (${c.days} días)` : ''}</td><td>{k === 'OTRO' ? '—' : money(n.potential)}</td><td>{money(n.projected)}</td><td>{money(n.paid)}</td>
+            <tr key={k}><td>{CATEGORIES[k]}{k === 'CARENCIA' && c?.days ? ` (${c.days} días)` : ''}</td><td>{k === 'OTRO' ? '—' : money(n.referential ?? n.potential)}</td><td>{money(n.projected)}</td><td>{money(n.accrued ?? 0)}</td><td>{money(n.paid)}</td>
               <td><small>{k === 'OTRO' ? 'Según el fundamento de cada pago' : c?.obligation ? `${c.obligation.kind === 'LEGAL' ? 'Legal' : 'Pactada'}: ${c.obligation.basis}` : 'Sin obligación legal ni pactada registrada'}</small></td></tr>
           ))}
           <tr><td><strong>Total aporte empresarial</strong></td><td /><td>{money(b.contributions.totalProjected)}</td><td>{money(b.contributions.totalPaid)}</td><td><strong>{money(b.contributions.total)}</strong> <small>(pagado si está registrado; si no, devengado — sin duplicar)</small></td></tr>
@@ -249,7 +250,7 @@ const GROUPS: Record<string, string> = { legalEntity: 'Empresa', employee: 'Cola
 type ReportRow = { key: string; label: string; leaves?: number; projectedRecoverable?: number; recognized?: number; recovered?: number; pending?: number; carenciaProjected?: number; carenciaPaid?: number; topeProjected?: number; topePaid?: number; otherPaid?: number; totalContribution?: number; projected?: number | null; paid?: number | null };
 
 type Indicators = {
-  A_aportesEmpresariales: { potencial: number; devengado: number; pagado: number };
+  A_aportesEmpresariales: { potencial: number; valorReferencialCarencia: number; potencialCondicionado: number; devengado: number; pagado: number };
   B_recuperableProyectado: { licenciasConDerecho: number; recuperableProyectado: number; subsidioReferencialSinDerecho: number; anticipadoPorNomina: number };
   C_recuperacionesEfectivas: { reconocido: number; recuperado: number; pagos: number; rechazado: number; pendiente: number; estadoCobranza: Record<string, number> };
 };
@@ -278,7 +279,7 @@ function EconomicReport({ entities }: { entities: LegalEntity[] }) {
       </div>
       {data?.indicators && (() => { const { A_aportesEmpresariales: A, B_recuperableProyectado: B, C_recuperacionesEfectivas: C } = data.indicators; return (
         <div className="detail-grid">
-          <dt>A · Aportes empresariales</dt><dd>potencial {money(A.potencial)} · devengado {money(A.devengado)} · pagado {money(A.pagado)}</dd>
+          <dt>A · Aportes empresariales</dt><dd>devengado {money(A.devengado)} · pagado {money(A.pagado)} · potencial condicionado a obligación {money(A.potencialCondicionado)} <small>(valor referencial de la carencia {money(A.valorReferencialCarencia)}: informativo, no es gasto)</small></dd>
           <dt>B · Recuperable proyectado</dt><dd>{money(B.recuperableProyectado)} ({B.licenciasConDerecho} licencia(s) con derecho) · referencial sin derecho {money(B.subsidioReferencialSinDerecho)} · anticipado en Nómina {money(B.anticipadoPorNomina)}</dd>
           <dt>C · Recuperaciones efectivas</dt><dd>reconocido {money(C.reconocido)} · recuperado {money(C.recuperado)} en {C.pagos} pago(s) · rechazado {money(C.rechazado)} · pendiente {money(C.pendiente)} · {Object.entries(C.estadoCobranza).map(([k, n]) => `${FIN_STATUS[k] ?? k}: ${n}`).join(' · ')}</dd>
         </div>); })()}
