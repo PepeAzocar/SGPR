@@ -65,6 +65,8 @@ model LegalEntity {
   socialAffiliations             LegalEntitySocialAffiliation[]
   medicalLeavePolicies           MedicalLeaveEmployerPolicy[]
   institutionalReimbursements    InstitutionalReimbursement[]
+  orgUnits                       Department[]
+  orgLevelLabels                 OrgLevelLabel[]
 }
 
 model BusinessUnit {
@@ -165,11 +167,67 @@ model Department {
   effectiveTo   DateTime?
   status        OrgUnitStatus @default(ACTIVE)
   updatedBy     String?       @db.VarChar(150)
+  /// ORG-01: unidad organizacional universal. Nivel 1..9 (modelo aprobado N1–N3); nombres visibles en OrgLevelLabel.
+  level                 Int              @default(3) @db.SmallInt
+  legalEntityId         String?
+  responsibleEmployeeId String?
+  location              String?          @db.VarChar(200)
+  /// Origen en la estructura anterior (unidad de negocio → N1, división → N2).
+  legacyBusinessUnitId  String?          @unique
+  legacyDivisionId      String?          @unique
   costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id])
   division      Division?     @relation(fields: [divisionId], references: [id])
   parent        Department?   @relation("DepartmentToParent", fields: [parentId], references: [id])
   children      Department[]  @relation("DepartmentToParent")
   positions     Position[]
+  legalEntity           LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  responsible           Employee?        @relation("OrgUnitResponsible", fields: [responsibleEmployeeId], references: [id], onDelete: Restrict)
+  versions              OrgUnitVersion[]
+
+  @@index([legalEntityId, level])
+}
+
+/// ORG-01: denominación visible de cada nivel organizacional por empresa (ORG_N1..).
+model OrgLevelLabel {
+  id            String      @id @default(cuid())
+  legalEntityId String
+  level         Int         @db.SmallInt
+  code          String      @db.VarChar(20)
+  name          String      @db.VarChar(100)
+  description   String?     @db.VarChar(300)
+  updatedBy     String?     @db.VarChar(150)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+
+  @@unique([legalEntityId, level])
+}
+
+/// ORG-01: versión de una unidad organizacional (append-only; la escribe un trigger en cada cambio).
+model OrgUnitVersion {
+  id                    String        @id
+  unitId                String
+  version               Int
+  changeType            String        @db.VarChar(20)
+  effectiveDate         DateTime      @db.Date
+  code                  String?       @db.VarChar(50)
+  name                  String
+  level                 Int           @db.SmallInt
+  parentId              String?
+  legalEntityId         String?
+  description           String?       @db.VarChar(500)
+  costCenterId          String?
+  responsibleEmployeeId String?
+  location              String?       @db.VarChar(200)
+  status                OrgUnitStatus
+  effectiveFrom         DateTime?
+  effectiveTo           DateTime?
+  reason                String?       @db.VarChar(500)
+  performedBy           String?       @db.VarChar(150)
+  performedAt           DateTime      @default(now())
+  unit                  Department    @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  @@unique([unitId, version])
 }
 
 model Position {
@@ -251,6 +309,7 @@ model Nationality {
 
 model Employee {
   id                               String                            @id @default(cuid())
+responsibleOrgUnits            Department[]                    @relation("OrgUnitResponsible")
   rut                              String?                           @unique @db.VarChar(12)
   firstName                        String
   lastName                         String
