@@ -34,10 +34,15 @@ function useCatalogs() {
   return c;
 }
 
-function Checks({ items, value, onChange }: { items: Ref[]; value: string[]; onChange: (v: string[]) => void }) {
-  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>{items.map((i) => (
-    <label key={i.id} style={{ display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={value.includes(i.id)} onChange={(e) => onChange(e.target.checked ? [...value, i.id] : value.filter((x) => x !== i.id))} />{i.code ? `${i.code} · ` : ''}{i.name}</label>
-  ))}</div>;
+function Checks({ legend, items, value, onChange }: { legend: string; items: Ref[]; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <fieldset className="check-grid" style={{ gridColumn: '1 / -1', border: '1px solid var(--border)', borderRadius: 6, padding: '0.5rem 0.75rem', margin: 0 }}>
+      <legend style={{ fontSize: '0.85rem' }}>{legend}</legend>
+      {items.map((i) => (
+        <label key={i.id}><input type="checkbox" checked={value.includes(i.id)} onChange={(e) => onChange(e.target.checked ? [...value, i.id] : value.filter((x) => x !== i.id))} />{i.code ? `${i.code} · ` : ''}{i.name}</label>
+      ))}
+    </fieldset>
+  );
 }
 
 function Organizations({ canWrite }: { canWrite: boolean }) {
@@ -55,8 +60,19 @@ function Organizations({ canWrite }: { canWrite: boolean }) {
   };
   const save = async () => {
     if (!form) return;
-    const body = { ...form, effectiveTo: form.effectiveTo || null, bankId: form.bankId ?? '' };
-    if (await run(() => (form.id ? api.patch(`/unions/organizations/${form.id}`, { ...body, id: undefined, code: undefined, organizationType: undefined }) : api.post('/unions/organizations', body)), form.id ? 'Organización actualizada (cambio registrado en el historial)' : 'Organización creada con su concepto de descuento')) setForm(null);
+    const common = {
+      name: form.name, rut: form.rut || undefined, effectiveFrom: form.effectiveFrom, effectiveTo: form.effectiveTo || null, bankId: form.bankId ?? '',
+      bankAccountNumber: form.bankAccountNumber || undefined, bankAccountHolderRut: form.bankAccountHolderRut || undefined, notes: form.notes || undefined,
+      legalEntityIds: form.legalEntityIds ?? [], laborRegimeIds: form.laborRegimeIds ?? [],
+    };
+    if (form.id && (form.reason ?? '').trim().length < 5) { setMsg({ ok: false, text: 'Indique el motivo de la modificación (mínimo 5 caracteres)' }); return; }
+    try {
+      const r = await (form.id ? api.patch<{ warnings?: string[] }>(`/unions/organizations/${form.id}`, { ...common, status: form.status, reason: form.reason })
+        : api.post<{ warnings?: string[] }>('/unions/organizations', { ...common, code: form.code, organizationType: form.organizationType }));
+      const w = r?.warnings?.length ? ` · Advertencias: ${r.warnings.join(' · ')}` : '';
+      setMsg({ ok: true, text: `${form.id ? 'Organización actualizada (cambio registrado en el historial)' : 'Organización creada con su concepto de descuento'}${w}` });
+      setForm(null); await load(); if (form.id) await open(form.id);
+    } catch (e) { setMsg({ ok: false, text: errText(e, 'No se pudo guardar') }); }
   };
   const saveFee = async () => {
     if (!sel || !fee) return;
@@ -64,7 +80,7 @@ function Organizations({ canWrite }: { canWrite: boolean }) {
   };
   const closeFee = (f: Fee) => { const to = window.prompt('Cerrar la vigencia de la cuota al (AAAA-MM-DD):'); if (to) void run(() => api.post(`/unions/fees/${f.id}/close`, { effectiveTo: to }), 'Vigencia de la cuota cerrada'); };
   const remove = (o: Org) => { if (window.confirm(`¿Eliminar ${o.code}? Solo es posible sin cuotas, afiliaciones ni descuentos.`)) void run(() => api.delete(`/unions/organizations/${o.id}`), 'Organización eliminada').then(() => setSel(null)); };
-  const current = (o: Org) => o.fees.filter((f) => f.feeKind === 'ORDINARIA' && !f.effectiveTo)[0];
+  const current = (o: Org) => o.fees.filter((f) => f.feeKind === 'ORDINARIA' && (!f.effectiveTo || f.effectiveTo.startsWith('9999')))[0];
   return (
     <div className="card">
       <h2>Organizaciones</h2>
@@ -91,11 +107,12 @@ function Organizations({ canWrite }: { canWrite: boolean }) {
           <label>Banco de destino<select value={form.bankId ?? ''} onChange={(e) => setForm({ ...form, bankId: e.target.value })}><option value="">—</option>{cat.banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           <label>Cuenta de destino<input value={form.bankAccountNumber ?? ''} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} maxLength={30} /></label>
           <label>RUT titular de la cuenta<input value={form.bankAccountHolderRut ?? ''} onChange={(e) => setForm({ ...form, bankAccountHolderRut: e.target.value })} maxLength={12} /></label>
-          <label style={{ gridColumn: '1 / -1' }}>Empresas relacionadas<Checks items={cat.entities} value={form.legalEntityIds ?? []} onChange={(v) => setForm({ ...form, legalEntityIds: v })} /></label>
-          <label style={{ gridColumn: '1 / -1' }}>Regímenes admitidos (vacío = según la matriz)<Checks items={cat.regimes} value={form.laborRegimeIds ?? []} onChange={(v) => setForm({ ...form, laborRegimeIds: v })} /></label>
+          <Checks legend="Empresas relacionadas" items={cat.entities} value={form.legalEntityIds ?? []} onChange={(v) => setForm({ ...form, legalEntityIds: v })} />
+          <Checks legend="Regímenes admitidos (vacío = según la matriz de elegibilidad)" items={cat.regimes} value={form.laborRegimeIds ?? []} onChange={(v) => setForm({ ...form, laborRegimeIds: v })} />
           <label style={{ gridColumn: '1 / -1' }}>Observaciones<textarea value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={500} /></label>
-          {form.id && <label style={{ gridColumn: '1 / -1' }}>Motivo de la modificación<input value={form.reason ?? ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>}
+          {form.id && <label style={{ gridColumn: '1 / -1' }}>Motivo de la modificación (obligatorio)<input value={form.reason ?? ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} maxLength={300} /></label>}
           {!form.id && <small style={{ gridColumn: '1 / -1' }}>Se crea el concepto de descuento SIN_{form.code || '<código>'}: identifica la organización en la liquidación.</small>}
+          {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`} style={{ gridColumn: '1 / -1' }}>{msg.text}</div>}
           <div><button className="btn btn-primary" onClick={save}>Guardar</button> <button className="btn" onClick={() => setForm(null)}>Cancelar</button></div>
         </div>
       )}
@@ -113,7 +130,7 @@ function Organizations({ canWrite }: { canWrite: boolean }) {
             <thead><tr><th>Clase</th><th>Cuota</th><th>Mes parcial</th><th>UF a</th><th>Desde</th><th>Hasta</th><th>Documento de aprobación</th><th /></tr></thead>
             <tbody>{sel.fees.map((f) => (
               <tr key={f.id}><td>{f.feeKind === 'ORDINARIA' ? 'Ordinaria' : 'Extraordinaria'}</td><td>{feeText(f)}</td><td>{PARTIAL.find((p) => p.value === f.partialMonthRule)?.label}</td><td>{f.feeType === 'UF' ? (f.ufValuationDate === 'FIN_PERIODO' ? 'Fin del período' : 'Inicio del período') : '—'}</td>
-                <td>{day(f.effectiveFrom)}</td><td>{f.effectiveTo ? day(f.effectiveTo) : 'Abierta'}</td><td>{f.approvalReference}</td><td>{canWrite && !f.effectiveTo && <button className="btn" onClick={() => closeFee(f)}>Cerrar vigencia</button>}</td></tr>
+                <td>{day(f.effectiveFrom)}</td><td>{until(f.effectiveTo)}</td><td>{f.approvalReference}</td><td>{canWrite && (!f.effectiveTo || f.effectiveTo.startsWith('9999')) && <button className="btn" onClick={() => closeFee(f)}>Cerrar vigencia</button>}</td></tr>
             ))}{!sel.fees.length && <tr><td colSpan={8} className="empty">Sin cuotas: no se descontará hasta registrar una</td></tr>}</tbody>
           </table>
           {fee && (

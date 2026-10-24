@@ -113,9 +113,26 @@ export class UnionsService {
     return { ...o, history };
   }
 
+  /**
+   * Regímenes admitidos: cada uno debe tener en la matriz una regla vigente que admita el tipo de organización.
+   * Devuelve advertencias por reglas aún no validadas jurídicamente.
+   */
+  private async checkRegimes(tx: Tx, organizationType: string, laborRegimeIds: string[]) {
+    if (!laborRegimeIds.length) return [];
+    const today = DAY(dayOfDate(new Date()));
+    const regimes = await tx.laborRegime.findMany({ where: { id: { in: laborRegimeIds } }, select: { id: true, code: true } });
+    if (regimes.length !== new Set(laborRegimeIds).size) throw new BadRequestException('Uno de los regímenes indicados no existe');
+    const rules = await tx.unionEligibilityRule.findMany({ where: { laborRegimeId: { in: laborRegimeIds }, organizationType, allowed: true, OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }] } });
+    const missing = regimes.filter((r) => !rules.some((x) => x.laborRegimeId === r.id));
+    if (missing.length) throw new BadRequestException(`La matriz de elegibilidad no admite ${TYPE_LABEL[organizationType].toLowerCase()} para el régimen ${missing.map((r) => r.code).join(', ')}: quítelo o registre antes la regla en la matriz`);
+    const pending = regimes.filter((r) => !rules.some((x) => x.laborRegimeId === r.id && x.validated));
+    return pending.length ? [`Regla de elegibilidad sin validación jurídica para ${pending.map((r) => r.code).join(', ')}`] : [];
+  }
+
   async createOrganization(dto: UnionOrganizationDto, user: AuthenticatedUser) {
     const code = dto.code.trim().toUpperCase();
     return this.prisma.$transaction(async (tx) => {
+      const warnings = await this.checkRegimes(tx, dto.organizationType, dto.laborRegimeIds ?? []);
       let conceptId = dto.conceptId;
       if (conceptId) {
         const c = await tx.payrollConcept.findUnique({ where: { id: conceptId }, include: { unionOrganization: { select: { code: true } } } });
@@ -138,8 +155,8 @@ export class UnionsService {
           regimes: { create: (dto.laborRegimeIds ?? []).map((laborRegimeId) => ({ laborRegimeId })) },
         },
       });
-      await this.audit(tx, 'ORGANIZACION', o.id, 'CREACION', user, { code, conceptId });
-      return o;
+      await this.audit(tx, 'ORGANIZACION', o.id, 'CREACION', user, { code, conceptId, laborRegimeIds: dto.laborRegimeIds ?? [], warnings });
+      return { ...o, warnings };
     }).catch(dbRule);
   }
 
@@ -148,6 +165,7 @@ export class UnionsService {
     return this.prisma.$transaction(async (tx) => {
       const data: Prisma.UnionOrganizationUpdateInput = { updatedBy: user?.email ?? null };
       const changes: Record<string, unknown> = {};
+      const warnings: string[] = [];
       for (const k of ['name', 'rut', 'status', 'bankAccountNumber', 'bankAccountHolderRut', 'notes'] as const) if (dto[k] !== undefined && dto[k] !== before[k]) { (data as Record<string, unknown>)[k] = dto[k]; changes[k] = { de: before[k], a: dto[k] }; }
       if (dto.bankId !== undefined && (dto.bankId || null) !== before.bankId) { data.bank = dto.bankId ? { connect: { id: dto.bankId } } : { disconnect: true }; changes.bankId = { de: before.bankId, a: dto.bankId || null }; }
       if (dto.effectiveFrom) { data.effectiveFrom = DAY(dto.effectiveFrom); changes.effectiveFrom = dto.effectiveFrom; }
@@ -161,13 +179,29 @@ export class UnionsService {
         changes.legalEntityIds = dto.legalEntityIds;
       }
       if (dto.laborRegimeIds) {
-        await tx.unionOrganizationRegime.deleteMany({ where: { organizationId: id } });
-        await tx.unionOrganizationRegime.createMany({ data: dto.laborRegimeIds.map((laborRegimeId) => ({ organizationId: id, laborRegimeId })) });
-        changes.laborRegimeIds = dto.laborRegimeIds;
+        const next = [...new Set(dto.laborRegimeIds)], prev = before.regimes.map((r) => r.laborRegimeId);
+        const added = next.filter((x) => !prev.includes(x)), removed = prev.filter((x) => !next.includes(x));
+        if (added.length || removed.length) {
+          warnings.push(...await this.checkRegimes(tx, before.organizationType, next));
+          // Las afiliaciones existentes se conservan; el cambio solo rige para nuevas afiliaciones y correcciones.
+          const scopeAffected = next.length ? { laborRegimeId: { notIn: next } } : { id: '' };
+          const affected = await tx.unionAffiliation.findMany({
+            where: { organizationId: id, eventType: 'AFILIACION', status: { not: 'ANULADA' }, ...scopeAffected },
+            select: { status: true, effectiveTo: true, laborRegime: { select: { code: true } } },
+          });
+          const today = dayOfDate(new Date());
+          const active = affected.filter((a) => a.status === 'VIGENTE' || dayOfDate(a.effectiveTo) >= today);
+          if (active.length) warnings.push(`${active.length} afiliación(es) vigente(s) en régimen no admitido (${[...new Set(active.map((a) => a.laborRegime.code))].join(', ')}): se conservan y siguen descontando hasta su desafiliación`);
+          if (affected.length > active.length) warnings.push(`${affected.length - active.length} afiliación(es) histórica(s) en régimen no admitido: se conservan sin cambios`);
+          await tx.unionOrganizationRegime.deleteMany({ where: { organizationId: id } });
+          if (next.length) await tx.unionOrganizationRegime.createMany({ data: next.map((laborRegimeId) => ({ organizationId: id, laborRegimeId })) });
+          const codes = new Map((await tx.laborRegime.findMany({ where: { id: { in: [...added, ...removed] } }, select: { id: true, code: true } })).map((r) => [r.id, r.code]));
+          changes.regimenes = { agregados: added.map((x) => codes.get(x)), quitados: removed.map((x) => codes.get(x)) };
+        }
       }
       const o = await tx.unionOrganization.update({ where: { id }, data });
-      await this.audit(tx, 'ORGANIZACION', id, dto.status && dto.status !== before.status ? (dto.status === 'INACTIVE' ? 'DESACTIVACION' : 'REACTIVACION') : 'MODIFICACION', user, { reason: dto.reason, changes } as Prisma.InputJsonValue);
-      return o;
+      await this.audit(tx, 'ORGANIZACION', id, dto.status && dto.status !== before.status ? (dto.status === 'INACTIVE' ? 'DESACTIVACION' : 'REACTIVACION') : 'MODIFICACION', user, { reason: dto.reason, changes, warnings } as Prisma.InputJsonValue);
+      return { ...o, warnings };
     }).catch(dbRule);
   }
 
@@ -197,13 +231,14 @@ export class UnionsService {
     const org = await this.organization(organizationId);
     const kind = dto.feeKind ?? 'ORDINARIA';
     if (dto.feeType === 'PORCENTAJE' && !dto.percentageBase) throw new BadRequestException('Indique la base de cálculo del porcentaje');
+    if (dto.effectiveTo && dto.effectiveTo >= OPEN) dto.effectiveTo = undefined; // 31-12-9999 = vigencia abierta
     if (dto.effectiveTo && dto.effectiveTo < dto.effectiveFrom) throw new BadRequestException('La vigencia hasta no puede ser anterior a la vigencia desde');
     if (kind === 'EXTRAORDINARIA' && !dto.effectiveTo) throw new BadRequestException('Una cuota extraordinaria requiere vigencia hasta');
     return this.prisma.$transaction(async (tx) => {
       let closed: string | null = null;
       if (kind === 'ORDINARIA') {
         // La cuota ordinaria vigente (abierta) se cierra el día anterior: su historia se conserva.
-        const open = org.fees.find((f) => f.feeKind === 'ORDINARIA' && !f.effectiveTo);
+        const open = org.fees.find((f) => f.feeKind === 'ORDINARIA' && (!f.effectiveTo || dayOfDate(f.effectiveTo) >= OPEN));
         if (open && dayOfDate(open.effectiveFrom) < dto.effectiveFrom) {
           await tx.unionFee.update({ where: { id: open.id }, data: { effectiveTo: DAY(addDays(dto.effectiveFrom, -1)) } });
           await this.audit(tx, 'CUOTA', open.id, 'CIERRE_VIGENCIA', user, { effectiveTo: addDays(dto.effectiveFrom, -1), reemplazadaDesde: dto.effectiveFrom });
