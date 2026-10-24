@@ -41,6 +41,12 @@ export class PositionsController {
     return (await this.positionsService.occupancy([id], on ?? new Date().toISOString().slice(0, 10))).get(id);
   }
 
+  /** POS-03: datos estructurales que la posición aporta al contrato, capacidad y advertencias. */
+  @Get(':id/hiring-context')
+  hiringContext(@Param('id') id: string, @Query('on') on: string | undefined, @Query('laborRegimeId') laborRegimeId: string | undefined, @CurrentUser() user: AuthenticatedUser) {
+    return this.positionsService.hiringContext(id, on ?? new Date().toISOString().slice(0, 10), laborRegimeId, user);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.positionsService.findOne(id, user);

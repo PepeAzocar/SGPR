@@ -353,6 +353,7 @@ model PositionVersion {
   performedBy   String?  @db.VarChar(150)
   performedAt   DateTime @default(now())
   position      Position @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  contracts     Contract[]
 
   @@unique([positionId, version])
 }
@@ -677,6 +678,16 @@ model Contract {
   laborRegime            LaborRegime              @relation(fields: [laborRegimeId], references: [id])
   legalEntity            LegalEntity              @relation(fields: [legalEntityId], references: [id])
   position               Position                 @relation(fields: [positionId], references: [id])
+  /// POS-03: versión de la posición vigente al formalizar (nula: contrato anterior al versionamiento).
+  positionVersionId      String?
+  /// TITULAR (ocupa la dotación) | REEMPLAZO (cubre horas de otro contrato de la posición; encadenable)
+  coverageType           String                   @default("TITULAR") @db.VarChar(10)
+  replacesContractId     String?
+  coveredWeeklyHours     Decimal?                 @db.Decimal(5, 2)
+  coverageReason         String?                  @db.VarChar(300)
+  positionVersion        PositionVersion?         @relation(fields: [positionVersionId], references: [id], onDelete: Restrict)
+  replacesContract       Contract?                @relation("ContractCoverage", fields: [replacesContractId], references: [id], onDelete: Restrict)
+  replacements           Contract[]               @relation("ContractCoverage")
   generatedDocuments     GeneratedDocument[]
   payrollInputs          PayrollInput[]
   payrollResults         PayrollResult[]
@@ -688,6 +699,7 @@ model Contract {
   medicalLeaves          MedicalLeave[]
 
   @@unique([legalEntityId, contractNumber])
+  @@index([replacesContractId])
 }
 
 model EventType {

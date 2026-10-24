@@ -328,6 +328,41 @@ function ApsContractProfilePanel({ contractId }: { contractId: string }) {
 
 type Mode = 'closed' | 'create' | 'edit' | 'view';
 
+/** POS-03: datos que la posición aporta al contrato (heredados), su capacidad y advertencias. */
+type HiringContext = {
+  positionVersion: number | null;
+  inherited: { code: string | null; title: string; cargo: { name: string } | null; unitPath: Array<{ code: string | null; name: string; level: number; levelName: string | null }>; establishment: { name: string } | null; workplace: { name: string } | null;
+    costCenter: { code: string; name: string } | null; costCenterAllocations: Array<{ code: string; name: string; percentage: number }>; salaryBand: { code: string; name: string; currency: string; min: number; reference: number; max: number; periodicity: string } | null;
+    grade: string | null; workdayModality: string | null; requirements: Record<string, unknown> | null; sectorProfile: { name: string; version: number } | null; sectorAttributes: Record<string, unknown> | null; allowedLaborRegimes: Array<{ name: string }> };
+  capacity: { staffingDefined: boolean; authorizedSlots: number; authorizedHours: number | null; occupiedSlots: number; occupiedHours: number; absentHours: number; coverageHours: number; effectiveCoverageHours: number; availableSlots: number; availableHours: number | null; status: string;
+    contracts: Array<{ id: string; employeeId: string; employeeName?: string; weeklyHours: number; coverageType: string; absence: string | null }> };
+  suggested: { costCenterId: string | null; weeklyHours: number | null; regimeAllowed: boolean };
+  warnings: string[];
+};
+
+function PositionHiringPanel({ ctx, salary }: { ctx: HiringContext; salary: number | null }) {
+  const i = ctx.inherited, c = ctx.capacity, b = i.salaryBand;
+  const outOfBand = b && salary && b.periodicity === 'MENSUAL' && (salary < b.min || salary > b.max);
+  return (
+    <div className="card" style={{ gridColumn: '1 / -1', background: '#f6f9fc' }}>
+      <strong>Datos estructurales heredados de la posición {i.code} (versión {ctx.positionVersion ?? '—'})</strong>
+      <dl className="detail-grid">
+        <dt>Cargo</dt><dd>{i.cargo?.name ?? '—'}</dd>
+        <dt>Unidad</dt><dd>{i.unitPath.map((u) => `${u.levelName ?? `N${u.level}`}: ${u.name}`).join(' › ') || '—'}</dd>
+        <dt>Establecimiento / lugar</dt><dd>{i.establishment?.name ?? '—'} / {i.workplace?.name ?? '—'}</dd>
+        <dt>Centro de costo</dt><dd>{i.costCenter ? `${i.costCenter.code} ${i.costCenter.name}` : '—'}{i.costCenterAllocations.length > 1 ? ` (distribución: ${i.costCenterAllocations.map((a) => `${a.code} ${a.percentage} %`).join(', ')})` : ''}</dd>
+        <dt>Banda salarial</dt><dd>{b ? `${b.code} · ${b.min.toLocaleString('es-CL')} – ${b.max.toLocaleString('es-CL')} ${b.currency} (${b.periodicity}); referencia ${b.reference.toLocaleString('es-CL')}` : '—'}{outOfBand ? ' ⚠ el sueldo pactado está fuera de la banda (referencia, no impide el contrato)' : ''}</dd>
+        <dt>Grado · jornada</dt><dd>{i.grade ?? '—'} · {i.workdayModality ?? '—'}</dd>
+        {i.sectorProfile && <><dt>Perfil sectorial</dt><dd>{i.sectorProfile.name} v{i.sectorProfile.version}: {Object.entries(i.sectorAttributes ?? {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join('/') : String(v)}`).join(' · ')}</dd></>}
+        {i.allowedLaborRegimes.length > 0 && <><dt>Regímenes permitidos</dt><dd>{i.allowedLaborRegimes.map((r) => r.name).join(', ')}</dd></>}
+        <dt>Capacidad</dt><dd>{c.staffingDefined ? `cupos ${c.occupiedSlots}/${c.authorizedSlots} · horas ${c.occupiedHours}/${c.authorizedHours ?? '—'} · disponibles ${c.availableSlots} cupo(s)${c.availableHours !== null ? ` / ${c.availableHours} h` : ''} · ausentes ${c.absentHours} h · cubiertas por reemplazos ${c.coverageHours} h` : 'dotación no definida'}</dd>
+      </dl>
+      {ctx.warnings.length > 0 && <ul>{ctx.warnings.map((w) => <li key={w}><small>⚠ {w}</small></li>)}</ul>}
+      <small>Los datos heredados provienen de la posición; las condiciones individuales (sueldo, jornada, plazo) se pactan en el contrato. Cambios posteriores de la posición no alteran este contrato.</small>
+    </div>
+  );
+}
+
 const emptyForm = {
   employeeId: '',
   positionId: '',
@@ -347,6 +382,10 @@ const emptyForm = {
   eventReasonId: '',
   gratificationMode: '',
   workdayExemption: '',
+  coverageType: 'TITULAR',
+  replacesContractId: '',
+  coveredWeeklyHours: '',
+  coverageReason: '',
 };
 
 function contractToForm(c: Contract): typeof emptyForm {
@@ -369,6 +408,10 @@ function contractToForm(c: Contract): typeof emptyForm {
     eventReasonId: c.eventReasonId ?? '',
     gratificationMode: c.gratificationMode ?? '',
     workdayExemption: c.workdayExemption ?? '',
+    coverageType: c.coverageType ?? 'TITULAR',
+    replacesContractId: c.replacesContractId ?? '',
+    coveredWeeklyHours: c.coveredWeeklyHours ? String(Number(c.coveredWeeklyHours)) : '',
+    coverageReason: c.coverageReason ?? '',
   };
 }
 
@@ -396,6 +439,7 @@ export function ContractsPage() {
   const [annexContract, setAnnexContract] = useState<Contract | null>(null);
   const { canManage } = usePeoplePermissions();
   const [form, setForm] = useState(emptyForm);
+  const [hiring, setHiring] = useState<HiringContext | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('closed');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -485,9 +529,17 @@ export function ContractsPage() {
   }
 
   // Sugiere el centro de costo de la posición; el operador lo confirma o cambia.
-  function changePosition(positionId: string) {
+  // POS-03: al seleccionar la posición se recuperan sus datos estructurales, su capacidad y la jornada disponible.
+  async function changePosition(positionId: string) {
     const position = positions.find((p) => p.id === positionId);
     setForm((f) => ({ ...f, positionId, costCenterId: f.costCenterId || position?.costCenterId || '' }));
+    setHiring(null);
+    if (!positionId) return;
+    try {
+      const ctx = await api.get<HiringContext>(`/positions/${positionId}/hiring-context?on=${form.startDate || new Date().toISOString().slice(0, 10)}${form.laborRegimeId ? `&laborRegimeId=${form.laborRegimeId}` : ''}`);
+      setHiring(ctx);
+      setForm((f) => ({ ...f, costCenterId: f.costCenterId || ctx.suggested.costCenterId || '', weeklyHours: f.weeklyHours || (ctx.suggested.weeklyHours ? String(ctx.suggested.weeklyHours) : '') }));
+    } catch { setHiring(null); }
   }
 
   function startEdit(c: Contract) {
@@ -530,6 +582,10 @@ export function ContractsPage() {
       eventReasonId: form.eventReasonId || undefined,
       gratificationMode: form.gratificationMode || null,
       workdayExemption: form.workdayExemption || null,
+      coverageType: form.coverageType as 'TITULAR' | 'REEMPLAZO',
+      replacesContractId: form.coverageType === 'REEMPLAZO' ? form.replacesContractId || null : null,
+      coveredWeeklyHours: form.coverageType === 'REEMPLAZO' && form.coveredWeeklyHours ? Number(form.coveredWeeklyHours) : null,
+      coverageReason: form.coverageReason || null,
     };
     try {
       let created: Contract | null = null;
@@ -537,6 +593,8 @@ export function ContractsPage() {
         await api.patch(`/contracts/${editingId}`, payload);
       } else {
         created = await api.post<Contract>('/contracts', payload);
+        const w = (created as Contract & { positionWarnings?: string[] }).positionWarnings;
+        if (w?.length) window.alert(`Contrato registrado con advertencias de la posición:\n- ${w.join('\n- ')}`);
       }
       closeForm();
       await load();
@@ -647,6 +705,27 @@ export function ContractsPage() {
               ))}
             </select>
           </label>
+          {hiring && <PositionHiringPanel ctx={hiring} salary={Number(form.baseSalary) || null} />}
+          <label>
+            Cobertura
+            <select value={form.coverageType} disabled={readOnly} onChange={(e) => setForm({ ...form, coverageType: e.target.value })}>
+              <option value="TITULAR">Titular (ocupa la dotación)</option>
+              <option value="REEMPLAZO">Reemplazo (cubre horas de otro contrato)</option>
+            </select>
+          </label>
+          {form.coverageType === 'REEMPLAZO' && <>
+            <label>
+              Contrato cubierto (titular o reemplazante)
+              <select value={form.replacesContractId} disabled={readOnly} onChange={(e) => setForm({ ...form, replacesContractId: e.target.value })} required>
+                <option value="">Seleccionar...</option>
+                {(hiring?.capacity.contracts ?? []).filter((c) => c.id !== editingId).map((c) => (
+                  <option key={c.id} value={c.id}>{c.coverageType === 'REEMPLAZO' ? 'Reemplazo' : 'Titular'} · {c.employeeName ?? c.employeeId.slice(-6)} · {c.weeklyHours} h{c.absence ? ` · ${c.absence}` : ''}</option>
+                ))}
+              </select>
+            </label>
+            <label>Horas cubiertas<input type="number" min={0.5} step={0.5} value={form.coveredWeeklyHours} disabled={readOnly} onChange={(e) => setForm({ ...form, coveredWeeklyHours: e.target.value })} required /></label>
+            <label>Motivo de la cobertura<input value={form.coverageReason} maxLength={300} disabled={readOnly} onChange={(e) => setForm({ ...form, coverageReason: e.target.value })} /></label>
+          </>}
           <label>
             Centro de costo
             <select

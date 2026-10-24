@@ -84,4 +84,25 @@ export class CreateContractDto {
   @IsOptional()
   @IsIn(['ART_22_INC_2', null])
   workdayExemption?: 'ART_22_INC_2' | null;
+
+  /** POS-03: TITULAR (ocupa la dotación de la posición) o REEMPLAZO (cubre horas de otro contrato de la misma posición). */
+  @IsOptional()
+  @IsIn(['TITULAR', 'REEMPLAZO'])
+  coverageType?: 'TITULAR' | 'REEMPLAZO';
+
+  /** Contrato cubierto (titular o reemplazante: los reemplazos se pueden encadenar). */
+  @IsOptional()
+  @IsString()
+  replacesContractId?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.5)
+  coveredWeeklyHours?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  coverageReason?: string | null;
 }

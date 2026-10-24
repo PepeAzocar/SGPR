@@ -8,6 +8,7 @@ import { GeneratedDocumentsService } from '../contract-documents/generated-docum
 import { contractValidity, dayOf, todayDay } from './agreement-validity.js';
 import { PayrollDataLoaderService } from '../payroll-data/payroll-data-loader.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
+import { PositionsService } from '../positions/positions.service.js';
 import { PayrollDataSourcesService } from '../payroll-data/payroll-data-sources.service.js';
 import { findOverlappingContract, type ContractPeriod } from './contract-overlap.js';
 import { ContractDocumentDto } from './dto/contract-document.dto.js';
@@ -49,6 +50,7 @@ export class ContractsService {
     private payrollData: PayrollDataLoaderService,
     private outbox: IntegrationOutboxService,
     private payrollDataSources: PayrollDataSourcesService,
+    private positions: PositionsService,
   ) {}
 
   /**
@@ -172,15 +174,19 @@ export class ContractsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertNoOverlap(tx, { ...dto, endDate: dto.endDate ?? null, isActive });
-        const created = await tx.contract.create({ data: dto, include });
+        // POS-03: capacidad y cobertura de la posición; se conserva la versión de la posición utilizada.
+        const hiring = await this.positions.hiringCheck({ positionId: dto.positionId, laborRegimeId: dto.laborRegimeId, startDate: dto.startDate, endDate: dto.endDate ?? null, weeklyHours: dto.weeklyHours ?? 45,
+          coverageType: dto.coverageType, replacesContractId: dto.replacesContractId, coveredWeeklyHours: dto.coveredWeeklyHours }, tx);
+        const created = await tx.contract.create({ data: { ...dto, positionVersionId: hiring.positionVersionId }, include });
         // B5: el cambio se integra a las Clases de Datos por el procesador (outbox, D7).
         await this.outbox.record(tx, {
           aggregateId: created.employeeId, sourceType: 'CONTRACT', sourceTable: 'Contract', sourceId: created.id, operation: 'CREATE',
           effectiveFrom: created.startDate, effectiveTo: created.endDate, version: created.updatedAt, payload: { fields: Object.keys(dto) },
         });
-        return withValidity(created);
+        return { ...withValidity(created), positionWarnings: hiring.warnings };
       });
     } catch (err) {
+      if (err instanceof BadRequestException || err instanceof ConflictException) throw err;
       rethrowAsHttpError(err);
     }
   }
@@ -259,7 +265,16 @@ export class ContractsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertNoOverlap(tx, next);
-        const updated = await tx.contract.update({ where: { id }, data: dto, include });
+        // POS-03: si cambia la posición, la vigencia, la jornada o la cobertura, se revalida la capacidad.
+        const touches = (['positionId', 'startDate', 'endDate', 'weeklyHours', 'coverageType', 'replacesContractId', 'coveredWeeklyHours', 'laborRegimeId'] as const).some((k) => (dto as Record<string, unknown>)[k] !== undefined);
+        let positionVersionId: string | null | undefined;
+        if (touches) {
+          const hiring = await this.positions.hiringCheck({ positionId: dto.positionId ?? current.positionId, laborRegimeId: next.laborRegimeId, startDate: next.startDate, endDate: next.endDate, weeklyHours: dto.weeklyHours ?? current.weeklyHours,
+            coverageType: dto.coverageType ?? current.coverageType, replacesContractId: dto.replacesContractId !== undefined ? dto.replacesContractId : current.replacesContractId,
+            coveredWeeklyHours: dto.coveredWeeklyHours !== undefined ? dto.coveredWeeklyHours : current.coveredWeeklyHours === null ? null : Number(current.coveredWeeklyHours), excludeContractId: id }, tx);
+          if (dto.positionId && dto.positionId !== current.positionId) positionVersionId = hiring.positionVersionId;
+        }
+        const updated = await tx.contract.update({ where: { id }, data: { ...dto, ...(positionVersionId !== undefined ? { positionVersionId } : {}) }, include });
         // Si el contrato cambió de colaborador, ambos agregados reciben el evento.
         const from = updated.startDate < current.startDate ? updated.startDate : current.startDate;
         await this.outbox.record(tx, [...new Set([current.employeeId, updated.employeeId])].map((employeeId) => ({
@@ -269,6 +284,7 @@ export class ContractsService {
         return withValidity(updated);
       });
     } catch (err) {
+      if (err instanceof BadRequestException || err instanceof ConflictException) throw err;
       rethrowAsHttpError(err);
     }
   }

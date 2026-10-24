@@ -320,6 +320,12 @@ export interface StaffCategory {
 }
 
 export interface Contract {
+  /** POS-03: cobertura y versión de la posición utilizada. */
+  coverageType?: 'TITULAR' | 'REEMPLAZO';
+  replacesContractId?: string | null;
+  coveredWeeklyHours?: string | null;
+  coverageReason?: string | null;
+  positionVersionId?: string | null;
   id: string;
   employeeId: string;
   positionId: string;

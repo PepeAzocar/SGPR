@@ -20,7 +20,7 @@ function employeeInitials(employee: Employee): string {
   return (first + last).toUpperCase() || '?';
 }
 
-type Tab = 'datos' | 'afp' | 'salud' | 'ahorro';
+type Tab = 'datos' | 'afp' | 'salud' | 'ahorro' | 'posicion';
 
 export function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -75,6 +75,9 @@ export function EmployeeDetailPage() {
             <button className={tab === 'ahorro' ? 'active' : ''} onClick={() => setTab('ahorro')}>
               Ahorro previsional
             </button>
+            <button className={tab === 'posicion' ? 'active' : ''} onClick={() => setTab('posicion')}>
+              Posiciones
+            </button>
           </div>
         </div>
         {id && (
@@ -91,6 +94,7 @@ export function EmployeeDetailPage() {
       {tab === 'afp' && id && <AfpTab employeeId={id} employee={employee} onChange={load} />}
       {tab === 'salud' && id && <HealthTab employeeId={id} employee={employee} onChange={load} />}
       {tab === 'ahorro' && id && <PensionSavingsTab employeeId={id} employee={employee} onChange={load} />}
+      {tab === 'posicion' && <PositionsTab employee={employee} />}
     </div>
   );
 }
@@ -673,6 +677,39 @@ function PensionSavingsTab({ employeeId, employee, onChange }: { employeeId: str
               </td>
             </tr>
           )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** POS-03: posiciones del colaborador (desde sus contratos): unidad, cobertura y versión de la posición utilizada. */
+function PositionsTab({ employee }: { employee: Employee }) {
+  type C = { id: string; contractNumber: string; startDate: string; endDate: string | null; weeklyHours: number; coverageType?: string; coveredWeeklyHours?: string | null; positionVersionId?: string | null;
+    position?: { code: string | null; title: string; department?: { code: string | null; name: string; level?: number } | null } | null };
+  const contracts = ((employee as unknown as { contracts?: C[] }).contracts ?? []).slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <div>
+      <h3 className="person-section-title">Posiciones y estructura</h3>
+      <table className="table">
+        <thead><tr><th>Contrato</th><th>Posición</th><th>Unidad</th><th>Cobertura</th><th>Horas</th><th>Vigencia</th><th>Versión de la posición</th></tr></thead>
+        <tbody>
+          {contracts.map((c) => {
+            const active = c.startDate.slice(0, 10) <= today && (!c.endDate || c.endDate.slice(0, 10) >= today);
+            return (
+              <tr key={c.id}>
+                <td>{c.contractNumber}</td>
+                <td>{c.position ? `${c.position.code ?? ''} ${c.position.title}` : '—'}</td>
+                <td>{c.position?.department ? `${c.position.department.level ? `N${c.position.department.level} · ` : ''}${c.position.department.name}` : '—'}</td>
+                <td>{c.coverageType === 'REEMPLAZO' ? `Reemplazo (${Number(c.coveredWeeklyHours ?? 0)} h)` : 'Titular'}</td>
+                <td>{c.weeklyHours}</td>
+                <td>{c.startDate.slice(0, 10)} – {c.endDate ? c.endDate.slice(0, 10) : 'indefinido'}{active ? ' · vigente' : ''}</td>
+                <td>{c.positionVersionId ? 'registrada al formalizar' : 'anterior al versionamiento'}</td>
+              </tr>
+            );
+          })}
+          {contracts.length === 0 && <tr><td colSpan={7} className="empty">Sin contratos registrados.</td></tr>}
         </tbody>
       </table>
     </div>

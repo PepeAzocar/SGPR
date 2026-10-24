@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { PositionsService } from '../positions/positions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { GeneratedDocumentsService } from '../contract-documents/generated-documents.service.js';
@@ -46,6 +47,7 @@ export class ContractAnnexesService {
     private prisma: PrismaService,
     private documents: GeneratedDocumentsService,
     private outbox: IntegrationOutboxService,
+    private positions: PositionsService,
   ) {}
 
   /** Evento de integración (B5): los anexos imputan atributos contractuales con vigencia. */
@@ -84,7 +86,10 @@ export class ContractAnnexesService {
         await this.emit(tx, contract.employeeId, row, 'CREATE');
         return row;
       });
-      return present(created);
+      // POS-03: un anexo puede modificar la jornada efectiva; se advierte si la posición queda sobre su dotación.
+      const c = await this.prisma.contract.findUnique({ where: { id: contractId }, select: { positionId: true } });
+      const occ = c ? (await this.positions.occupancy([c.positionId], period.effectiveFrom.toISOString().slice(0, 10))).get(c.positionId) : undefined;
+      return { ...present(created), positionWarnings: occ?.overAllocated ? ['La posición queda sobre su dotación autorizada con la jornada vigente: regularice cupos u horas'] : [] };
     } catch (err) {
       rethrowAsHttpError(err);
     }

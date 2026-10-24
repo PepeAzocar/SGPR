@@ -1065,6 +1065,14 @@ async function main() {
 
     { code: 'position.title', namespace: 'position', name: 'Cargo/posición', dataType: 'STRING', sourceEntity: 'POSITION', required: true },
     { code: 'position.cargoName', namespace: 'position', name: 'Clasificación del cargo', dataType: 'STRING', sourceEntity: 'POSITION' },
+    { code: 'position.code', namespace: 'position', name: 'Código de la posición', dataType: 'STRING', sourceEntity: 'POSITION' },
+    { code: 'position.version', namespace: 'position', name: 'Versión de la posición al formalizar', dataType: 'DECIMAL', sourceEntity: 'POSITION' },
+    { code: 'position.unitName', namespace: 'position', name: 'Unidad organizacional', dataType: 'STRING', sourceEntity: 'POSITION' },
+    { code: 'position.unitPath', namespace: 'position', name: 'Dependencia organizacional (N1 › N2 › N3)', dataType: 'STRING', sourceEntity: 'POSITION' },
+    { code: 'position.establishment', namespace: 'position', name: 'Establecimiento', dataType: 'STRING', sourceEntity: 'POSITION' },
+    { code: 'position.workplace', namespace: 'position', name: 'Lugar de prestación de servicios', dataType: 'STRING', sourceEntity: 'POSITION' },
+    { code: 'position.salaryBand', namespace: 'position', name: 'Banda salarial de referencia', dataType: 'STRING', sourceEntity: 'POSITION' },
+    { code: 'contract.coverageType', namespace: 'contract', name: 'Cobertura (titular o reemplazo)', dataType: 'STRING', sourceEntity: 'CONTRACT' },
 
     { code: 'costCenter.name', namespace: 'costCenter', name: 'Centro de costo', dataType: 'STRING', sourceEntity: 'COST_CENTER' },
     { code: 'costCenter.code', namespace: 'costCenter', name: 'Código centro de costo', dataType: 'STRING', sourceEntity: 'COST_CENTER' },

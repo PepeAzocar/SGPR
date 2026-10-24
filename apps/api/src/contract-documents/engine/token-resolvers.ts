@@ -43,6 +43,7 @@ export async function buildDocumentTokenValues(
     where: { id: ctx.contractId },
     include: {
       position: { include: { cargo: true, costCenter: true, department: { include: { costCenter: true } } } },
+      positionVersion: true,
       legalEntity: true,
       laborRegime: true,
       contractType: true,
@@ -87,6 +88,18 @@ export async function buildDocumentTokenValues(
   });
 
   const costCenter = contract.position.costCenter ?? contract.position.department?.costCenter ?? null;
+  // POS-03: los datos estructurales provienen de la versión de la posición utilizada al formalizar el contrato
+  // (y de las versiones de las unidades a la fecha de inicio), no del estado actual de la posición.
+  const snap = (contract.positionVersion?.snapshot ?? null) as Record<string, unknown> | null;
+  const posAt = { title: (snap?.title as string | undefined) ?? contract.position.title, code: (snap?.code as string | null | undefined) ?? contract.position.code,
+    departmentId: (snap?.departmentId as string | undefined) ?? contract.position.departmentId, cargoId: (snap?.cargoId as string | null | undefined) ?? contract.position.cargoId,
+    establishmentId: snap?.establishmentId as string | null | undefined, workplaceId: snap?.workplaceId as string | null | undefined, salaryBandId: snap?.salaryBandId as string | null | undefined };
+  const unitAt = async (id: string | null | undefined) => (id ? prisma.orgUnitVersion.findFirst({ where: { unitId: id, effectiveDate: { lte: contract.startDate } }, orderBy: { version: 'desc' } }) ?? prisma.orgUnitVersion.findFirst({ where: { unitId: id }, orderBy: { version: 'asc' } }) : null);
+  const path: string[] = [];
+  for (let u = await unitAt(posAt.departmentId), guard = 0; u && guard < 10; u = await unitAt(u.parentId), guard++) path.unshift(u.name);
+  const catalogName = async (id: string | null | undefined) => (id ? (await prisma.positionCatalogItem.findUnique({ where: { id }, select: { name: true } }))?.name : undefined);
+  const cargoAt = posAt.cargoId && posAt.cargoId !== contract.position.cargoId ? await prisma.cargo.findUnique({ where: { id: posAt.cargoId } }) : contract.position.cargo;
+  const band = posAt.salaryBandId ? await prisma.salaryBand.findUnique({ where: { id: posAt.salaryBandId }, select: { code: true, name: true } }) : null;
 
   const values: Record<string, unknown> = {
     'employee.firstName': employee.firstName,
@@ -112,8 +125,16 @@ export async function buildDocumentTokenValues(
     'contract.legalRegimeName': contract.laborRegime.name,
     'contract.contractTypeName': contract.contractType.name,
 
-    'position.title': contract.position.title,
-    'position.cargoName': contract.position.cargo?.name ?? undefined,
+    'position.title': posAt.title,
+    'position.cargoName': cargoAt?.name ?? undefined,
+    'position.code': posAt.code ?? undefined,
+    'position.version': contract.positionVersion?.version ?? undefined,
+    'position.unitName': path.at(-1) ?? contract.position.department?.name ?? undefined,
+    'position.unitPath': path.length ? path.join(' › ') : undefined,
+    'position.establishment': await catalogName(posAt.establishmentId),
+    'position.workplace': await catalogName(posAt.workplaceId),
+    'position.salaryBand': band ? `${band.code} ${band.name}` : undefined,
+    'contract.coverageType': contract.coverageType === 'REEMPLAZO' ? 'Reemplazo' : 'Titular',
 
     'costCenter.name': costCenter?.name ?? undefined,
     'costCenter.code': costCenter?.code ?? undefined,

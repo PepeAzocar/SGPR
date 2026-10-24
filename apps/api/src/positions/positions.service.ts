@@ -119,31 +119,149 @@ export class PositionsService {
     }
   }
 
-  // ── Capacidad y ocupación (desde contratos vigentes) ──────────────────
-  /** Ocupación a una fecha por posición: contratos vigentes, horas efectivas (anexos y eventos) y disponibilidad. */
-  async occupancy(positionIds: string[], on: string) {
+  // ── Capacidad, ocupación y cobertura (desde contratos vigentes) ───────
+  /**
+   * A una fecha y por posición: (1) capacidad autorizada; (2) ocupación contractual (contratos TITULAR,
+   * horas efectivas con anexos y eventos); (3) ausencia temporal (titulares con ausencia aprobada o
+   * licencia médica); (4) cobertura efectiva (titulares presentes + horas de reemplazos); (5) capacidad
+   * disponible. Los reemplazos no consumen dotación. Advierte reemplazos que requieren revisión.
+   */
+  async occupancy(positionIds: string[], on: string, db: Tx | PrismaService = this.prisma) {
     const day = new Date(`${on}T00:00:00Z`);
     const [positions, contracts] = await Promise.all([
-      this.prisma.position.findMany({ where: { id: { in: positionIds } }, select: { id: true, authorizedSlots: true, authorizedWeeklyHours: true, referenceWeeklyHours: true, staffingDefined: true } }),
-      this.prisma.contract.findMany({ where: { positionId: { in: positionIds }, startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gte: day } }] }, select: { id: true, positionId: true, employeeId: true, startDate: true, endDate: true, weeklyHours: true } }),
+      db.position.findMany({ where: { id: { in: positionIds } }, select: { id: true, authorizedSlots: true, authorizedWeeklyHours: true, referenceWeeklyHours: true, staffingDefined: true } }),
+      db.contract.findMany({ where: { positionId: { in: positionIds }, startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gte: day } }] },
+        select: { id: true, positionId: true, employeeId: true, startDate: true, endDate: true, weeklyHours: true, coverageType: true, replacesContractId: true, coveredWeeklyHours: true, employee: { select: { firstName: true, lastName: true } } } }),
     ]);
-    const terms = await this.payrollData.contractTerms(contracts, on);
+    const terms = await this.payrollData.contractTerms(contracts, on, db);
+    const employees = [...new Set(contracts.map((c) => c.employeeId))];
+    const [leaves, medical] = employees.length ? await Promise.all([
+      db.leave.findMany({ where: { employeeId: { in: employees }, status: 'APPROVED', startDate: { lte: day }, endDate: { gte: day } }, select: { employeeId: true, type: true } }),
+      db.medicalLeave.findMany({ where: { employeeId: { in: employees }, annulledAt: null, adminStatus: { not: 'RECHAZADA' }, startDate: { lte: day }, endDate: { gte: day } }, select: { employeeId: true, leaveNumber: true } }),
+    ]) : [[], []];
+    const absent = new Map<string, string>();
+    for (const l of leaves) absent.set(l.employeeId, `ausencia ${l.type}`);
+    for (const m of medical) absent.set(m.employeeId, `licencia médica ${m.leaveNumber}`);
+    const hoursOf = (c: (typeof contracts)[number]) => terms.get(c.id)?.weeklyHours ?? c.weeklyHours;
     const out = new Map<string, ReturnType<typeof summary>>();
     const summary = (p: (typeof positions)[number], cs: typeof contracts) => {
-      const hours = cs.reduce((a, c) => a + (terms.get(c.id)?.weeklyHours ?? c.weeklyHours), 0);
+      const holders = cs.filter((c) => c.coverageType !== 'REEMPLAZO'), repl = cs.filter((c) => c.coverageType === 'REEMPLAZO');
+      const hours = holders.reduce((a, c) => a + hoursOf(c), 0);
+      const absentHolders = holders.filter((c) => absent.has(c.employeeId));
+      const absentHours = absentHolders.reduce((a, c) => a + hoursOf(c), 0);
+      const coverageHours = repl.reduce((a, c) => a + Number(c.coveredWeeklyHours ?? 0), 0);
       const authorizedHours = num(p.authorizedWeeklyHours), ref = num(p.referenceWeeklyHours);
+      const byId = new Map(cs.map((c) => [c.id, c]));
+      const review: string[] = [];
+      for (const r of repl) {
+        const covered = r.replacesContractId ? byId.get(r.replacesContractId) : undefined;
+        if (!covered) review.push(`El reemplazo ${r.id} cubre un contrato que ya no está vigente: revise su término`);
+        else if (!absent.has(covered.employeeId)) review.push(`El reemplazo ${r.id} cubre a un colaborador sin ausencia vigente: revise si corresponde mantenerlo`);
+      }
       return {
-        authorizedSlots: p.authorizedSlots, authorizedHours, referenceHours: ref, authorizedFte: authorizedHours !== null && ref ? Math.round((authorizedHours / ref) * 1000) / 1000 : null,
-        occupiedSlots: cs.length, occupiedHours: hours, occupiedFte: ref ? Math.round((hours / ref) * 1000) / 1000 : null, employees: new Set(cs.map((c) => c.employeeId)).size,
-        availableSlots: Math.max(0, p.authorizedSlots - cs.length), availableHours: authorizedHours === null ? null : Math.round((authorizedHours - hours) * 100) / 100,
         staffingDefined: p.staffingDefined,
-        status: cs.length === 0 ? 'VACANTE' : (authorizedHours !== null ? hours < authorizedHours : cs.length < p.authorizedSlots) ? 'PARCIAL' : 'OCUPADA',
-        overAllocated: p.staffingDefined && cs.length > p.authorizedSlots || (authorizedHours !== null && hours > authorizedHours + 0.001),
-        contracts: cs.map((c) => ({ id: c.id, employeeId: c.employeeId, startDate: dayOfDate(c.startDate), endDate: c.endDate ? dayOfDate(c.endDate) : null, weeklyHours: terms.get(c.id)?.weeklyHours ?? c.weeklyHours })),
+        authorizedSlots: p.authorizedSlots, authorizedHours, referenceHours: ref, authorizedFte: authorizedHours !== null && ref ? Math.round((authorizedHours / ref) * 1000) / 1000 : null,
+        occupiedSlots: holders.length, occupiedHours: hours, occupiedFte: ref ? Math.round((hours / ref) * 1000) / 1000 : null, employees: new Set(holders.map((c) => c.employeeId)).size,
+        absentSlots: absentHolders.length, absentHours, coverageContracts: repl.length, coverageHours,
+        effectiveCoverageHours: Math.round((hours - absentHours + coverageHours) * 100) / 100, uncoveredAbsentHours: Math.max(0, Math.round((absentHours - coverageHours) * 100) / 100),
+        availableSlots: Math.max(0, p.authorizedSlots - holders.length), availableHours: authorizedHours === null ? null : Math.round((authorizedHours - hours) * 100) / 100,
+        status: holders.length === 0 ? 'VACANTE' : (authorizedHours !== null ? hours < authorizedHours : holders.length < p.authorizedSlots) ? 'PARCIAL' : 'OCUPADA',
+        overAllocated: p.staffingDefined && (holders.length > p.authorizedSlots || (authorizedHours !== null && hours > authorizedHours + 0.001)),
+        reviewWarnings: review,
+        contracts: cs.map((c) => ({ id: c.id, employeeId: c.employeeId, employeeName: `${c.employee.firstName} ${c.employee.lastName}`, startDate: dayOfDate(c.startDate), endDate: c.endDate ? dayOfDate(c.endDate) : null, weeklyHours: hoursOf(c), coverageType: c.coverageType,
+          replacesContractId: c.replacesContractId, coveredWeeklyHours: num(c.coveredWeeklyHours), absence: absent.get(c.employeeId) ?? null })),
       };
     };
     for (const p of positions) out.set(p.id, summary(p, contracts.filter((c) => c.positionId === p.id)));
     return out;
+  }
+
+  // ── POS-03: contratación desde la posición ─────────────────────────────
+  /**
+   * Validación al formalizar o modificar un contrato en la posición: posición y unidad vigentes al
+   * inicio, régimen permitido y capacidad. Un TITULAR no puede exceder cupos ni horas autorizadas en
+   * ningún momento de su vigencia (solo si la dotación está definida). Un REEMPLAZO cubre horas de un
+   * contrato de la misma posición sin consumir dotación: no supera las horas del contrato cubierto (sumando
+   * los demás reemplazos simultáneos) ni las del propio reemplazante. Devuelve la versión de la posición.
+   */
+  async hiringCheck(i: { positionId: string; laborRegimeId: string; startDate: Date; endDate: Date | null; weeklyHours: number; coverageType?: string | null; replacesContractId?: string | null; coveredWeeklyHours?: number | null; excludeContractId?: string }, db: Tx | PrismaService = this.prisma) {
+    const p = await db.position.findUnique({ where: { id: i.positionId }, include: { department: { select: { status: true, name: true } }, laborRegimes: { select: { laborRegimeId: true } } } });
+    if (!p) throw new BadRequestException('La posición no existe');
+    const start = dayOfDate(i.startDate), end = i.endDate ? dayOfDate(i.endDate) : null;
+    if (p.status !== 'ACTIVE' || p.department.status !== 'ACTIVE') throw new BadRequestException('La posición o su unidad organizacional no están vigentes');
+    if (p.laborRegimes.length && !p.laborRegimes.some((r) => r.laborRegimeId === i.laborRegimeId)) throw new BadRequestException(`El régimen laboral del contrato no está permitido en la posición ${p.code}`);
+    const warnings: string[] = [];
+    // Vigencia de la posición al inicio del contrato: exigida en posiciones con dotación definida; en las
+    // existentes (cargadas con vigencias posteriores a contratos históricos) solo se advierte.
+    if ((p.effectiveFrom && dayOfDate(p.effectiveFrom) > start) || (p.effectiveTo && dayOfDate(p.effectiveTo) < start)) {
+      if (p.staffingDefined) throw new BadRequestException(`La posición ${p.code} no está vigente al inicio del contrato (${start})`);
+      warnings.push(`La posición ${p.code} no está vigente al inicio del contrato (${start}): revise su vigencia`);
+    }
+    const overlap = { positionId: i.positionId, ...(i.excludeContractId ? { id: { not: i.excludeContractId } } : {}), ...(end ? { startDate: { lte: new Date(`${end}T00:00:00Z`) } } : {}), OR: [{ endDate: null }, { endDate: { gte: new Date(`${start}T00:00:00Z`) } }] };
+    if ((i.coverageType ?? 'TITULAR') === 'TITULAR') {
+      if (p.staffingDefined) {
+        const others = await db.contract.findMany({ where: { ...overlap, coverageType: 'TITULAR' }, select: { id: true, startDate: true, endDate: true, weeklyHours: true } });
+        // Puntos de control: inicio del contrato y cada inicio de otro titular dentro de su vigencia.
+        const points = [...new Set([start, ...others.map((o) => dayOfDate(o.startDate)).filter((d) => d > start && (!end || d <= end))])];
+        for (const d of points) {
+          const active = others.filter((o) => dayOfDate(o.startDate) <= d && (!o.endDate || dayOfDate(o.endDate) >= d));
+          const terms = await this.payrollData.contractTerms(active, d, db);
+          const hours = active.reduce((a, o) => a + (terms.get(o.id)?.weeklyHours ?? o.weeklyHours), 0) + i.weeklyHours;
+          if (active.length + 1 > p.authorizedSlots) throw new ConflictException(`Sin cupos disponibles en la posición ${p.code} al ${d}: ${active.length} de ${p.authorizedSlots} ocupados (para cubrir una ausencia registre un reemplazo)`);
+          if (p.authorizedWeeklyHours !== null && hours > Number(p.authorizedWeeklyHours) + 0.001) throw new ConflictException(`La jornada excede las horas autorizadas de la posición ${p.code} al ${d}: ${hours} de ${Number(p.authorizedWeeklyHours)} (disponibles ${Number(p.authorizedWeeklyHours) - hours + i.weeklyHours})`);
+        }
+      } else warnings.push(`La posición ${p.code} no tiene dotación definida: el contrato no se valida contra cupos ni horas`);
+    } else {
+      if (!i.replacesContractId || !i.coveredWeeklyHours) throw new BadRequestException('Un reemplazo indica el contrato cubierto y las horas cubiertas');
+      if (i.coveredWeeklyHours > i.weeklyHours + 0.001) throw new BadRequestException('Las horas cubiertas no pueden superar la jornada del contrato de reemplazo');
+      const covered = await db.contract.findUnique({ where: { id: i.replacesContractId }, select: { id: true, positionId: true, employeeId: true, startDate: true, endDate: true, weeklyHours: true, coverageType: true, coveredWeeklyHours: true } });
+      if (!covered || covered.positionId !== i.positionId) throw new BadRequestException('El contrato cubierto debe ser de la misma posición');
+      if (dayOfDate(covered.startDate) > start || (covered.endDate && dayOfDate(covered.endDate) < start)) throw new BadRequestException('El contrato cubierto no está vigente al inicio del reemplazo');
+      const base = covered.coverageType === 'REEMPLAZO' ? Number(covered.coveredWeeklyHours) : (await this.payrollData.contractTerms([covered], start, db)).get(covered.id)?.weeklyHours ?? covered.weeklyHours;
+      const siblings = await db.contract.findMany({ where: { ...overlap, coverageType: 'REEMPLAZO', replacesContractId: covered.id }, select: { coveredWeeklyHours: true } });
+      const used = siblings.reduce((a, x) => a + Number(x.coveredWeeklyHours), 0);
+      if (used + i.coveredWeeklyHours > base + 0.001) throw new ConflictException(`Las horas cubiertas (${used + i.coveredWeeklyHours}) superan las del contrato cubierto (${base}): los reemplazos no incrementan la dotación`);
+      const abs = await db.leave.count({ where: { employeeId: covered.employeeId, status: 'APPROVED', startDate: { lte: new Date(`${end ?? '9999-12-31'}T00:00:00Z`) }, endDate: { gte: new Date(`${start}T00:00:00Z`) } } })
+        + await db.medicalLeave.count({ where: { employeeId: covered.employeeId, annulledAt: null, adminStatus: { not: 'RECHAZADA' }, startDate: { lte: new Date(`${end ?? '9999-12-31'}T00:00:00Z`) }, endDate: { gte: new Date(`${start}T00:00:00Z`) } } });
+      if (!abs) warnings.push('El colaborador cubierto no registra ausencia ni licencia en el período del reemplazo: revise la causa de la cobertura');
+    }
+    const v = await db.positionVersion.findFirst({ where: { positionId: i.positionId }, orderBy: { version: 'desc' }, select: { id: true, version: true } });
+    return { positionVersionId: v?.id ?? null, positionVersion: v?.version ?? null, warnings };
+  }
+
+  /** Datos que la posición aporta al contrato (estructurales heredados) y su capacidad, para el formulario. */
+  async hiringContext(id: string, on: string, laborRegimeId?: string, user?: AuthenticatedUser) {
+    const p = await this.findOne(id, user);
+    const unitPath: Array<{ id: string; code: string | null; name: string; level: number }> = [];
+    type Node = { id: string; code: string | null; name: string; level: number; parent?: Node | null };
+    let u: Node | null = p.department as unknown as Node;
+    while (u) { unitPath.unshift({ id: u.id, code: u.code, name: u.name, level: u.level }); u = u.parent ?? null; }
+    const labels = p.legalEntityId ? await this.prisma.orgLevelLabel.findMany({ where: { legalEntityId: p.legalEntityId } }) : [];
+    const capacity = (await this.occupancy([id], on)).get(id)!;
+    const regimeAllowed = !laborRegimeId || !p.laborRegimes.length || p.laborRegimes.some((r) => r.laborRegimeId === laborRegimeId);
+    const warnings = [...capacity.reviewWarnings];
+    if (!regimeAllowed) warnings.push('El régimen laboral seleccionado no está permitido en la posición');
+    if (p.status !== 'ACTIVE') warnings.push('La posición no está activa');
+    if (!p.staffingDefined) warnings.push('La posición no tiene dotación definida (no se validan cupos ni horas)');
+    else if (capacity.availableSlots === 0 || capacity.availableHours === 0) warnings.push('Sin capacidad disponible para un titular: solo se admiten reemplazos de contratos con ausencia');
+    const ref = num(p.referenceWeeklyHours);
+    return {
+      positionId: p.id, positionVersionId: p.versions[0]?.id ?? null, positionVersion: p.versions[0]?.version ?? null,
+      inherited: {
+        code: p.code, title: p.title, cargo: p.cargo ? { id: p.cargo.id, code: p.cargo.code, name: p.cargo.name } : null,
+        unitPath: unitPath.map((x) => ({ ...x, levelName: labels.find((l) => l.level === x.level)?.name ?? null })),
+        establishment: p.establishment ? { id: p.establishment.id, name: p.establishment.name } : null, workplace: p.workplace ? { id: p.workplace.id, name: p.workplace.name } : null,
+        costCenter: p.costCenter ? { id: p.costCenter.id, code: p.costCenter.code, name: p.costCenter.name } : null,
+        costCenterAllocations: p.costCenterAllocations.map((a) => ({ costCenterId: a.costCenterId, code: a.costCenter.code, name: a.costCenter.name, percentage: Number(a.percentage) })),
+        salaryBand: p.salaryBand ? { code: p.salaryBand.code, name: p.salaryBand.name, currency: p.salaryBand.currency, min: Number(p.salaryBand.minValue), reference: Number(p.salaryBand.referenceValue), max: Number(p.salaryBand.maxValue), periodicity: p.salaryBand.periodicity, referenceWeeklyHours: num(p.salaryBand.referenceWeeklyHours) } : null,
+        grade: p.grade?.name ?? null, workdayModality: p.workdayModality?.name ?? null, responsibilityLevel: p.responsibilityLevel?.name ?? null,
+        requirements: p.requirements ?? null, sectorProfile: p.sectorProfile ? { id: p.sectorProfile.id, code: p.sectorProfile.code, name: p.sectorProfile.name, version: p.sectorProfile.version } : null, sectorAttributes: p.sectorAttributes ?? null,
+        allowedLaborRegimes: p.laborRegimes.map((r) => r.laborRegime),
+      },
+      capacity,
+      suggested: { costCenterId: p.costCenterId ?? null, weeklyHours: capacity.availableHours !== null ? Math.min(capacity.availableHours, ref ?? capacity.availableHours) : ref, regimeAllowed },
+      warnings,
+    };
   }
 
   async findAll(q: { legalEntityId?: string; departmentId?: string; status?: string; q?: string; on?: string } = {}, user?: AuthenticatedUser) {
