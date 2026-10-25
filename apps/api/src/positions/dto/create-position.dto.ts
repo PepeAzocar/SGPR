@@ -9,6 +9,12 @@ export class CostCenterAllocationDto {
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(100) percentage: number;
 }
 
+export class ProfessionalRequirementDto {
+  @IsString() catalogItemId: string;
+  @IsOptional() @IsBoolean() mandatory?: boolean;
+  @IsOptional() @IsString() @MaxLength(300) notes?: string;
+}
+
 export class CreatePositionDto {
   @IsString()
   @MaxLength(50)
@@ -69,6 +75,8 @@ export class CreatePositionDto {
   @IsOptional() @IsString() sectorProfileId?: string;
   @IsOptional() @keepRaw('sectorAttributes') @IsObject() sectorAttributes?: Record<string, unknown>;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) laborRegimeIds?: string[];
+  /** Profesiones, especialidades y habilitaciones requeridas por la posición. */
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ProfessionalRequirementDto) professionalRequirements?: ProfessionalRequirementDto[];
   @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => CostCenterAllocationDto) costCenterAllocations?: CostCenterAllocationDto[];
   /** Motivo del cambio (historial de versiones). */
   @IsOptional() @IsString() @MaxLength(500) reason?: string;

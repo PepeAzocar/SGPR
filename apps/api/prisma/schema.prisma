@@ -131,7 +131,7 @@ model CostCenter {
   updatedAt             DateTime               @updatedAt
   legalEntity           LegalEntity?           @relation(fields: [legalEntityId], references: [id])
   manager               Employee?              @relation("CostCenterManager", fields: [managerEmployeeId], references: [id])
-  parent                CostCenter?            @relation("CostCenterToParent", fields: [parentId], references: [id])
+  parent                CostCenter?            @relation("CostCenterToParent", fields: [parentId], references: [id], onDelete: Restrict)
   children              CostCenter[]           @relation("CostCenterToParent")
   departments           Department[]
   positions             Position[]
@@ -200,7 +200,7 @@ model Department {
   /// Origen en la estructura anterior (unidad de negocio → N1, división → N2).
   legacyBusinessUnitId  String?          @unique
   legacyDivisionId      String?          @unique
-  costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id])
+  costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   division      Division?     @relation(fields: [divisionId], references: [id])
   parent        Department?   @relation("DepartmentToParent", fields: [parentId], references: [id])
   children      Department[]  @relation("DepartmentToParent")
@@ -272,8 +272,8 @@ model Position {
   status        OrgUnitStatus @default(ACTIVE)
   updatedBy     String?       @db.VarChar(150)
   contracts     Contract[]
-  cargo         Cargo?        @relation(fields: [cargoId], references: [id])
-  costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id])
+  cargo         Cargo?        @relation(fields: [cargoId], references: [id], onDelete: Restrict)
+  costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   department    Department    @relation(fields: [departmentId], references: [id])
   /// POS-02: posición universal (empresa derivada de su unidad por trigger).
   legalEntityId          String?
@@ -318,6 +318,7 @@ model Position {
   laborRegimes           PositionLaborRegime[]
   costCenterAllocations  PositionCostCenterAllocation[]
   versions               PositionVersion[]
+  professionalRequirements PositionProfessionalRequirement[]
 
   @@index([legalEntityId])
 }
@@ -3086,7 +3087,7 @@ model ApsResponsibilityAssignment {
   status               String                @default("ACTIVE") @db.VarChar(30)
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
-  cargo                Cargo?                @relation(fields: [cargoId], references: [id])
+  cargo                Cargo?                @relation(fields: [cargoId], references: [id], onDelete: Restrict)
   employee             Employee              @relation(fields: [employeeId], references: [id])
   facility             ApsHealthFacility     @relation(fields: [facilityId], references: [id])
   responsibilityType   ApsResponsibilityType @relation(fields: [responsibilityTypeId], references: [id])
@@ -4227,7 +4228,13 @@ model PositionCatalogItem {
   posWorkday          Position[]    @relation("PosWorkday")
   posAdminStatus      Position[]    @relation("PosAdminStatus")
   posBudgetStatus     Position[]    @relation("PosBudgetStatus")
+  /// POS-01: especialidad → profesión.
+  parentId            String?
+  parent              PositionCatalogItem?  @relation("CatalogParent", fields: [parentId], references: [id], onDelete: Restrict)
+  children            PositionCatalogItem[] @relation("CatalogParent")
+  positionRequirements PositionProfessionalRequirement[]
 
+  @@index([parentId])
   @@unique([catalogType, code])
   @@index([catalogType, status])
 }
@@ -4459,4 +4466,32 @@ model UnionRemittance {
   createdAt      DateTime          @default(now())
   organization   UnionOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   legalEntity    LegalEntity       @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+}
+
+/// POS-01: requisito profesional de la posición (profesión, especialidad o habilitación; no es la profesión del colaborador).
+model PositionProfessionalRequirement {
+  id            String              @id @default(cuid())
+  positionId    String
+  catalogItemId String
+  mandatory     Boolean             @default(true)
+  notes         String?             @db.VarChar(300)
+  createdAt     DateTime            @default(now())
+  position      Position            @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  catalogItem   PositionCatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Restrict)
+
+  @@unique([positionId, catalogItemId])
+  @@index([catalogItemId])
+}
+
+/// POS-01: historial append-only de los mantenedores maestros (lo escribe la base por trigger).
+model MasterDataHistory {
+  id          String   @id
+  entity      String   @db.VarChar(40)
+  entityId    String
+  action      String   @db.VarChar(20)
+  changes     Json?
+  performedBy String?  @db.VarChar(150)
+  performedAt DateTime @default(now())
+
+  @@index([entity, entityId, performedAt], map: "MasterDataHistory_entity_idx")
 }

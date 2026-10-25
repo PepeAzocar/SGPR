@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
+import { Modal } from './Modal';
 
 export type FieldType = 'text' | 'textarea' | 'date' | 'select' | 'number' | 'boolean';
 
@@ -33,6 +34,10 @@ export interface OrgMaintainerConfig {
   fields: FieldConfig[];
   canWrite: boolean;
   rowLabel?: (row: any) => string;
+  /** Entidad del historial común (MasterDataHistory): habilita «Historial». */
+  historyEntity?: string;
+  /** Recurso de listado cuando difiere del de escritura (p. ej. con filtros). */
+  listResource?: string;
 }
 
 const STATUS_OPTIONS = [
@@ -51,41 +56,125 @@ function cellText(col: ColumnConfig, row: any): string {
   return String(value);
 }
 
-export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, rowLabel }: OrgMaintainerConfig) {
+/** Opciones de los campos de selección (cargadas desde sus recursos); `reload` las refresca. */
+export function useFieldOptions(fields: FieldConfig[]) {
+  const [cache, setCache] = useState<Record<string, any[]>>({});
+  const reload = () => {
+    const optionFields = fields.filter((f) => f.options);
+    if (optionFields.length > 0) {
+      Promise.all(optionFields.map((f) => api.get<any[]>(f.options!.resource).then((data) => [f.key, data] as const)))
+        .then((entries) => setCache(Object.fromEntries(entries)))
+        .catch(() => {});
+    }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(reload, [fields.map((f) => f.options?.resource ?? '').join('|')]);
+  return { cache, reload };
+}
+
+export function blankForm(fields: FieldConfig[], defaults: Record<string, string> = {}): Record<string, string> {
+  const initial: Record<string, string> = {};
+  fields.forEach((f) => {
+    if (f.key === 'status') initial[f.key] = 'ACTIVE';
+    else if (f.type === 'boolean') initial[f.key] = 'true';
+    else if (f.key === 'effectiveFrom') initial[f.key] = new Date().toLocaleDateString('en-CA'); // fecha local (AAAA-MM-DD)
+    else initial[f.key] = '';
+  });
+  return { ...initial, ...defaults };
+}
+
+/** Cuerpo de la solicitud con las mismas reglas en el mantenedor y en la creación rápida. */
+export function buildPayload(fields: FieldConfig[], form: Record<string, string>): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  for (const f of fields) {
+    const raw = form[f.key];
+    if (raw === '' || raw === undefined) payload[f.key] = undefined;
+    else if (f.type === 'number') payload[f.key] = Number(raw);
+    else if (f.type === 'boolean') payload[f.key] = raw === 'true';
+    else payload[f.key] = raw;
+  }
+  return payload;
+}
+
+/** Campos del formulario (mismo diseño y validaciones de navegador que el mantenedor). */
+export function MaintainerFields({ fields, form, setForm, options }: { fields: FieldConfig[]; form: Record<string, string>; setForm: (f: Record<string, string>) => void; options: Record<string, any[]> }) {
+  return (
+    <>
+      {fields.map((f) => (
+        <label key={f.key}>
+          {f.label}{f.required ? ' *' : ''}
+          {f.type === 'select' || f.type === 'boolean' ? (
+            <select required={f.required} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}>
+              {f.type === 'select' && <option value="">-- Seleccionar --</option>}
+              {(f.type === 'boolean'
+                ? [{ value: 'true', label: 'Activo' }, { value: 'false', label: 'Inactivo' }]
+                : (f.staticOptions ?? (options[f.key] ?? []).map((o) => ({ value: o.id, label: o.code && f.options?.labelKey !== 'code' ? `${o.code} · ${o[f.options?.labelKey ?? 'name']}` : o[f.options?.labelKey ?? 'name'] })))
+              ).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            </select>
+          ) : f.type === 'textarea' ? (
+            <textarea value={form[f.key] ?? ''} maxLength={f.maxLength} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+          ) : (
+            <input
+              type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
+              step={f.type === 'number' ? 'any' : undefined}
+              required={f.required}
+              maxLength={f.maxLength}
+              value={form[f.key] ?? ''}
+              onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+            />
+          )}
+        </label>
+      ))}
+    </>
+  );
+}
+
+type HistoryRow = { id: string; action: string; changes: Record<string, unknown> | null; performedBy: string | null; performedAt: string };
+const ACTIONS: Record<string, string> = { CREACION: 'Creación', MODIFICACION: 'Modificación', DESACTIVACION: 'Desactivación', REACTIVACION: 'Reactivación', ELIMINACION: 'Eliminación', ESTADO_INICIAL: 'Estado inicial' };
+const changeText = (h: HistoryRow) => {
+  if (!h.changes) return '—';
+  if (h.action === 'MODIFICACION' || h.action === 'DESACTIVACION' || h.action === 'REACTIVACION')
+    return Object.entries(h.changes).map(([k, v]) => { const c = v as { de: unknown; a: unknown }; return `${k}: ${JSON.stringify(c.de)} → ${JSON.stringify(c.a)}`; }).join(' · ');
+  return Object.entries(h.changes).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' · ');
+};
+
+/** Historial común de un registro maestro. */
+export function HistoryTable({ entity, id }: { entity: string; id: string }) {
+  const [rows, setRows] = useState<HistoryRow[] | null>(null);
+  useEffect(() => { api.get<HistoryRow[]>(`/master-data-history/${entity}/${id}`).then(setRows).catch(() => setRows([])); }, [entity, id]);
+  if (!rows) return <p className="hint">Cargando historial…</p>;
+  return (
+    <table className="table">
+      <thead><tr><th>Fecha</th><th>Acción</th><th>Usuario</th><th>Cambios</th></tr></thead>
+      <tbody>
+        {rows.map((h) => <tr key={h.id}><td>{new Date(h.performedAt).toLocaleString('es-CL')}</td><td>{ACTIONS[h.action] ?? h.action}</td><td>{h.performedBy ?? '—'}</td><td><small>{changeText(h)}</small></td></tr>)}
+        {!rows.length && <tr><td colSpan={4} className="empty">Sin historial registrado.</td></tr>}
+      </tbody>
+    </table>
+  );
+}
+
+export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, rowLabel, historyEntity, listResource }: OrgMaintainerConfig) {
   const [items, setItems] = useState<any[]>([]);
-  const [optionsCache, setOptionsCache] = useState<Record<string, any[]>>({});
+  const { cache: optionsCache } = useFieldOptions(fields);
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [history, setHistory] = useState<any | null>(null);
+  const hasStatus = fields.some((f) => f.key === 'status');
 
   async function load() {
-    setItems(await api.get<any[]>(resource));
+    setItems(await api.get<any[]>(listResource ?? resource));
   }
 
   useEffect(() => {
     load().catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar'));
-    const optionFields = fields.filter((f) => f.options);
-    if (optionFields.length > 0) {
-      Promise.all(optionFields.map((f) => api.get<any[]>(f.options!.resource).then((data) => [f.key, data] as const)))
-        .then((entries) => setOptionsCache(Object.fromEntries(entries)))
-        .catch(() => {});
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resource]);
-
-  function blankForm(): Record<string, string> {
-    const initial: Record<string, string> = {};
-    fields.forEach((f) => {
-      if (f.key === 'status') initial[f.key] = 'ACTIVE';
-      else if (f.type === 'boolean') initial[f.key] = 'true';
-      else initial[f.key] = '';
-    });
-    return initial;
-  }
+  }, [resource, listResource]);
 
   function openCreate() {
-    setForm(blankForm());
+    setForm(blankForm(fields));
     setEditing({});
   }
 
@@ -108,19 +197,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
     e.preventDefault();
     setError(null);
     setSaving(true);
-    const payload: Record<string, unknown> = {};
-    for (const f of fields) {
-      const raw = form[f.key];
-      if (raw === '') {
-        payload[f.key] = undefined;
-      } else if (f.type === 'number') {
-        payload[f.key] = Number(raw);
-      } else if (f.type === 'boolean') {
-        payload[f.key] = raw === 'true';
-      } else {
-        payload[f.key] = raw;
-      }
-    }
+    const payload = buildPayload(fields, form);
     try {
       if (editing?.id) {
         await api.patch(`${resource}/${editing.id}`, payload);
@@ -138,13 +215,25 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
 
   async function handleDelete(row: any) {
     const label = rowLabel ? rowLabel(row) : (row.name ?? row.title ?? row.id);
-    if (!window.confirm(`¿Eliminar "${label}"? Esta acción no se puede deshacer.`)) return;
+    if (!window.confirm(`¿Eliminar "${label}"? Solo es posible si no tiene relaciones; en caso contrario, desactívelo.`)) return;
     setError(null);
     try {
       await api.delete(`${resource}/${row.id}`);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el registro');
+    }
+  }
+
+  async function handleDeactivate(row: any) {
+    const label = rowLabel ? rowLabel(row) : (row.name ?? row.title ?? row.id);
+    if (!window.confirm(`¿Desactivar "${label}"? Se conserva con su historial y relaciones.`)) return;
+    setError(null);
+    try {
+      await api.patch(`${resource}/${row.id}`, { status: 'INACTIVE' });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo desactivar el registro');
     }
   }
 
@@ -169,48 +258,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
 
       {editing && canWrite && (
         <form className="card form-grid" onSubmit={handleSubmit}>
-          {fields.map((f) => (
-            <label key={f.key}>
-              {f.label}
-              {f.type === 'select' || f.type === 'boolean' ? (
-                <select
-                  required={f.required}
-                  value={form[f.key] ?? ''}
-                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                >
-                  {f.type === 'select' && <option value="">-- Seleccionar --</option>}
-                  {(
-                    f.type === 'boolean'
-                      ? [
-                          { value: 'true', label: 'Activo' },
-                          { value: 'false', label: 'Inactivo' },
-                        ]
-                      : (f.staticOptions ??
-                        (optionsCache[f.key] ?? []).map((o) => ({ value: o.id, label: o[f.options?.labelKey ?? 'name'] })))
-                  ).map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              ) : f.type === 'textarea' ? (
-                <textarea
-                  value={form[f.key] ?? ''}
-                  maxLength={f.maxLength}
-                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                />
-              ) : (
-                <input
-                  type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
-                  step={f.type === 'number' ? 'any' : undefined}
-                  required={f.required}
-                  maxLength={f.maxLength}
-                  value={form[f.key] ?? ''}
-                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                />
-              )}
-            </label>
-          ))}
+          <MaintainerFields fields={fields} form={form} setForm={setForm} options={optionsCache} />
           <div className="form-actions row-actions">
             <button type="submit" disabled={saving}>
               {editing.id ? 'Guardar cambios' : 'Crear'}
@@ -228,7 +276,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
             {columns.map((c) => (
               <th key={c.key}>{c.label}</th>
             ))}
-            {canWrite && <th>Acciones</th>}
+            {(canWrite || historyEntity) && <th>Acciones</th>}
           </tr>
         </thead>
         <tbody>
@@ -237,25 +285,34 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
               {columns.map((c) => (
                 <td key={c.key}>{c.render ? c.render(row) : cellText(c, row)}</td>
               ))}
-              {canWrite && (
+              {(canWrite || historyEntity) && (
                 <td className="row-actions">
-                  <button onClick={() => openEdit(row)}>Editar</button>
-                  <button className="danger-btn" onClick={() => handleDelete(row)}>
-                    Eliminar
-                  </button>
+                  {canWrite && <button onClick={() => openEdit(row)}>Editar</button>}
+                  {canWrite && hasStatus && row.status === 'ACTIVE' && <button onClick={() => handleDeactivate(row)}>Desactivar</button>}
+                  {historyEntity && <button onClick={() => setHistory(row)}>Historial</button>}
+                  {canWrite && (
+                    <button className="danger-btn" onClick={() => handleDelete(row)}>
+                      Eliminar
+                    </button>
+                  )}
                 </td>
               )}
             </tr>
           ))}
           {items.length === 0 && (
             <tr>
-              <td className="empty" colSpan={columns.length + (canWrite ? 1 : 0)}>
+              <td className="empty" colSpan={columns.length + (canWrite || historyEntity ? 1 : 0)}>
                 Sin registros.
               </td>
             </tr>
           )}
         </tbody>
       </table>
+      {history && historyEntity && (
+        <Modal title={`Historial · ${rowLabel ? rowLabel(history) : `${history.code ?? ''} ${history.name ?? ''}`}`} onClose={() => setHistory(null)}>
+          <HistoryTable entity={historyEntity} id={history.id} />
+        </Modal>
+      )}
     </div>
   );
 }

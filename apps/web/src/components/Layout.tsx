@@ -63,6 +63,10 @@ const menuTree: NavNode[] = [
     group('Estructura Organizacional', [
       link('/org-designer', 'Diseñador Organizacional'),
       link('/org-structure', 'Mantenedor de Unidades'),
+      link('/cargos', 'Mantenedor de Cargos', PEOPLE_ADMIN),
+      link('/cost-centers', 'Mantenedor de Centros de Costos', PAYROLL_ADMIN),
+      link('/salary-bands', 'Mantenedor de Bandas Salariales'),
+      link('/professions', 'Mantenedor de Profesiones y Especialidades'),
     ]),
     link('/positions', 'Posiciones'),
     pending('Perfil del Colaborador'),
@@ -106,9 +110,7 @@ const menuTree: NavNode[] = [
       link('/business-units', 'Unidades de negocio', PEOPLE_ADMIN),
       link('/divisions', 'Divisiones', PEOPLE_ADMIN),
       link('/departments', 'Departamentos'),
-      link('/cargos', 'Cargos', PEOPLE_ADMIN),
       link('/position-catalogs', 'Catálogos de posiciones'),
-      link('/cost-centers', 'Centros de costo', PAYROLL_ADMIN),
     ]),
     group('Parámetros del sistema', [
       link('/catalogs', 'Catálogos'),

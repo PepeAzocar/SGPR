@@ -55,7 +55,7 @@ export class CostCentersService {
     try {
       return await this.prisma.costCenter.delete({ where: { id } });
     } catch {
-      throw new ConflictException('No se puede eliminar: tiene centros de costo, departamentos o posiciones asociadas');
+      throw new ConflictException('No se puede eliminar: el centro de costo tiene relaciones (unidades, posiciones, contratos o Nómina). Desactívelo.');
     }
   }
 }

@@ -81,6 +81,12 @@ export class PositionsService {
     if (dto.sectorProfileId !== undefined || dto.sectorAttributes !== undefined) {
       await this.catalogs.validateSectorAttributes(profileId, (dto.sectorAttributes ?? (current?.sectorAttributes as Record<string, unknown> | null)) ?? null);
     }
+    if (dto.professionalRequirements?.length) {
+      const ids = dto.professionalRequirements.map((r) => r.catalogItemId);
+      if (new Set(ids).size !== ids.length) throw new BadRequestException('Un requisito profesional figura más de una vez');
+      const found = await this.prisma.positionCatalogItem.count({ where: { id: { in: ids }, catalogType: { in: ['PROFESSION', 'PROFESSIONAL_SPECIALTY', 'PROFESSIONAL_REQUIREMENT'] } } });
+      if (found !== ids.length) throw new BadRequestException('Un requisito profesional no existe o no es profesión, especialidad o habilitación');
+    }
     if (dto.laborRegimeIds?.length && (await this.prisma.laborRegime.count({ where: { id: { in: dto.laborRegimeIds } } })) !== new Set(dto.laborRegimeIds).size) throw new BadRequestException('Un régimen laboral permitido no existe');
   }
 
@@ -94,6 +100,10 @@ export class PositionsService {
     if (dto.costCenterAllocations) {
       await tx.positionCostCenterAllocation.deleteMany({ where: { positionId: id } });
       if (dto.costCenterAllocations.length) await tx.positionCostCenterAllocation.createMany({ data: dto.costCenterAllocations.map((a) => ({ positionId: id, costCenterId: a.costCenterId, percentage: a.percentage })) });
+    }
+    if (dto.professionalRequirements) {
+      await tx.positionProfessionalRequirement.deleteMany({ where: { positionId: id } });
+      if (dto.professionalRequirements.length) await tx.positionProfessionalRequirement.createMany({ data: dto.professionalRequirements.map((r) => ({ positionId: id, catalogItemId: r.catalogItemId, mandatory: r.mandatory ?? true, notes: r.notes?.trim() || null })) });
     }
     if (dto.laborRegimeIds) {
       await tx.positionLaborRegime.deleteMany({ where: { positionId: id } });
@@ -284,6 +294,7 @@ export class PositionsService {
         childPositions: { select: { id: true, code: true, title: true, status: true } }, positionType: true, occupationalFamily: true, establishment: true, workplace: true, responsibilityLevel: true, grade: true,
         workdayModality: true, adminStatus: true, budgetStatus: true, laborRegimes: { include: { laborRegime: { select: { id: true, code: true, name: true } } } },
         costCenterAllocations: { include: { costCenter: { select: { id: true, code: true, name: true } } } }, versions: { orderBy: { version: 'desc' } },
+        professionalRequirements: { include: { catalogItem: { select: { id: true, catalogType: true, code: true, name: true, status: true, parent: { select: { id: true, code: true, name: true } } } } } },
       },
     });
     if (!position) throw new NotFoundException('Posición no encontrada');

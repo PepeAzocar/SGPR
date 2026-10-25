@@ -5,11 +5,12 @@ import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../compo
 
 /**
  * POS-01 — Catálogos estructurales de posiciones: catálogos tipados (listas desplegables con código,
- * descripción, estado y vigencia), bandas salariales y perfiles sectoriales versionados. Cargos y
- * centros de costo se mantienen en sus páginas existentes (ampliadas).
+ * descripción, estado y vigencia) y perfiles sectoriales versionados. Cargos, centros de costo, bandas
+ * salariales, profesiones, especialidades y habilitaciones: Gestión de Personas → Estructura Organizacional.
  */
 const day = (v: unknown) => (v ? `${String(v).slice(8, 10)}-${String(v).slice(5, 7)}-${String(v).slice(0, 4)}` : '—');
 const status = (r: { status?: string }) => (r.status === 'ACTIVE' ? 'Activo' : 'Inactivo');
+const OWN_MAINTAINER = ['PROFESSION', 'PROFESSIONAL_SPECIALTY', 'PROFESSIONAL_REQUIREMENT'];
 const STATUS = [{ value: 'ACTIVE', label: 'Activo' }, { value: 'INACTIVE', label: 'Inactivo' }];
 const CAT_COLUMNS: ColumnConfig[] = [
   { key: 'code', label: 'Código' }, { key: 'name', label: 'Denominación' }, { key: 'description', label: 'Descripción' },
@@ -18,24 +19,6 @@ const CAT_COLUMNS: ColumnConfig[] = [
 const CAT_FIELDS: FieldConfig[] = [
   { key: 'code', label: 'Código', type: 'text', required: true, maxLength: 50 }, { key: 'name', label: 'Denominación', type: 'text', required: true, maxLength: 150 },
   { key: 'description', label: 'Descripción', type: 'textarea', maxLength: 500 }, { key: 'legalEntityId', label: 'Empresa (vacío = todas)', type: 'select', options: { resource: '/legal-entities' } },
-  { key: 'effectiveFrom', label: 'Vigencia desde', type: 'date', required: true }, { key: 'effectiveTo', label: 'Vigencia hasta', type: 'date' }, { key: 'status', label: 'Estado', type: 'select', staticOptions: STATUS },
-];
-const BAND_COLUMNS: ColumnConfig[] = [
-  { key: 'code', label: 'Código' }, { key: 'name', label: 'Denominación' }, { key: 'currency', label: 'Moneda' },
-  { key: 'range', label: 'Mínimo / referencial / máximo', render: (r) => `${Number(r.minValue).toLocaleString('es-CL')} / ${Number(r.referenceValue).toLocaleString('es-CL')} / ${Number(r.maxValue).toLocaleString('es-CL')}` },
-  { key: 'periodicity', label: 'Periodicidad' }, { key: 'referenceWeeklyHours', label: 'Jornada ref. (h)' },
-  { key: 'family', label: 'Familia / grado', render: (r) => [r.occupationalFamily?.name, r.grade?.name].filter(Boolean).join(' · ') || '—' },
-  { key: 'effectiveFrom', label: 'Desde', format: day }, { key: 'status', label: 'Estado', render: status },
-];
-const BAND_FIELDS: FieldConfig[] = [
-  { key: 'code', label: 'Código de banda', type: 'text', required: true, maxLength: 50 }, { key: 'name', label: 'Denominación', type: 'text', required: true, maxLength: 150 },
-  { key: 'legalEntityId', label: 'Empresa (vacío = todas)', type: 'select', options: { resource: '/legal-entities' } },
-  { key: 'currency', label: 'Moneda', type: 'select', staticOptions: ['CLP', 'UF', 'USD', 'EUR'].map((v) => ({ value: v, label: v })) },
-  { key: 'minValue', label: 'Valor mínimo', type: 'number', required: true }, { key: 'referenceValue', label: 'Valor referencial', type: 'number', required: true }, { key: 'maxValue', label: 'Valor máximo', type: 'number', required: true },
-  { key: 'periodicity', label: 'Periodicidad', type: 'select', staticOptions: [{ value: 'MENSUAL', label: 'Mensual' }, { value: 'ANUAL', label: 'Anual' }, { value: 'HORA', label: 'Por hora' }] },
-  { key: 'referenceWeeklyHours', label: 'Jornada o FTE de referencia (horas semanales)', type: 'number' },
-  { key: 'occupationalFamilyId', label: 'Familia ocupacional', type: 'select', options: { resource: '/position-catalogs/OCCUPATIONAL_FAMILY?status=ACTIVE' } },
-  { key: 'gradeId', label: 'Nivel o grado', type: 'select', options: { resource: '/position-catalogs/GRADE?status=ACTIVE' } },
   { key: 'effectiveFrom', label: 'Vigencia desde', type: 'date', required: true }, { key: 'effectiveTo', label: 'Vigencia hasta', type: 'date' }, { key: 'status', label: 'Estado', type: 'select', staticOptions: STATUS },
 ];
 type Profile = { id: string; code: string; name: string; version: number; description: string | null; schema: { fields: Array<{ key: string; label: string; type: string; options?: string[]; required?: boolean }>; rules?: Array<{ message: string }> }; effectiveFrom: string };
@@ -82,23 +65,22 @@ export function PositionCatalogsPage() {
   const { user } = useAuth();
   const canWrite = user?.role === 'ADMIN' || user?.role === 'RRHH' || (user?.permissions ?? []).includes('people.manage');
   const [types, setTypes] = useState<Array<{ code: string; name: string }>>([]);
-  const [tab, setTab] = useState('BANDS');
-  useEffect(() => { api.get<Array<{ code: string; name: string }>>('/position-catalogs').then(setTypes).catch(() => setTypes([])); }, []);
+  const [tab, setTab] = useState('OCCUPATIONAL_FAMILY');
+  useEffect(() => { api.get<Array<{ code: string; name: string }>>('/position-catalogs').then((t) => setTypes(t.filter((x) => !OWN_MAINTAINER.includes(x.code)))).catch(() => setTypes([])); }, []);
   return (
     <div className="page">
       <div className="page-header"><h1>Catálogos de posiciones</h1></div>
       <div className="card">
         <label>Catálogo{' '}
           <select value={tab} onChange={(e) => setTab(e.target.value)}>
-            <option value="BANDS">Bandas salariales</option><option value="PROFILES">Perfiles sectoriales</option>
+            <option value="PROFILES">Perfiles sectoriales</option>
             {types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
           </select>
         </label>{' '}
-        <small>Cargos y Centros de costo: en Utilidades → Define compañía.</small>
+        <small>Cargos, centros de costo, bandas salariales, profesiones, especialidades y habilitaciones: Gestión de Personas → Estructura Organizacional.</small>
       </div>
-      {tab === 'BANDS' && <OrgMaintainerPage key="bands" title="Bandas salariales (referencias; no reemplazan la remuneración pactada)" resource="/salary-bands" columns={BAND_COLUMNS} fields={BAND_FIELDS} canWrite={canWrite} />}
       {tab === 'PROFILES' && <SectorProfiles canWrite={canWrite} />}
-      {tab !== 'BANDS' && tab !== 'PROFILES' && <OrgMaintainerPage key={tab} title={types.find((t) => t.code === tab)?.name ?? tab} resource={`/position-catalogs/${tab}`} columns={CAT_COLUMNS} fields={CAT_FIELDS} canWrite={canWrite} />}
+      {tab !== 'PROFILES' && <OrgMaintainerPage key={tab} title={types.find((t) => t.code === tab)?.name ?? tab} resource={`/position-catalogs/${tab}`} columns={CAT_COLUMNS} fields={CAT_FIELDS} historyEntity="PositionCatalogItem" canWrite={canWrite} />}
     </div>
   );
 }

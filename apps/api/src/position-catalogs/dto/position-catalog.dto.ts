@@ -10,6 +10,8 @@ export class CatalogItemDto {
   @IsString() @MinLength(2) @MaxLength(150) name: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string;
   @IsOptional() @IsString() legalEntityId?: string;
+  /** Especialidad: profesión a la que pertenece. */
+  @IsOptional() @IsString() parentId?: string;
   @IsOptional() @keepRaw('attributes') @IsObject() attributes?: Record<string, unknown>;
   @IsOptional() @IsEnum(OrgUnitStatus) status?: OrgUnitStatus;
   @Matches(DAY_RE, { message: 'Vigencia desde inválida (AAAA-MM-DD)' }) effectiveFrom: string;

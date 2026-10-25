@@ -31,8 +31,11 @@ export class PositionCatalogsController {
   @Post('sector-profiles') @Permissions('people.manage')
   createProfile(@Body() dto: SectorProfileDto, @CurrentUser() user: AuthenticatedUser) { return this.service.createProfileVersion(dto, user.email); }
 
+  @Get('master-data-history/:entity/:id') @Permissions('people.view')
+  history(@Param('entity') entity: string, @Param('id') id: string) { return this.service.history(entity, id); }
+
   @Get('position-catalogs/:type') @Permissions('people.view')
-  list(@Param('type') type: string, @Query() q: { status?: string; on?: string; legalEntityId?: string }) { return this.service.list(type, q); }
+  list(@Param('type') type: string, @Query() q: { status?: string; on?: string; legalEntityId?: string; parentId?: string }) { return this.service.list(type, q); }
 
   @Post('position-catalogs/:type') @Permissions('people.manage')
   create(@Param('type') type: string, @Body() dto: CatalogItemDto, @CurrentUser() user: AuthenticatedUser) { return this.service.create(type, dto, user.email); }

@@ -37,7 +37,7 @@ export class CargosService {
     try {
       return await this.prisma.cargo.delete({ where: { id } });
     } catch {
-      throw new ConflictException('No se puede eliminar: tiene posiciones asociadas');
+      throw new ConflictException('No se puede eliminar: el cargo tiene posiciones, contratos o asignaciones asociadas (históricas o vigentes). Desactívelo.');
     }
   }
 }

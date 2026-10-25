@@ -5,12 +5,12 @@ import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { CatalogItemDto, SalaryBandDto, SectorProfileDto } from './dto/position-catalog.dto.js';
 
-export const CATALOG_TYPES = ['OCCUPATIONAL_FAMILY', 'POSITION_TYPE', 'HIERARCHY_LEVEL', 'RESPONSIBILITY_LEVEL', 'CARGO_CLASSIFICATION', 'PROFESSIONAL_CATEGORY', 'GRADE', 'COMPETENCY_PROFILE', 'PROFESSIONAL_REQUIREMENT', 'WORKPLACE', 'WORKDAY_MODALITY', 'ADMIN_STATUS', 'BUDGET_STATUS'] as const;
+export const CATALOG_TYPES = ['OCCUPATIONAL_FAMILY', 'POSITION_TYPE', 'HIERARCHY_LEVEL', 'RESPONSIBILITY_LEVEL', 'CARGO_CLASSIFICATION', 'PROFESSIONAL_CATEGORY', 'GRADE', 'COMPETENCY_PROFILE', 'PROFESSIONAL_REQUIREMENT', 'WORKPLACE', 'WORKDAY_MODALITY', 'ADMIN_STATUS', 'BUDGET_STATUS', 'PROFESSION', 'PROFESSIONAL_SPECIALTY'] as const;
 export type CatalogType = (typeof CATALOG_TYPES)[number];
 export const CATALOG_LABELS: Record<CatalogType, string> = {
   OCCUPATIONAL_FAMILY: 'Familias ocupacionales', POSITION_TYPE: 'Tipos de posición', HIERARCHY_LEVEL: 'Niveles jerárquicos', RESPONSIBILITY_LEVEL: 'Niveles de responsabilidad',
   CARGO_CLASSIFICATION: 'Clasificaciones de cargo', PROFESSIONAL_CATEGORY: 'Categorías profesionales', GRADE: 'Grados o clasificaciones', COMPETENCY_PROFILE: 'Perfiles de competencias',
-  PROFESSIONAL_REQUIREMENT: 'Requisitos profesionales', WORKPLACE: 'Establecimientos y lugares de trabajo', WORKDAY_MODALITY: 'Modalidades de jornada', ADMIN_STATUS: 'Estados administrativos', BUDGET_STATUS: 'Estados presupuestarios',
+  PROFESSIONAL_REQUIREMENT: 'Requisitos y habilitaciones profesionales', PROFESSION: 'Profesiones', PROFESSIONAL_SPECIALTY: 'Especialidades profesionales', WORKPLACE: 'Establecimientos y lugares de trabajo', WORKDAY_MODALITY: 'Modalidades de jornada', ADMIN_STATUS: 'Estados administrativos', BUDGET_STATUS: 'Estados presupuestarios',
 };
 const DAY = (s: string) => new Date(`${s}T00:00:00Z`);
 type Field = { key: string; label: string; type: 'text' | 'number' | 'select' | 'multiselect' | 'catalog'; options?: string[]; catalogType?: CatalogType; required?: boolean; min?: number; max?: number };
@@ -33,11 +33,12 @@ export class PositionCatalogsService {
 
   types() { return CATALOG_TYPES.map((code) => ({ code, name: CATALOG_LABELS[code] })); }
 
-  list(t: string, q: { status?: string; on?: string; legalEntityId?: string }) {
+  list(t: string, q: { status?: string; on?: string; legalEntityId?: string; parentId?: string }) {
     const catalogType = this.type(t), on = q.on ? DAY(q.on) : null;
     return this.prisma.positionCatalogItem.findMany({
       where: { catalogType, ...(q.status ? { status: q.status as 'ACTIVE' | 'INACTIVE' } : {}), ...(q.legalEntityId ? { OR: [{ legalEntityId: null }, { legalEntityId: q.legalEntityId }] } : {}),
-        ...(on ? { effectiveFrom: { lte: on }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] } : {}) },
+        ...(on ? { effectiveFrom: { lte: on }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] }] } : {}), ...(q.parentId ? { parentId: q.parentId } : {}) },
+      include: { parent: { select: { id: true, code: true, name: true } }, _count: { select: { children: true, positionRequirements: true } } },
       orderBy: [{ status: 'asc' }, { code: 'asc' }],
     });
   }
@@ -46,7 +47,7 @@ export class PositionCatalogsService {
     const catalogType = this.type(t);
     if (dto.effectiveTo && dto.effectiveTo < dto.effectiveFrom) throw new BadRequestException('La vigencia hasta no puede ser anterior a la vigencia desde');
     try {
-      return await this.prisma.positionCatalogItem.create({ data: { catalogType, code: dto.code.trim(), name: dto.name.trim(), description: dto.description?.trim() || null, legalEntityId: dto.legalEntityId || null,
+      return await this.prisma.positionCatalogItem.create({ data: { catalogType, code: dto.code.trim(), name: dto.name.trim(), description: dto.description?.trim() || null, legalEntityId: dto.legalEntityId || null, parentId: dto.parentId || null,
         attributes: (dto.attributes ?? undefined) as Prisma.InputJsonValue | undefined, status: dto.status ?? 'ACTIVE', effectiveFrom: DAY(dto.effectiveFrom), effectiveTo: dto.effectiveTo ? DAY(dto.effectiveTo) : null, createdBy: user, updatedBy: user } });
     } catch (err) { rethrowAsHttpError(err); }
   }
@@ -56,7 +57,7 @@ export class PositionCatalogsService {
     const cur = await this.prisma.positionCatalogItem.findUnique({ where: { id } });
     if (!cur || cur.catalogType !== catalogType) throw new NotFoundException('Elemento de catálogo no encontrado');
     try {
-      return await this.prisma.positionCatalogItem.update({ where: { id }, data: { ...(dto.code ? { code: dto.code.trim() } : {}), ...(dto.name ? { name: dto.name.trim() } : {}), ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+      return await this.prisma.positionCatalogItem.update({ where: { id }, data: { ...(dto.code ? { code: dto.code.trim() } : {}), ...(dto.name ? { name: dto.name.trim() } : {}), ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}), ...(dto.parentId !== undefined ? { parentId: dto.parentId || null } : {}),
         ...(dto.attributes !== undefined ? { attributes: dto.attributes as Prisma.InputJsonValue } : {}), ...(dto.status ? { status: dto.status } : {}), ...(dto.effectiveFrom ? { effectiveFrom: DAY(dto.effectiveFrom) } : {}),
         ...(dto.effectiveTo !== undefined ? { effectiveTo: dto.effectiveTo ? DAY(dto.effectiveTo) : null } : {}), updatedBy: user } });
     } catch (err) { rethrowAsHttpError(err); }
@@ -65,6 +66,12 @@ export class PositionCatalogsService {
   /** Desactivación (no se elimina: puede estar referenciado por cargos, bandas o posiciones históricas). */
   async deactivate(t: string, id: string, user: string) {
     return this.update(t, id, { status: 'INACTIVE', effectiveTo: dayOfDate(new Date()) }, user);
+  }
+
+  /** Historial común de un registro maestro (cargo, centro de costo, banda o elemento de catálogo). */
+  history(entity: string, entityId: string) {
+    if (!['Cargo', 'CostCenter', 'SalaryBand', 'PositionCatalogItem'].includes(entity)) throw new BadRequestException('Entidad sin historial');
+    return this.prisma.masterDataHistory.findMany({ where: { entity, entityId }, orderBy: { performedAt: 'desc' } });
   }
 
   // ── Bandas salariales ──────────────────────────────────────────────────
