@@ -290,7 +290,10 @@ export class PositionsService {
     const position = await this.prisma.position.findUnique({
       where: { id },
       include: {
-        department: { include: { parent: { include: { parent: true } } } }, cargo: true, costCenter: true, salaryBand: true, sectorProfile: true, parentPosition: { select: { id: true, code: true, title: true } },
+        department: { include: { parent: { include: { parent: true } } } }, costCenter: true, salaryBand: true, sectorProfile: true,
+        // Ficha PDF: empresa (identificación y logotipo) y clasificación del cargo.
+        legalEntity: { select: { id: true, code: true, name: true, legalName: true, rut: true, address: true, city: true } },
+        cargo: { include: { occupationalFamily: { select: { code: true, name: true } }, classification: { select: { code: true, name: true } }, responsibilityLevel: { select: { code: true, name: true } }, professionalCategory: { select: { code: true, name: true } }, competencyProfile: { select: { code: true, name: true } } } }, parentPosition: { select: { id: true, code: true, title: true } },
         childPositions: { select: { id: true, code: true, title: true, status: true } }, positionType: true, occupationalFamily: true, establishment: true, workplace: true, responsibilityLevel: true, grade: true,
         workdayModality: true, adminStatus: true, budgetStatus: true, laborRegimes: { include: { laborRegime: { select: { id: true, code: true, name: true } } } },
         costCenterAllocations: { include: { costCenter: { select: { id: true, code: true, name: true } } } }, versions: { orderBy: { version: 'desc' } },

@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
+import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
 
 /**
  * POS-02 — Mantenedor universal de posiciones (cualquier empresa, sector y régimen). La ocupación y la
@@ -148,6 +149,14 @@ export function PositionsPage() {
       setMsg({ ok: true, text: editing ? 'Posición modificada (nueva versión en el historial)' : 'Posición creada' }); setForm(null); load();
     } catch (e) { setMsg({ ok: false, text: msgOf(e, 'No se pudo guardar') }); }
   };
+  // Ficha PDF: siempre desde el detalle de la API (permisos y aislamiento por empresa).
+  const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  const pdf = async (id: string) => {
+    setPdfBusy(id);
+    try { await downloadPositionPdf(await api.get<PositionDetail>(`/positions/${id}`)); }
+    catch (e) { setMsg({ ok: false, text: msgOf(e, 'No se pudo generar la ficha PDF') }); }
+    finally { setPdfBusy(null); }
+  };
   const fte = (c?: Capacity) => (c?.authorizedFte !== null && c?.authorizedFte !== undefined ? ` · FTE ${c.occupiedFte ?? 0}/${c.authorizedFte}` : '');
 
   return (
@@ -167,7 +176,7 @@ export function PositionsPage() {
           <tbody>{rows.map((p) => (
             <tr key={p.id}><td><button className="btn-link" onClick={async () => setDetail(await api.get<Pos>(`/positions/${p.id}`))}>{p.code}</button></td><td>{p.title}</td><td>{p.department ? `N${p.department.level} · ${p.department.name}` : '—'}</td><td>{p.cargo?.name ?? '—'}</td><td>{p.salaryBand?.code ?? '—'}</td>
               <td>{p.capacity?.occupiedSlots ?? 0}/{p.capacity?.authorizedSlots ?? 1}</td><td>{p.capacity?.occupiedHours ?? 0}/{p.capacity?.authorizedHours ?? '—'}{fte(p.capacity)}</td>
-              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td>{canWrite && <button className="btn" onClick={() => startEdit(p.id)}>Editar</button>}</td></tr>
+              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" onClick={() => startEdit(p.id)}>Editar</button>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
           ))}</tbody>
         </table>
       </div>
@@ -250,7 +259,7 @@ export function PositionsPage() {
 
       {detail && (
         <div className="card">
-          <h3>{detail.code} · {detail.title} <button className="btn" onClick={() => setDetail(null)}>Cerrar</button></h3>
+          <h3>{detail.code} · {detail.title} <button className="btn" disabled={pdfBusy === detail.id} onClick={() => pdf(detail.id)}>{pdfBusy === detail.id ? 'Generando…' : 'Generar PDF'}</button> <button className="btn" onClick={() => setDetail(null)}>Cerrar</button></h3>
           <p>Cupos {detail.capacity?.occupiedSlots}/{detail.capacity?.authorizedSlots} · horas {detail.capacity?.occupiedHours}/{detail.capacity?.authorizedHours ?? '—'}{fte(detail.capacity)} · disponibles {detail.capacity?.availableSlots} cupo(s){detail.capacity?.availableHours !== null ? ` / ${detail.capacity?.availableHours} h` : ''} · {detail.capacity?.status}</p>
           <h4>Requisitos profesionales</h4>
           <ul>{((detail.professionalRequirements ?? []) as Array<{ id: string; mandatory: boolean; notes: string | null; catalogItem: { catalogType: string; code: string; name: string; parent?: { name: string } | null } }>).map((r) => (
