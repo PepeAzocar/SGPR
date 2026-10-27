@@ -13,8 +13,9 @@ import { formulaAlgorithm, prepareStandalone } from './configurable-formulas.js'
 import { evaluateProcedure } from './procedure-applicability.js';
 import { evaluateDefinition, PROCEDURE_INPUTS, type DefinitionEvaluation } from './procedure-definition.js';
 import { loadDataSnapshot } from './data-functions.service.js';
+import { costCenterSummary, costDistribution, segmentTrace } from './splitter.js';
 
-export const ENGINE_VERSION = 'C2.3';
+export const ENGINE_VERSION = 'C2.4';
 
 /**
  * Selección del régimen del motor (D1/D2) para una liquidación: la familia del régimen
@@ -104,6 +105,13 @@ export class PayrollEngineService implements EmployeeCalculator {
     const trace = {
       engineVersion: ENGINE_VERSION, regime, dataAsOf: ctx.asOf.toISOString(),
       transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes, blocks: params.blocks,
+      // Acumuladores intermedios (bases, topes y totales) para reconstruir el cálculo.
+      accumulators: Object.fromEntries([...state.values].map(([k, v]) => [k, v.toString()])),
+      // Splitter: segmentos del período y distribución contable de cada línea (no altera montos).
+      ...(state.segments ? (() => {
+        const allocations = costDistribution(state.lines, state.segments, new Set(state.info.get('EARNING_CODES')!.split(',')));
+        return { segments: segmentTrace(state.segments), costDistribution: { allocations, byCostCenter: costCenterSummary(allocations) } };
+      })() : {}),
       // Fase 14: elegibilidad y cálculo de cada concepto configurable evaluado (aplique o no).
       eligibility: state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : [],
       ...(ctx.simulation ? { simulation: ctx.simulation } : {}),

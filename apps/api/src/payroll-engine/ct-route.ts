@@ -5,6 +5,7 @@
  * y redondeo a pesos por concepto.
  *
  *  CORE-ANTECEDENTES  contratos consolidados, imputaciones HAB/DES, previsión y salud
+ *  CORE-SPLITTER  segmentos del período por cambios de antecedentes y licencias (splitter.ts)
  *  CT-01  Sueldo devengado: prorrateo por tramos de vigencia (mes comercial de 30 días)
  *  CORE-FORMULAS  fórmulas configurables de conceptos no legales (configurable-formulas.ts)
  *  CT-02  Gratificación según modalidad contractual (art. 50 mensual con tope; art. 47 anual)
@@ -22,6 +23,7 @@ import type { DataClassReader } from '../payroll-data/data-class-reader.service.
 import { Dec, num, ref, text, type Decimal, type OutLine } from '../payroll-run/calculation-types.js';
 import type { PayrollAlgorithm } from './algorithm.js';
 import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTax, peso, prorate } from './ct-rules.js';
+import { rangeParts, runsOf, splitterAlgorithm } from './splitter.js';
 
 /** Error de datos de un colaborador (no técnico): queda como INCONSISTENTE en la ejecución. */
 export class CalculationDataError extends Error {
@@ -65,6 +67,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
             if (input.amount === null) throw new CalculationDataError('INPUT_NOT_VALUED', `La imputación ${input.id} (${input.concept.code}) está aprobada sin monto valorizado`);
             const amount = new Dec(input.amount.toString());
             if (kind === 'HAB') earningCodes.add(input.concept.code);
+            // Splitter: la fecha de la novedad asigna la línea a su segmento (distribución contable).
+            if (input.effectiveFrom) state.info.set(`INPUT_DATE:${input.id}`, new Date(input.effectiveFrom).toISOString().slice(0, 10));
             state.lines.push({
               conceptCode: input.concept.code, conceptId: input.concept.id, amount, contractId: c.contractId, origin: 'VARIABLE_MOVEMENT', sourceRecordId: input.id,
               dataItemCode: kind === 'HAB' ? 'HAB.NOVEDAD' : 'DES.NOVEDAD', dataRecordIds: [input.id],
@@ -85,24 +89,23 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   };
 
   const ct01: PayrollAlgorithm = {
-    code: 'CT-01', version: 1, regimes: CT, dependsOn: ['CORE-ANTECEDENTES'],
-    description: 'Sueldo base devengado: prorrateo por tramos de vigencia del sueldo y del contrato (mes comercial de 30 días)',
+    code: 'CT-01', version: 2, regimes: CT, dependsOn: ['CORE-SPLITTER'],
+    description: 'Sueldo base devengado por tramos de sueldo de los segmentos del período (mes comercial de 30 días); una línea por sueldo vigente',
     async run({ ctx, state }) {
       let maxDays = 0;
       for (const c of ctx.contracts) {
-        const segments = await deps.reader.segments('CTR.SUELDO_BASE', { contractId: c.contractId }, c.from, c.to, ctx.asOf);
+        // Splitter: los segmentos consecutivos con el mismo sueldo se liquidan juntos (un solo redondeo).
         let days = 0;
-        for (const s of segments) {
-          const from = s.validFrom > c.from ? s.validFrom : c.from;
-          const to = s.validTo && s.validTo < c.to ? s.validTo : c.to;
-          const d = commercialDays(from, to);
-          if (d <= 0) continue;
+        for (const run of runsOf((state.segments ?? []).filter((s) => s.contractId === c.contractId), 'CTR.SUELDO_BASE')) {
+          const s = run.reading, d = run.days, from = run.from, to = run.to;
+          if (!s || d <= 0) continue;
           days += d;
           const monthly = new Dec(s.value.value as string);
           state.lines.push({
             conceptCode: 'SUELDO_BASE', amount: peso(prorate(monthly, d)), contractId: c.contractId, origin: 'CONTRACT', sourceRecordId: s.recordId, ...EARNING_FLAGS,
             dataItemCode: 'CTR.SUELDO_BASE', dataRecordIds: [s.recordId], base: monthly, quantity: new Dec(d),
             formula: d >= COMMERCIAL_MONTH_DAYS ? 'sueldo base mensual (mes completo)' : `sueldo base mensual × ${d} / 30 días (${from} a ${to})`,
+            segmentShares: run.segments.map((x) => ({ segmentId: x.id, weight: new Dec(x.computableDays) })),
           });
           if (d < COMMERCIAL_MONTH_DAYS) state.notes.push(`Contrato ${c.contractId}: sueldo ${monthly.toFixed(0)} por ${d} días (${from} a ${to})`);
         }
@@ -122,7 +125,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
    * pagadora, nunca se registra como remuneración pagada por el empleador.
    */
   const ct01l: PayrollAlgorithm = {
-    code: 'CT-01L', version: 1, regimes: CT, dependsOn: ['CT-01'],
+    code: 'CT-01L', version: 2, regimes: CT, dependsOn: ['CT-01'],
     description: 'Licencias médicas: ajuste de días subsidiados, carencia y complemento pagados por el empleador con obligación; días y subsidio informativos',
     async run({ ctx, state, params }) {
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
@@ -141,17 +144,38 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         const [carencia, carenciaPaid, complement, subsidy, responsible, valuation, advance] = await Promise.all(
           ['LIC.MEDICA_CARENCIA_DIAS', 'LIC.MEDICA_CARENCIA_EMPLEADOR', 'LIC.MEDICA_COMPLEMENTO_DIARIO', 'LIC.MEDICA_SUBSIDIO_DIARIO', 'LIC.MEDICA_RESPONSABLE', 'LIC.MEDICA_VALORIZACION', 'LIC.MEDICA_ANTICIPO'].map(bySource));
         const monthly = new Dec(String(c.baseSalary));
+        const segs = (state.segments ?? []).filter((s) => s.contractId === c.contractId);
+        // Splitter: los días de [a, b] se valorizan con el sueldo vigente en cada segmento (no el del cierre).
+        const valued = (a: string, b: string, cap: number) => {
+          let left = cap;
+          const parts = (segs.length ? rangeParts(segs, a, b) : [{ segment: null, from: a, to: b, days: commercialDays(a, b) }]).map((p) => {
+            const days = Math.min(p.days, Math.max(left, 0));
+            left -= days;
+            const v = p.segment?.values['CTR.SUELDO_BASE'];
+            return { ...p, days, monthly: v ? new Dec(v.value.value as string) : monthly };
+          }).filter((p) => p.days > 0);
+          const days = parts.reduce((s, p) => s + p.days, 0);
+          const single = parts.every((p) => p.monthly.equals(parts[0]?.monthly ?? monthly));
+          const amount = single && parts.length ? peso(prorate(parts[0].monthly, days)) : peso(parts.reduce((s, p) => s.plus(p.monthly.times(p.days).dividedBy(COMMERCIAL_MONTH_DAYS)), ZERO()));
+          return {
+            days, amount, base: single ? parts[0]?.monthly ?? monthly : null,
+            text: single ? `sueldo base mensual × ${days} / 30 días` : parts.map((p) => `${p.monthly.toFixed(0)} × ${p.days}/30 (${p.from} a ${p.to})`).join(' + '),
+            shares: parts.filter((p) => p.segment).map((p) => ({ segmentId: p.segment!.id, weight: p.monthly.times(p.days) })),
+          };
+        };
         let remaining = Number(state.values.get(`DIAS:${c.contractId}`) ?? 0);
         for (const lic of leaves) {
           const id = lic.sourceId!, from = lic.validFrom > c.from ? lic.validFrom : c.from, to = lic.validTo && lic.validTo < c.to ? lic.validTo : c.to;
           if (from > to) continue;
           const calDays = calendarDays(from, to);
-          const commDays = Math.min(commercialDays(from, to), remaining);
+          const leaveValue = valued(from, to, remaining);
+          const commDays = leaveValue.days;
           remaining -= commDays;
           const carN = Number(carencia.get(id)?.value.value ?? 0);
           const carFrom = lic.validFrom, carTo = carN > 0 ? addDays(lic.validFrom, carN - 1) : null;
           const cf = carTo && carFrom <= to && carTo >= from ? (carFrom > from ? carFrom : from) : null, ct = cf ? (carTo! < to ? carTo! : to) : null;
-          const carCal = cf ? calendarDays(cf, ct!) : 0, carComm = cf ? commercialDays(cf, ct!) : 0;
+          const carValue = cf ? valued(cf, ct!, Number.MAX_SAFE_INTEGER) : null;
+          const carCal = cf ? calendarDays(cf, ct!) : 0, carComm = carValue?.days ?? 0;
           const subsidized = calDays - carCal;
           const records = [lic.recordId, ...[carencia, carenciaPaid, complement, subsidy, responsible, valuation, advance].map((m) => m.get(id)?.recordId).filter((x): x is string => !!x)];
           const trace = { sourceRecordId: id, dataItemCode: 'LIC.MEDICA', dataRecordIds: records, origin: 'SYSTEM_CALCULATION' as const, contractId: c.contractId };
@@ -160,14 +184,14 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_DIAS', amount: ZERO(), informative: true, quantity: new Dec(calDays), base: new Dec(subsidized), rate: new Dec(carCal), formula: `Licencia del ${lic.validFrom} al ${lic.validTo}: ${calDays} días en el período (${from} a ${to}); ${carCal} de carencia y ${subsidized} subsidiados` });
           if (String(responsible.get(id)?.value.value ?? '') === 'EMPLEADOR') { state.notes.push(`Licencia ${id}: continuidad remuneracional, sin ajuste de remuneración`); continue; }
           if (commDays > 0) {
-            state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_AJUSTE', amount: peso(prorate(monthly, commDays)).negated(), ...EARNING_FLAGS, base: monthly, quantity: new Dec(commDays),
-              formula: `− sueldo base mensual × ${commDays} / 30 días de licencia (${from} a ${to}; el subsidio reemplaza la remuneración)` });
+            state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_AJUSTE', amount: leaveValue.amount.negated(), ...EARNING_FLAGS, base: leaveValue.base, quantity: new Dec(commDays), segmentShares: leaveValue.shares,
+              formula: `− ${leaveValue.text} de licencia (${from} a ${to}; el subsidio reemplaza la remuneración)` });
           }
           let paid = ZERO();
-          if (carComm > 0 && carenciaPaid.get(id)?.value.value === true) {
-            const amount = peso(prorate(monthly, carComm));
+          if (carValue && carComm > 0 && carenciaPaid.get(id)?.value.value === true) {
+            const amount = carValue.amount;
             paid = paid.plus(amount);
-            state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_CARENCIA', amount, ...EARNING_FLAGS, base: monthly, quantity: new Dec(carComm), formula: `sueldo base mensual × ${carComm} / 30 días de carencia pagados por obligación legal o pactada (${cf} a ${ct})` });
+            state.lines.push({ ...trace, conceptCode: 'LICENCIA_MEDICA_CARENCIA', amount, ...EARNING_FLAGS, base: carValue.base, quantity: new Dec(carComm), segmentShares: carValue.shares, formula: `${carValue.text} de carencia pagados por obligación legal o pactada (${cf} a ${ct})` });
           }
           const compDaily = new Dec(String(complement.get(id)?.value.value ?? 0));
           if (compDaily.greaterThan(0) && subsidized > 0 && !complementConcept?.treatmentValidatedAt) {
@@ -572,8 +596,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     },
   };
 
-  const route = [antecedentes, ct01, ct01l, ct02, ct03, ct04, ct05, ct06, ct07, ct07s, ct08, ct10, ct09];
-  for (const a of route) Object.assign(a, CT_CATALOG[a.code]);
+  const route = [antecedentes, splitterAlgorithm({ reader: deps.reader }), ct01, ct01l, ct02, ct03, ct04, ct05, ct06, ct07, ct07s, ct08, ct10, ct09];
+  for (const a of route) Object.assign(a, CT_CATALOG[a.code] ?? {});
   return route;
 }
 

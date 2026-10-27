@@ -148,7 +148,7 @@ export function prepareStandalone(ctx: CalcContext, state: EngineState) {
 
 export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataClassReader }): PayrollAlgorithm {
   return {
-    code: FORMULA_ALGORITHM, version: 2, regimes: ['CODIGO_TRABAJO'], dependsOn: ['CT-01'], kind: 'CONFIGURABLE',
+    code: FORMULA_ALGORITHM, version: 3, regimes: ['CODIGO_TRABAJO'], dependsOn: ['CT-01'], kind: 'CONFIGURABLE',
     description: 'Conceptos configurables activos: elegibilidad (cobertura y condiciones sobre Clases de Datos: cumple, no cumple o no verificable) y cálculo (monto base, fórmula, dependencias y redondeo)',
     async run({ ctx, state, params }) {
       const end = dayStart(ctx.period.end);
@@ -157,7 +157,9 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         where: {
           OR: [
             {
-              status: 'ACTIVE', effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }],
+              // Recálculo histórico: la versión vigente en el período, aunque después se haya reemplazado
+              // (INACTIVE solo se alcanza desde ACTIVE: reemplazo o desactivación con fecha de término).
+              status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }],
               concept: { isActive: true, calculationMode: 'FORMULA' },
             },
             ...(sim ? [{ id: sim }] : []),
@@ -239,8 +241,21 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             continue;
           }
 
-          // Etapa 1a: cobertura desde Clases de Datos.
-          ev.checks.push(...coverageChecks(values, (f.coverage ?? {}) as Record<string, unknown>, ctx.employeeId));
+          // Etapa 1a: cobertura desde Clases de Datos. Splitter: un concepto proporcional con varios
+          // segmentos evalúa la cobertura en cada segmento (aplica solo en los que cumple); los demás,
+          // con los antecedentes al cierre del período (una vez por período).
+          const coverage = (f.coverage ?? {}) as Record<string, unknown>;
+          const segs = (state.segments ?? []).filter((s) => s.contractId === contract.contractId && s.computableDays > 0 && s.values['CTR.SUELDO_BASE']);
+          const bySegment = f.proportional && segs.length > 1;
+          const segCoverage = bySegment ? segs.map((s) => ({ segment: s, checks: coverageChecks({ ...values, ...s.values }, coverage, ctx.employeeId) })).map((x) => ({ ...x, verdict: verdictOf(x.checks).verdict })) : [];
+          if (!bySegment) ev.checks.push(...coverageChecks(values, coverage, ctx.employeeId));
+          else {
+            const unverifiable = segCoverage.filter((x) => x.verdict === 'NO VERIFICABLE');
+            const covered = segCoverage.filter((x) => x.verdict === 'CUMPLE');
+            if (unverifiable.length) ev.checks.push(...unverifiable.flatMap((x) => x.checks.map((k) => ({ ...k, detail: `[${x.segment.from} a ${x.segment.to}] ${k.detail}` }))));
+            else if (!covered.length) ev.checks.push(...segCoverage[0].checks.map((k) => ({ ...k, detail: `[todos los segmentos] ${k.detail}` })));
+            else ev.checks.push({ kind: 'COBERTURA', code: 'SEGMENTOS', label: 'Cobertura por segmento', result: 'CUMPLE', detail: `Aplica en ${covered.length} de ${segCoverage.length} segmentos: ${covered.map((x) => `${x.segment.from} a ${x.segment.to}`).join(', ')}` });
+          }
 
           // Variables y funciones disponibles para condiciones y fórmula.
           const variables: Record<string, number | string> = { ...temporal };
@@ -309,6 +324,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
 
           // Etapa 2: cálculo.
           let amount: Decimal, theory: Decimal;
+          let shares: Array<{ segmentId: string; weight: Decimal }> | undefined;
           try {
             const raw = new Dec(evaluateFormula(f.formulaExpression, { variables, tables, functions }));
             theory = roundAmount(raw, f.rounding);
@@ -316,9 +332,35 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             if (f.proportional) {
               // Única proporcionalidad: teórico × días trabajados / 30 (mes comercial), luego redondeo.
               const days = engine.DIAS_TRABAJADOS.value;
-              const prorated = raw.times(days).dividedBy(COMMERCIAL_MONTH_DAYS);
-              ev.raw = prorated.toString();
+              let prorated = raw.times(days).dividedBy(COMMERCIAL_MONTH_DAYS);
               ev.proportionality = `${raw.toString()} × ${days.toString()} / ${COMMERCIAL_MONTH_DAYS}`;
+              if (bySegment) {
+                // Splitter: teórico de cada grupo de segmentos con su sueldo y jornada vigentes × sus días / 30;
+                // un solo redondeo del total (sin duplicar haberes ni redondeos por segmento).
+                const groups: Array<{ vars: Record<string, number | string>; key: string; days: number; segments: Array<{ id: string; days: number }> }> = [];
+                for (const { segment: sg } of segCoverage.filter((x) => x.verdict === 'CUMPLE')) {
+                  const vars = { ...variables };
+                  if ('SUELDO_BASE' in vars) vars.SUELDO_BASE = num(sg.values, 'CTR.SUELDO_BASE')!.toNumber();
+                  if ('MONTO_BASE' in vars && adj?.mode === 'PERCENT_SUELDO') vars.MONTO_BASE = num(sg.values, 'CTR.SUELDO_BASE')!.times(adj.amount).dividedBy(100).toNumber();
+                  if ('HORAS_SEMANALES' in vars) vars.HORAS_SEMANALES = (num(sg.values, 'CTR.JORNADA_SEMANAL') ?? new Dec(0)).toNumber();
+                  const key = JSON.stringify([vars.SUELDO_BASE, vars.HORAS_SEMANALES, vars.MONTO_BASE]);
+                  const last = groups.at(-1);
+                  if (last && last.key === key) { last.days += sg.computableDays; last.segments.push({ id: sg.id, days: sg.computableDays }); }
+                  else groups.push({ vars, key, days: sg.computableDays, segments: [{ id: sg.id, days: sg.computableDays }] });
+                  for (const r of ['CTR.SUELDO_BASE', 'CTR.JORNADA_SEMANAL']) if (sg.values[r]) records.push(sg.values[r].recordId);
+                }
+                prorated = new Dec(0);
+                const parts: string[] = [];
+                shares = [];
+                for (const g of groups) {
+                  const rg = new Dec(evaluateFormula(f.formulaExpression, { variables: g.vars, tables, functions }));
+                  prorated = prorated.plus(rg.times(g.days).dividedBy(COMMERCIAL_MONTH_DAYS));
+                  parts.push(`${rg.toString()} × ${g.days} / ${COMMERCIAL_MONTH_DAYS}`);
+                  shares.push(...g.segments.map((x) => ({ segmentId: x.id, weight: rg.times(x.days) })));
+                }
+                ev.proportionality = `por segmento: ${parts.join(' + ')}`;
+              }
+              ev.raw = prorated.toString();
               records.push(...engine.DIAS_TRABAJADOS.records);
               amount = roundAmount(prorated, f.rounding);
             } else {
@@ -344,8 +386,9 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
           state.lines.push({
             conceptCode: c.code, conceptId: c.id, amount, contractId: contract.contractId, origin: 'SYSTEM_CALCULATION',
             dataItemCode: c.dataClassCode ?? (records.length ? 'CTR.SUELDO_BASE' : null), dataRecordIds: [...new Set([...records, ...callRecords])],
-            formula: `Concepto configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}${f.proportional ? ` · teórico ${theory.toString()} × días trabajados / 30` : ''}`.slice(0, 300),
+            formula: `Concepto configurable v${f.version}: ${f.formulaExpression}${used.length ? ` con ${used.join(', ')}` : ''}${f.proportional ? (shares?.length ? ` · ${ev.proportionality}` : ` · teórico ${theory.toString()} × días trabajados / 30`) : ''}`.slice(0, 300),
             parameters: [...trace, ...params.takeUsed()],
+            ...(shares?.length ? { segmentShares: shares } : {}),
             ...(c.isEmployerContribution ? { employerCost: true } : {}),
             ...(c.type === 'EARNING' && !c.isEmployerContribution ? {
               taxable: c.incomeTaxable, pensionable: c.pensionTaxable, healthTaxable: c.healthTaxable,

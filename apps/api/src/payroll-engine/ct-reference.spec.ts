@@ -50,6 +50,8 @@ function engine(missing: string[] = []) {
     calculationProcedureVersion: { findFirst: async () => null, findUnique: async () => null },
     // Sin fórmulas configurables activas: el resultado legal debe ser idéntico al de C3.
     payrollFormula: { findMany: async () => [] },
+    // LM-5 (CT-01L) y SG-01 (CT-07S): sin licencias ni afiliaciones sindicales en estos casos.
+    payrollConcept: { findUnique: async () => null },
   };
   return { prisma, legal };
 }
@@ -67,7 +69,8 @@ async function run(c: Case): Promise<Extract<Outcome, { kind: 'CALCULATED' }>> {
   const { prisma, legal } = engine(c.missing);
   const reader = {
     payrollInputs: async () => [],
-    segments: async () => c.salary.map((s, i) => reading('numeric', String(s.monthly), s.from, s.to, `seg${i}`)),
+    instances: async () => [],
+    segments: async (item: string) => (item === 'CTR.SUELDO_BASE' ? c.salary.map((s, i) => reading('numeric', String(s.monthly), s.from, s.to, `seg${i}`)) : []),
     pensionSavings: async () => (c.apv ?? []).map((a, i) => ({
       productId: `apv${i}`,
       items: {

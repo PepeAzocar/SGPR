@@ -56,6 +56,8 @@ export interface OutLine {
   algorithmCode?: string;
   algorithmVersion?: number;
   parameters?: Array<{ code: string; id: string; version: number; scope?: string | null }>;
+  /** Splitter: participación de cada segmento en el monto (base de la distribución contable). */
+  segmentShares?: Array<{ segmentId: string; weight: Decimal }>;
 }
 
 export interface Totals {

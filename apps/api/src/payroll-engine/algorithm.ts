@@ -12,6 +12,7 @@ import type { CalcContext, ContractSnapshot, Decimal, OutLine, Totals } from '..
 import type { EngineParameters } from './engine-parameters.js';
 import type { ProcedureApplicability } from './procedure-applicability.js';
 import type { DefinitionEvaluation } from './procedure-definition.js';
+import type { PayrollSegment } from './splitter.js';
 
 export type EngineRegime = 'CODIGO_TRABAJO' | 'ESTATUTO_ADMINISTRATIVO' | 'ESTATUTO_MUNICIPAL' | 'APS_SALUD' | 'HONORARIOS' | string;
 
@@ -29,6 +30,8 @@ export interface EngineState {
   applicability?: Map<string, ProcedureApplicability>;
   /** PROC-002: regla aplicada por contrato (traza legible del procedimiento). */
   rules?: Map<string, unknown[]>;
+  /** Splitter: segmentos del período por contrato (CORE-SPLITTER). */
+  segments?: PayrollSegment[];
 }
 
 export interface AlgorithmRun {

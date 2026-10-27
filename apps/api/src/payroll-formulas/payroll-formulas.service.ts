@@ -175,7 +175,8 @@ export class PayrollFormulasService {
           status: 'ACTIVE',
           id: { not: id },
         },
-        data: { status: 'INACTIVE', effectiveTo: formula.effectiveFrom },
+        // La versión reemplazada rige hasta el día anterior: sin días con dos versiones vigentes.
+        data: { status: 'INACTIVE', effectiveTo: new Date(formula.effectiveFrom.getTime() - 86_400_000) },
       });
       return tx.payrollFormula.update({ where: { id }, data: { status: 'ACTIVE' }, include });
     });
