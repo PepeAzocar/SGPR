@@ -76,4 +76,14 @@ export class CreatePayrollFormulaDto {
 
   @IsOptional() @IsString() @MaxLength(500)
   notes?: string;
+
+  /** Motor parametrizable: grupo objetivo (Clases de Datos) al que se aplica la versión. */
+  @IsOptional() @IsString()
+  targetGroupId?: string | null;
+
+  @IsOptional() @IsIn(['PROPORCIONAL_SEGMENTO', 'CONDICIONAL_VIGENCIA', 'UNA_VEZ', 'OCURRENCIA', 'NO_AFECTADO'])
+  segmentation?: string | null;
+
+  @IsOptional() @IsIn(['PRE', 'POST'])
+  stage?: string;
 }

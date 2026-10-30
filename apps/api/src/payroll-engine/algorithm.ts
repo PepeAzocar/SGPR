@@ -13,6 +13,7 @@ import type { EngineParameters } from './engine-parameters.js';
 import type { ProcedureApplicability } from './procedure-applicability.js';
 import type { DefinitionEvaluation } from './procedure-definition.js';
 import type { PayrollSegment } from './splitter.js';
+import type { AccumulatorValue } from './accumulators.js';
 
 export type EngineRegime = 'CODIGO_TRABAJO' | 'ESTATUTO_ADMINISTRATIVO' | 'ESTATUTO_MUNICIPAL' | 'APS_SALUD' | 'HONORARIOS' | string;
 
@@ -32,6 +33,8 @@ export interface EngineState {
   rules?: Map<string, unknown[]>;
   /** Splitter: segmentos del período por contrato (CORE-SPLITTER). */
   segments?: PayrollSegment[];
+  /** Motor parametrizable: valores finales de los acumuladores (CORE-ACUMULADORES). */
+  accumulators?: AccumulatorValue[];
 }
 
 export interface AlgorithmRun {

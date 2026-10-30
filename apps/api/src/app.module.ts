@@ -52,6 +52,8 @@ import { IntegrationOutboxModule } from './integration/integration-outbox.module
 import { IntegrationModule } from './integration/integration.module.js';
 import { PayrollRunModule } from './payroll-run/payroll-run.module.js';
 import { PayrollEngineModule } from './payroll-engine/payroll-engine.module.js';
+import { TargetGroupsModule } from './target-groups/target-groups.module.js';
+import { AccumulatorsModule } from './accumulators/accumulators.module.js';
 import { EventTypesModule } from './event-types/event-types.module.js';
 import { EventReasonsModule } from './event-reasons/event-reasons.module.js';
 import { EmployeeEventsModule } from './employee-events/employee-events.module.js';
@@ -123,6 +125,8 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     IntegrationModule,
     PayrollRunModule,
     PayrollEngineModule,
+    TargetGroupsModule,
+    AccumulatorsModule,
     EventTypesModule,
     EventReasonsModule,
     EmployeeEventsModule,

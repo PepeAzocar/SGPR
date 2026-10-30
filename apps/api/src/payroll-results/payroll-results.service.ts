@@ -22,6 +22,8 @@ const detailInclude = {
   employment: true,
   details: { include: { concept: true }, orderBy: { sequence: 'asc' as const } },
   parent: true,
+  // Motor parametrizable: acumuladores persistidos de la liquidación.
+  accumulators: { orderBy: { accumulatorCode: 'asc' as const } },
 };
 
 @Injectable()

@@ -43,6 +43,12 @@ const DEFAULTS: Record<SystemConceptCode, { name: string; type: 'EARNING' | 'DED
   LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL: { name: 'Subsidio por incapacidad laboral (referencial)', type: 'EARNING', category: 'NON_TAXABLE' },
 };
 
+/** Cotizaciones legales de cargo del empleador (líneas employerCost) e informativos de licencias (no suman). */
+export const EMPLOYER_LEGAL_CODES = new Set<string>(['AFC_EMPLEADOR', 'SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL']);
+export const INFORMATIVE_LEGAL_CODES = new Set<string>(['LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL']);
+/** Clasificación con que el motor emite las líneas de un concepto legal (sus marcas no se leen del mantenedor). */
+export const systemConceptCategory = (code: string) => DEFAULTS[code as SystemConceptCode]?.category ?? null;
+
 /** Conceptos del sistema que usa el cálculo (se crean una vez si faltan). */
 export async function ensureSystemConcepts(prisma: PrismaService): Promise<Record<SystemConceptCode, PayrollConcept>> {
   const existing = await prisma.payrollConcept.findMany({ where: { code: { in: [...SYSTEM_CONCEPT_CODES] } } });

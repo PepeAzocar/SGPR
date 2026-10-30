@@ -90,6 +90,10 @@ const menuTree: NavNode[] = [
   ], 'people.view', 'people'),
   group('Nómina', [
     link('/concept-master', 'Maestro de conceptos de nómina', PAYROLL_ADMIN),
+    link('/target-groups', 'Grupos Objetivo', PAYROLL_ADMIN),
+    link('/accumulators', 'Acumuladores', PAYROLL_ADMIN),
+    link('/payroll-simulator', 'Simulador de cálculo', PAYROLL_ADMIN),
+    link('/payroll-trace', 'Trazabilidad del cálculo', PAYROLL_ADMIN),
     link('/concept-creation', 'Definición técnica de haberes', PAYROLL_ADMIN),
     link('/biennium-factors', 'Factores de bienios', PAYROLL_ADMIN),
     link('/earnings-imputation', 'Ingreso de Haberes', PAYROLL_ADMIN),

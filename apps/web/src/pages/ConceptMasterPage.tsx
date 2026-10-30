@@ -18,21 +18,38 @@ export interface FormulaVersion {
   id: string; conceptId: string; version: number; formulaExpression: string; condition: string | null; status: string; effectiveFrom: string; effectiveTo: string | null;
   laborRegimeId: string | null; priority: number; conditions: Condition[] | null; coverage: Coverage | null; adjustment: Adjustment | null; rounding: string; dependsOn: string[];
   proportional: boolean; notes: string | null; approvedBy: string | null; approvedAt: string | null; createdBy: string | null;
+  /** Motor parametrizable: grupo objetivo, comportamiento frente al Splitter y etapa. */
+  targetGroupId: string | null; segmentation: string | null; stage: string;
 }
+interface TargetGroupRef { id: string; code: string; name: string; isActive: boolean; versions: Array<{ status: string; version: number }> }
+interface AccumulatorRef { id: string; code: string; name: string; kind: string }
+interface AccDependency { code: string; feeds: string[]; readers: Array<{ concept: string; version: number; stage: string }> }
+type Var = { code: string; description: string };
 interface Position { id: string; title: string }
 interface Catalogs {
   entities: LegalEntity[]; regimes: LaborRegime[]; categories: StaffCategory[]; departments: Department[]; positions: Position[]; costCenters: CostCenter[]; employees: Employee[];
   functions: FunctionCatalog | null; engineVariables: Array<{ code: string; description: string }>; parameters: string[]; legalConcepts: string[]; classes: Array<{ code: string; name: string }>;
+  legalVars: Var[]; conceptVars: Var[]; accumulatorVars: Array<Var & { availableInPost: boolean }>; occurrenceVars: Var[]; segmentations: Var[];
+  groups: TargetGroupRef[]; accumulators: AccumulatorRef[];
 }
+/** Naturaleza imponible y tributable (marcas independientes). */
+const TAX_CLASSES: Record<string, { label: string; pension: boolean; income: boolean }> = {
+  IMP_TRIB: { label: 'Imponible y tributable', pension: true, income: true },
+  IMP_NO_TRIB: { label: 'Imponible, no tributable', pension: true, income: false },
+  NO_IMP_TRIB: { label: 'No imponible, tributable', pension: false, income: true },
+  NO_IMP: { label: 'No imponible ni tributable', pension: false, income: false },
+};
+const taxClassOf = (c: { pensionTaxable: boolean; incomeTaxable: boolean }) => (c.pensionTaxable ? (c.incomeTaxable ? 'IMP_TRIB' : 'IMP_NO_TRIB') : c.incomeTaxable ? 'NO_IMP_TRIB' : 'NO_IMP');
 
 const ORIGIN: Record<string, string> = { LEGAL: 'Legal', CONTRACTUAL: 'Contractual', CONVENIO_COLECTIVO: 'Convenio colectivo', POLITICA_INSTITUCIONAL: 'Política institucional' };
 const STATUS: Record<string, string> = { DRAFT: 'Borrador', TESTING: 'En prueba', PENDING_APPROVAL: 'Pendiente de aprobación', APPROVED: 'Aprobada', ACTIVE: 'Activa', INACTIVE: 'Inactiva', REJECTED: 'Rechazada' };
 const MODES: Record<Adjustment['mode'], string> = { FIXED: 'Monto fijo ($)', PERCENT_SUELDO: '% del sueldo base', UF: 'Cantidad de UF', UTM: 'Cantidad de UTM', IMM: 'Cantidad de IMM' };
 const OPERATORS = ['+', '-', '*', '/', '(', ')', '=', '<>', '>', '>=', '<', '<=', 'AND', 'OR', 'NOT', 'IF(cond, si, no)', 'ROUND(x)', 'MIN(a, b)', 'MAX(a, b)'];
 const nature = (c: Concept) => (c.isEmployerContribution ? 'Aporte institucional' : c.type === 'EARNING' ? 'Haber' : 'Descuento');
-const classif = (c: Concept) => (c.type === 'EARNING' ? (c.pensionTaxable ? (c.incomeTaxable ? 'Imponible y tributable' : 'Imponible') : 'No imponible') : c.category === 'LEGAL_DEDUCTION' ? 'Descuento legal' : 'Otro descuento');
-const emptyConcept = { code: '', name: '', type: 'EARNING', category: 'TAXABLE', description: '', periodicity: 'MENSUAL', benefitOrigin: 'POLITICA_INSTITUCIONAL', legalInstrument: '', responsible: '', projectedAmount: '', budgetAmount: '', fundingSource: '', budgetCostCenterId: '', isEmployerContribution: false, dataClassCode: '', laborRegimeIds: [] as string[], effectiveFrom: '', effectiveTo: '' };
-const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null });
+// Conceptos legales (isSystem): el motor emite sus líneas según la categoría, no según las marcas del mantenedor.
+const classif = (c: Concept) => (c.type === 'EARNING' ? (c.isSystem ? (c.category === 'TAXABLE' ? TAX_CLASSES.IMP_TRIB.label : TAX_CLASSES.NO_IMP.label) : TAX_CLASSES[taxClassOf(c)].label) : c.category === 'LEGAL_DEDUCTION' ? 'Descuento legal' : 'Otro descuento');
+const emptyConcept = { taxClass: 'IMP_TRIB', code: '', name: '', type: 'EARNING', category: 'TAXABLE', description: '', periodicity: 'MENSUAL', benefitOrigin: 'POLITICA_INSTITUCIONAL', legalInstrument: '', responsible: '', projectedAmount: '', budgetAmount: '', fundingSource: '', budgetCostCenterId: '', isEmployerContribution: false, dataClassCode: '', laborRegimeIds: [] as string[], effectiveFrom: '', effectiveTo: '' };
+const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null, targetGroupId: null, segmentation: null, stage: 'PRE' });
 
 /** Selector múltiple compacto. */
 function Multi({ label, options, value, onChange }: { label: string; options: Array<{ id: string; label: string }>; value: string[] | undefined; onChange: (v: string[]) => void }) {
@@ -70,6 +87,8 @@ export function ConceptMasterPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [accDeps, setAccDeps] = useState<AccDependency[]>([]);
+  const [assoc, setAssoc] = useState({ accumulatorId: '', effectiveFrom: '', activate: true });
 
   async function loadConcepts() {
     setConcepts(await api.get<Concept[]>('/payroll-concepts'));
@@ -79,11 +98,14 @@ export function ConceptMasterPage() {
     Promise.all([
       api.get<Concept[]>('/payroll-concepts'), api.get<LegalEntity[]>('/legal-entities'), api.get<LaborRegime[]>('/labor-regimes'), safe(api.get<StaffCategory[]>('/staff-categories'), []),
       safe(api.get<Department[]>('/departments'), []), safe(api.get<Position[]>('/positions'), []), safe(api.get<CostCenter[]>('/cost-centers'), []), api.get<Employee[]>('/employees'),
-      safe(api.get<FunctionCatalog>('/payroll-engine/functions'), null), api.get<{ legalConcepts: string[]; variables: { engine: Array<{ code: string; description: string }>; parameters: string[] } }>('/payroll-engine/algorithms'),
+      safe(api.get<FunctionCatalog>('/payroll-engine/functions'), null), api.get<{ legalConcepts: string[]; variables: { engine: Array<{ code: string; description: string }>; parameters: string[] }; segmentations?: Var[] }>('/payroll-engine/algorithms'),
       safe(api.get<Array<{ code: string; name: string }>>('/payroll-data/catalog'), []),
-    ]).then(([c, entities, regimes, categories, departments, positions, costCenters, employees, functions, alg, classes]) => {
+      safe(api.get<TargetGroupRef[]>('/target-groups'), []), safe(api.get<AccumulatorRef[]>('/accumulators'), []),
+    ]).then(([c, entities, regimes, categories, departments, positions, costCenters, employees, functions, alg, classes, groups, accumulators]) => {
       setConcepts(c);
-      setCat({ entities, regimes, categories, departments, positions, costCenters, employees, functions, engineVariables: alg.variables.engine, parameters: alg.variables.parameters, legalConcepts: alg.legalConcepts, classes });
+      const v = alg.variables as unknown as { engine: Var[]; parameters: string[]; legal?: Var[]; concepts?: Var[]; accumulators?: Array<Var & { availableInPost: boolean }>; occurrence?: Var[] };
+      setCat({ entities, regimes, categories, departments, positions, costCenters, employees, functions, engineVariables: v.engine, parameters: v.parameters, legalConcepts: alg.legalConcepts, classes,
+        legalVars: v.legal ?? [], conceptVars: v.concepts ?? [], accumulatorVars: v.accumulators ?? [], occurrenceVars: v.occurrence ?? [], segmentations: (alg as unknown as { segmentations?: Var[] }).segmentations ?? [], groups, accumulators });
     }).catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo cargar el maestro'));
   }, []);
 
@@ -93,16 +115,19 @@ export function ConceptMasterPage() {
 
   async function open(c: Concept) {
     setError(null); setInfo(null); setCreating(false); setSelected(c); setSimulating(null);
-    setForm({ ...emptyConcept, ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v ?? ''])), laborRegimeIds: c.laborRegimes.map((r) => r.laborRegimeId), effectiveFrom: c.effectiveFrom?.slice(0, 10) ?? '', effectiveTo: c.effectiveTo?.slice(0, 10) ?? '' } as typeof emptyConcept);
+    setForm({ ...emptyConcept, ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v ?? ''])), taxClass: taxClassOf(c), laborRegimeIds: c.laborRegimes.map((r) => r.laborRegimeId), effectiveFrom: c.effectiveFrom?.slice(0, 10) ?? '', effectiveTo: c.effectiveTo?.slice(0, 10) ?? '' } as typeof emptyConcept);
     setVersions(await api.get<FormulaVersion[]>(`/payroll-formulas?conceptId=${c.id}`));
     setDraft(emptyVersion()); setEditingVersion(null); setValidation(null);
+    setAccDeps(await api.get<AccDependency[]>('/accumulators/dependencies').catch(() => []));
   }
 
   async function saveConcept() {
     setError(null); setInfo(null);
     const body: Record<string, unknown> = { ...form, projectedAmount: form.projectedAmount === '' ? undefined : Number(form.projectedAmount), budgetAmount: form.budgetAmount === '' ? undefined : Number(form.budgetAmount) };
     for (const k of ['budgetCostCenterId', 'dataClassCode', 'legalInstrument', 'responsible', 'fundingSource', 'description', 'effectiveFrom', 'effectiveTo', 'periodicity']) if (body[k] === '') delete body[k];
-    if (form.type === 'EARNING') Object.assign(body, form.category === 'TAXABLE' ? { pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } : { pensionTaxable: false, healthTaxable: false, afcTaxable: false, incomeTaxable: false });
+    // Naturaleza imponible (AFP, salud y cesantía) y tributable: marcas independientes.
+    delete body.taxClass;
+    if (form.type === 'EARNING') { const t = TAX_CLASSES[form.taxClass] ?? TAX_CLASSES.IMP_TRIB; Object.assign(body, { category: t.pension ? 'TAXABLE' : 'NON_TAXABLE', pensionTaxable: t.pension, healthTaxable: t.pension, afcTaxable: t.pension, incomeTaxable: t.income }); }
     try {
       const saved = creating ? await api.post<Concept>('/payroll-concepts', { ...body, calculationMode: 'FORMULA' }) : await api.patch<Concept>(`/payroll-concepts/${selected!.id}`, isLegal(selected) ? { description: form.description, legalInstrument: form.legalInstrument || undefined, responsible: form.responsible || undefined, ...(form.periodicity ? { periodicity: form.periodicity } : {}) } : body);
       await loadConcepts();
@@ -117,6 +142,7 @@ export function ConceptMasterPage() {
     conceptId: selected!.id, formulaExpression: draft.formulaExpression, laborRegimeId: draft.laborRegimeId || undefined, priority: draft.priority,
     effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || undefined, conditions: (draft.conditions ?? []).filter((c) => c.expression.trim()),
     coverage: draft.coverage ?? {}, adjustment: draft.adjustment ?? undefined, rounding: draft.rounding, dependsOn: draft.dependsOn, proportional: draft.proportional, notes: draft.notes || undefined,
+    targetGroupId: draft.targetGroupId || null, segmentation: draft.segmentation || null, stage: draft.stage || 'PRE',
   });
 
   async function validate() {
@@ -172,11 +198,15 @@ export function ConceptMasterPage() {
     ...(cat?.functions?.temporal ?? []).map((t) => ({ code: t.code, hint: t.description })),
     ...(draft.adjustment ? [{ code: 'MONTO_BASE', hint: 'Monto base según la reajustabilidad' }] : []),
     ...(cat?.parameters ?? []).map((p) => ({ code: p, hint: 'Parámetro configurable' })),
+    ...(cat?.legalVars ?? []).map((v) => ({ code: v.code, hint: `Parámetro legal vigente: ${v.description}` })),
+    ...(cat?.conceptVars ?? []).map((v) => ({ code: v.code, hint: v.description })),
+    ...(draft.stage === 'POST' ? (cat?.accumulatorVars ?? []).filter((a) => a.availableInPost).map((a) => ({ code: a.code, hint: `Acumulador ${a.description} (etapa POST)` })) : []),
+    ...(draft.segmentation === 'OCURRENCIA' ? (cat?.occurrenceVars ?? []).map((v) => ({ code: v.code, hint: v.description })) : []),
     ...draft.dependsOn.flatMap((d) => [
       { code: d, hint: 'Monto calculado del concepto del que depende (con su proporcionalidad)' },
       { code: `${d}_TEORICO`, hint: 'Monto teórico (mes completo) del concepto del que depende: úselo en fórmulas proporcionales' },
     ]),
-  ], [cat, draft.adjustment, draft.dependsOn]);
+  ], [cat, draft.adjustment, draft.dependsOn, draft.stage, draft.segmentation]);
 
   return (
     <div>
@@ -225,9 +255,9 @@ export function ConceptMasterPage() {
               </select>
             </label>
             {form.type === 'EARNING' && (
-              <label>Clasificación
-                <select value={form.category} disabled={isLegal(selected)} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                  <option value="TAXABLE">Imponible y tributable</option><option value="NON_TAXABLE">No imponible</option>
+              <label>Naturaleza imponible y tributable
+                <select value={form.taxClass} disabled={isLegal(selected)} onChange={(e) => setForm({ ...form, taxClass: e.target.value, category: TAX_CLASSES[e.target.value].pension ? 'TAXABLE' : 'NON_TAXABLE' })}>
+                  {Object.entries(TAX_CLASSES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </select>
               </label>
             )}
@@ -272,13 +302,14 @@ export function ConceptMasterPage() {
             <>
               <h3>Versiones (cobertura, reajustabilidad, condiciones y fórmula)</h3>
               <table className="table nested">
-                <thead><tr><th>Versión</th><th>Vigencia</th><th>Fórmula</th><th>Condiciones</th><th>Estado</th><th>Acciones</th></tr></thead>
+                <thead><tr><th>Versión</th><th>Vigencia</th><th>Fórmula</th><th>Grupo / Splitter / etapa</th><th>Condiciones</th><th>Estado</th><th>Acciones</th></tr></thead>
                 <tbody>
                   {versions.map((v) => (
                     <tr key={v.id}>
                       <td>v{v.version}</td>
                       <td>{v.effectiveFrom.slice(0, 10)} a {v.effectiveTo?.slice(0, 10) ?? 'vigente'}</td>
                       <td style={{ fontFamily: 'monospace', maxWidth: 320 }}>{v.formulaExpression}</td>
+                      <td className="hint">{cat.groups.find((g) => g.id === v.targetGroupId)?.code ?? 'Todos'}<div>{v.segmentation ?? (v.proportional ? 'PROPORCIONAL_SEGMENTO' : 'NO_AFECTADO')} · {v.stage ?? 'PRE'}</div></td>
                       <td>{(v.conditions ?? []).map((c) => <div key={c.code} className="hint">{c.code}: {c.label}</div>)}</td>
                       <td>{STATUS[v.status] ?? v.status}{v.approvedBy ? <div className="hint">Aprobada por {v.approvedBy}</div> : null}</td>
                       <td className="row-actions">
@@ -291,13 +322,52 @@ export function ConceptMasterPage() {
                       </td>
                     </tr>
                   ))}
-                  {versions.length === 0 && <tr><td colSpan={6} className="empty">Sin versiones: defina la primera abajo.</td></tr>}
+                  {versions.length === 0 && <tr><td colSpan={7} className="empty">Sin versiones: defina la primera abajo.</td></tr>}
                 </tbody>
               </table>
 
               {simulating && <ConceptSimulationPanel formula={simulating} concept={selected} onClose={() => setSimulating(null)} />}
 
+              <h3>Acumuladores</h3>
+              <div className="form-grid">
+                <div><strong>Acumuladores que alimenta</strong><div className="hint">{accDeps.filter((d) => d.feeds.includes(selected.code)).map((d) => d.code).join(', ') || '— (ninguno con las versiones activas)'}</div></div>
+                <div><strong>Acumuladores que consulta</strong><div className="hint">{[...new Set(versions.flatMap((v) => (v.formulaExpression.match(/ACUM_[A-Z0-9_]+/g) ?? [])))].join(', ') || '—'}</div></div>
+              </div>
+              <div className="form-grid">
+                <label>Asociar a un acumulador configurable
+                  <select value={assoc.accumulatorId} onChange={(e) => setAssoc({ ...assoc, accumulatorId: e.target.value })}><option value="">Seleccionar…</option>{cat.accumulators.filter((a) => a.kind === 'CONFIGURABLE').map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select>
+                </label>
+                <label>Desde<input type="date" value={assoc.effectiveFrom} onChange={(e) => setAssoc({ ...assoc, effectiveFrom: e.target.value })} /></label>
+                <label><span><input type="checkbox" checked={assoc.activate} onChange={(e) => setAssoc({ ...assoc, activate: e.target.checked })} /> Activar la nueva versión del acumulador</span></label>
+                <div className="form-actions"><button type="button" disabled={!assoc.accumulatorId || !assoc.effectiveFrom} onClick={async () => {
+                  setError(null); setInfo(null);
+                  try { await api.post(`/accumulators/${assoc.accumulatorId}/associate`, { conceptCode: selected.code, effectiveFrom: assoc.effectiveFrom, activate: assoc.activate }); setAccDeps(await api.get<AccDependency[]>('/accumulators/dependencies')); setInfo(`${selected.code} asociado al acumulador.`); }
+                  catch (err) { setError(err instanceof ApiError ? err.message : 'No se pudo asociar'); }
+                }}>Asociar</button></div>
+              </div>
+
               <h3>{editingVersion ? 'Editar borrador' : 'Nueva versión'}</h3>
+              <h4>B. Grupo objetivo, Splitter y etapa</h4>
+              <div className="form-grid">
+                <label>Grupo objetivo (Clases de Datos)
+                  <select value={draft.targetGroupId ?? ''} onChange={(e) => setDraft({ ...draft, targetGroupId: e.target.value || null })}>
+                    <option value="">Sin grupo (todos los de la cobertura)</option>
+                    {cat.groups.filter((g) => g.isActive).map((g) => <option key={g.id} value={g.id}>{g.code} — {g.name}{g.versions.some((v) => v.status === 'ACTIVE') ? '' : ' (sin versión activa)'}</option>)}
+                  </select>
+                </label>
+                <label>Comportamiento frente al Splitter
+                  <select value={draft.segmentation ?? ''} onChange={(e) => setDraft({ ...draft, segmentation: e.target.value || null, proportional: e.target.value ? ['PROPORCIONAL_SEGMENTO', 'CONDICIONAL_VIGENCIA'].includes(e.target.value) : draft.proportional })}>
+                    <option value="">Según «proporcional a días trabajados»</option>
+                    {cat.segmentations.map((s) => <option key={s.code} value={s.code}>{s.description}</option>)}
+                  </select>
+                </label>
+                <label>Etapa de cálculo
+                  <select value={draft.stage} onChange={(e) => setDraft({ ...draft, stage: e.target.value })}>
+                    <option value="PRE">PRE — antes de las bases legales (haberes imponibles y tributables)</option>
+                    <option value="POST">POST — después de bases e impuesto (descuentos, aportes, con acumuladores)</option>
+                  </select>
+                </label>
+              </div>
               <h4>C. Cobertura (beneficiarios)</h4>
               <div className="form-grid">
                 <Multi label="Empleador" options={cat.entities.map((l) => ({ id: l.id, label: l.name }))} value={cov.legalEntityIds} onChange={(v) => setCov('legalEntityIds', v)} />
@@ -346,10 +416,10 @@ export function ConceptMasterPage() {
               <div className="form-grid">
                 <label style={{ gridColumn: '1 / -1' }}>Fórmula económica<textarea rows={2} value={draft.formulaExpression} style={{ fontFamily: 'monospace' }} onFocus={() => setFocus({ field: 'formula' })} onChange={(e) => setDraft({ ...draft, formulaExpression: e.target.value })} /></label>
                 <Multi label="Depende de los conceptos" options={configurable.map((c) => ({ id: c.code, label: `${c.code} — ${c.name}` }))} value={draft.dependsOn} onChange={(v) => setDraft({ ...draft, dependsOn: v })} />
-                <label title="El motor aplica una sola vez DIAS_TRABAJADOS / 30 al monto teórico de la fórmula">
+                {!draft.segmentation && <label title="El motor aplica una sola vez DIAS_TRABAJADOS / 30 al monto teórico de la fórmula">
                   <span><input type="checkbox" checked={draft.proportional} onChange={(e) => setDraft({ ...draft, proportional: e.target.checked })} /> Proporcional a días trabajados</span>
                   <span className="hint">La fórmula define el monto teórico mensual; no use SUELDO_DEVENGADO, DIAS_TRABAJADOS ni el calculado de otro concepto proporcional (use CODIGO_TEORICO).</span>
-                </label>
+                </label>}
                 <label>Redondeo
                   <select value={draft.rounding} onChange={(e) => setDraft({ ...draft, rounding: e.target.value })}>
                     <option value="PESO">Al peso (0,5 sube)</option><option value="DECENA">A la decena</option><option value="CENTENA">A la centena</option><option value="NINGUNO">Sin redondeo adicional</option>

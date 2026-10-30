@@ -1,3 +1,4 @@
+import { Prisma as PrismaNs } from '../generated/prisma/client.js';
 /**
  * Motor de expresiones para fórmulas de remuneraciones: un lenguaje muy
  * limitado (variables, operadores aritméticos/comparación, AND/OR, y un
@@ -328,11 +329,12 @@ function evalNode(node: AstNode, ctx: FormulaContext): FormulaValue {
       return node.value;
 
     case 'variable': {
-      const v = ctx.variables[node.name];
+      const v = ctx.variables[node.name] as FormulaValue | { toNumber(): number } | undefined;
       if (v === undefined) {
         throw new FormulaError(`Variable desconocida: ${node.name}`);
       }
-      return v;
+      // Variables decimales del motor: el evaluador numérico (condiciones) las convierte a número.
+      return typeof v === 'object' && v !== null && 'toNumber' in v ? v.toNumber() : v;
     }
 
     case 'unary': {
@@ -484,4 +486,106 @@ export function extractVariables(expression: string): string[] {
   }
   walk(parseFormula(expression));
   return Array.from(names);
+}
+
+// ---------------------------------------------------------------------------
+// Evaluador en precisión decimal (motor de nómina): mismo lenguaje y mismas funciones, con
+// aritmética Prisma.Decimal (sin errores de coma flotante). Las variables pueden ser números,
+// textos o Decimal; las funciones externas siguen entregando números o textos.
+// ---------------------------------------------------------------------------
+
+
+type DValue = PrismaNs.Decimal | string;
+export interface DecimalFormulaContext {
+  variables: Record<string, FormulaValue | PrismaNs.Decimal>;
+  tables?: Record<string, TableRow[]>;
+  functions?: Record<string, ExternalFunction>;
+}
+const D0 = () => new PrismaNs.Decimal(0), D1 = () => new PrismaNs.Decimal(1);
+const isDec = (v: unknown): v is PrismaNs.Decimal => PrismaNs.Decimal.isDecimal(v);
+const toD = (v: FormulaValue | PrismaNs.Decimal): DValue => (isDec(v) ? v : typeof v === 'number' ? new PrismaNs.Decimal(String(v)) : v);
+const dnum = (v: DValue, what: string): PrismaNs.Decimal => {
+  if (!isDec(v)) throw new FormulaError(`${what}: se esperaba un número y se obtuvo el texto '${v}'`);
+  return v;
+};
+const bool = (b: boolean) => (b ? D1() : D0());
+const same = (a: DValue, b: DValue) => (isDec(a) && isDec(b) ? a.equals(b) : a === b);
+
+function evalNodeD(node: AstNode, ctx: DecimalFormulaContext): DValue {
+  switch (node.kind) {
+    case 'number': return new PrismaNs.Decimal(String(node.value));
+    case 'string': return node.value;
+    case 'variable': {
+      const v = ctx.variables[node.name];
+      if (v === undefined) throw new FormulaError(`Variable desconocida: ${node.name}`);
+      return toD(v);
+    }
+    case 'unary': {
+      const v = dnum(evalNodeD(node.operand, ctx), node.op);
+      return node.op === '-' ? v.negated() : bool(v.isZero());
+    }
+    case 'binary': {
+      const { op } = node;
+      if (op === 'AND') return bool(!dnum(evalNodeD(node.left, ctx), 'AND').isZero() && !dnum(evalNodeD(node.right, ctx), 'AND').isZero());
+      if (op === 'OR') return bool(!dnum(evalNodeD(node.left, ctx), 'OR').isZero() || !dnum(evalNodeD(node.right, ctx), 'OR').isZero());
+      const lv = evalNodeD(node.left, ctx), rv = evalNodeD(node.right, ctx);
+      if (op === '=') return bool(same(lv, rv));
+      if (op === '<>') return bool(!same(lv, rv));
+      const l = dnum(lv, op), r = dnum(rv, op);
+      switch (op) {
+        case '+': return l.plus(r);
+        case '-': return l.minus(r);
+        case '*': return l.times(r);
+        case '/': if (r.isZero()) throw new FormulaError('División por cero'); return l.dividedBy(r);
+        case '>': return bool(l.greaterThan(r));
+        case '<': return bool(l.lessThan(r));
+        case '>=': return bool(l.greaterThanOrEqualTo(r));
+        case '<=': return bool(l.lessThanOrEqualTo(r));
+        default: throw new FormulaError(`Operador no soportado: ${op}`);
+      }
+    }
+    case 'call': {
+      const external = ctx.functions?.[node.name];
+      if (external) return toD(external(node.args.map((a) => { const v = evalNodeD(a, ctx); return isDec(v) ? v.toNumber() : v; })));
+      if (!FUNCTIONS.has(node.name)) throw new FormulaError(`Función desconocida: ${node.name}`);
+      const a = node.args;
+      switch (node.name) {
+        case 'IF':
+          if (a.length !== 3) throw new FormulaError('IF requiere 3 argumentos: IF(condición, si_verdadero, si_falso)');
+          return !dnum(evalNodeD(a[0], ctx), 'IF').isZero() ? evalNodeD(a[1], ctx) : evalNodeD(a[2], ctx);
+        case 'ROUND': {
+          if (a.length < 1 || a.length > 2) throw new FormulaError('ROUND requiere 1 o 2 argumentos: ROUND(valor[, decimales])');
+          const decimals = a[1] ? dnum(evalNodeD(a[1], ctx), 'ROUND').toNumber() : 0;
+          return dnum(evalNodeD(a[0], ctx), 'ROUND').toDecimalPlaces(decimals, PrismaNs.Decimal.ROUND_HALF_UP);
+        }
+        case 'ABS':
+          if (a.length !== 1) throw new FormulaError('ABS requiere 1 argumento');
+          return dnum(evalNodeD(a[0], ctx), 'ABS').abs();
+        case 'MIN':
+          if (!a.length) throw new FormulaError('MIN requiere al menos 1 argumento');
+          return PrismaNs.Decimal.min(...a.map((x) => dnum(evalNodeD(x, ctx), 'MIN')));
+        case 'MAX':
+          if (!a.length) throw new FormulaError('MAX requiere al menos 1 argumento');
+          return PrismaNs.Decimal.max(...a.map((x) => dnum(evalNodeD(x, ctx), 'MAX')));
+        case 'SUM':
+          return a.reduce((s, x) => s.plus(dnum(evalNodeD(x, ctx), 'SUM')), D0());
+        case 'LOOKUP': {
+          if (a.length !== 2) throw new FormulaError('LOOKUP requiere 2 argumentos: LOOKUP(TABLA, valor)');
+          if (a[0].kind !== 'variable') throw new FormulaError('El primer argumento de LOOKUP debe ser el código de una tabla, ej. LOOKUP(TABLA_IMPUESTO, BASE)');
+          const table = ctx.tables?.[a[0].name];
+          if (!table) throw new FormulaError(`Tabla desconocida: ${a[0].name}`);
+          const value = dnum(evalNodeD(a[1], ctx), 'LOOKUP');
+          const row = table.find((r) => value.greaterThanOrEqualTo(String(r.from)) && (r.to === null || value.lessThanOrEqualTo(String(r.to))));
+          if (!row) throw new FormulaError(`Sin tramo definido en ${a[0].name} para el valor ${value.toString()}`);
+          return new PrismaNs.Decimal(String(row.value));
+        }
+        default: throw new FormulaError(`Función no implementada: ${node.name}`);
+      }
+    }
+  }
+}
+
+/** Evalúa una expresión del DSL en precisión decimal (resultado numérico obligatorio). */
+export function evaluateFormulaDecimal(expression: string, ctx: DecimalFormulaContext): PrismaNs.Decimal {
+  return dnum(evalNodeD(parseFormula(expression), ctx), 'Resultado de la fórmula');
 }

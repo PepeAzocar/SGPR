@@ -1,4 +1,8 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { FictitiousSimulationService, type FictitiousCase } from './fictitious-simulation.service.js';
+import { LEGAL_PARAMETER_CATALOG } from '../legal-parameters/catalog.js';
+import { ACCUMULATOR_PREFIX, CONCEPT_PREFIX, LEGAL_PARAM_PREFIX, OCCURRENCE_VARIABLES, POST_FORMULA_ALGORITHM, SEGMENTATIONS } from './configurable-formulas.js';
+import { POST_SOURCES } from './accumulators.js';
 import { IsString, Matches } from 'class-validator';
 import { DataFunctionsService } from './data-functions.service.js';
 import { DATA_FUNCTIONS, TEMPORAL_VARIABLES } from './data-functions.js';
@@ -36,7 +40,15 @@ export class PayrollEngineController {
     private readonly legal: LegalParameterResolverService,
     private readonly prisma: PrismaService,
     private readonly functions: DataFunctionsService,
+    private readonly fictitious: FictitiousSimulationService,
   ) {}
+
+  /** Motor parametrizable: simulación con antecedentes ficticios (no lee ni escribe datos reales). */
+  @Roles('ADMIN', 'RRHH')
+  @Post('simulate-fictitious')
+  simulateFictitious(@Body() body: FictitiousCase) {
+    return this.fictitious.run(body);
+  }
 
   /** Fase 14: catálogo de consultas especializadas a Clases de Datos y palabras temporales. */
   @Roles('ADMIN', 'RRHH')
@@ -68,7 +80,7 @@ export class PayrollEngineController {
       ({ code: a.code, version: a.version, description: a.description, regimes: a.regimes, dependsOn: a.dependsOn, transitional: !!a.transitional });
     const all = this.engine.registry.list();
     const codes = [...new Set(all.flatMap((a) => a.parameterCodes ?? []))];
-    const [regimes, legalParams, formulas, maintainerVars, parameters, tables] = await Promise.all([
+    const [regimes, legalParams, formulas, maintainerVars, parameters, tables, accumulators, conceptCodes] = await Promise.all([
       this.prisma.laborRegime.findMany({ select: { id: true, code: true, name: true, engineRegime: true }, orderBy: { code: 'asc' } }),
       this.prisma.legalParameter.findMany({
         where: { parameterCode: { in: codes }, status: 'APPROVED', effectiveFrom: { lte: onDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: onDate } }] },
@@ -79,6 +91,8 @@ export class PayrollEngineController {
       this.prisma.payrollVariable.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } }),
       this.prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } }),
       this.prisma.payrollTable.findMany({ where: { isActive: true }, select: { code: true } }),
+      this.prisma.payrollAccumulator.findMany({ where: { isActive: true }, select: { code: true, name: true, kind: true, source: true }, orderBy: { code: 'asc' } }),
+      this.prisma.payrollConcept.findMany({ where: { isActive: true }, select: { code: true, name: true }, orderBy: { code: 'asc' } }),
     ]);
     const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
     const vigencia = (code: string) => {
@@ -123,7 +137,14 @@ export class PayrollEngineController {
         maintainer: maintainerVars.map((v) => ({ code: v.code, name: v.name, source: v.source, providedByEngine: !!ENGINE_FORMULA_VARIABLES[v.code] })),
         parameters: parameters.map((p) => p.code),
         tables: tables.map((t) => t.code),
+        // Motor parametrizable: parámetros legales (PL_), resultados de conceptos (CONCEPTO_), acumuladores (ACUM_, etapa POST) y novedades.
+        legal: LEGAL_PARAMETER_CATALOG.map((p) => ({ code: `${LEGAL_PARAM_PREFIX}${p.code}`, description: p.name })),
+        concepts: conceptCodes.map((c) => ({ code: `${CONCEPT_PREFIX}${c.code}`, description: `Resultado de ${c.name}` })),
+        accumulators: accumulators.map((a) => ({ code: `${ACCUMULATOR_PREFIX}${a.code}`, description: a.name, kind: a.kind, availableInPost: a.kind === 'CONFIGURABLE' || POST_SOURCES.has(a.source ?? '') })),
+        occurrence: Object.entries(OCCURRENCE_VARIABLES).map(([code, description]) => ({ code, description })),
       },
+      segmentations: Object.entries(SEGMENTATIONS).map(([code, description]) => ({ code, description })),
+      postFormulaStep: POST_FORMULA_ALGORITHM,
     };
   }
 

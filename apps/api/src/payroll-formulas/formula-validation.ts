@@ -5,7 +5,9 @@
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { extractCalls, extractVariables, FormulaError, parseFormula } from './formula-engine.js';
 import { DATA_FUNCTIONS, TEMPORAL_VARIABLES } from '../payroll-engine/data-functions.js';
-import { doubleProportionality, ENGINE_FORMULA_VARIABLES, isLegalConcept, THEORETICAL_SUFFIX } from '../payroll-engine/configurable-formulas.js';
+import { ACCUMULATOR_PREFIX, CONCEPT_PREFIX, doubleProportionality, ENGINE_FORMULA_VARIABLES, isLegalConcept, isProrated, LEGAL_PARAM_PREFIX, OCCURRENCE_VARIABLES, SEGMENTATIONS, type Segmentation, THEORETICAL_SUFFIX } from '../payroll-engine/configurable-formulas.js';
+import { accumulatorCycle, memberMatches, POST_SOURCES } from '../payroll-engine/accumulators.js';
+import { LEGAL_PARAMETER_CATALOG } from '../legal-parameters/catalog.js';
 
 export interface ConditionDef { code: string; label: string; expression: string }
 export interface CoverageDef {
@@ -37,12 +39,16 @@ export interface DefinitionInput {
   proportional?: boolean | null;
   /** Fórmula que se valida (para excluirla al buscar ciclos). */
   formulaId?: string;
+  /** Motor parametrizable: grupo objetivo, comportamiento frente al Splitter y etapa. */
+  targetGroupId?: string | null;
+  segmentation?: string | null;
+  stage?: string | null;
 }
 
 /** Errores (impiden guardar o activar) y lo que usa la definición. */
 export async function validateDefinition(prisma: PrismaService, d: DefinitionInput) {
   const errors: string[] = [];
-  const concept = await prisma.payrollConcept.findUnique({ where: { id: d.conceptId }, select: { code: true, isSystem: true } });
+  const concept = await prisma.payrollConcept.findUnique({ where: { id: d.conceptId }, select: { code: true, isSystem: true, type: true, isEmployerContribution: true, pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } });
   if (!concept) return { errors: ['Concepto inexistente'], variables: [], functions: [] };
   if (isLegalConcept(concept)) errors.push(`${concept.code} es un concepto legal calculado por los algoritmos del régimen: no admite fórmula configurable`);
 
@@ -58,7 +64,21 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
 
   const params = new Set((await prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } })).map((p) => p.code));
   const deps = (d.dependsOn ?? []).filter(Boolean);
-  const allowed = new Set<string>([...Object.keys(ENGINE_FORMULA_VARIABLES), ...Object.keys(TEMPORAL_VARIABLES), ...params, ...deps, ...deps.map((x) => `${x}${THEORETICAL_SUFFIX}`), ...(d.adjustment ? ['MONTO_BASE'] : [])]);
+  const stage = d.stage ?? 'PRE';
+  const mode: Segmentation = (d.segmentation as Segmentation | null) ?? (d.proportional ? 'PROPORCIONAL_SEGMENTO' : 'NO_AFECTADO');
+  if (!['PRE', 'POST'].includes(stage)) errors.push(`Etapa inválida: ${stage}`);
+  if (d.segmentation && !SEGMENTATIONS[d.segmentation as Segmentation]) errors.push(`Comportamiento frente al Splitter inválido: ${d.segmentation}`);
+  if (mode === 'OCURRENCIA' && stage !== 'PRE') errors.push('Un concepto por ocurrencia se calcula en la etapa PRE');
+  const earning = concept.type === 'EARNING' && !concept.isEmployerContribution;
+  if (stage === 'POST' && earning && (concept.pensionTaxable || concept.incomeTaxable)) errors.push('Etapa POST: un haber imponible o tributable debe calcularse en la etapa PRE (antes de las bases legales)');
+  if (d.targetGroupId) {
+    const g = await prisma.payrollTargetGroup.findUnique({ where: { id: d.targetGroupId }, select: { isActive: true, code: true } });
+    if (!g) errors.push('Grupo objetivo inexistente');
+    else if (!g.isActive) errors.push(`El grupo objetivo ${g.code} está desactivado`);
+  }
+  const legalCodes = new Set(LEGAL_PARAMETER_CATALOG.map((x) => x.code));
+  const allowed = new Set<string>([...Object.keys(ENGINE_FORMULA_VARIABLES), ...Object.keys(TEMPORAL_VARIABLES), ...params, ...deps, ...deps.map((x) => `${x}${THEORETICAL_SUFFIX}`), ...(d.adjustment ? ['MONTO_BASE'] : []), ...(mode === 'OCURRENCIA' ? Object.keys(OCCURRENCE_VARIABLES) : [])]);
+  const prefixed: string[] = [];
   const variables = new Set<string>(), functions = new Set<string>();
   for (const e of expressions) {
     try {
@@ -75,8 +95,47 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
       else functions.add(call.name);
     }
     for (const v of extractVariables(e.text)) {
+      if (!allowed.has(v) && (v.startsWith(LEGAL_PARAM_PREFIX) || v.startsWith(CONCEPT_PREFIX) || v.startsWith(ACCUMULATOR_PREFIX))) { prefixed.push(v); variables.add(v); continue; }
       if (!allowed.has(v)) errors.push(`${e.where}: variable ${v} no disponible (variables del motor, palabras temporales, parámetros configurables${d.adjustment ? ', MONTO_BASE' : ''} y conceptos de los que depende, calculados o con sufijo ${THEORETICAL_SUFFIX})`);
       else variables.add(v);
+    }
+  }
+
+  // Variables con prefijo: parámetro legal del catálogo, resultado de un concepto y acumulador (POST).
+  const conceptRows = prefixed.some((v) => v.startsWith(CONCEPT_PREFIX)) ? await prisma.payrollConcept.findMany({ select: { code: true, isSystem: true } }) : [];
+  const accRows = prefixed.some((v) => v.startsWith(ACCUMULATOR_PREFIX))
+    ? await prisma.payrollAccumulator.findMany({ where: { isActive: true }, include: { versions: { where: { status: { in: ['ACTIVE', 'DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED'] } }, orderBy: { version: 'desc' }, take: 1, include: { members: true } } } })
+    : [];
+  for (const v of [...new Set(prefixed)]) {
+    if (v.startsWith(LEGAL_PARAM_PREFIX)) {
+      if (!legalCodes.has(v.slice(LEGAL_PARAM_PREFIX.length))) errors.push(`Variable ${v}: ${v.slice(LEGAL_PARAM_PREFIX.length)} no es un parámetro legal del catálogo`);
+    } else if (v.startsWith(CONCEPT_PREFIX)) {
+      const code = v.slice(CONCEPT_PREFIX.length);
+      const ref = conceptRows.find((x) => x.code === code);
+      if (!ref) errors.push(`Variable ${v}: concepto ${code} inexistente`);
+      else if (code === concept.code) errors.push(`Variable ${v}: un concepto no puede leer su propio resultado`);
+      else if (stage === 'PRE' && isLegalConcept(ref) && code !== 'SUELDO_BASE') errors.push(`Variable ${v}: ${code} se calcula después de la etapa PRE; use la etapa POST`);
+    } else {
+      const code = v.slice(ACCUMULATOR_PREFIX.length);
+      const acc = accRows.find((x) => x.code === code);
+      if (stage !== 'POST') errors.push(`Variable ${v}: los acumuladores se leen solo en la etapa POST (después de las bases legales)`);
+      else if (!acc) errors.push(`Variable ${v}: acumulador ${code} inexistente o inactivo`);
+      else if (acc.kind === 'SISTEMA' && !POST_SOURCES.has(acc.source ?? '')) errors.push(`Variable ${v}: ${code} es un total de la liquidación y solo está disponible al final del cálculo`);
+      else {
+        // Ciclo: el concepto alimentaría el acumulador que lee (directa o indirectamente).
+        const facts = { code: concept.code, type: concept.isEmployerContribution ? 'APORTE' : concept.type === 'EARNING' ? 'HABER' : 'DESCUENTO', flags: new Set<string>([...(earning && concept.pensionTaxable ? ['IMPONIBLE'] : []), ...(earning && concept.healthTaxable ? ['SALUD'] : []), ...(earning && concept.afcTaxable ? ['AFC'] : []), ...(earning && concept.incomeTaxable ? ['TRIBUTABLE'] : [])]) };
+        const feeds = (c: string, seen = new Set<string>()): boolean => {
+          if (seen.has(c)) return false;
+          seen.add(c);
+          const a = accRows.find((x) => x.code === c);
+          const ms = a?.versions[0]?.members ?? [];
+          if (ms.some((m) => m.include && m.selector !== 'ACUMULADOR' && memberMatches(m, facts)) && !ms.some((m) => !m.include && memberMatches(m, facts))) return true;
+          return ms.some((m) => m.include && m.selector === 'ACUMULADOR' && feeds(m.value, seen));
+        };
+        if (acc.kind === 'CONFIGURABLE' && feeds(code)) errors.push(`Dependencia circular: ${concept.code} alimenta el acumulador ${code} que su fórmula lee`);
+        const cycle = accumulatorCycle(accRows.map((a) => ({ code: a.code, members: (a.versions[0]?.members ?? []).map((m) => ({ selector: m.selector, value: m.value, include: m.include, sign: m.sign, factor: m.factor.toString() })) })));
+        if (cycle) errors.push(`Acumuladores con dependencia circular: ${cycle.join(' → ')}`);
+      }
     }
   }
 
@@ -104,6 +163,10 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
   if (cov.excludedEmployeeIds?.length && !cov.exclusionReason?.trim()) errors.push('Cobertura: las exclusiones requieren su autorización o motivo');
 
   // Dependencias: conceptos configurables existentes y sin ciclos (con las fórmulas activas).
+  if (deps.length && stage === 'PRE') {
+    const post = await prisma.payrollFormula.findMany({ where: { stage: 'POST', status: { in: ['ACTIVE', 'APPROVED'] }, concept: { code: { in: deps } } }, select: { concept: { select: { code: true } } } });
+    for (const x of post) errors.push(`Dependencia ${x.concept.code}: se calcula en la etapa POST; una fórmula PRE no puede depender de ella`);
+  }
   if (deps.length) {
     const depConcepts = await prisma.payrollConcept.findMany({ where: { code: { in: deps } }, select: { code: true, isSystem: true } });
     for (const code of deps) {
@@ -119,7 +182,7 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
     if (cycle) errors.push(`Dependencia circular entre conceptos: ${cycle.join(' → ')}`);
   }
   // Doble proporcionalidad: una versión proporcional usa montos teóricos.
-  if (d.proportional) {
+  if (isProrated(mode)) {
     const depFormulas = deps.length ? await prisma.payrollFormula.findMany({ where: { status: 'ACTIVE', proportional: true, concept: { code: { in: deps } } }, select: { concept: { select: { code: true } } } }) : [];
     errors.push(...doubleProportionality([...variables], new Set(depFormulas.map((x) => x.concept.code))).map((m) => `Fórmula: ${m}`));
   }

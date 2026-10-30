@@ -14,8 +14,9 @@ import { evaluateProcedure } from './procedure-applicability.js';
 import { evaluateDefinition, PROCEDURE_INPUTS, type DefinitionEvaluation } from './procedure-definition.js';
 import { loadDataSnapshot } from './data-functions.service.js';
 import { costCenterSummary, costDistribution, segmentTrace } from './splitter.js';
+import { accumulatorAlgorithm } from './accumulators.js';
 
-export const ENGINE_VERSION = 'C2.4';
+export const ENGINE_VERSION = 'C3.0';
 
 /**
  * Selección del régimen del motor (D1/D2) para una liquidación: la familia del régimen
@@ -55,7 +56,8 @@ export class PayrollEngineService implements EmployeeCalculator {
   ) {
     // Un solo motor: los algoritmos legales de la ruta y el paso de fórmulas configurables.
     this.formulas = formulaAlgorithm({ prisma, reader });
-    this.registry = new AlgorithmRegistry([...ctRoute({ prisma, reader }), this.formulas]);
+    // Motor parametrizable: fórmulas POST (después de bases e impuesto, con acumuladores) y acumuladores finales.
+    this.registry = new AlgorithmRegistry([...ctRoute({ prisma, reader }), this.formulas, formulaAlgorithm({ prisma, reader }, 'POST'), accumulatorAlgorithm({ prisma })]);
     for (const r of IMPLEMENTED_ENGINE_REGIMES) this.registry.plan(r); // valida el catálogo al iniciar
   }
 
@@ -105,6 +107,8 @@ export class PayrollEngineService implements EmployeeCalculator {
     const trace = {
       engineVersion: ENGINE_VERSION, regime, dataAsOf: ctx.asOf.toISOString(),
       transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes, blocks: params.blocks,
+      // Acumuladores parametrizables (versión aplicada y detalle por línea).
+      ...(state.accumulators ? { parametrizedAccumulators: state.accumulators.map((a) => ({ ...a, value: a.value?.toString() ?? null })) } : {}),
       // Acumuladores intermedios (bases, topes y totales) para reconstruir el cálculo.
       accumulators: Object.fromEntries([...state.values].map(([k, v]) => [k, v.toString()])),
       // Splitter: segmentos del período y distribución contable de cada línea (no altera montos).
@@ -119,6 +123,7 @@ export class PayrollEngineService implements EmployeeCalculator {
     return {
       kind: 'CALCULATED', lines: state.lines, totals: state.totals, contracts: state.contracts, trace: trace as unknown as Prisma.InputJsonValue,
       employerCost: state.values.get('COSTO_EMPLEADOR'), blocks: params.blocks,
+      accumulators: state.accumulators?.map((a) => ({ code: a.code, kind: a.kind, versionId: a.versionId, value: a.value, detail: a.detail })),
     };
   }
 

@@ -57,7 +57,7 @@ async function run(c: Case): Promise<Extract<Outcome, { kind: 'CALCULATED' }>> {
   // El doble de la base aplica el filtro real de vigencia y estado de las versiones de fórmula.
   const formulas = (c.formulas ?? []).map((f) => ({
     id: f.id, conceptId: `c-${f.code}`, version: f.version ?? 1, formulaExpression: f.expr, condition: null, conditions: [], coverage: f.coverage ?? {}, adjustment: null, rounding: 'PESO',
-    dependsOn: [], proportional: !!f.proportional, status: f.status ?? 'ACTIVE', priority: 500, laborRegimeId: null, legalEntityId: null,
+    dependsOn: [], proportional: !!f.proportional, status: f.status ?? 'ACTIVE', priority: 500, laborRegimeId: null, legalEntityId: null, stage: 'PRE', segmentation: null as string | null, targetGroupId: null,
     effectiveFrom: new Date(`${f.from ?? '2026-01-01'}T00:00:00Z`), effectiveTo: f.to ? new Date(`${f.to}T00:00:00Z`) : null,
     concept: { id: `c-${f.code}`, code: f.code, name: f.code, type: 'EARNING', isSystem: false, isActive: true, calculationMode: 'FORMULA', pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true, isEmployerContribution: false, dataClassCode: null, fundingSource: null },
   }));
@@ -68,12 +68,14 @@ async function run(c: Case): Promise<Extract<Outcome, { kind: 'CALCULATED' }>> {
     calculationProcedureVersion: { findFirst: async () => null, findUnique: async () => null },
     payrollConcept: { findUnique: async () => null },
     payrollFormula: {
-      findMany: async ({ where }: { where: { OR: Array<{ status?: { in: string[] }; effectiveFrom?: { lte: Date } }> } }) => {
+      findMany: async ({ where }: { where: { OR?: Array<{ status?: { in: string[] }; stage?: string; effectiveFrom?: { lte: Date } }>; segmentation?: string } }) => {
+        if (!where.OR) return formulas.filter((f) => f.segmentation === where.segmentation);
         const w = where.OR[0];
         const end = w.effectiveFrom!.lte;
-        return formulas.filter((f) => w.status!.in.includes(f.status) && f.effectiveFrom <= end && (!f.effectiveTo || f.effectiveTo >= end));
+        return formulas.filter((f) => w.status!.in.includes(f.status) && f.stage === (w.stage ?? 'PRE') && f.effectiveFrom <= end && (!f.effectiveTo || f.effectiveTo >= end));
       },
     },
+    payrollAccumulator: { findMany: async () => [] },
     payrollParameterValue: { findMany: async () => [] },
     payrollTableRow: { findMany: async () => [] },
     laborRegime: { findMany: async () => [] },

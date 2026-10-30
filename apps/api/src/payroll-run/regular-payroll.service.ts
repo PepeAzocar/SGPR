@@ -183,6 +183,12 @@ export class RegularPayrollService {
             };
           }),
         },
+        // Motor parametrizable: valores de los acumuladores con la versión aplicada.
+        ...(outcome.accumulators?.length ? {
+          accumulators: {
+            create: outcome.accumulators.filter((a) => a.value !== null).map((a) => ({ accumulatorCode: a.code, accumulatorVersionId: a.versionId, kind: a.kind, value: a.value!, detail: a.detail as unknown as Prisma.InputJsonValue })),
+          },
+        } : {}),
         contracts: {
           create: outcome.contracts.map((c) => ({
             contractId: c.contractId, staffCategoryId: c.staffCategoryId, costCenterId: c.costCenterId, departmentId: c.departmentId, positionId: c.positionId,

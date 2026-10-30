@@ -1706,6 +1706,8 @@ model PayrollResult {
   details              PayrollResultDetail[]
   employment           PayrollResultEmployment?
   medicalLeaveEntries  MedicalLeaveEconomicEntry[]
+  /// Motor parametrizable: valores de los acumuladores de la liquidación.
+  accumulators         PayrollResultAccumulator[]
 
   @@unique([employeeId, payrollPeriodId, resultSequence])
 }
@@ -1878,6 +1880,13 @@ model PayrollFormula {
   laborRegime       LaborRegime?               @relation(fields: [laborRegimeId], references: [id])
   legalEntity       LegalEntity?               @relation(fields: [legalEntityId], references: [id])
   simulations       PayrollConceptSimulation[]
+  /// Motor parametrizable: grupo objetivo (Clases de Datos) que limita a quién se aplica la versión.
+  targetGroupId     String?
+  targetGroup       PayrollTargetGroup?        @relation(fields: [targetGroupId], references: [id], onDelete: Restrict)
+  /// Comportamiento frente al Splitter: PROPORCIONAL_SEGMENTO | CONDICIONAL_VIGENCIA | UNA_VEZ | OCURRENCIA | NO_AFECTADO (NULL: según proportional).
+  segmentation      String?                    @db.VarChar(30)
+  /// Etapa: PRE (antes de las bases legales, CORE-FORMULAS) | POST (después de bases e impuesto, con acumuladores).
+  stage             String                     @default("PRE") @db.VarChar(10)
 
   @@unique([conceptId, version])
 }
@@ -4494,4 +4503,114 @@ model MasterDataHistory {
   performedAt DateTime @default(now())
 
   @@index([entity, entityId, performedAt], map: "MasterDataHistory_entity_idx")
+}
+
+/// Motor parametrizable: grupo objetivo de colaboradores, definido con criterios sobre Clases de Datos.
+model PayrollTargetGroup {
+  id          String                      @id @default(cuid())
+  code        String                      @unique @db.VarChar(40)
+  name        String                      @db.VarChar(150)
+  description String?                     @db.VarChar(500)
+  isActive    Boolean                     @default(true)
+  createdBy   String?                     @db.VarChar(150)
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
+  versions    PayrollTargetGroupVersion[]
+  formulas    PayrollFormula[]
+}
+
+/// Versión de un grupo objetivo: criterios de inclusión y exclusión (árbol AND/OR sin SQL) y vigencia.
+model PayrollTargetGroupVersion {
+  id            String               @id @default(cuid())
+  groupId       String
+  version       Int
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  status        PayrollFormulaStatus @default(DRAFT)
+  include       Json
+  exclude       Json?
+  /// Elementos de Clases de Datos que usan los criterios (catálogo; para consulta y validación).
+  dataItems     String[]             @default([])
+  notes         String?              @db.VarChar(500)
+  createdBy     String?              @db.VarChar(150)
+  createdAt     DateTime             @default(now())
+  activatedBy   String?              @db.VarChar(150)
+  activatedAt   DateTime?
+  deactivatedBy String?              @db.VarChar(150)
+  deactivatedAt DateTime?
+  group         PayrollTargetGroup   @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, version])
+}
+
+/// Motor parametrizable: acumulador. SISTEMA = proyección de una base o total legal del motor
+/// (solo lectura); CONFIGURABLE = suma de las líneas que cumplen sus miembros.
+model PayrollAccumulator {
+  id          String                      @id @default(cuid())
+  code        String                      @unique @db.VarChar(40)
+  name        String                      @db.VarChar(150)
+  description String?                     @db.VarChar(500)
+  /// SISTEMA | CONFIGURABLE
+  kind        String                      @db.VarChar(20)
+  /// HABERES | DESCUENTOS | BASE | TOTAL | APORTES | INFORMATIVO
+  category    String                      @db.VarChar(20)
+  /// SISTEMA: valor del motor que proyecta (p. ej. IMPONIBLE_TOPADO, TOTAL:netAmount).
+  source      String?                     @db.VarChar(60)
+  isSystem    Boolean                     @default(false)
+  isActive    Boolean                     @default(true)
+  createdBy   String?                     @db.VarChar(150)
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
+  versions    PayrollAccumulatorVersion[]
+}
+
+model PayrollAccumulatorVersion {
+  id            String                     @id @default(cuid())
+  accumulatorId String
+  version       Int
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  status        PayrollFormulaStatus       @default(DRAFT)
+  /// PESO | NINGUNO
+  rounding      String                     @default("NINGUNO") @db.VarChar(20)
+  notes         String?                    @db.VarChar(500)
+  createdBy     String?                    @db.VarChar(150)
+  createdAt     DateTime                   @default(now())
+  activatedBy   String?                    @db.VarChar(150)
+  activatedAt   DateTime?
+  accumulator   PayrollAccumulator         @relation(fields: [accumulatorId], references: [id], onDelete: Restrict)
+  members       PayrollAccumulatorMember[]
+
+  @@unique([accumulatorId, version])
+}
+
+/// Miembro de un acumulador: CONCEPTO (código), MARCA (IMPONIBLE, SALUD, AFC, TRIBUTABLE, LEGAL),
+/// TIPO (HABER, DESCUENTO, APORTE) o ACUMULADOR (código); inclusión o exclusión, signo y factor.
+model PayrollAccumulatorMember {
+  id        String                    @id @default(cuid())
+  versionId String
+  selector  String                    @db.VarChar(20)
+  value     String                    @db.VarChar(60)
+  include   Boolean                   @default(true)
+  sign      Int                       @default(1) @db.SmallInt
+  factor    Decimal                   @default(1) @db.Decimal(12, 6)
+  notes     String?                   @db.VarChar(300)
+  version   PayrollAccumulatorVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([versionId])
+}
+
+/// Valor de cada acumulador en una liquidación (con la versión aplicada y su detalle).
+model PayrollResultAccumulator {
+  id                   String        @id @default(cuid())
+  payrollResultId      String
+  accumulatorCode      String        @db.VarChar(40)
+  accumulatorVersionId String?
+  kind                 String        @db.VarChar(20)
+  value                Decimal       @db.Decimal(18, 2)
+  detail               Json?
+  createdAt            DateTime      @default(now())
+  payrollResult        PayrollResult @relation(fields: [payrollResultId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollResultId, accumulatorCode])
 }

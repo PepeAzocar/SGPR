@@ -92,6 +92,7 @@ export const DATA_FUNCTIONS: DataFunctionDef[] = [
   { code: 'HORAS_CAPACITACION', description: 'Horas de capacitación registradas en el período', dataClass: 'CAP', params: [{ name: 'periodo', type: 'PERIODO' }], result: 'NUMERO', temporal: 'Cursos cuya vigencia intersecta el período', validations: 'Período AAAA-MM', missing: NV_MISSING },
   { code: 'CURSO_APROBADO', description: 'Indica si el curso fue aprobado en el período', dataClass: 'CAP', params: [{ name: 'codigo', type: 'CODIGO' }, { name: 'periodo', type: 'PERIODO' }], result: 'BOOLEANO', temporal: 'Registro del curso cuya vigencia intersecta el período', validations: 'Código del curso', missing: NV_MISSING },
   { code: 'REDUCCION_RECLAMOS', description: 'Disminución porcentual de reclamos del centro de costo respecto del mes anterior', dataClass: 'IND', params: [{ name: 'centro_costo', type: 'CODIGO' }, { name: 'periodo', type: 'PERIODO' }], result: 'PORCENTAJE', temporal: '(reclamos del mes anterior − reclamos del período) / reclamos del mes anterior × 100', validations: 'Centro de costo existente; requiere ambos meses y reclamos del mes anterior mayores que 0', missing: NV_MISSING },
+  { code: 'VALOR_DATO', description: 'Valor de cualquier elemento común de Clases de Datos del contrato evaluado (o del colaborador) vigente a la fecha', dataClass: 'Catálogo de Clases de Datos', params: [{ name: 'elemento', type: 'CODIGO' }, { name: 'fecha', type: 'FECHA' }], result: 'NUMERO', temporal: 'Registro vigente a la fecha según lo conocido al corte del cálculo', validations: 'Elemento del catálogo (p. ej. CTR.JORNADA_SEMANAL); números y montos como número, lógicos como 1/0, códigos como texto', missing: NV_MISSING },
 ];
 
 export const DATA_FUNCTION_CODES = new Set(DATA_FUNCTIONS.map((f) => f.code));
@@ -340,6 +341,17 @@ export function bindDataFunctions(snap: DataSnapshot, trace: FunctionCallTrace[]
       if (!r) throw nv('CURSO_APROBADO', `sin registro del curso '${c}' en el período ${p}`);
       used.push(r);
       return r.value === true ? 1 : 0;
+    }),
+    VALOR_DATO: wrap('VALOR_DATO', ([item, d], used) => {
+      const day = asDay(d, 'VALOR_DATO');
+      const code = String(item);
+      const rows = of(code).filter((r) => covers(r, day));
+      const r = rows.find((x) => focus.contractId && x.contractId === focus.contractId) ?? rows.find((x) => x.contractId === null) ?? (focus.contractId ? undefined : rows[0]);
+      if (!r || r.value === null) throw nv('VALOR_DATO', `sin ${code} vigente al ${day} en Clases de Datos`);
+      used.push(r);
+      if (typeof r.value === 'boolean') return r.value ? 1 : 0;
+      if (typeof r.value === 'number') return r.value;
+      return r.value !== '' && Number.isFinite(Number(r.value)) ? Number(r.value) : String(r.value);
     }),
     REDUCCION_RECLAMOS: wrap('REDUCCION_RECLAMOS', ([c, p], used) => {
       const per = asPeriod(p, 'REDUCCION_RECLAMOS');

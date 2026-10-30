@@ -52,6 +52,8 @@ function engine(missing: string[] = []) {
     payrollFormula: { findMany: async () => [] },
     // LM-5 (CT-01L) y SG-01 (CT-07S): sin licencias ni afiliaciones sindicales en estos casos.
     payrollConcept: { findUnique: async () => null },
+    // Motor parametrizable: sin acumuladores configurados en estos casos.
+    payrollAccumulator: { findMany: async () => [] },
   };
   return { prisma, legal };
 }

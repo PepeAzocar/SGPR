@@ -6,6 +6,10 @@ import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
 import { DataClassesPage } from "./pages/DataClassesPage";
 import { ConceptMasterPage } from "./pages/ConceptMasterPage";
+import { TargetGroupsPage } from "./pages/TargetGroupsPage";
+import { AccumulatorsPage } from "./pages/AccumulatorsPage";
+import { PayrollSimulatorPage } from "./pages/PayrollSimulatorPage";
+import { PayrollTracePage } from "./pages/PayrollTracePage";
 import { BienniumFactorsPage } from "./pages/BienniumFactorsPage";
 import { BienniumControlPage } from "./pages/BienniumControlPage";
 import { HrSupplementalPage } from "./pages/HrSupplementalPage";
@@ -161,6 +165,10 @@ export default function App() {
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />
             <Route path="/data-classes" element={<DataClassesPage />} />
             <Route path="/concept-master" element={<ConceptMasterPage />} />
+            <Route path="/target-groups" element={<TargetGroupsPage />} />
+            <Route path="/accumulators" element={<AccumulatorsPage />} />
+            <Route path="/payroll-simulator" element={<PayrollSimulatorPage />} />
+            <Route path="/payroll-trace" element={<PayrollTracePage />} />
             <Route path="/biennium-factors" element={<BienniumFactorsPage />} />
             <Route path="/biennium-control" element={<BienniumControlPage />} />
             <Route path="/hr-supplemental" element={<HrSupplementalPage />} />

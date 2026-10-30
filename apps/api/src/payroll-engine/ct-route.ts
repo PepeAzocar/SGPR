@@ -24,6 +24,7 @@ import { Dec, num, ref, text, type Decimal, type OutLine } from '../payroll-run/
 import type { PayrollAlgorithm } from './algorithm.js';
 import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTax, peso, prorate } from './ct-rules.js';
 import { rangeParts, runsOf, splitterAlgorithm } from './splitter.js';
+import { LEGAL_DEDUCTIONS } from './accumulators.js';
 
 /** Error de datos de un colaborador (no técnico): queda como INCONSISTENTE en la ejecución. */
 export class CalculationDataError extends Error {
@@ -49,6 +50,13 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     description: 'Antecedentes desde Clases de Datos: contratos consolidados, imputaciones aprobadas, previsión y salud',
     async run({ ctx, state }) {
       const earningCodes = new Set<string>(['SUELDO_BASE', 'GRATIFICACION']);
+      const occurrences: Array<Record<string, string | null>> = [];
+      let occ: Set<string> | null = null;
+      const end = new Date(`${ctx.period.end}T00:00:00.000Z`);
+      const occurrenceConcepts = async () => (occ ??= new Set((await deps.prisma.payrollFormula.findMany({
+        where: { segmentation: 'OCURRENCIA', stage: 'PRE', status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }], concept: { isActive: true } },
+        select: { conceptId: true, segmentation: true },
+      })).filter((f) => f.segmentation === 'OCURRENCIA').map((f) => f.conceptId)));
       const contracts = [...ctx.contracts].sort((a, b) => (a.from === b.from ? (a.contractId < b.contractId ? -1 : 1) : a.from < b.from ? -1 : 1));
       const primary = contracts[0];
       for (const c of contracts) {
@@ -64,6 +72,12 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         });
         for (const kind of ['HAB', 'DES'] as const) {
           for (const input of await deps.reader.payrollInputs({ contractId: c.contractId, payrollPeriodId: ctx.period.payrollPeriodId, kind })) {
+            // Motor parametrizable: la novedad de un concepto «por ocurrencia» la valoriza su fórmula (CORE-FORMULAS).
+            if ((await occurrenceConcepts()).has(input.concept.id)) {
+              occurrences.push({ id: input.id, conceptCode: input.concept.code, contractId: c.contractId, quantity: input.quantity?.toString() ?? null, unitAmount: input.unitAmount?.toString() ?? null, amount: input.amount?.toString() ?? null, date: input.effectiveFrom ? new Date(input.effectiveFrom).toISOString().slice(0, 10) : null });
+              if (kind === 'HAB') earningCodes.add(input.concept.code);
+              continue;
+            }
             if (input.amount === null) throw new CalculationDataError('INPUT_NOT_VALUED', `La imputación ${input.id} (${input.concept.code}) está aprobada sin monto valorizado`);
             const amount = new Dec(input.amount.toString());
             if (kind === 'HAB') earningCodes.add(input.concept.code);
@@ -85,6 +99,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       if (!ref(ctx.employee, 'PRE.AFP')) throw new CalculationDataError('AFP_MISSING', 'Sin afiliación AFP vigente en las Clases de Datos al cierre del período');
       if (!ref(ctx.employee, 'SAL.INSTITUCION')) throw new CalculationDataError('HEALTH_MISSING', 'Sin afiliación de salud vigente en las Clases de Datos al cierre del período');
       state.info.set('EARNING_CODES', [...earningCodes].join(','));
+      if (occurrences.length) state.info.set('OCCURRENCES', JSON.stringify(occurrences));
     },
   };
 
@@ -572,11 +587,11 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   };
 
   const ct09: PayrollAlgorithm = {
-    code: 'CT-09', version: 1, regimes: CT, dependsOn: ['CT-08', 'CT-10'],
+    code: 'CT-09', version: 1, regimes: CT, dependsOn: ['CT-08', 'CT-10', 'CORE-FORMULAS-POST'],
     description: 'Totales y remuneración líquida (Decimal); el costo empleador no afecta el líquido',
     async run({ state, params }) {
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
-      const LEGAL = new Set(['AFP', 'AFP_COMISION', 'SALUD', 'SALUD_ADICIONAL', 'AFC', 'IMPUESTO_UNICO']);
+      const LEGAL = LEGAL_DEDUCTIONS;
       const worker = state.lines.filter((l) => !l.employerCost && !l.informative);
       const sum = (ls: OutLine[]) => ls.reduce((s, l) => s.plus(l.amount), ZERO());
       const earnings = worker.filter((l) => codes.has(l.conceptCode));
