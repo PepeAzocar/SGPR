@@ -37,7 +37,7 @@ import { evaluateFormulaDecimal, extractVariables, FormulaError, NotVerifiableEr
 import type { DataReading } from '../payroll-data/data-class-reader.service.js';
 import { criteriaItems, evaluateGroup, type CriterionNode } from '../target-groups/criteria.js';
 import { loadAttributeCatalog, resolveAttributes, type AttributeCatalog, type AttributeReader, type MasterCache } from '../target-groups/group-attributes.js';
-import { ACCUMULATOR_PREFIX, computeAccumulators, loadAccumulators, type AccumulatorDef } from './accumulators.js';
+import { ACCUMULATOR_PREFIX, computeAccumulators, loadAccumulators, memberMatches, type AccumulatorDef } from './accumulators.js';
 import type { PayrollAlgorithm } from './algorithm.js';
 import { COMMERCIAL_MONTH_DAYS, commercialDays, peso } from './ct-rules.js';
 import type { EngineState } from './algorithm.js';
@@ -233,20 +233,27 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
       let snapshot: DataSnapshot | null = null;
       const snap = async () => (snapshot ??= deps.reader ? await loadDataSnapshot(deps.prisma, deps.reader, ctx.employeeId, period, ctx.asOf) : { records: [], laborRegimeCodes: {}, costCenterCodes: {} });
 
-      // Grupos objetivo: versión vigente al cierre del período (activa o ya reemplazada).
+      // Grupos objetivo: versiones (activas o ya reemplazadas) vigentes en algún día del período.
+      // El Splitter corta en sus cambios de vigencia: cada segmento usa la versión vigente en él.
+      type GroupVersion = { id: string; version: number; code: string; isActive: boolean; from: string; to: string | null; include: CriterionNode; exclude: CriterionNode | null };
       const groupIds = [...new Set([...byConcept.values()].map((f) => f.targetGroupId).filter((x): x is string => !!x))];
-      const groupVersions = new Map<string, { id: string; version: number; code: string; isActive: boolean; include: CriterionNode; exclude: CriterionNode | null }>();
+      const groupVersionsAll = new Map<string, GroupVersion[]>();
       if (groupIds.length) {
         const rows = await deps.prisma.payrollTargetGroupVersion.findMany({
-          where: { groupId: { in: groupIds }, status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] },
+          where: { groupId: { in: groupIds }, status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: dayStart(ctx.period.start) } }] },
           include: { group: { select: { code: true, isActive: true } } }, orderBy: [{ effectiveFrom: 'desc' }, { version: 'desc' }],
         });
-        for (const r of rows) if (!groupVersions.has(r.groupId)) groupVersions.set(r.groupId, { id: r.id, version: r.version, code: r.group.code, isActive: r.group.isActive, include: r.include as unknown as CriterionNode, exclude: r.exclude as unknown as CriterionNode | null });
+        for (const r of rows) {
+          const list = groupVersionsAll.get(r.groupId) ?? [];
+          list.push({ id: r.id, version: r.version, code: r.group.code, isActive: r.group.isActive, from: r.effectiveFrom.toISOString().slice(0, 10), to: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null, include: r.include as unknown as CriterionNode, exclude: r.exclude as unknown as CriterionNode | null });
+          groupVersionsAll.set(r.groupId, list);
+        }
       }
+      /** Versión vigente del grupo a la fecha (la de inicio más reciente si hubiera dos). */
+      const groupAt = (gid: string, day: string) => groupVersionsAll.get(gid)?.find((v) => v.from <= day && (v.to === null || v.to >= day)) ?? null;
       let catalog: AttributeCatalog | null = null;
       const cache: MasterCache = {};
-      const evalGroup = async (gid: string, contractId: string, values: Record<string, DataReading>, from: string, to: string) => {
-        const g = groupVersions.get(gid)!;
+      const evalGroup = async (g: GroupVersion, contractId: string, values: Record<string, DataReading>, from: string, to: string) => {
         catalog ??= await loadAttributeCatalog(deps.prisma);
         const items = [...new Set([...criteriaItems(g.include), ...criteriaItems(g.exclude)])];
         const attrs = await resolveAttributes({ prisma: deps.prisma, reader: deps.reader as unknown as AttributeReader, catalog, cache }, { items, contractId, employeeId: ctx.employeeId, values: { ...ctx.employee, ...values }, on: to, from, to, asOf: ctx.asOf, payrollPeriodId: ctx.period.payrollPeriodId });
@@ -260,6 +267,43 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
       const accDefs = post ? new Map((await loadAccumulators(deps.prisma, ctx.period.end)).map((a) => [a.code, a])) : new Map<string, AccumulatorDef>();
       const occurrences = JSON.parse(state.info.get('OCCURRENCES') ?? '[]') as Array<{ id: string; conceptCode: string; contractId: string; quantity: string | null; unitAmount: string | null; amount: string | null; date: string | null }>;
 
+      // Etapa POST: resultado de la etapa PRE de un concepto en el contrato (cero legítimo si no fue
+      // elegible; no disponible si quedó bloqueado o no verificable).
+      const UNAVAILABLE = new Set(['BLOQUEADO', 'NO VERIFICABLE']);
+      const priorEval = (code: string, contractId: string | null) => (post ? evaluations.find((e) => e.stage === 'PRE' && e.conceptCode === code && e.contractId === contractId) : undefined);
+      // Conceptos PRE no disponibles que alimentarían un acumulador (no se lee un acumulador incompleto).
+      let flags: Map<string, { type: string; flags: Set<string> }> | null = null;
+      const conceptFacts = async (codes: string[]) => {
+        flags ??= new Map((await deps.prisma.payrollConcept.findMany({ where: { code: { in: codes } }, select: { code: true, type: true, isEmployerContribution: true, pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } })).map((c) => {
+          const earning = c.type === 'EARNING' && !c.isEmployerContribution;
+          return [c.code, { type: c.isEmployerContribution ? 'APORTE' : earning ? 'HABER' : 'DESCUENTO', flags: new Set<string>([...(earning && c.pensionTaxable ? ['IMPONIBLE'] : []), ...(earning && c.healthTaxable ? ['SALUD'] : []), ...(earning && c.afcTaxable ? ['AFC'] : []), ...(earning && c.incomeTaxable ? ['TRIBUTABLE'] : [])]) }];
+        }));
+        return flags;
+      };
+      const accumulatorGap = async (accCode: string, contractId: string | null): Promise<string | null> => {
+        const missingPre = evaluations.filter((e) => e.stage === 'PRE' && e.contractId === contractId && UNAVAILABLE.has(e.outcome)).map((e) => e.conceptCode);
+        if (!missingPre.length) return null;
+        const facts = await conceptFacts(missingPre);
+        const feeds = (code: string, c: string, seen = new Set<string>()): boolean => {
+          if (seen.has(code)) return false;
+          seen.add(code);
+          const d = accDefs.get(code);
+          const fc = facts.get(c);
+          if (!d || !fc) return false;
+          if (d.kind === 'SISTEMA') return fc.type === 'HABER';
+          const fx = { code: c, ...fc };
+          if (d.members.some((m) => m.include && m.selector !== 'ACUMULADOR' && memberMatches(m, fx)) && !d.members.some((m) => !m.include && memberMatches(m, fx))) return true;
+          return d.members.some((m) => m.include && m.selector === 'ACUMULADOR' && feeds(m.value, c, seen));
+        };
+        const hit = missingPre.find((c) => feeds(accCode, c));
+        return hit ? `incluye ${hit}, que no pudo calcularse en la etapa PRE` : null;
+      };
+      // Conceptos con fórmula vigente en la etapa POST (no legibles desde PRE).
+      let later: Set<string> | null = null;
+      const laterStageCodes = async () => (later ??= post ? new Set<string>() : new Set((await deps.prisma.payrollFormula.findMany({
+        where: { stage: 'POST', status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }], concept: { isActive: true } },
+        select: { concept: { select: { code: true } } },
+      })).map((x) => x.concept.code)));
       const { ordered, cyclic } = dependencyOrder([...byConcept.values()]);
       for (const f of cyclic) params.block(`Concepto ${f.concept.code} v${f.version}: dependencia circular entre conceptos; no se calcula`);
       const proportionalCodes = new Set([...byConcept.values()].filter((x) => isProrated(segmentationOf(x))).map((x) => x.concept.code));
@@ -309,13 +353,23 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             params.block(`${label}: ${ev.reason}`);
             continue;
           }
-          if (f.targetGroupId && (!groupVersions.has(f.targetGroupId) || !groupVersions.get(f.targetGroupId)!.isActive)) {
+          const versions = f.targetGroupId ? groupVersionsAll.get(f.targetGroupId) ?? [] : [];
+          if (f.targetGroupId && (!versions.length || !versions[0].isActive)) {
             finish('BLOQUEADO', 'El grupo objetivo no tiene una versión vigente en el período o está desactivado');
             params.block(`${label}: ${ev.reason}`);
             continue;
           }
-          const group = f.targetGroupId ? groupVersions.get(f.targetGroupId)! : null;
+          // Versión informada: la vigente al cierre del contrato en el período (o la última vigente en él).
+          const group = f.targetGroupId ? groupAt(f.targetGroupId, window.to) ?? versions[0] : null;
           if (group) ev.targetGroup = { code: group.code, version: group.version, versionId: group.id };
+          const groupTrace: GroupVersion[] = [];
+          const groupCheck = async (day: string, merged: Record<string, DataReading>, from: string, to: string): Promise<EligibilityCheck> => {
+            const gv = groupAt(f.targetGroupId!, day);
+            if (!gv) return { kind: 'COBERTURA', code: 'GRUPO', label: `Grupo objetivo ${group!.code}`, result: 'NO CUMPLE', detail: `Sin versión vigente del grupo al ${day}` };
+            const g = await evalGroup(gv, contract.contractId, merged, from, to);
+            if (gv.id !== group!.id && !groupTrace.includes(gv)) groupTrace.push(gv);
+            return { kind: 'COBERTURA', code: 'GRUPO', label: `Grupo objetivo ${gv.code} v${gv.version}`, result: g.verdict, detail: g.explanation.join('; ') || g.verdict };
+          };
 
           // Etapa 1a: cobertura y grupo objetivo sobre Clases de Datos. Splitter: los conceptos
           // proporcionales, condicionales y «una vez» con varios segmentos se evalúan en cada
@@ -328,10 +382,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             for (const s of segs) {
               const merged = { ...values, ...s.values };
               const checks = coverageChecks(merged, coverage, ctx.employeeId);
-              if (group) {
-                const g = await evalGroup(f.targetGroupId!, contract.contractId, merged, s.from, s.to);
-                checks.push({ kind: 'COBERTURA', code: 'GRUPO', label: `Grupo objetivo ${group.code} v${group.version}`, result: g.verdict, detail: g.explanation.join('; ') || g.verdict });
-              }
+              if (group) checks.push(await groupCheck(s.from, merged, s.from, s.to));
               segCoverage.push({ segment: s, checks, verdict: verdictOf(checks).verdict });
             }
             const unverifiable = segCoverage.filter((x) => x.verdict === 'NO VERIFICABLE');
@@ -342,10 +393,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             else if (!covered.length) ev.checks.push(...segCoverage[0].checks.map((k) => ({ ...k, detail: `[todos los segmentos] ${k.detail}` })));
           } else {
             ev.checks.push(...coverageChecks(values, coverage, ctx.employeeId));
-            if (group) {
-              const g = await evalGroup(f.targetGroupId!, contract.contractId, values, window.from, window.to);
-              ev.checks.push({ kind: 'COBERTURA', code: 'GRUPO', label: `Grupo objetivo ${group.code} v${group.version}`, result: g.verdict, detail: g.explanation.join('; ') || g.verdict });
-            }
+            if (group) ev.checks.push(await groupCheck(window.to, values, window.from, window.to));
           }
 
           // Variables y funciones disponibles para condiciones y fórmula.
@@ -353,6 +401,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
           const used: string[] = [];
           const trace: Array<{ code: string; id: string; version: number; scope?: string | null }> = [{ code: `FORMULA:${c.code}`, id: f.id, version: f.version, scope: 'PAYROLL_FORMULA' }];
           if (group) trace.push({ code: `GRUPO:${group.code}`, id: group.id, version: group.version, scope: 'TARGET_GROUP' });
+          for (const gv of groupTrace) trace.push({ code: `GRUPO:${gv.code}`, id: gv.id, version: gv.version, scope: 'TARGET_GROUP' });
           const records: string[] = [];
           const conditions = [...(f.condition ? [{ code: 'CONDICION', label: 'Condición de la fórmula', expression: f.condition }] : []), ...(((f.conditions ?? []) as Array<{ code: string; label: string; expression: string }>))];
           const allExpr = [f.formulaExpression, ...conditions.map((x) => x.expression)];
@@ -386,7 +435,17 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
               if (!v) { unavailable = 'Falta un parámetro legal requerido (ver bloqueos)'; continue; }
             } else if (n.startsWith(CONCEPT_PREFIX)) {
               // Resultado de un concepto ya calculado (líneas del contrato y del total del colaborador).
+              // Nunca se lee un concepto que aún no se calcula (se bloquea, no se supone 0): uno de la misma
+              // etapa sin dependencia declarada, uno de la etapa POST desde PRE o uno legal posterior a PRE.
               const code = n.slice(CONCEPT_PREFIX.length);
+              const pending = [...byConcept.values()].some((x) => x.concept.code === code) && (!f.dependsOn.includes(code) || !computed.has(code))
+                ? `${code} se calcula en esta misma etapa y todavía no se ha calculado: declárelo en «Depende de»`
+                : !post && (await laterStageCodes()).has(code) ? `${code} se calcula en la etapa POST, después de esta fórmula`
+                : !post && SYSTEM_CONCEPT_CODES.includes(code as (typeof SYSTEM_CONCEPT_CODES)[number]) && code !== 'SUELDO_BASE' ? `${code} lo calcula el régimen después de la etapa PRE`
+                : null;
+              const pe = priorEval(code, contract.contractId);
+              const notComputed = (computed.has(code) && computed.get(code) === null) || (pe && UNAVAILABLE.has(pe.outcome)) ? `${code} no pudo calcularse (${pe?.reason ?? 'bloqueado o no verificable'})` : null;
+              if (pending || notComputed) { unavailable = `${n}: ${pending ?? notComputed}`; continue; }
               v = state.lines.filter((l) => l.conceptCode === code && !l.informative && (l.contractId === contract.contractId || l.contractId === null)).reduce((s, l) => s.plus(l.amount), new Dec(0));
             } else if (n.startsWith(ACCUMULATOR_PREFIX)) {
               const code = n.slice(ACCUMULATOR_PREFIX.length);
@@ -394,6 +453,8 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
               if (!post) { unavailable = `${n}: los acumuladores se leen solo en la etapa POST`; continue; }
               if (!a) { missing.push(n); continue; }
               if (a.value === null) { unavailable = `${n} no disponible en la etapa POST (${String(a.detail.reason ?? 'sin valor')})`; continue; }
+              const gap = await accumulatorGap(code, contract.contractId);
+              if (gap) { unavailable = `${n}: el acumulador ${gap}`; continue; }
               v = a.value;
               const d = accDefs.get(code);
               if (d) trace.push({ code: `ACUM:${code}`, id: d.versionId, version: d.version, scope: 'PAYROLL_ACCUMULATOR' });
@@ -402,9 +463,14 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
               const dep = f.dependsOn.includes(n) ? n : n.slice(0, -THEORETICAL_SUFFIX.length);
               const source = dep === n ? computed : theoretical;
               if (!source.has(dep)) {
-                // Dependencia calculada en la etapa anterior (POST depende de un concepto PRE).
+                // Dependencia calculada en la etapa anterior (POST depende de un concepto PRE): cero legítimo
+                // si no fue elegible; no disponible si quedó bloqueada; el teórico, el registrado en PRE.
+                const pe = priorEval(dep, contract.contractId);
                 const prev = state.lines.filter((l) => l.conceptCode === dep && l.contractId === contract.contractId);
-                if (post && prev.length) { v = prev.reduce((s, l) => s.plus(l.amount), new Dec(0)); }
+                if (pe && UNAVAILABLE.has(pe.outcome)) v = null;
+                else if (pe && pe.outcome === 'NO ELEGIBLE') v = new Dec(0);
+                else if (pe && dep !== n) v = pe.theoretical != null ? new Dec(pe.theoretical) : prev.reduce((s, l) => s.plus(l.amount), new Dec(0));
+                else if (post && (pe || prev.length)) v = prev.reduce((s, l) => s.plus(l.amount), new Dec(0));
                 else { missing.push(n); continue; }
               } else v = source.get(dep);
               if (v === null) { finish('NO VERIFICABLE', `Depende de ${dep}, que no pudo calcularse`); break; }

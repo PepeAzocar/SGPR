@@ -3,6 +3,7 @@ import { FictitiousSimulationService, type FictitiousCase } from './fictitious-s
 import { LEGAL_PARAMETER_CATALOG } from '../legal-parameters/catalog.js';
 import { ACCUMULATOR_PREFIX, CONCEPT_PREFIX, LEGAL_PARAM_PREFIX, OCCURRENCE_VARIABLES, POST_FORMULA_ALGORITHM, SEGMENTATIONS } from './configurable-formulas.js';
 import { POST_SOURCES } from './accumulators.js';
+import { EXTRAORDINARY_CONTRIBUTION_UNTIL } from './ct-route.js';
 import { IsString, Matches } from 'class-validator';
 import { DataFunctionsService } from './data-functions.service.js';
 import { DATA_FUNCTIONS, TEMPORAL_VARIABLES } from './data-functions.js';
@@ -177,7 +178,8 @@ export class PayrollEngineController {
       this.prisma.legalEntity.findMany({ where: { status: 'ACTIVE' }, select: { id: true, name: true } }),
     ]);
     const required = [
-      ...(await Promise.all(CT_REQUIRED.map((c) => check(c, c === 'UTM' ? start : end)))),
+      // CT-10 v2: la cotización extraordinaria solo se exige en períodos hasta su término legal (2019).
+      ...(await Promise.all(CT_REQUIRED.filter((c) => c !== 'MUTUAL_COTIZACION_EXTRAORDINARIA_PCT' || end.toISOString().slice(0, 10) <= EXTRAORDINARY_CONTRIBUTION_UNTIL).map((c) => check(c, c === 'UTM' ? start : end)))),
       table,
       ...(await Promise.all(afps.map((a) => check('AFP_COMISION_PCT', end, a.id).then((r) => ({ ...r, scopeName: a.name }))))),
       ...(await Promise.all(entities.map((e) => check('MUTUAL_COTIZACION_ADICIONAL_PCT', end, e.id).then((r) => ({ ...r, scopeName: e.name }))))),

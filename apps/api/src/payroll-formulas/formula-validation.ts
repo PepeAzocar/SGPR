@@ -101,6 +101,16 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
     }
   }
 
+  // Etapas de las versiones vigentes o en trámite de un concepto configurable.
+  const stagesOf = async (code: string) => new Set((await prisma.payrollFormula.findMany({
+    where: { concept: { code }, status: { in: ['ACTIVE', 'APPROVED', 'PENDING_APPROVAL', 'TESTING', 'DRAFT'] }, ...(d.formulaId ? { id: { not: d.formulaId } } : {}) },
+    select: { stage: true },
+  })).map((x) => x.stage));
+  for (const dep of deps) {
+    const st = await stagesOf(dep);
+    if (stage === 'PRE' && st.has('POST') && !st.has('PRE')) errors.push(`Depende de ${dep}: se calcula en la etapa POST, después de esta fórmula (etapa PRE)`);
+  }
+
   // Variables con prefijo: parámetro legal del catálogo, resultado de un concepto y acumulador (POST).
   const conceptRows = prefixed.some((v) => v.startsWith(CONCEPT_PREFIX)) ? await prisma.payrollConcept.findMany({ select: { code: true, isSystem: true } }) : [];
   const accRows = prefixed.some((v) => v.startsWith(ACCUMULATOR_PREFIX))
@@ -115,6 +125,12 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
       if (!ref) errors.push(`Variable ${v}: concepto ${code} inexistente`);
       else if (code === concept.code) errors.push(`Variable ${v}: un concepto no puede leer su propio resultado`);
       else if (stage === 'PRE' && isLegalConcept(ref) && code !== 'SUELDO_BASE') errors.push(`Variable ${v}: ${code} se calcula después de la etapa PRE; use la etapa POST`);
+      else if (!isLegalConcept(ref)) {
+        // Concepto configurable: debe estar calculado antes que esta fórmula.
+        const st = await stagesOf(code);
+        if (stage === 'PRE' && st.has('POST') && !st.has('PRE')) errors.push(`Variable ${v}: ${code} se calcula en la etapa POST, después de esta fórmula`);
+        else if (st.has(stage) && !deps.includes(code)) errors.push(`Variable ${v}: ${code} se calcula en la misma etapa; declárelo en «Depende de» para calcularlo antes`);
+      }
     } else {
       const code = v.slice(ACCUMULATOR_PREFIX.length);
       const acc = accRows.find((x) => x.code === code);

@@ -72,6 +72,24 @@ Funciones autorizadas: `IF`, `ROUND`, `MIN`, `MAX`, `SUM`, `ABS`, `LOOKUP` y las
 de Clases de Datos. Evaluación con parser propio en **Decimal** (`evaluateFormulaDecimal`); nunca `eval`.
 Los conceptos legales protegidos siguen calculados por sus algoritmos y no admiten fórmula.
 
+## 4 bis. Dependencias entre etapas: nunca un cero supuesto
+
+Regla: una dependencia **no disponible** jamás se lee como 0; un **0 legítimo** del cálculo sí se usa.
+
+| Lectura | Cuándo se permite | Si no está disponible |
+|---|---|---|
+| `X` (declarado en «Depende de») misma etapa | Siempre: X se calcula antes (orden topológico) | X bloqueado o no verificable ⇒ el dependiente queda NO VERIFICABLE |
+| `X` («Depende de») desde POST, X en PRE | Valor PRE: 0 legítimo si X no fue elegible; `X_TEORICO` = teórico registrado en PRE | X bloqueado o no verificable en PRE ⇒ NO VERIFICABLE |
+| `CONCEPTO_X`, X configurable de la misma etapa | Solo si X está en «Depende de» | BLOQUEADO (la validación lo rechaza al guardar) |
+| `CONCEPTO_X` desde PRE, X con fórmula POST | Nunca | BLOQUEADO (y rechazado al guardar) |
+| `CONCEPTO_X` desde PRE, X legal posterior (AFP, impuesto…) | Nunca (solo `SUELDO_BASE`) | BLOQUEADO (y rechazado al guardar) |
+| `CONCEPTO_X` desde POST, X de PRE | Sí: 0 legítimo si X no fue elegible | X bloqueado o no verificable ⇒ BLOQUEADO |
+| `ACUM_X` | Solo en POST; bases legales y configurables | Total de CT-09, ciclo, o acumulador que incluiría un concepto PRE bloqueado ⇒ BLOQUEADO |
+
+Los acumuladores se resuelven en orden de dependencias (un compuesto después de sus miembros); un ciclo deja el
+valor en blanco con su motivo y la validación lo rechaza al guardar. Cada bloqueo deja la liquidación bloqueada
+(no admite cierre ni pago) con el motivo en la traza.
+
 ## 5. Comportamiento frente al Splitter
 
 | Valor | Cálculo |
@@ -83,6 +101,30 @@ Los conceptos legales protegidos siguen calculados por sus algoritmos y no admit
 | `NO_AFECTADO` | Antecedentes al cierre del período. |
 
 No todo cambio altera el monto: un cambio de centro de costo corta segmento pero solo redistribuye la imputación contable.
+
+**Vigencia de los grupos objetivo (cierre C3.0).** El Splitter también corta en las fechas en que cambia la versión
+vigente de un grupo objetivo usado por una fórmula vigente (motivo `CONFIGURACION`). Cada segmento se evalúa con
+la versión del grupo vigente en él; los conceptos `NO_AFECTADO` y por ocurrencia, con la vigente al cierre del contrato
+en el período. Un segmento sin versión vigente del grupo no cumple; un grupo sin ninguna versión en el período o
+desactivado bloquea. Las versiones aplicadas quedan en los parámetros de la línea (`GRUPO:<código>`). El corte por
+configuración no altera montos legales: el sueldo se consolida por tramos de igual valor.
+
+## 5 bis. Cotizaciones de la Ley 16.744 y SANNA (CT-10 v2)
+
+| Parámetro | Exigible | Fuente |
+|---|---|---|
+| `MUTUAL_COTIZACION_BASICA_PCT` 0,90 % | Siempre | Ley 16.744 (aprobado en gpr) |
+| `MUTUAL_COTIZACION_EXTRAORDINARIA_PCT` | Solo períodos hasta el 31-12-2019 | Ley 19.578 art. 6° transitorio (SUSESO, Compendio Seguridad Laboral) |
+| `MUTUAL_SANNA_PCT` 0,03 % | Desde 2018 (desde 2020 el 0,03 % íntegro a SANNA) | Ley 21.063 art. 26; Ley 21.010; SUSESO Compendio LM SIL; Ventanilla Única Social; IST Legal N° 32 |
+| `MUTUAL_COTIZACION_ADICIONAL_PCT` (por empleador) | Siempre | DS 110 / DS 67: tasa propia de cada empresa fijada por su mutualidad o el ISL |
+
+CT-10 v1 exigía y calculaba la cotización extraordinaria también después de 2019, lo que bloqueaba los cálculos
+de 2026 o, si se cargaba 0,03 %, duplicaba la tasa de SANNA. CT-10 v2 la aplica solo en su vigencia legal y deja
+una nota en la traza; la vista de preparación (`GET /payroll-engine/readiness`) usa la misma regla.
+
+Estado en gpr: SANNA 0,03 % cargado como **borrador** (lote `C30-CIERRE-2026-10-29`, con fuentes), pendiente de
+verificación y aprobación del usuario. La tasa adicional de Imaginadem SpA no está cargada: debe tomarse de la
+resolución de su organismo administrador; no se supone.
 
 ## 6. Pantallas (menú Nómina)
 

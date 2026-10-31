@@ -23,6 +23,7 @@
  */
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { DataClassReader, DataReading } from '../payroll-data/data-class-reader.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 import { addDays, type Day } from '../payroll-data/timeline.js';
 import { Dec, type CalcContract, type Decimal, type OutLine } from '../payroll-run/calculation-types.js';
 import type { PayrollAlgorithm } from './algorithm.js';
@@ -79,7 +80,7 @@ export const COMMERCIAL_30: DayRule = {
 export const DAY_RULES: Record<string, DayRule> = { CODIGO_TRABAJO: COMMERCIAL_30 };
 
 export interface SplitReason {
-  kind: 'INICIO_PERIODO' | 'INGRESO' | 'CAMBIO' | 'INICIO_EVENTO' | 'FIN_EVENTO';
+  kind: 'INICIO_PERIODO' | 'INGRESO' | 'CAMBIO' | 'INICIO_EVENTO' | 'FIN_EVENTO' | 'CONFIGURACION';
   label: string;
   itemCode?: string;
   recordId?: string;
@@ -115,6 +116,8 @@ const covers = (r: { validFrom: Day; validTo: Day | null }, day: Day) => r.valid
 export function buildSegments(input: {
   contractId: string; from: Day; to: Day; periodStart: Day; rule: DayRule;
   base: Record<string, DataReading>; timelines: Record<string, DataReading[]>; events: Array<DataReading & { itemCode: string }>;
+  /** C3.0: cortes por configuración (inicio de vigencia de una versión de grupo objetivo). */
+  configCuts?: Array<{ day: Day; label: string }>;
 }): PayrollSegment[] {
   const { from, to } = input;
   const cuts = new Set<Day>([from]);
@@ -124,6 +127,7 @@ export function buildSegments(input: {
     addCut(r.validFrom);
     if (r.validTo) addCut(addDays(r.validTo, 1));
   }
+  for (const c of input.configCuts ?? []) addCut(c.day);
   const starts = [...cuts].sort();
   const segments: PayrollSegment[] = [];
   starts.forEach((s, i) => {
@@ -151,6 +155,7 @@ export function buildSegments(input: {
         if (ev.validFrom === s) reasons.push({ kind: 'INICIO_EVENTO', itemCode: ev.itemCode, label: `${label}: inicio ${s}`, recordId: ev.recordId, effects: ['TIEMPO'] });
         if (ev.validTo && addDays(ev.validTo, 1) === s) reasons.push({ kind: 'FIN_EVENTO', itemCode: ev.itemCode, label: `${label}: término ${ev.validTo}`, recordId: ev.recordId, effects: ['TIEMPO'] });
       }
+      for (const c of input.configCuts ?? []) if (c.day === s) reasons.push({ kind: 'CONFIGURACION', label: c.label, effects: ['ELEGIBILIDAD'] });
       // Corte sin efecto (un tramo nuevo con el mismo valor): se funde con el anterior.
       if (!reasons.length) {
         prev.to = e;
@@ -283,13 +288,43 @@ async function optionalRead<T>(read: () => Promise<T[]>, onMissing: (msg: string
 }
 
 /** CORE-SPLITTER: construye los segmentos de cada contrato desde las Clases de Datos (dataAsOf). */
-export function splitterAlgorithm(deps: { reader: DataClassReader }, regime = 'CODIGO_TRABAJO'): PayrollAlgorithm {
+/**
+ * C3.0: fechas del período en que cambia la versión vigente de un grupo objetivo usado por una
+ * fórmula vigente (inicio de una versión o día siguiente a su término). Cada segmento queda
+ * cubierto por una sola versión de cada grupo.
+ */
+export async function targetGroupCuts(prisma: PrismaService, start: Day, end: Day): Promise<Array<{ day: Day; label: string }>> {
+  const s = new Date(`${start}T00:00:00.000Z`), e = new Date(`${end}T00:00:00.000Z`);
+  const used = await prisma.payrollFormula.findMany({
+    where: { targetGroupId: { not: null }, status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: e }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: s } }] }], concept: { isActive: true } },
+    select: { targetGroupId: true },
+  });
+  const ids = [...new Set(used.map((u) => u.targetGroupId).filter((x): x is string => !!x))];
+  if (!ids.length) return [];
+  const versions = await prisma.payrollTargetGroupVersion.findMany({
+    where: { groupId: { in: ids }, status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: e }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: s } }] },
+    select: { version: true, effectiveFrom: true, effectiveTo: true, group: { select: { code: true } } },
+  });
+  const out: Array<{ day: Day; label: string }> = [];
+  for (const v of versions) {
+    const from = v.effectiveFrom.toISOString().slice(0, 10) as Day;
+    if (from > start && from <= end) out.push({ day: from, label: `Grupo objetivo ${v.group.code}: versión ${v.version} vigente desde ${from}` });
+    if (v.effectiveTo) {
+      const next = addDays(v.effectiveTo.toISOString().slice(0, 10) as Day, 1);
+      if (next > start && next <= end) out.push({ day: next, label: `Grupo objetivo ${v.group.code}: versión ${v.version} vigente hasta ${addDays(next, -1)}` });
+    }
+  }
+  return out;
+}
+
+export function splitterAlgorithm(deps: { reader: DataClassReader; prisma?: PrismaService }, regime = 'CODIGO_TRABAJO'): PayrollAlgorithm {
   const rule = DAY_RULES[regime];
   return {
     code: SPLITTER_ALGORITHM, version: 1, regimes: [regime], dependsOn: ['CORE-ANTECEDENTES'], kind: 'CORE', concepts: [], parameterCodes: [],
     description: `Segmentación temporal del período por cambios de antecedentes contractuales y licencias (${rule.description})`,
     async run({ ctx, state }) {
       const segments: PayrollSegment[] = [];
+      const configCuts = deps.prisma ? await targetGroupCuts(deps.prisma, ctx.period.start as Day, ctx.period.end as Day) : [];
       const contracts: CalcContract[] = [...ctx.contracts].sort((a, b) => (a.from === b.from ? (a.contractId < b.contractId ? -1 : 1) : a.from < b.from ? -1 : 1));
       for (const c of contracts) {
         const timelines: Record<string, DataReading[]> = {};
@@ -301,7 +336,7 @@ export function splitterAlgorithm(deps: { reader: DataClassReader }, regime = 'C
           const rows = await optionalRead(() => deps.reader.instances(e.itemCode, { contractId: c.contractId }, c.from, c.to, ctx.asOf), (m) => state.notes.push(`Splitter: ${e.itemCode} no disponible (${m}); no genera cortes`));
           events.push(...rows.map((r) => ({ ...r, itemCode: e.itemCode })));
         }
-        segments.push(...buildSegments({ contractId: c.contractId, from: c.from, to: c.to, periodStart: ctx.period.start, rule, base: c.values, timelines, events }));
+        segments.push(...buildSegments({ contractId: c.contractId, from: c.from, to: c.to, periodStart: ctx.period.start, rule, base: c.values, timelines, events, configCuts }));
       }
       state.segments = segments;
       // Imputaciones HAB/DES (por ocurrencia): al segmento de su fecha, dentro del contrato.

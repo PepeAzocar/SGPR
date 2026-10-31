@@ -166,12 +166,12 @@ export const PROCEDURE_MANIFESTS: Record<string, ProcedureManifest> = {
     functional: 'Impuesto Único de Segunda Categoría sobre la remuneración tributable.', normativeBasis: ['Ley sobre Impuesto a la Renta: Impuesto Único de Segunda Categoría (arts. 42 N° 1 y 43)'],
   },
   'CT-10': {
-    code: 'CT-10', version: 1, granularity: 'COLABORADOR',
+    code: 'CT-10', version: 2, granularity: 'COLABORADOR',
     inputs: [v('IMPONIBLE_TOPADO', 'Base topada (CT-03)')],
-    operations: ['Cada aporte = IMPONIBLE_TOPADO × tasa / 100 (SIS, Ley 21.735 CCI, CEV, CRP; Ley 16.744 básica, extraordinaria, adicional del empleador; SANNA)'],
-    conditions: ['Cotización adicional diferenciada por empleador'], exceptions: ['Componentes de la Ley 21.735 que no suman el total de control: bloquea', 'Parámetro faltante: bloquea'],
+    operations: ['Cada aporte = IMPONIBLE_TOPADO × tasa / 100 (SIS, Ley 21.735 CCI, CEV, CRP; Ley 16.744 básica, extraordinaria hasta 2019, adicional del empleador; SANNA)'],
+    conditions: ['Cotización adicional diferenciada por empleador', 'v2: cotización extraordinaria solo en períodos hasta el 31-12-2019 (Ley 19.578 art. 6° transitorio); desde 2020 el 0,03 % es SANNA'], exceptions: ['Componentes de la Ley 21.735 que no suman el total de control: bloquea', 'Parámetro faltante: bloquea'],
     outputs: { concepts: ['SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL'], values: [] },
-    functional: 'Cotizaciones de cargo del empleador (no afectan el líquido).', normativeBasis: ['DL 3.500 (SIS)', 'Ley 21.735 (aporte del empleador)', 'Ley 16.744 (seguro de accidentes del trabajo)', 'Ley 21.063 (SANNA)'],
+    functional: 'Cotizaciones de cargo del empleador (no afectan el líquido).', normativeBasis: ['DL 3.500 (SIS)', 'Ley 21.735 (aporte del empleador)', 'Ley 16.744 (seguro de accidentes del trabajo)', 'Ley 19.578 art. 6° transitorio (cotización extraordinaria hasta 31-12-2019)', 'Ley 21.010 y Ley 21.063 (SANNA)'],
   },
   'CT-09': {
     code: 'CT-09', version: 1, granularity: 'LIQUIDACION',

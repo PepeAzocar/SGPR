@@ -24,10 +24,10 @@ let seq = 0;
 const reading = (kind: string, value: unknown, validFrom = '2026-01-01', validTo: string | null = null, recordId = `r${++seq}`): DataReading =>
   ({ itemCode: '', value: { kind, value } as never, validFrom, validTo, recordId, recordedAt: new Date(0), origin: 'CONTRACT', sourceTable: null, sourceId: null, sourceEventId: null });
 
-interface F { code: string; expr: string; type?: 'EARNING' | 'DEDUCTION'; imponible?: boolean; segmentation?: string | null; stage?: 'PRE' | 'POST'; group?: string; status?: string; from?: string; to?: string | null; version?: number }
+interface F { deps?: string[]; code: string; expr: string; type?: 'EARNING' | 'DEDUCTION'; imponible?: boolean; segmentation?: string | null; stage?: 'PRE' | 'POST'; group?: string; status?: string; from?: string; to?: string | null; version?: number }
 interface Case {
   salary: Array<[number, string, string | null]>; costCenter?: Array<[string, string, string | null]>;
-  formulas?: F[]; groups?: Record<string, { include: CriterionNode; exclude?: CriterionNode | null; active?: boolean }>;
+  formulas?: F[]; groups?: Record<string, { include: CriterionNode; exclude?: CriterionNode | null; active?: boolean; versions?: Array<{ from: string; to: string | null; include: CriterionNode }> }>;
   accumulators?: Array<{ code: string; kind?: string; source?: string | null; members: Array<[string, string, boolean?]> }>;
   inputs?: Array<{ concept: string; type: 'EARNING' | 'DEDUCTION'; amount?: number | null; quantity?: number; unit?: number; date: string }>;
 }
@@ -44,7 +44,7 @@ async function run(c: Case): Promise<Extract<Outcome, { kind: 'CALCULATED' }>> {
   };
   const concept = (code: string, type: string, imponible: boolean) => ({ id: `c-${code}`, code, name: code, type, isSystem: false, isActive: true, calculationMode: 'FORMULA', pensionTaxable: imponible, healthTaxable: imponible, afcTaxable: imponible, incomeTaxable: imponible, isEmployerContribution: false, dataClassCode: null, fundingSource: null });
   const formulas = (c.formulas ?? []).map((f, i) => ({
-    id: `f${i}`, conceptId: `c-${f.code}`, version: f.version ?? 1, formulaExpression: f.expr, condition: null, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [],
+    id: `f${i}`, conceptId: `c-${f.code}`, version: f.version ?? 1, formulaExpression: f.expr, condition: null, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: f.deps ?? [],
     proportional: f.segmentation === 'PROPORCIONAL_SEGMENTO' || f.segmentation === 'CONDICIONAL_VIGENCIA', segmentation: f.segmentation ?? null, stage: f.stage ?? 'PRE', targetGroupId: f.group ?? null,
     status: f.status ?? 'ACTIVE', priority: 500, laborRegimeId: null, legalEntityId: null, effectiveFrom: new Date(`${f.from ?? '2026-01-01'}T00:00:00Z`), effectiveTo: f.to ? new Date(`${f.to}T00:00:00Z`) : null,
     concept: concept(f.code, f.type ?? 'EARNING', f.imponible ?? (f.type ?? 'EARNING') === 'EARNING'),
@@ -56,16 +56,20 @@ async function run(c: Case): Promise<Extract<Outcome, { kind: 'CALCULATED' }>> {
     healthInstitution: { findUnique: async () => ({ type: 'FONASA' }) },
     legalParameter: { findFirst: async () => ({ numericValue: D('3.5') }) },
     calculationProcedureVersion: { findFirst: async () => null, findUnique: async () => null },
-    payrollConcept: { findUnique: async () => null },
+    payrollConcept: { findUnique: async () => null, findMany: async ({ where }: { where: { code: { in: string[] } } }) => formulas.map((f) => f.concept).filter((x) => where.code.in.includes(x.code)) },
     payrollFormula: {
-      findMany: async ({ where }: { where: { OR?: Array<{ stage?: string; effectiveFrom?: { lte: Date }; status?: { in: string[] } }>; segmentation?: string } }) => {
+      findMany: async ({ where }: { where: { OR?: Array<{ stage?: string; effectiveFrom?: { lte: Date }; status?: { in: string[] } }>; segmentation?: string; targetGroupId?: unknown } }) => {
+        if (where.targetGroupId) return formulas.filter((f) => f.targetGroupId).map((f) => ({ targetGroupId: f.targetGroupId }));
+        if ((where as { stage?: string }).stage === 'POST' && !where.OR && !where.segmentation) return formulas.filter((f) => f.stage === 'POST').map((f) => ({ concept: { code: f.concept.code } }));
         if (!where.OR) return formulas.filter((f) => f.segmentation === where.segmentation).map((f) => ({ conceptId: f.conceptId, segmentation: f.segmentation }));
         const w = where.OR[0], end = w.effectiveFrom!.lte;
         return formulas.filter((f) => f.stage === w.stage && w.status!.in.includes(f.status) && f.effectiveFrom <= end && (!f.effectiveTo || f.effectiveTo >= end));
       },
     },
     payrollTargetGroupVersion: {
-      findMany: async ({ where }: { where: { groupId: { in: string[] } } }) => where.groupId.in.filter((g) => c.groups?.[g]).map((g) => ({ id: `gv-${g}`, groupId: g, version: 1, include: c.groups![g].include, exclude: c.groups![g].exclude ?? null, group: { code: g, isActive: c.groups![g].active !== false } })),
+      findMany: async ({ where }: { where: { groupId: { in: string[] } } }) => where.groupId.in.filter((g) => c.groups?.[g]).flatMap((g) => (c.groups![g].versions ?? [{ from: '2000-01-01', to: null, include: c.groups![g].include }])
+        .map((v, i) => ({ id: `gv-${g}-${i + 1}`, groupId: g, version: i + 1, effectiveFrom: new Date(`${v.from}T00:00:00Z`), effectiveTo: v.to ? new Date(`${v.to}T00:00:00Z`) : null, include: v.include, exclude: c.groups![g].exclude ?? null, group: { code: g, isActive: c.groups![g].active !== false } }))
+        .reverse()),
     },
     payrollDataItem: { findMany: async () => [{ code: 'CTR.SUELDO_BASE', valueType: 'DECIMAL', multiInstance: false, scope: 'CONTRACT' }, { code: 'CTR.CENTRO_COSTO', valueType: 'REFERENCE', multiInstance: false, scope: 'CONTRACT' }] },
     payrollAccumulator: { findMany: async () => accRows },
@@ -144,6 +148,94 @@ describe('Motor parametrizable (octubre 2026)', () => {
     // Haberes imponibles: 1.100.000 + 60.000 + 50.000 + 60.000 + 30.000 = 1.300.000 (cada línea una vez).
     expect(acc(o, 'HABERES_IMPONIBLES')).toBe(1300000);
     expect(o.totals.totalPensionable.toNumber()).toBe(1300000);
+  });
+
+  it('grupo objetivo con cambio de versión a mitad del período: el Splitter corta y cada segmento usa su versión', async () => {
+    const versions = [{ from: '2000-01-01', to: '2026-10-15', include: leaf('CTR.SUELDO_BASE', '>=', 1000000) }, { from: '2026-10-16', to: null, include: leaf('CTR.SUELDO_BASE', '>=', 2000000) }];
+    const o = await run({ salary: [[1200000, '2026-01-01', null]], groups: { G_TRAMO: { include: versions[1].include, versions } }, formulas: [
+      { code: 'ASIG_PROP', expr: '30000', segmentation: 'PROPORCIONAL_SEGMENTO', group: 'G_TRAMO' },
+      { code: 'ASIG_UNA', expr: '30000', segmentation: 'UNA_VEZ', group: 'G_TRAMO' },
+      { code: 'ASIG_CIERRE', expr: '30000', segmentation: 'NO_AFECTADO', group: 'G_TRAMO' },
+    ] });
+    const segs = (o.trace as unknown as { segments: Array<{ from: string; reasons: Array<{ kind: string }> }> }).segments;
+    expect(segs.map((s) => s.from)).toEqual(['2026-10-01', '2026-10-16']);
+    expect(segs[1].reasons.some((r) => r.kind === 'CONFIGURACION')).toBe(true);
+    expect(sum(o, 'ASIG_PROP')).toBe(15000); // solo v1 (1-15): 30.000 × 15 / 30
+    expect(sum(o, 'ASIG_UNA')).toBe(30000); // elegible en un segmento: una vez, completo
+    expect(sum(o, 'ASIG_CIERRE')).toBe(0); // al cierre rige v2 (sueldo < 2.000.000)
+    expect(sum(o, 'SUELDO_BASE')).toBe(1200000); // el corte por configuración no altera el sueldo
+    const ev = evals(o).find((e) => e.conceptCode === 'ASIG_PROP') as unknown as { checks: Array<{ detail: string }> };
+    expect(ev.checks.some((k) => k.detail.includes('Aplica en 1 de 2 segmentos'))).toBe(true);
+    const p = o.lines.find((l) => l.conceptCode === 'ASIG_PROP')!.parameters as Array<{ code: string; version: number }>;
+    expect(p.filter((x) => x.code === 'GRUPO:G_TRAMO').map((x) => x.version).sort()).toEqual([1, 2]);
+  });
+
+  it('CT-10 v2: la cotización extraordinaria (Ley 19.578, hasta 2019) no se exige en 2026 ni duplica el 0,03 % de SANNA', async () => {
+    const saved = OFFICIAL.MUTUAL_COTIZACION_EXTRAORDINARIA_PCT;
+    delete OFFICIAL.MUTUAL_COTIZACION_EXTRAORDINARIA_PCT;
+    try {
+      const o = await run(BASE);
+      expect((o.blocks ?? []).some((b) => b.includes('MUTUAL_COTIZACION_EXTRAORDINARIA_PCT'))).toBe(false);
+      expect(o.lines.some((l) => l.conceptCode === 'MUTUAL_EXTRAORDINARIA')).toBe(false);
+      expect((o.trace as unknown as { notes: string[] }).notes.some((n) => n.includes('no exigible en el período (Ley 19.578'))).toBe(true);
+    } finally { OFFICIAL.MUTUAL_COTIZACION_EXTRAORDINARIA_PCT = saved; }
+  });
+
+  it('PRE/POST: un concepto que aún no se calcula no se lee como 0 (misma etapa sin dependencia, POST desde PRE, legal posterior)', async () => {
+    const o = await run({ ...BASE, formulas: [
+      { code: 'BASE_A', expr: '10000' },
+      { code: 'LEE_A', expr: 'CONCEPTO_BASE_A * 2' },
+      { code: 'LEE_AFP', expr: 'CONCEPTO_AFP + 1' },
+      { code: 'DESC_POST', expr: '5000', type: 'DEDUCTION', stage: 'POST' },
+      { code: 'LEE_POST', expr: 'CONCEPTO_DESC_POST + 1' },
+      { code: 'POST_LEE_PRE', expr: 'CONCEPTO_BASE_A * 0.1', type: 'DEDUCTION', stage: 'POST' },
+    ] });
+    const e = (c: string) => evals(o).find((x) => x.conceptCode === c)!;
+    expect(sum(o, 'BASE_A')).toBe(10000);
+    expect(e('LEE_A').outcome).toBe('BLOQUEADO');
+    expect(e('LEE_A').reason).toContain('misma etapa');
+    expect(e('LEE_AFP').reason).toContain('después de la etapa PRE');
+    expect(e('LEE_POST').outcome).toBe('BLOQUEADO');
+    expect(sum(o, 'POST_LEE_PRE')).toBe(1000); // POST lee un concepto PRE ya calculado
+    expect((o.blocks ?? []).some((b) => b.includes('LEE_A'))).toBe(true);
+  });
+
+  it('cero legítimo vs. dependencia no disponible: el no elegible vale 0; el bloqueado nunca se lee como 0', async () => {
+    const o = await run({ ...BASE, groups: { ...CT_ELIGIBLE, G_ALTO: { include: leaf('CTR.SUELDO_BASE', '>=', 9000000) } }, formulas: [
+      { code: 'NO_ELEG', expr: '50000', group: 'G_ALTO' },               // NO ELEGIBLE: 0 legítimo
+      { code: 'BLOQ', expr: 'VARIABLE_INEXISTENTE * 2' },                // BLOQUEADO
+      { code: 'PRE_DEP0', expr: 'NO_ELEG + 5', deps: ['NO_ELEG'] },      // PRE: dependencia no elegible = 0
+      { code: 'POST_DEP0', expr: 'NO_ELEG + 100', deps: ['NO_ELEG'], type: 'DEDUCTION', stage: 'POST' },
+      { code: 'POST_C0', expr: 'CONCEPTO_NO_ELEG + 7', type: 'DEDUCTION', stage: 'POST' },
+      { code: 'POST_DEPB', expr: 'BLOQ + 1', deps: ['BLOQ'], type: 'DEDUCTION', stage: 'POST' },
+      { code: 'POST_CB', expr: 'CONCEPTO_BLOQ + 1', type: 'DEDUCTION', stage: 'POST' },
+      { code: 'POST_ACUM', expr: 'ACUM_HABERES_IMPONIBLES * 0.01', type: 'DEDUCTION', stage: 'POST' },
+    ] });
+    const e = (c: string) => evals(o).find((x) => x.conceptCode === c)!;
+    expect(e('NO_ELEG').outcome).toBe('NO ELEGIBLE');
+    expect(e('BLOQ').outcome).toBe('BLOQUEADO');
+    expect(sum(o, 'PRE_DEP0')).toBe(5);
+    expect(sum(o, 'POST_DEP0')).toBe(100);
+    expect(sum(o, 'POST_C0')).toBe(7);
+    expect(e('POST_DEPB').outcome).toBe('NO VERIFICABLE');
+    expect(e('POST_CB').outcome).toBe('BLOQUEADO');
+    expect(e('POST_CB').reason).toContain('no pudo calcularse');
+    expect(e('POST_ACUM').outcome).toBe('BLOQUEADO');
+    expect(e('POST_ACUM').reason).toContain('incluye BLOQ');
+    expect(o.lines.some((l) => ['POST_DEPB', 'POST_CB', 'POST_ACUM'].includes(l.conceptCode))).toBe(false);
+  });
+
+  it('acumuladores: orden por dependencias (un compuesto se resuelve después de sus miembros) y ciclo sin valor en POST', async () => {
+    const o = await run({ ...BASE, accumulators: [
+      { code: 'HABERES_IMPONIBLES', members: [['MARCA', 'IMPONIBLE']] },
+      { code: 'DOBLE', members: [['ACUMULADOR', 'HABERES_IMPONIBLES'], ['ACUMULADOR', 'HABERES_IMPONIBLES_2']] },
+      { code: 'HABERES_IMPONIBLES_2', members: [['MARCA', 'IMPONIBLE']] },
+      { code: 'CICLO_A', members: [['ACUMULADOR', 'CICLO_B']] }, { code: 'CICLO_B', members: [['ACUMULADOR', 'CICLO_A']] },
+    ], formulas: [...BASE.formulas!, { code: 'LEE_DOBLE', expr: 'ACUM_DOBLE * 0.001', type: 'DEDUCTION', stage: 'POST' }, { code: 'LEE_CICLO', expr: 'ACUM_CICLO_A + 1', type: 'DEDUCTION', stage: 'POST' }] });
+    expect(acc(o, 'DOBLE')).toBe(2 * 1320000);
+    expect(sum(o, 'LEE_DOBLE')).toBe(2640);
+    expect(acc(o, 'CICLO_A')).toBe(null);
+    expect(evals(o).find((x) => x.conceptCode === 'LEE_CICLO')!.outcome).toBe('BLOQUEADO');
   });
 
   it('etapa POST: descuento sobre un acumulador; un total de CT-09 no está disponible y bloquea', async () => {

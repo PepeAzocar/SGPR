@@ -26,6 +26,9 @@ import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, inc
 import { rangeParts, runsOf, splitterAlgorithm } from './splitter.js';
 import { LEGAL_DEDUCTIONS } from './accumulators.js';
 
+/** Último día de la cotización extraordinaria de la Ley 16.744 (Ley 19.578, art. 6° transitorio). */
+export const EXTRAORDINARY_CONTRIBUTION_UNTIL = '2019-12-31';
+
 /** Error de datos de un colaborador (no técnico): queda como INCONSISTENTE en la ejecución. */
 export class CalculationDataError extends Error {
   constructor(readonly code: string, message: string) {
@@ -550,8 +553,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   };
 
   const ct10: PayrollAlgorithm = {
-    code: 'CT-10', version: 1, regimes: CT, dependsOn: ['CT-03'],
-    description: 'Cotizaciones de cargo del empleador: SIS, Ley 21.735 (CCI, CEV, rentabilidad protegida), Ley 16.744 (básica, extraordinaria, adicional) y SANNA',
+    code: 'CT-10', version: 2, regimes: CT, dependsOn: ['CT-03'],
+    description: 'Cotizaciones de cargo del empleador: SIS, Ley 21.735 (CCI, CEV, rentabilidad protegida), Ley 16.744 (básica, extraordinaria hasta 2019, adicional) y SANNA',
     async run({ ctx, state, params }) {
       const base = state.values.get('IMPONIBLE_TOPADO')!;
       const end = ctx.period.end;
@@ -574,9 +577,14 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       for (const [code, rate] of [['SIS_EMPLEADOR', sis], ['APORTE_21735_CCI', cci], ['APORTE_21735_CEV', cev], ['APORTE_21735_CRP', crp]] as const) {
         if (rate) state.lines.push(employer(code, pct(base, rate), null, { base, rate, formula: 'imponible topado × tasa (cargo del empleador)' }));
       }
+      // Cotización extraordinaria: Ley 19.578 art. 6° transitorio, vigente hasta el 31-12-2019 (SUSESO,
+      // Compendio Seguridad Laboral). Desde 2020 el 0,03 % se destina íntegro al Fondo SANNA (Ley 21.010 y
+      // Ley 21.063): no se exige ni se calcula después de esa fecha, para no duplicar la tasa con SANNA.
+      const extraordinaryApplies = end <= EXTRAORDINARY_CONTRIBUTION_UNTIL;
+      if (!extraordinaryApplies) state.notes.push(`Ley 16.744 cotización extraordinaria: no exigible en el período (Ley 19.578 art. 6° transitorio, vigente hasta ${EXTRAORDINARY_CONTRIBUTION_UNTIL}; desde 2020 el 0,03 % corresponde al seguro SANNA)`);
       const [basic, extra, sanna, additional] = await Promise.all([
         params.required('MUTUAL_COTIZACION_BASICA_PCT', end, 'Ley 16.744 cotización básica'),
-        params.required('MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', end, 'Ley 16.744 cotización extraordinaria'),
+        extraordinaryApplies ? params.required('MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', end, 'Ley 16.744 cotización extraordinaria') : Promise.resolve(null),
         params.required('MUTUAL_SANNA_PCT', end, 'Seguro SANNA (Ley 21.063)'),
         params.required('MUTUAL_COTIZACION_ADICIONAL_PCT', end, 'Ley 16.744 cotización adicional diferenciada del empleador', ctx.process.legalEntityId),
       ]);
@@ -611,7 +619,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     },
   };
 
-  const route = [antecedentes, splitterAlgorithm({ reader: deps.reader }), ct01, ct01l, ct02, ct03, ct04, ct05, ct06, ct07, ct07s, ct08, ct10, ct09];
+  const route = [antecedentes, splitterAlgorithm({ reader: deps.reader, prisma: deps.prisma }), ct01, ct01l, ct02, ct03, ct04, ct05, ct06, ct07, ct07s, ct08, ct10, ct09];
   for (const a of route) Object.assign(a, CT_CATALOG[a.code] ?? {});
   return route;
 }
