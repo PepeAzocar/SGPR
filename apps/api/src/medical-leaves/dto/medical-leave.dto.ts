@@ -10,7 +10,9 @@ export const REMUNERATION_TYPES = ['SUBSIDIO', 'EMPLEADOR', 'OTRO'];
 export const PAYER_STATUSES = ['DETERMINADA', 'REQUIERE_RESOLUCION', 'RESUELTA'];
 export const DOCUMENT_TYPES = ['LICENCIA', 'RESOLUCION', 'COMPROBANTE_TRAMITACION', 'LIQUIDACION', 'COMPROBANTE_PAGO', 'OTRO'];
 export const ADMIN_STATUSES = ['REGISTRADA', 'RECIBIDA', 'EN_REVISION', 'TRAMITADA', 'PENDIENTE_RESOLUCION', 'AUTORIZADA', 'REDUCIDA', 'RECHAZADA', 'EN_APELACION', 'ANULADA'];
-export const FINANCIAL_STATUSES = ['SIN_DERECHO', 'PENDIENTE_VALORIZACION', 'PROYECTADA', 'PENDIENTE_COBRO', 'PARCIALMENTE_RECUPERADA', 'TOTALMENTE_RECUPERADA', 'PAGADA_TRABAJADOR', 'OBSERVADA', 'INCOBRABLE'];
+export const FINANCIAL_STATUSES = ['SIN_DERECHO', 'PENDIENTE_VALORIZACION', 'PROYECTADA', 'PENDIENTE_COBRO', 'PARCIALMENTE_RECUPERADA', 'TOTALMENTE_RECUPERADA', 'PAGADA_TRABAJADOR', 'OBSERVADA', 'INCOBRABLE', 'DIFERENCIA_EN_REVISION', 'DEVOLUCION_PENDIENTE', 'CERRADA'];
+/** LM-8: componentes del importe que se concilian por separado. */
+export const AMOUNT_COMPONENTS = ['PRINCIPAL', 'COTIZACIONES', 'REAJUSTES', 'INTERESES', 'OTRO'];
 
 /**
  * Institución de salud, entidad tramitadora, entidad pagadora y responsable de remuneraciones
@@ -95,6 +97,10 @@ export class EconomicEntryDto {
   /** Liquidación definitiva de Nómina que respalda el aporte efectivo. */
   @IsOptional() @IsString() payrollResultId?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  /** LM-8: componente del importe (por defecto PRINCIPAL). */
+  @IsOptional() @IsIn(AMOUNT_COMPONENTS) component?: string;
+  /** LM-8: tipo de aporte del catálogo (COSTO_EMPLEADOR). */
+  @IsOptional() @IsString() @MaxLength(20) contributionTypeCode?: string;
 }
 
 export class EconomicReportQuery {
@@ -170,11 +176,23 @@ export class CreateReimbursementDto {
   /** N.° de transferencia, depósito o comprobante de la entidad. */
   @IsString() @MinLength(1) @MaxLength(120) reference: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  // LM-8: datos bancarios y de contabilización.
+  @IsOptional() @IsDate({ message: 'Fecha de contabilización inválida' }) @date() accountingDate?: Date;
+  @IsOptional() @IsString() @MaxLength(120) bankName?: string;
+  @IsOptional() @IsString() @MaxLength(40) bankAccount?: string;
+  @IsOptional() @IsString() @MaxLength(60) operationNumber?: string;
+  @IsOptional() @IsIn(['TRANSFERENCIA', 'DEPOSITO', 'CHEQUE', 'VALE_VISTA', 'OTRO']) paymentMethod?: string;
+  @IsOptional() @IsString() @MaxLength(120) supportReference?: string;
 }
 
 export class ReimbursementAllocationDto {
   @IsString() leaveId: string;
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Monto asignado inválido' }) amount: number;
+  /** LM-8: componente del importe (por defecto PRINCIPAL). */
+  @IsOptional() @IsIn(AMOUNT_COMPONENTS) component?: string;
+  /** LM-8: monto informado por la entidad para esta licencia (si difiere, se registra la diferencia). */
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) informedAmount?: number;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }
 
 export class AllocateReimbursementDto {
@@ -213,4 +231,80 @@ export class CubeQuery {
   @IsOptional() @IsIn(['projected', 'projectedRecoverable', 'recognized', 'recovered', 'pending', 'rejected', 'difference', 'contributions', 'gap', 'gapCap', 'gapCovered', 'contributionsPending', 'days', 'licences', 'label']) sort?: 'projected' | 'projectedRecoverable' | 'recognized' | 'recovered' | 'pending' | 'rejected' | 'difference' | 'contributions' | 'gap' | 'gapCap' | 'gapCovered' | 'contributionsPending' | 'days' | 'licences' | 'label';
   @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   @IsOptional() @IsIn(['json', 'xlsx', 'csv']) format?: string;
+}
+
+// ── LM-8: Control Económico y Reembolsos ───────────────────────────────
+export const DIFFERENCE_KINDS = ['MAYOR_PAGO', 'MENOR_PAGO', 'SIN_IDENTIFICAR', 'DEVOLUCION', 'REDONDEO', 'OTRO'];
+export class DifferenceDto {
+  @IsIn(DIFFERENCE_KINDS, { message: `Tipo de diferencia: ${DIFFERENCE_KINDS.join(', ')}` }) kind: string;
+  @IsOptional() @IsString() leaveId?: string;
+  @IsOptional() @IsIn(AMOUNT_COMPONENTS) component?: string;
+  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01, { message: 'El monto de la diferencia debe ser positivo' }) amount: number;
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) informedAmount?: number;
+  @IsString() @MinLength(5, { message: 'Justifique la diferencia' }) @MaxLength(500) reason: string;
+}
+export class ResolveDifferenceDto {
+  @IsIn(['JUSTIFICADA', 'RECHAZADA', 'ANULADA']) status: string;
+  @IsString() @MinLength(5, { message: 'Indique la resolución' }) @MaxLength(500) resolution: string;
+}
+export class ReasonDto {
+  @IsString() @MinLength(5, { message: 'Indique el motivo' }) @MaxLength(500) reason: string;
+}
+export class ReverseEntryDto extends ReasonDto {
+  /** Corrección autorizada sobre un período de Nómina cerrado (requiere permiso de aprobación). */
+  @IsOptional() @IsString() @MaxLength(500) approval?: string;
+}
+export class EconomicControlQuery {
+  @IsOptional() @IsString() legalEntityId?: string;
+  @IsOptional() @Matches(DAY_RE) from?: string;
+  @IsOptional() @Matches(DAY_RE) to?: string;
+  @IsOptional() @IsIn(PAYER_TYPES) payerType?: string;
+  @IsOptional() @IsString() @MaxLength(200) payerName?: string;
+  @IsOptional() @IsString() staffCategoryId?: string;
+  @IsOptional() @IsString() departmentId?: string;
+  @IsOptional() @IsString() costCenterId?: string;
+  @IsOptional() @IsString() employeeId?: string;
+  @IsOptional() @IsIn(FINANCIAL_STATUSES) financialStatus?: string;
+  @IsOptional() @Matches(DAY_RE) asOf?: string;
+  @IsOptional() @IsIn(['leave', 'payer', 'period', 'costCenter', 'staffCategory', 'area', 'legalEntity', 'employee']) groupBy?: string;
+  @IsOptional() @IsIn(['json', 'xlsx', 'csv']) format?: string;
+}
+export class ContributionTypeVersionDto {
+  @IsString() @MinLength(3) @MaxLength(500) description: string;
+  @IsIn(['LEGAL', 'CONTRACTUAL', 'CONVENIO', 'ADMINISTRATIVO']) basisType: string;
+  @IsString() @MinLength(3) @MaxLength(500) basisReference: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) staffCategoryIds?: string[];
+  @IsOptional() @IsString() @MaxLength(1000) conditions?: string;
+  @IsOptional() @IsString() @MaxLength(1000) formula?: string;
+  @IsIn(['CARENCIA', 'DIFERENCIA_TOPE', 'OTRO']) economicCategory: string;
+  @IsOptional() @IsIn(['TOPE', 'BRECHA']) dimension?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) payrollConceptCodes?: string[];
+  @IsBoolean() recoverable: boolean;
+  @IsString() @MinLength(3) @MaxLength(500) recoverableBasis: string;
+  @IsOptional() @IsString() @MaxLength(500) payrollTreatment?: string;
+  @IsDate({ message: 'Vigencia desde inválida' }) @date() effectiveFrom: Date;
+  @IsOptional() @IsDate() @date() effectiveTo?: Date;
+  @IsOptional() @IsBoolean() validated?: boolean;
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
+  /** Proceso formal autorizado para afectar períodos de Nómina cerrados. */
+  @IsOptional() @IsString() @MaxLength(500) retroactiveAuthorization?: string;
+}
+export class CreateContributionTypeDto extends ContributionTypeVersionDto {
+  @Matches(/^[A-Z0-9-]{3,20}$/, { message: 'Código: 3 a 20 caracteres (mayúsculas, números o guion)' }) code: string;
+  @IsString() @MinLength(3) @MaxLength(200) name: string;
+}
+export class DeactivateContributionTypeDto extends ReasonDto {
+  @IsDate() @date() effectiveTo: Date;
+  @IsOptional() @IsString() @MaxLength(500) retroactiveAuthorization?: string;
+}
+export class RecoveryTermDto {
+  @IsOptional() @IsIn(PAYER_TYPES) payerType?: string;
+  @IsDate() @date() issuedFrom: Date;
+  @IsOptional() @IsDate() @date() issuedTo?: Date;
+  @IsIn(['RECONOCIMIENTO', 'TERMINO_LICENCIA']) dueBase: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(24) monthOffset?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(31) dueDay?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3650) daysAfter?: number;
+  @IsString() @MinLength(5) @MaxLength(500) source: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }

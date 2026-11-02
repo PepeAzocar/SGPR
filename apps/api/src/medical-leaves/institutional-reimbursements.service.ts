@@ -10,7 +10,11 @@ import { openFile, saveFile, validateFile } from './private-storage.js';
 import {
   aggregate, AGING_BUCKETS, AMOUNT_MEASURES, compare, type CubeDimension, type CubeNode, type DateBasis, type Fact, flatten, reconciles, toCents,
 } from './reimbursement-cube.js';
-import type { AllocateReimbursementDto, CreateReimbursementDto, CubeQuery, ListReimbursementsQuery } from './dto/medical-leave.dto.js';
+import type { AllocateReimbursementDto, CreateReimbursementDto, CubeQuery, DifferenceDto, ListReimbursementsQuery, ResolveDifferenceDto } from './dto/medical-leave.dto.js';
+import { cents } from './economic-rules.js';
+
+/** LM-8: diferencias que explican dinero recibido y no asignado (MENOR_PAGO solo informa). */
+const UNASSIGNED_KINDS = ['MAYOR_PAGO', 'SIN_IDENTIFICAR', 'DEVOLUCION', 'REDONDEO', 'OTRO'];
 
 type Upload = { originalname: string; size: number; buffer: Buffer; mimetype: string };
 const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -43,10 +47,11 @@ export class InstitutionalReimbursementsService {
   }
 
   /** Estado derivado de las asignaciones vigentes (netas de reversos). */
-  private view(h: { amount: Prisma.Decimal; annulledAt: Date | null }, allocations: { amount: Prisma.Decimal }[]) {
+  private view(h: { amount: Prisma.Decimal; annulledAt: Date | null; closedAt?: Date | null }, allocations: { amount: Prisma.Decimal }[]) {
     const allocated = r2(allocations.reduce((a, e) => a + num(e.amount), 0)), amount = num(h.amount), unallocated = r2(amount - allocated);
     const status = h.annulledAt ? 'ANULADO' : allocated === 0 ? 'SIN_ASIGNAR' : unallocated === 0 ? 'CONCILIADO' : 'EN_CONCILIACION';
-    return { allocated, unallocated, status };
+    // LM-8: recibido = asignado + sin asignar; la conciliación se cierra solo sin diferencias injustificadas.
+    return { allocated, unallocated, status, reconciliation: h.annulledAt ? 'ANULADA' : h.closedAt ? 'CERRADA' : 'ABIERTA' };
   }
 
   async create(dto: CreateReimbursementDto, user: AuthenticatedUser) {
@@ -54,10 +59,20 @@ export class InstitutionalReimbursementsService {
     const name = dto.institutionName.trim(), reference = dto.reference.trim();
     const dup = await this.prisma.institutionalReimbursement.findFirst({ where: { legalEntityId: dto.legalEntityId, institutionName: { equals: name, mode: 'insensitive' }, reference: { equals: reference, mode: 'insensitive' } }, select: { id: true } });
     if (dup) throw new ConflictException('Ya existe un reintegro de esa institución con la misma referencia');
+    const t = (x?: string) => x?.trim() || null;
+    const bankName = t(dto.bankName), operationNumber = t(dto.operationNumber);
+    if (operationNumber && !bankName) throw new BadRequestException('Indique el banco receptor de la operación');
+    // LM-8: la referencia bancaria (banco + número de operación) es única por empresa; las anuladas no cuentan.
+    if (operationNumber && await this.prisma.institutionalReimbursement.findFirst({ where: { legalEntityId: dto.legalEntityId, annulledAt: null, bankName: { equals: bankName!, mode: 'insensitive' }, operationNumber: { equals: operationNumber, mode: 'insensitive' } }, select: { id: true } })) {
+      throw new ConflictException(`La operación bancaria ${operationNumber} del banco ${bankName} ya está registrada en esta empresa`);
+    }
+    // Igual fecha y monto no es duplicado (dos operaciones legítimas): se advierte, no se bloquea.
+    const similar = await this.prisma.institutionalReimbursement.findMany({ where: { legalEntityId: dto.legalEntityId, annulledAt: null, receiptDate: dto.receiptDate, amount: dto.amount, institutionName: { equals: name, mode: 'insensitive' } }, select: { id: true, reference: true, operationNumber: true } });
     return this.prisma.$transaction(async (tx) => {
-      const h = await tx.institutionalReimbursement.create({ data: { legalEntityId: dto.legalEntityId, institutionType: dto.institutionType, institutionName: name, receiptDate: dto.receiptDate, amount: dto.amount, reference, notes: dto.notes?.trim() || null, createdBy: user?.email ?? null } });
-      await this.event(tx, h.id, 'REGISTRO', user, { amount: dto.amount, receiptDate: dayOfDate(dto.receiptDate), institutionType: dto.institutionType, institutionName: name, reference });
-      return h;
+      const h = await tx.institutionalReimbursement.create({ data: { legalEntityId: dto.legalEntityId, institutionType: dto.institutionType, institutionName: name, receiptDate: dto.receiptDate, amount: dto.amount, reference, notes: t(dto.notes), createdBy: user?.email ?? null,
+        accountingDate: dto.accountingDate ?? null, bankName, bankAccount: t(dto.bankAccount), operationNumber, paymentMethod: dto.paymentMethod ?? null, supportReference: t(dto.supportReference) } });
+      await this.event(tx, h.id, 'REGISTRO', user, { amount: dto.amount, receiptDate: dayOfDate(dto.receiptDate), institutionType: dto.institutionType, institutionName: name, reference, bankName, operationNumber, paymentMethod: dto.paymentMethod ?? null, ...(similar.length ? { similar: similar.map((x) => x.id) } : {}) });
+      return { ...h, warnings: similar.length ? [`Hay ${similar.length} ingreso(s) de la misma entidad con igual fecha y monto (${similar.map((x) => x.operationNumber ?? x.reference).join(', ')}): verifique que no sea un duplicado`] : [] };
     });
   }
 
@@ -66,9 +81,11 @@ export class InstitutionalReimbursementsService {
     const rows = await this.prisma.institutionalReimbursement.findMany({
       where: { ...(scope ? { legalEntityId: { in: scope } } : {}), ...(q.legalEntityId ? { legalEntityId: q.legalEntityId } : {}), ...(q.institutionType ? { institutionType: q.institutionType } : {}),
         ...(q.from || q.to ? { receiptDate: { ...(q.from ? { gte: DAY(q.from) } : {}), ...(q.to ? { lte: DAY(q.to) } : {}) } } : {}) },
-      include: { allocations: { select: { amount: true } }, legalEntity: { select: { name: true } }, _count: { select: { documents: true } } }, orderBy: [{ receiptDate: 'desc' }, { createdAt: 'desc' }],
+      include: { allocations: { select: { amount: true } }, legalEntity: { select: { name: true } }, differences: { select: { kind: true, status: true, amount: true } }, _count: { select: { documents: true } } }, orderBy: [{ receiptDate: 'desc' }, { createdAt: 'desc' }],
     });
-    const out = rows.map(({ allocations, _count, ...h }) => ({ ...h, amount: num(h.amount), receiptDate: dayOfDate(h.receiptDate), documents: _count.documents, ...this.view(h, allocations) }));
+    const out = rows.map(({ allocations, differences, _count, ...h }) => ({ ...h, amount: num(h.amount), receiptDate: dayOfDate(h.receiptDate), accountingDate: h.accountingDate ? dayOfDate(h.accountingDate) : null, documents: _count.documents, ...this.view(h, allocations),
+      differencesInReview: differences.filter((d) => d.status === 'EN_REVISION').length,
+      unidentified: r2(differences.filter((d) => d.kind === 'SIN_IDENTIFICAR' && ['EN_REVISION', 'JUSTIFICADA'].includes(d.status)).reduce((a, d) => a + num(d.amount), 0)) }));
     return q.status ? out.filter((r) => r.status === q.status) : out;
   }
 
@@ -81,13 +98,15 @@ export class InstitutionalReimbursementsService {
         allocations: { orderBy: { createdAt: 'asc' }, include: { leave: { select: { id: true, leaveNumber: true, startDate: true, endDate: true, employee: { select: { rut: true, firstName: true, lastName: true } } } } } },
         documents: { orderBy: { uploadedAt: 'asc' }, select: { id: true, documentType: true, originalName: true, mimeType: true, sizeBytes: true, uploadedAt: true, uploadedBy: true } },
         events: { orderBy: { performedAt: 'asc' } },
+        differences: { orderBy: { createdAt: 'asc' }, include: { leave: { select: { leaveNumber: true } } } },
       },
     });
     const reversed = new Set(h.allocations.map((a) => a.reversesId).filter(Boolean));
     return {
-      ...h, amount: num(h.amount), receiptDate: dayOfDate(h.receiptDate), ...this.view(h, h.allocations),
+      ...h, amount: num(h.amount), receiptDate: dayOfDate(h.receiptDate), accountingDate: h.accountingDate ? dayOfDate(h.accountingDate) : null, ...this.view(h, h.allocations),
+      differences: h.differences.map(({ leave, ...d }) => ({ ...d, amount: num(d.amount), informedAmount: d.informedAmount === null ? null : num(d.informedAmount), leaveNumber: leave?.leaveNumber ?? null })),
       allocations: h.allocations.map((a) => ({ id: a.id, leaveId: a.leaveId, leaveNumber: a.leave.leaveNumber, employee: `${a.leave.employee.rut ?? ''} · ${a.leave.employee.firstName} ${a.leave.employee.lastName}`,
-        reposo: `${dayOfDate(a.leave.startDate)} a ${dayOfDate(a.leave.endDate)}`, amount: num(a.amount), reversesId: a.reversesId, reversed: reversed.has(a.id), createdAt: a.createdAt, createdBy: a.createdBy })),
+        reposo: `${dayOfDate(a.leave.startDate)} a ${dayOfDate(a.leave.endDate)}`, amount: num(a.amount), component: a.component, informedAmount: a.informedAmount === null ? null : num(a.informedAmount), notes: a.notes, reversesId: a.reversesId, reversed: reversed.has(a.id), createdAt: a.createdAt, createdBy: a.createdBy })),
     };
   }
 
@@ -124,9 +143,10 @@ export class InstitutionalReimbursementsService {
   async allocate(id: string, dto: AllocateReimbursementDto, user: AuthenticatedUser) {
     const h = await this.header(id, user);
     if (h.annulledAt) throw new BadRequestException('El reintegro está anulado');
+    if (h.closedAt) throw new ConflictException('La conciliación del reintegro está cerrada: reábrala con autorización');
     if (!dto.allocations?.length) throw new BadRequestException('Indique al menos una licencia y su monto');
-    const ids = dto.allocations.map((a) => a.leaveId);
-    if (new Set(ids).size !== ids.length) throw new BadRequestException('Una licencia figura más de una vez en la distribución');
+    const ids = dto.allocations.map((a) => `${a.leaveId}|${a.component ?? 'PRINCIPAL'}`);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('Una licencia figura más de una vez en la distribución (por componente)');
     if (!(await this.prisma.institutionalReimbursementDocument.count({ where: { reimbursementId: id } }))) throw new BadRequestException('Incorpore el comprobante del ingreso antes de asignarlo');
     const cents = dto.allocations.reduce((a, x) => a + toCents(x.amount), 0);
     return this.prisma.$transaction(async (tx) => {
@@ -136,10 +156,24 @@ export class InstitutionalReimbursementsService {
       const unallocatedCents = toCents(num(h.amount)) - toCents(num(current._sum.amount));
       if (cents > unallocatedCents) throw new ConflictException(`La distribución (${cents / 100}) excede el saldo por conciliar del reintegro (${unallocatedCents / 100})`);
       if (dto.exact && cents !== unallocatedCents) throw new ConflictException(`La distribución (${cents / 100}) no cuadra con el saldo por conciliar (${unallocatedCents / 100})`);
-      const created = [];
-      for (const a of dto.allocations) created.push(await this.economics.allocateRecovery(tx, a.leaveId, h, r2(a.amount), user));
-      await this.event(tx, id, 'ASIGNACION', user, { allocations: created.map((e) => ({ entryId: e.id, leaveId: e.leaveId, amount: num(e.amount) })), total: cents / 100, notes: dto.notes?.trim() || null });
-      return { reimbursementId: id, allocated: created.map((e) => ({ id: e.id, leaveId: e.leaveId, amount: num(e.amount) })), unallocated: (unallocatedCents - cents) / 100 };
+      // Licencias bloqueadas en orden (sin interbloqueos entre conciliaciones simultáneas).
+      await this.economics.lockLeaves(tx, dto.allocations.map((a) => a.leaveId));
+      const created = [], differences = [];
+      for (const a of [...dto.allocations].sort((x, y) => x.leaveId.localeCompare(y.leaveId))) {
+        const e = await this.economics.allocateRecovery(tx, a.leaveId, h, r2(a.amount), user, { component: a.component, informedAmount: a.informedAmount ?? null, notes: a.notes });
+        created.push(e);
+        // LM-8: monto informado distinto del asignado → diferencia identificada, en revisión (no se aplica sola).
+        if (a.informedAmount !== undefined && a.informedAmount !== null && toCents(a.informedAmount) !== toCents(a.amount)) {
+          const diff = toCents(a.informedAmount) - toCents(a.amount);
+          differences.push(await tx.institutionalReimbursementDifference.create({ data: { reimbursementId: id, leaveId: a.leaveId, kind: diff > 0 ? 'MAYOR_PAGO' : 'MENOR_PAGO', component: a.component ?? 'PRINCIPAL', amount: Math.abs(diff) / 100, informedAmount: a.informedAmount,
+            reason: `Informado por la entidad ${a.informedAmount}; asignado ${r2(a.amount)}`, createdBy: user?.email ?? null } }));
+          await this.economics.syncStatus(tx, a.leaveId, user, 'Diferencia de conciliación en revisión');
+        }
+      }
+      await this.event(tx, id, 'ASIGNACION', user, { allocations: created.map((e) => ({ entryId: e.id, leaveId: e.leaveId, amount: num(e.amount), component: e.component, informedAmount: e.informedAmount === null ? null : num(e.informedAmount) })),
+        total: cents / 100, notes: dto.notes?.trim() || null, ...(differences.length ? { differences: differences.map((d) => d.id) } : {}) });
+      return { reimbursementId: id, allocated: created.map((e) => ({ id: e.id, leaveId: e.leaveId, amount: num(e.amount), component: e.component })), unallocated: (unallocatedCents - cents) / 100,
+        differences: differences.map((d) => ({ id: d.id, kind: d.kind, amount: num(d.amount), leaveId: d.leaveId })) };
     }, { timeout: 30_000 });
   }
 
@@ -155,11 +189,86 @@ export class InstitutionalReimbursementsService {
   async annul(id: string, reason: string, user: AuthenticatedUser) {
     const h = await this.header(id, user);
     if (h.annulledAt) throw new BadRequestException('El reintegro ya está anulado');
+    if (h.closedAt) throw new ConflictException('Una conciliación cerrada no se anula: reábrala con autorización');
     const s = await this.prisma.medicalLeaveEconomicEntry.aggregate({ where: { reimbursementId: id }, _sum: { amount: true } });
     if (Math.abs(num(s._sum.amount)) > 0.005) throw new ConflictException('El reintegro tiene asignaciones vigentes: reviértalas antes de anularlo');
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.institutionalReimbursement.update({ where: { id }, data: { annulledAt: new Date(), annulReason: reason.trim() } });
       await this.event(tx, id, 'ANULACION', user, { reason: reason.trim() });
+      return r;
+    });
+  }
+
+  // ── LM-8: diferencias y cierre de la conciliación ─────────────────────
+  /** Saldo sin asignar ni explicar por diferencias vigentes (en centavos), con la cabecera bloqueada. */
+  private async unexplained(tx: Prisma.TransactionClient, h: { id: string; amount: Prisma.Decimal }, statuses: string[]) {
+    await tx.$queryRaw`SELECT id FROM "InstitutionalReimbursement" WHERE id = ${h.id} FOR UPDATE`;
+    const alloc = await tx.medicalLeaveEconomicEntry.aggregate({ where: { reimbursementId: h.id }, _sum: { amount: true } });
+    const diffs = await tx.institutionalReimbursementDifference.findMany({ where: { reimbursementId: h.id, kind: { in: UNASSIGNED_KINDS }, status: { in: statuses } }, select: { amount: true } });
+    const unallocated = toCents(num(h.amount)) - toCents(num(alloc._sum.amount));
+    return { unallocated, explained: diffs.reduce((a, d) => a + cents(d.amount), 0) };
+  }
+
+  /** Registra una diferencia identificada (en revisión): mayor/menor pago, sin identificar, devolución… */
+  async addDifference(id: string, dto: DifferenceDto, user: AuthenticatedUser) {
+    const h = await this.header(id, user);
+    if (h.annulledAt) throw new BadRequestException('El reintegro está anulado');
+    if (h.closedAt) throw new ConflictException('La conciliación del reintegro está cerrada: reábrala con autorización');
+    if (dto.leaveId) {
+      const l = await this.prisma.medicalLeave.findUnique({ where: { id: dto.leaveId }, select: { legalEntityId: true } });
+      if (!l) throw new NotFoundException('Licencia no encontrada');
+      if (l.legalEntityId !== h.legalEntityId) throw new BadRequestException('La licencia pertenece a otra empresa que el reintegro');
+    } else if (dto.kind === 'MENOR_PAGO') throw new BadRequestException('Un menor pago se identifica por licencia');
+    return this.prisma.$transaction(async (tx) => {
+      if (UNASSIGNED_KINDS.includes(dto.kind)) {
+        const u = await this.unexplained(tx, h, ['EN_REVISION', 'JUSTIFICADA']);
+        if (cents(dto.amount) > u.unallocated - u.explained) throw new ConflictException(`La diferencia (${dto.amount}) excede el saldo sin asignar ni explicar del reintegro (${(u.unallocated - u.explained) / 100})`);
+      }
+      const d = await tx.institutionalReimbursementDifference.create({ data: { reimbursementId: id, leaveId: dto.leaveId ?? null, kind: dto.kind, component: dto.component ?? 'PRINCIPAL', amount: dto.amount, informedAmount: dto.informedAmount ?? null, reason: dto.reason.trim(), createdBy: user?.email ?? null } });
+      await this.event(tx, id, 'DIFERENCIA', user, { differenceId: d.id, kind: d.kind, component: d.component, amount: dto.amount, leaveId: d.leaveId, reason: d.reason });
+      if (d.leaveId) await this.economics.syncStatus(tx, d.leaveId, user, `Diferencia ${d.kind} en revisión`);
+      return d;
+    });
+  }
+
+  /** Resolución de una diferencia (aprobación de ajustes): justificada, rechazada o anulada, con fundamento. */
+  async resolveDifference(id: string, differenceId: string, dto: ResolveDifferenceDto, user: AuthenticatedUser) {
+    const h = await this.header(id, user);
+    const d = await this.prisma.institutionalReimbursementDifference.findUnique({ where: { id: differenceId } });
+    if (!d || d.reimbursementId !== id) throw new NotFoundException('Diferencia no encontrada en este reintegro');
+    if (d.status !== 'EN_REVISION') throw new BadRequestException('La diferencia ya fue resuelta');
+    if (h.closedAt) throw new ConflictException('La conciliación del reintegro está cerrada');
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.institutionalReimbursementDifference.update({ where: { id: differenceId }, data: { status: dto.status, resolution: dto.resolution.trim(), resolvedBy: user?.email ?? null, resolvedAt: new Date() } });
+      await this.event(tx, id, 'RESOLUCION_DIFERENCIA', user, { differenceId, status: dto.status, resolution: dto.resolution.trim() });
+      if (d.leaveId) await this.economics.syncStatus(tx, d.leaveId, user, `Diferencia ${d.kind} ${dto.status}: ${dto.resolution.trim()}`);
+      return r;
+    });
+  }
+
+  /** Cierre: recibido = asignado + diferencias justificadas; ninguna diferencia en revisión. */
+  async close(id: string, note: string, user: AuthenticatedUser) {
+    const h = await this.header(id, user);
+    if (h.annulledAt) throw new BadRequestException('El reintegro está anulado');
+    if (h.closedAt) throw new BadRequestException('La conciliación ya está cerrada');
+    return this.prisma.$transaction(async (tx) => {
+      const u = await this.unexplained(tx, h, ['JUSTIFICADA']);
+      const review = await tx.institutionalReimbursementDifference.count({ where: { reimbursementId: id, status: 'EN_REVISION' } });
+      if (review) throw new ConflictException(`Hay ${review} diferencia(s) en revisión: resuélvalas antes de cerrar la conciliación`);
+      if (u.unallocated !== u.explained) throw new ConflictException(`Diferencia injustificada: sin asignar ${u.unallocated / 100}, justificado ${u.explained / 100}. Asigne el saldo o registre y justifique la diferencia`);
+      const r = await tx.institutionalReimbursement.update({ where: { id }, data: { closedAt: new Date(), closedBy: user?.email ?? null, closeNote: note.trim() } });
+      await this.event(tx, id, 'CIERRE_CONCILIACION', user, { amount: num(h.amount), unallocated: u.unallocated / 100, justified: u.explained / 100, note: note.trim() });
+      return r;
+    });
+  }
+
+  /** Reapertura autorizada (aprobación de ajustes), con motivo. */
+  async reopen(id: string, reason: string, user: AuthenticatedUser) {
+    const h = await this.header(id, user);
+    if (!h.closedAt) throw new BadRequestException('La conciliación no está cerrada');
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.institutionalReimbursement.update({ where: { id }, data: { closedAt: null, closedBy: null, closeNote: null } });
+      await this.event(tx, id, 'REAPERTURA_CONCILIACION', user, { reason: reason.trim(), closedAt: h.closedAt, closedBy: h.closedBy });
       return r;
     });
   }

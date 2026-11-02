@@ -74,7 +74,10 @@ const menuTree: NavNode[] = [
     link('/contracts', 'Contratos'),
     link('/movements', 'Registro de eventos'),
     pending('Monitor de réplica'),
-    link('/medical-leaves', 'Licencias Médicas', { permission: 'medical_leaves.view' }),
+    group('Licencias Médicas', [
+      link('/medical-leaves', 'Registro de licencias', { permission: 'medical_leaves.view', end: true }),
+      link('/medical-leaves/economic-control', 'Control Económico y Reembolsos', { permission: 'medical_leaves.economic.view' }),
+    ], 'medical_leaves.view'),
     link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
     link('/leaves', 'Ausencias'),
     link('/hr-supplemental', 'Antecedentes complementarios'),

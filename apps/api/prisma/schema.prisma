@@ -115,34 +115,34 @@ model Division {
 }
 
 model CostCenter {
-  id                    String                 @id @default(cuid())
-  code                  String                 @unique @db.VarChar(50)
-  name                  String                 @db.VarChar(150)
-  description           String?                @db.VarChar(500)
+  id                    String                         @id @default(cuid())
+  code                  String                         @unique @db.VarChar(50)
+  name                  String                         @db.VarChar(150)
+  description           String?                        @db.VarChar(500)
   effectiveFrom         DateTime
   effectiveTo           DateTime?
-  status                OrgUnitStatus          @default(ACTIVE)
+  status                OrgUnitStatus                  @default(ACTIVE)
   legalEntityId         String?
   parentId              String?
   managerEmployeeId     String?
-  createdBy             String?                @db.VarChar(150)
-  updatedBy             String?                @db.VarChar(150)
-  createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
-  legalEntity           LegalEntity?           @relation(fields: [legalEntityId], references: [id])
-  manager               Employee?              @relation("CostCenterManager", fields: [managerEmployeeId], references: [id])
-  parent                CostCenter?            @relation("CostCenterToParent", fields: [parentId], references: [id], onDelete: Restrict)
-  children              CostCenter[]           @relation("CostCenterToParent")
+  createdBy             String?                        @db.VarChar(150)
+  updatedBy             String?                        @db.VarChar(150)
+  createdAt             DateTime                       @default(now())
+  updatedAt             DateTime                       @updatedAt
+  legalEntity           LegalEntity?                   @relation(fields: [legalEntityId], references: [id])
+  manager               Employee?                      @relation("CostCenterManager", fields: [managerEmployeeId], references: [id])
+  parent                CostCenter?                    @relation("CostCenterToParent", fields: [parentId], references: [id], onDelete: Restrict)
+  children              CostCenter[]                   @relation("CostCenterToParent")
   departments           Department[]
   positions             Position[]
   contracts             Contract[]
   contractAnnexes       ContractAnnex[]
   hrSupplementalRecords HrSupplementalRecord[]
-  budgetConcepts        PayrollConcept[]       @relation("ConceptBudgetCostCenter")
+  budgetConcepts        PayrollConcept[]               @relation("ConceptBudgetCostCenter")
   /// POS-01: centro de costo contable y unidad responsable.
-  accountingCode        String?                @db.VarChar(50)
+  accountingCode        String?                        @db.VarChar(50)
   responsibleUnitId     String?
-  responsibleUnit       Department?            @relation("CostCenterResponsibleUnit", fields: [responsibleUnitId], references: [id], onDelete: Restrict)
+  responsibleUnit       Department?                    @relation("CostCenterResponsibleUnit", fields: [responsibleUnitId], references: [id], onDelete: Restrict)
   positionAllocations   PositionCostCenterAllocation[]
 }
 
@@ -178,37 +178,37 @@ model Cargo {
 }
 
 model Department {
-  id            String        @id @default(cuid())
-  name          String
-  parentId      String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  code          String?       @unique @db.VarChar(50)
-  costCenterId  String?
-  createdBy     String?       @db.VarChar(150)
-  description   String?       @db.VarChar(500)
-  divisionId    String?
-  effectiveFrom DateTime?
-  effectiveTo   DateTime?
-  status        OrgUnitStatus @default(ACTIVE)
-  updatedBy     String?       @db.VarChar(150)
+  id                     String           @id @default(cuid())
+  name                   String
+  parentId               String?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  code                   String?          @unique @db.VarChar(50)
+  costCenterId           String?
+  createdBy              String?          @db.VarChar(150)
+  description            String?          @db.VarChar(500)
+  divisionId             String?
+  effectiveFrom          DateTime?
+  effectiveTo            DateTime?
+  status                 OrgUnitStatus    @default(ACTIVE)
+  updatedBy              String?          @db.VarChar(150)
   /// ORG-01: unidad organizacional universal. Nivel 1..9 (modelo aprobado N1–N3); nombres visibles en OrgLevelLabel.
-  level                 Int              @default(3) @db.SmallInt
-  legalEntityId         String?
-  responsibleEmployeeId String?
-  location              String?          @db.VarChar(200)
+  level                  Int              @default(3) @db.SmallInt
+  legalEntityId          String?
+  responsibleEmployeeId  String?
+  location               String?          @db.VarChar(200)
   /// Origen en la estructura anterior (unidad de negocio → N1, división → N2).
-  legacyBusinessUnitId  String?          @unique
-  legacyDivisionId      String?          @unique
-  costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
-  division      Division?     @relation(fields: [divisionId], references: [id])
-  parent        Department?   @relation("DepartmentToParent", fields: [parentId], references: [id])
-  children      Department[]  @relation("DepartmentToParent")
-  positions     Position[]
-  legalEntity           LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
-  responsible           Employee?        @relation("OrgUnitResponsible", fields: [responsibleEmployeeId], references: [id], onDelete: Restrict)
-  versions              OrgUnitVersion[]
-  responsibleCostCenters CostCenter[]    @relation("CostCenterResponsibleUnit")
+  legacyBusinessUnitId   String?          @unique
+  legacyDivisionId       String?          @unique
+  costCenter             CostCenter?      @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  division               Division?        @relation(fields: [divisionId], references: [id])
+  parent                 Department?      @relation("DepartmentToParent", fields: [parentId], references: [id])
+  children               Department[]     @relation("DepartmentToParent")
+  positions              Position[]
+  legalEntity            LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  responsible            Employee?        @relation("OrgUnitResponsible", fields: [responsibleEmployeeId], references: [id], onDelete: Restrict)
+  versions               OrgUnitVersion[]
+  responsibleCostCenters CostCenter[]     @relation("CostCenterResponsibleUnit")
 
   @@index([legalEntityId, level])
 }
@@ -257,67 +257,67 @@ model OrgUnitVersion {
 }
 
 model Position {
-  id            String        @id @default(cuid())
-  title         String
-  departmentId  String
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  cargoId       String?
-  code          String?       @unique @db.VarChar(50)
-  costCenterId  String?
-  createdBy     String?       @db.VarChar(150)
-  description   String?       @db.VarChar(500)
-  effectiveFrom DateTime?
-  effectiveTo   DateTime?
-  status        OrgUnitStatus @default(ACTIVE)
-  updatedBy     String?       @db.VarChar(150)
-  contracts     Contract[]
-  cargo         Cargo?        @relation(fields: [cargoId], references: [id], onDelete: Restrict)
-  costCenter    CostCenter?   @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
-  department    Department    @relation(fields: [departmentId], references: [id])
+  id                       String                            @id @default(cuid())
+  title                    String
+  departmentId             String
+  createdAt                DateTime                          @default(now())
+  updatedAt                DateTime                          @updatedAt
+  cargoId                  String?
+  code                     String?                           @unique @db.VarChar(50)
+  costCenterId             String?
+  createdBy                String?                           @db.VarChar(150)
+  description              String?                           @db.VarChar(500)
+  effectiveFrom            DateTime?
+  effectiveTo              DateTime?
+  status                   OrgUnitStatus                     @default(ACTIVE)
+  updatedBy                String?                           @db.VarChar(150)
+  contracts                Contract[]
+  cargo                    Cargo?                            @relation(fields: [cargoId], references: [id], onDelete: Restrict)
+  costCenter               CostCenter?                       @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  department               Department                        @relation(fields: [departmentId], references: [id])
   /// POS-02: posición universal (empresa derivada de su unidad por trigger).
-  legalEntityId          String?
-  positionTypeId         String?
-  occupationalFamilyId   String?
-  parentPositionId       String?
-  establishmentId        String?
-  workplaceId            String?
-  responsibilityLevelId  String?
-  salaryBandId           String?
-  gradeId                String?
-  workdayModalityId      String?
-  adminStatusId          String?
-  budgetStatusId         String?
+  legalEntityId            String?
+  positionTypeId           String?
+  occupationalFamilyId     String?
+  parentPositionId         String?
+  establishmentId          String?
+  workplaceId              String?
+  responsibilityLevelId    String?
+  salaryBandId             String?
+  gradeId                  String?
+  workdayModalityId        String?
+  adminStatusId            String?
+  budgetStatusId           String?
   /// Cupos autorizados (INDIVIDUAL = 1).
-  authorizedSlots        Int                    @default(1)
+  authorizedSlots          Int                               @default(1)
   /// Jornada semanal autorizada (total de la posición) y jornada completa de referencia (FTE = autorizada / referencia).
-  authorizedWeeklyHours  Decimal?               @db.Decimal(6, 2)
-  referenceWeeklyHours   Decimal?               @db.Decimal(5, 2)
-  budgetAmount           Decimal?               @db.Decimal(14, 2)
+  authorizedWeeklyHours    Decimal?                          @db.Decimal(6, 2)
+  referenceWeeklyHours     Decimal?                          @db.Decimal(5, 2)
+  budgetAmount             Decimal?                          @db.Decimal(14, 2)
   /// INDIVIDUAL | COMPARTIDA | MULTIPLE
-  occupancyMode          String                 @default("INDIVIDUAL") @db.VarChar(12)
-  requirements           Json?
-  sectorProfileId        String?
-  sectorAttributes       Json?
+  occupancyMode            String                            @default("INDIVIDUAL") @db.VarChar(12)
+  requirements             Json?
+  sectorProfileId          String?
+  sectorAttributes         Json?
   /// La dotación (cupos/horas) está definida: solo entonces se valida la capacidad al contratar.
-  staffingDefined        Boolean                @default(false)
-  legalEntity            LegalEntity?           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
-  parentPosition         Position?              @relation("PositionHierarchy", fields: [parentPositionId], references: [id], onDelete: Restrict)
-  childPositions         Position[]             @relation("PositionHierarchy")
-  salaryBand             SalaryBand?            @relation(fields: [salaryBandId], references: [id], onDelete: Restrict)
-  sectorProfile          SectorProfile?         @relation(fields: [sectorProfileId], references: [id], onDelete: Restrict)
-  positionType           PositionCatalogItem?   @relation("PosType", fields: [positionTypeId], references: [id], onDelete: Restrict)
-  occupationalFamily     PositionCatalogItem?   @relation("PosFamily", fields: [occupationalFamilyId], references: [id], onDelete: Restrict)
-  establishment          PositionCatalogItem?   @relation("PosEstablishment", fields: [establishmentId], references: [id], onDelete: Restrict)
-  workplace              PositionCatalogItem?   @relation("PosWorkplace", fields: [workplaceId], references: [id], onDelete: Restrict)
-  responsibilityLevel    PositionCatalogItem?   @relation("PosResponsibility", fields: [responsibilityLevelId], references: [id], onDelete: Restrict)
-  grade                  PositionCatalogItem?   @relation("PosGrade", fields: [gradeId], references: [id], onDelete: Restrict)
-  workdayModality        PositionCatalogItem?   @relation("PosWorkday", fields: [workdayModalityId], references: [id], onDelete: Restrict)
-  adminStatus            PositionCatalogItem?   @relation("PosAdminStatus", fields: [adminStatusId], references: [id], onDelete: Restrict)
-  budgetStatus           PositionCatalogItem?   @relation("PosBudgetStatus", fields: [budgetStatusId], references: [id], onDelete: Restrict)
-  laborRegimes           PositionLaborRegime[]
-  costCenterAllocations  PositionCostCenterAllocation[]
-  versions               PositionVersion[]
+  staffingDefined          Boolean                           @default(false)
+  legalEntity              LegalEntity?                      @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  parentPosition           Position?                         @relation("PositionHierarchy", fields: [parentPositionId], references: [id], onDelete: Restrict)
+  childPositions           Position[]                        @relation("PositionHierarchy")
+  salaryBand               SalaryBand?                       @relation(fields: [salaryBandId], references: [id], onDelete: Restrict)
+  sectorProfile            SectorProfile?                    @relation(fields: [sectorProfileId], references: [id], onDelete: Restrict)
+  positionType             PositionCatalogItem?              @relation("PosType", fields: [positionTypeId], references: [id], onDelete: Restrict)
+  occupationalFamily       PositionCatalogItem?              @relation("PosFamily", fields: [occupationalFamilyId], references: [id], onDelete: Restrict)
+  establishment            PositionCatalogItem?              @relation("PosEstablishment", fields: [establishmentId], references: [id], onDelete: Restrict)
+  workplace                PositionCatalogItem?              @relation("PosWorkplace", fields: [workplaceId], references: [id], onDelete: Restrict)
+  responsibilityLevel      PositionCatalogItem?              @relation("PosResponsibility", fields: [responsibilityLevelId], references: [id], onDelete: Restrict)
+  grade                    PositionCatalogItem?              @relation("PosGrade", fields: [gradeId], references: [id], onDelete: Restrict)
+  workdayModality          PositionCatalogItem?              @relation("PosWorkday", fields: [workdayModalityId], references: [id], onDelete: Restrict)
+  adminStatus              PositionCatalogItem?              @relation("PosAdminStatus", fields: [adminStatusId], references: [id], onDelete: Restrict)
+  budgetStatus             PositionCatalogItem?              @relation("PosBudgetStatus", fields: [budgetStatusId], references: [id], onDelete: Restrict)
+  laborRegimes             PositionLaborRegime[]
+  costCenterAllocations    PositionCostCenterAllocation[]
+  versions                 PositionVersion[]
   professionalRequirements PositionProfessionalRequirement[]
 
   @@index([legalEntityId])
@@ -347,16 +347,16 @@ model PositionCostCenterAllocation {
 
 /// POS-02: versión de la posición (append-only; la escribe un trigger diferido al confirmar).
 model PositionVersion {
-  id            String   @id
+  id            String     @id
   positionId    String
   version       Int
-  changeType    String   @db.VarChar(20)
-  effectiveDate DateTime @db.Date
+  changeType    String     @db.VarChar(20)
+  effectiveDate DateTime   @db.Date
   snapshot      Json
-  reason        String?  @db.VarChar(500)
-  performedBy   String?  @db.VarChar(150)
-  performedAt   DateTime @default(now())
-  position      Position @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  reason        String?    @db.VarChar(500)
+  performedBy   String?    @db.VarChar(150)
+  performedAt   DateTime   @default(now())
+  position      Position   @relation(fields: [positionId], references: [id], onDelete: Restrict)
   contracts     Contract[]
 
   @@unique([positionId, version])
@@ -420,8 +420,8 @@ model Nationality {
 
 model Employee {
   id                               String                            @id @default(cuid())
-  unionAffiliations              UnionAffiliation[]
-responsibleOrgUnits            Department[]                    @relation("OrgUnitResponsible")
+  unionAffiliations                UnionAffiliation[]
+  responsibleOrgUnits              Department[]                      @relation("OrgUnitResponsible")
   rut                              String?                           @unique @db.VarChar(12)
   firstName                        String
   lastName                         String
@@ -567,10 +567,10 @@ model EmployeePhone {
 
 model LaborRegime {
   id                     String                       @id @default(cuid())
-  unionAffiliations              UnionAffiliation[]
-  unionEligibilityRules          UnionEligibilityRule[]
-  unionRegimes                   UnionOrganizationRegime[]
-  positionRegimes                PositionLaborRegime[]
+  unionAffiliations      UnionAffiliation[]
+  unionEligibilityRules  UnionEligibilityRule[]
+  unionRegimes           UnionOrganizationRegime[]
+  positionRegimes        PositionLaborRegime[]
   code                   String                       @unique @db.VarChar(30)
   name                   String                       @db.VarChar(150)
   mainNorm               String?                      @db.VarChar(200)
@@ -600,23 +600,23 @@ model LaborRegime {
 }
 
 model ContractType {
-  id                         String           @id @default(cuid())
-  unionEligibilityRules  UnionEligibilityRule[]
-  code                       String           @db.VarChar(30)
-  name                       String           @db.VarChar(100)
+  id                         String                 @id @default(cuid())
+  unionEligibilityRules      UnionEligibilityRule[]
+  code                       String                 @db.VarChar(30)
+  name                       String                 @db.VarChar(100)
   laborRegimeId              String
-  requiresEndDate            Boolean          @default(false)
-  allowsExtension            Boolean          @default(false)
-  allowsIndefiniteConversion Boolean          @default(false)
-  payrollRelevant            Boolean          @default(true)
-  isActive                   Boolean          @default(true)
+  requiresEndDate            Boolean                @default(false)
+  allowsExtension            Boolean                @default(false)
+  allowsIndefiniteConversion Boolean                @default(false)
+  payrollRelevant            Boolean                @default(true)
+  isActive                   Boolean                @default(true)
   effectiveFrom              DateTime?
   effectiveTo                DateTime?
-  createdAt                  DateTime         @default(now())
-  updatedAt                  DateTime         @updatedAt
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
   contracts                  Contract[]
   contractMatrices           ContractMatrix[]
-  laborRegime                LaborRegime      @relation(fields: [laborRegimeId], references: [id])
+  laborRegime                LaborRegime            @relation(fields: [laborRegimeId], references: [id])
 
   @@unique([laborRegimeId, code])
 }
@@ -795,17 +795,17 @@ model EmployeeEventChange {
 }
 
 model Bank {
-  id            String                @id @default(cuid())
+  id                 String                @id @default(cuid())
   unionOrganizations UnionOrganization[]
-  code          String                @unique @db.VarChar(10)
-  name          String                @unique @db.VarChar(100)
-  regulatorCode String?               @db.VarChar(20)
-  isActive      Boolean               @default(true)
-  effectiveFrom DateTime?
-  effectiveTo   DateTime?
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
-  bankAccounts  EmployeeBankAccount[]
+  code               String                @unique @db.VarChar(10)
+  name               String                @unique @db.VarChar(100)
+  regulatorCode      String?               @db.VarChar(20)
+  isActive           Boolean               @default(true)
+  effectiveFrom      DateTime?
+  effectiveTo        DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  bankAccounts       EmployeeBankAccount[]
 }
 
 model BankAccountType {
@@ -3879,69 +3879,70 @@ model MedicalLeaveType {
 
 /// LM-1: licencia médica (anulación lógica; sin eliminación física).
 model MedicalLeave {
-  id                         String                      @id @default(cuid())
+  id                         String                                 @id @default(cuid())
   legalEntityId              String
   employeeId                 String
   contractId                 String?
   laborRegimeId              String?
-  leaveNumber                String                      @db.VarChar(30)
-  leaveTypeCode              String                      @db.VarChar(20)
+  leaveNumber                String                                 @db.VarChar(30)
+  leaveTypeCode              String                                 @db.VarChar(20)
   /// ELECTRONICA | PAPEL
-  modality                   String                      @db.VarChar(12)
-  issueDate                  DateTime                    @db.Date
-  startDate                  DateTime                    @db.Date
-  endDate                    DateTime                    @db.Date
+  modality                   String                                 @db.VarChar(12)
+  issueDate                  DateTime                               @db.Date
+  startDate                  DateTime                               @db.Date
+  endDate                    DateTime                               @db.Date
   /// Días corridos inclusivos del reposo (la emisión no interviene).
   days                       Int
-  professionalName           String?                     @db.VarChar(200)
-  professionalProfession     String?                     @db.VarChar(120)
-  professionalIdentification String?                     @db.VarChar(30)
-  professionalRegistry       String?                     @db.VarChar(60)
+  professionalName           String?                                @db.VarChar(200)
+  professionalProfession     String?                                @db.VarChar(120)
+  professionalIdentification String?                                @db.VarChar(30)
+  professionalRegistry       String?                                @db.VarChar(60)
   healthInstitutionId        String?
-  processingInstitutionType  String?                     @db.VarChar(20)
-  processingInstitutionName  String?                     @db.VarChar(200)
-  payerType                  String?                     @db.VarChar(20)
-  payerName                  String?                     @db.VarChar(200)
+  processingInstitutionType  String?                                @db.VarChar(20)
+  processingInstitutionName  String?                                @db.VarChar(200)
+  payerType                  String?                                @db.VarChar(20)
+  payerName                  String?                                @db.VarChar(200)
   /// LM-2: SUBSIDIO | EMPLEADOR | OTRO (responsable del pago de remuneraciones durante el reposo).
-  remunerationResponsible    String?                     @db.VarChar(20)
+  remunerationResponsible    String?                                @db.VarChar(20)
   /// LM-2: DETERMINADA (automática) | REQUIERE_RESOLUCION | RESUELTA (resolución autorizada).
-  payerStatus                String                      @default("REQUIERE_RESOLUCION") @db.VarChar(22)
-  payerRuleset               String?                     @db.VarChar(30)
+  payerStatus                String                                 @default("REQUIERE_RESOLUCION") @db.VarChar(22)
+  payerRuleset               String?                                @db.VarChar(30)
   /// LM-2: antecedentes y reglas usados en la determinación (instantánea histórica).
   payerDetermination         Json?
-  payerResolvedBy            String?                     @db.VarChar(150)
+  payerResolvedBy            String?                                @db.VarChar(150)
   payerResolvedAt            DateTime?
-  payerResolutionReason      String?                     @db.VarChar(500)
+  payerResolutionReason      String?                                @db.VarChar(500)
   /// LM-2b: ausencia SICK_LEAVE vinculada (alimenta la clase LIC); a lo más una por licencia.
-  leaveId                    String?                     @unique
+  leaveId                    String?                                @unique
   /// LM-2b: ficha al registrar: antecedentes contractuales, previsionales y últimas tres liquidaciones.
   payrollSnapshot            Json?
   /// LM-3b: continuación (sin interrupción, mismo diagnóstico) de otra licencia: conserva su base.
-  continuationOfId           String?                     @unique
-  continuationOf             MedicalLeave?               @relation("MedicalLeaveContinuation", fields: [continuationOfId], references: [id], onDelete: Restrict)
-  continuedBy                MedicalLeave?               @relation("MedicalLeaveContinuation")
-  adminStatus                String                      @default("REGISTRADA") @db.VarChar(24)
-  financialStatus            String                      @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
-  resolutionNumber           String?                     @db.VarChar(60)
-  resolutionDate             DateTime?                   @db.Date
-  resolutionNotes            String?                     @db.VarChar(1000)
-  observations               String?                     @db.VarChar(1000)
-  overlapResolution          String?                     @db.VarChar(500)
+  continuationOfId           String?                                @unique
+  continuationOf             MedicalLeave?                          @relation("MedicalLeaveContinuation", fields: [continuationOfId], references: [id], onDelete: Restrict)
+  continuedBy                MedicalLeave?                          @relation("MedicalLeaveContinuation")
+  adminStatus                String                                 @default("REGISTRADA") @db.VarChar(24)
+  financialStatus            String                                 @default("PENDIENTE_VALORIZACION") @db.VarChar(28)
+  resolutionNumber           String?                                @db.VarChar(60)
+  resolutionDate             DateTime?                              @db.Date
+  resolutionNotes            String?                                @db.VarChar(1000)
+  observations               String?                                @db.VarChar(1000)
+  overlapResolution          String?                                @db.VarChar(500)
   annulledAt                 DateTime?
-  annulledBy                 String?                     @db.VarChar(150)
-  annulReason                String?                     @db.VarChar(500)
-  createdBy                  String?                     @db.VarChar(150)
-  updatedBy                  String?                     @db.VarChar(150)
-  createdAt                  DateTime                    @default(now())
-  updatedAt                  DateTime                    @updatedAt
-  legalEntity                LegalEntity                 @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
-  employee                   Employee                    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  contract                   Contract?                   @relation(fields: [contractId], references: [id], onDelete: Restrict)
-  laborRegime                LaborRegime?                @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
-  leaveType                  MedicalLeaveType            @relation(fields: [leaveTypeCode], references: [code], onDelete: Restrict)
-  healthInstitution          HealthInstitution?          @relation(fields: [healthInstitutionId], references: [id], onDelete: Restrict)
-  leave                      Leave?                      @relation(fields: [leaveId], references: [id], onDelete: Restrict)
+  annulledBy                 String?                                @db.VarChar(150)
+  annulReason                String?                                @db.VarChar(500)
+  createdBy                  String?                                @db.VarChar(150)
+  updatedBy                  String?                                @db.VarChar(150)
+  createdAt                  DateTime                               @default(now())
+  updatedAt                  DateTime                               @updatedAt
+  legalEntity                LegalEntity                            @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  employee                   Employee                               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  contract                   Contract?                              @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  laborRegime                LaborRegime?                           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  leaveType                  MedicalLeaveType                       @relation(fields: [leaveTypeCode], references: [code], onDelete: Restrict)
+  healthInstitution          HealthInstitution?                     @relation(fields: [healthInstitutionId], references: [id], onDelete: Restrict)
+  leave                      Leave?                                 @relation(fields: [leaveId], references: [id], onDelete: Restrict)
   documents                  MedicalLeaveDocument[]
+  differences                InstitutionalReimbursementDifference[]
   audits                     MedicalLeaveAudit[]
   valuations                 MedicalLeaveValuation[]
   economicEntries            MedicalLeaveEconomicEntry[]
@@ -4037,33 +4038,40 @@ model MedicalLeaveValuation {
 
 /// LM-3: movimiento económico append-only (las correcciones se registran como reverso o ajuste).
 model MedicalLeaveEconomicEntry {
-  id               String                      @id @default(cuid())
-  leaveId          String
+  id                   String                        @id @default(cuid())
+  leaveId              String
   /// RECONOCIMIENTO | RECHAZO | AJUSTE | RECUPERACION | REGULARIZACION | COSTO_EMPLEADOR
-  type             String                      @db.VarChar(16)
-  entryDate        DateTime                    @db.Date
-  amount           Decimal                     @db.Decimal(18, 2)
-  institutionName  String?                     @db.VarChar(200)
-  reference        String?                     @db.VarChar(120)
-  documentId       String?
+  type                 String                        @db.VarChar(16)
+  entryDate            DateTime                      @db.Date
+  amount               Decimal                       @db.Decimal(18, 2)
+  institutionName      String?                       @db.VarChar(200)
+  reference            String?                       @db.VarChar(120)
+  documentId           String?
   /// COSTO_EMPLEADOR: CARENCIA | OTRO
-  category         String?                     @db.VarChar(20)
-  basis            String?                     @db.VarChar(500)
-  payrollReference String?                     @db.VarChar(120)
+  category             String?                       @db.VarChar(20)
+  basis                String?                       @db.VarChar(500)
+  payrollReference     String?                       @db.VarChar(120)
   /// LM-3b: liquidación de Nómina que respalda el aporte efectivo (evita duplicarlo).
-  payrollResultId  String?
-  payrollResult    PayrollResult?              @relation(fields: [payrollResultId], references: [id], onDelete: Restrict, map: "MLE_payrollResultId_fkey")
+  payrollResultId      String?
+  payrollResult        PayrollResult?                @relation(fields: [payrollResultId], references: [id], onDelete: Restrict, map: "MLE_payrollResultId_fkey")
   /// LM-5B: reintegro institucional del que esta recuperación es una asignación.
-  reimbursementId  String?
-  reimbursement    InstitutionalReimbursement? @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "MLE_reimbursementId_fkey")
-  notes            String?                     @db.VarChar(500)
-  reversesId       String?                     @unique
-  createdBy        String?                     @db.VarChar(150)
-  createdAt        DateTime                    @default(now())
-  leave            MedicalLeave                @relation(fields: [leaveId], references: [id], onDelete: Restrict, map: "MLE_leaveId_fkey")
-  document         MedicalLeaveDocument?       @relation(fields: [documentId], references: [id], onDelete: Restrict, map: "MLE_documentId_fkey")
-  reverses         MedicalLeaveEconomicEntry?  @relation("EntryReversal", fields: [reversesId], references: [id], onDelete: Restrict, map: "MLE_reversesId_fkey")
-  reversedBy       MedicalLeaveEconomicEntry?  @relation("EntryReversal")
+  reimbursementId      String?
+  reimbursement        InstitutionalReimbursement?   @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "MLE_reimbursementId_fkey")
+  notes                String?                       @db.VarChar(500)
+  /// LM-8: PRINCIPAL | COTIZACIONES | REAJUSTES | INTERESES | OTRO (se concilian por separado).
+  component            String                        @default("PRINCIPAL") @db.VarChar(16)
+  /// LM-8: monto informado por la entidad pagadora (puede diferir del asignado).
+  informedAmount       Decimal?                      @db.Decimal(18, 2)
+  /// LM-8: tipo de aporte del catálogo (COSTO_EMPLEADOR); nulo = se clasifica por naturaleza.
+  contributionTypeCode String?                       @db.VarChar(20)
+  contributionType     MedicalLeaveContributionType? @relation(fields: [contributionTypeCode], references: [code], onDelete: Restrict, map: "MLE_contributionType_fkey")
+  reversesId           String?                       @unique
+  createdBy            String?                       @db.VarChar(150)
+  createdAt            DateTime                      @default(now())
+  leave                MedicalLeave                  @relation(fields: [leaveId], references: [id], onDelete: Restrict, map: "MLE_leaveId_fkey")
+  document             MedicalLeaveDocument?         @relation(fields: [documentId], references: [id], onDelete: Restrict, map: "MLE_documentId_fkey")
+  reverses             MedicalLeaveEconomicEntry?    @relation("EntryReversal", fields: [reversesId], references: [id], onDelete: Restrict, map: "MLE_reversesId_fkey")
+  reversedBy           MedicalLeaveEconomicEntry?    @relation("EntryReversal")
 
   @@index([leaveId])
   @@index([reimbursementId], map: "MLE_reimbursementId_idx")
@@ -4129,24 +4137,37 @@ model UserLegalEntityScope {
 /// LM-5B: ingreso de una entidad pagadora (cabecera). Lo asignado y el saldo por conciliar se derivan
 /// de sus asignaciones (movimientos RECUPERACION); el ingreso no se modifica ni elimina (se anula).
 model InstitutionalReimbursement {
-  id              String                               @id @default(cuid())
-  legalEntityId   String
+  id               String                                 @id @default(cuid())
+  legalEntityId    String
   /// CCAF | ISAPRE | FONASA | COMPIN | MUTUAL | ISL | OTRA
-  institutionType String                               @db.VarChar(20)
-  institutionName String                               @db.VarChar(200)
-  receiptDate     DateTime                             @db.Date
-  amount          Decimal                              @db.Decimal(18, 2)
-  reference       String                               @db.VarChar(120)
-  notes           String?                              @db.VarChar(500)
-  annulledAt      DateTime?
-  annulReason     String?                              @db.VarChar(500)
-  createdBy       String?                              @db.VarChar(150)
-  createdAt       DateTime                             @default(now())
-  updatedAt       DateTime                             @updatedAt
-  legalEntity     LegalEntity                          @relation(fields: [legalEntityId], references: [id], onDelete: Restrict, map: "IRB_legalEntityId_fkey")
-  allocations     MedicalLeaveEconomicEntry[]
-  documents       InstitutionalReimbursementDocument[]
-  events          InstitutionalReimbursementEvent[]
+  institutionType  String                                 @db.VarChar(20)
+  institutionName  String                                 @db.VarChar(200)
+  receiptDate      DateTime                               @db.Date
+  amount           Decimal                                @db.Decimal(18, 2)
+  reference        String                                 @db.VarChar(120)
+  notes            String?                                @db.VarChar(500)
+  annulledAt       DateTime?
+  annulReason      String?                                @db.VarChar(500)
+  /// LM-8: fecha de contabilización o recepción, datos bancarios y medio de pago (inmutables).
+  accountingDate   DateTime?                              @db.Date
+  bankName         String?                                @db.VarChar(120)
+  bankAccount      String?                                @db.VarChar(40)
+  operationNumber  String?                                @db.VarChar(60)
+  /// TRANSFERENCIA | DEPOSITO | CHEQUE | VALE_VISTA | OTRO
+  paymentMethod    String?                                @db.VarChar(20)
+  supportReference String?                                @db.VarChar(120)
+  /// LM-8: cierre de la conciliación (sin diferencias injustificadas); se reabre con autorización.
+  closedAt         DateTime?
+  closedBy         String?                                @db.VarChar(150)
+  closeNote        String?                                @db.VarChar(500)
+  createdBy        String?                                @db.VarChar(150)
+  createdAt        DateTime                               @default(now())
+  updatedAt        DateTime                               @updatedAt
+  legalEntity      LegalEntity                            @relation(fields: [legalEntityId], references: [id], onDelete: Restrict, map: "IRB_legalEntityId_fkey")
+  differences      InstitutionalReimbursementDifference[]
+  allocations      MedicalLeaveEconomicEntry[]
+  documents        InstitutionalReimbursementDocument[]
+  events           InstitutionalReimbursementEvent[]
 
   @@unique([legalEntityId, institutionName, reference], map: "IRB_reference_key")
   @@index([legalEntityId, receiptDate], map: "IRB_legalEntity_receipt_idx")
@@ -4181,6 +4202,95 @@ model InstitutionalReimbursementEvent {
   @@index([reimbursementId, performedAt], map: "IRE_reimbursement_idx")
 }
 
+/// LM-8: diferencia de conciliación (mayor/menor pago, sin identificar, devolución…), resuelta con justificación.
+model InstitutionalReimbursementDifference {
+  id              String                     @id @default(cuid())
+  reimbursementId String
+  leaveId         String?
+  /// MAYOR_PAGO | MENOR_PAGO | SIN_IDENTIFICAR | DEVOLUCION | REDONDEO | OTRO
+  kind            String                     @db.VarChar(20)
+  component       String                     @default("PRINCIPAL") @db.VarChar(16)
+  amount          Decimal                    @db.Decimal(18, 2)
+  informedAmount  Decimal?                   @db.Decimal(18, 2)
+  reason          String                     @db.VarChar(500)
+  /// EN_REVISION | JUSTIFICADA | RECHAZADA | ANULADA
+  status          String                     @default("EN_REVISION") @db.VarChar(12)
+  resolution      String?                    @db.VarChar(500)
+  resolvedBy      String?                    @db.VarChar(150)
+  resolvedAt      DateTime?
+  createdBy       String?                    @db.VarChar(150)
+  createdAt       DateTime                   @default(now())
+  reimbursement   InstitutionalReimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Restrict, map: "IRDF_reimbursementId_fkey")
+  leave           MedicalLeave?              @relation(fields: [leaveId], references: [id], onDelete: Restrict, map: "IRDF_leaveId_fkey")
+
+  @@index([reimbursementId], map: "IRDF_reimbursement_idx")
+  @@index([leaveId], map: "IRDF_leave_idx")
+}
+
+/// LM-8: tipo de aporte empresarial (código de clasificación configurable; no se elimina).
+model MedicalLeaveContributionType {
+  code      String                                @id @db.VarChar(20)
+  name      String                                @db.VarChar(200)
+  isActive  Boolean                               @default(true)
+  createdBy String?                               @db.VarChar(150)
+  createdAt DateTime                              @default(now())
+  updatedAt DateTime                              @default(now())
+  versions  MedicalLeaveContributionTypeVersion[]
+  entries   MedicalLeaveEconomicEntry[]
+}
+
+/// LM-8: versión inmutable de un tipo de aporte (vigencia; la anterior queda REEMPLAZADA).
+model MedicalLeaveContributionTypeVersion {
+  id                       String                       @id @default(cuid())
+  typeCode                 String                       @db.VarChar(20)
+  version                  Int
+  /// VIGENTE | REEMPLAZADA | INACTIVA
+  status                   String                       @default("VIGENTE") @db.VarChar(12)
+  description              String                       @db.VarChar(500)
+  /// LEGAL | CONTRACTUAL | CONVENIO | ADMINISTRATIVO
+  basisType                String                       @db.VarChar(16)
+  basisReference           String                       @db.VarChar(500)
+  staffCategoryIds         Json                         @default("[]")
+  conditions               String?                      @db.VarChar(1000)
+  formula                  String?                      @db.VarChar(1000)
+  /// CARENCIA | DIFERENCIA_TOPE | OTRO (naturaleza económica en el control LM-3)
+  economicCategory         String                       @db.VarChar(16)
+  /// TOPE | BRECHA: dimensión del complemento de Nómina (APE-03 / APE-02)
+  dimension                String?                      @db.VarChar(16)
+  payrollConceptCodes      Json                         @default("[]")
+  recoverable              Boolean                      @default(false)
+  recoverableBasis         String                       @db.VarChar(500)
+  payrollTreatment         String?                      @db.VarChar(500)
+  effectiveFrom            DateTime                     @db.Date
+  effectiveTo              DateTime?                    @db.Date
+  validated                Boolean                      @default(false)
+  reason                   String?                      @db.VarChar(500)
+  retroactiveAuthorization String?                      @db.VarChar(500)
+  createdBy                String?                      @db.VarChar(150)
+  createdAt                DateTime                     @default(now())
+  type                     MedicalLeaveContributionType @relation(fields: [typeCode], references: [code], onDelete: Restrict, map: "MLCTV_typeCode_fkey")
+
+  @@unique([typeCode, version], map: "MLCTV_type_version_key")
+}
+
+/// LM-8: plazo de cobro parametrizable por régimen de procedimiento (fecha de emisión) y entidad.
+model MedicalLeaveRecoveryTerm {
+  id          String    @id @default(cuid())
+  payerType   String?   @db.VarChar(20)
+  issuedFrom  DateTime  @db.Date
+  issuedTo    DateTime? @db.Date
+  /// RECONOCIMIENTO | TERMINO_LICENCIA
+  dueBase     String    @db.VarChar(16)
+  monthOffset Int       @default(0)
+  dueDay      Int?
+  daysAfter   Int?
+  source      String    @db.VarChar(500)
+  validated   Boolean   @default(false)
+  notes       String?   @db.VarChar(500)
+  createdBy   String?   @db.VarChar(150)
+  createdAt   DateTime  @default(now())
+}
+
 /// ORG-02: reorganización preparada en el diseñador (borrador) y su publicación inmediata o con fecha futura.
 model OrgReorganization {
   id            String      @id @default(cuid())
@@ -4205,46 +4315,46 @@ model OrgReorganization {
 
 /// POS-01: catálogo genérico de clasificaciones de posiciones (código, descripción, estado y vigencia).
 model PositionCatalogItem {
-  id                  String        @id @default(cuid())
+  id                   String                            @id @default(cuid())
   /// OCCUPATIONAL_FAMILY | POSITION_TYPE | HIERARCHY_LEVEL | RESPONSIBILITY_LEVEL | CARGO_CLASSIFICATION | PROFESSIONAL_CATEGORY | GRADE | COMPETENCY_PROFILE | PROFESSIONAL_REQUIREMENT | WORKPLACE | WORKDAY_MODALITY | ADMIN_STATUS | BUDGET_STATUS
-  catalogType         String        @db.VarChar(40)
-  code                String        @db.VarChar(50)
-  name                String        @db.VarChar(150)
-  description         String?       @db.VarChar(500)
-  legalEntityId       String?
-  attributes          Json?
-  status              OrgUnitStatus @default(ACTIVE)
-  effectiveFrom       DateTime      @db.Date
-  effectiveTo         DateTime?     @db.Date
-  createdBy           String?       @db.VarChar(150)
-  updatedBy           String?       @db.VarChar(150)
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
-  legalEntity         LegalEntity?  @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
-  cargosFamily        Cargo[]       @relation("CargoFamily")
-  cargosClassification Cargo[]      @relation("CargoClassification")
-  cargosResponsibility Cargo[]      @relation("CargoResponsibility")
-  cargosCategory      Cargo[]       @relation("CargoCategory")
-  cargosCompetency    Cargo[]       @relation("CargoCompetency")
-  bandsFamily         SalaryBand[]  @relation("BandFamily")
-  bandsGrade          SalaryBand[]  @relation("BandGrade")
-  posType             Position[]    @relation("PosType")
-  posFamily           Position[]    @relation("PosFamily")
-  posEstablishment    Position[]    @relation("PosEstablishment")
-  posWorkplace        Position[]    @relation("PosWorkplace")
-  posResponsibility   Position[]    @relation("PosResponsibility")
-  posGrade            Position[]    @relation("PosGrade")
-  posWorkday          Position[]    @relation("PosWorkday")
-  posAdminStatus      Position[]    @relation("PosAdminStatus")
-  posBudgetStatus     Position[]    @relation("PosBudgetStatus")
+  catalogType          String                            @db.VarChar(40)
+  code                 String                            @db.VarChar(50)
+  name                 String                            @db.VarChar(150)
+  description          String?                           @db.VarChar(500)
+  legalEntityId        String?
+  attributes           Json?
+  status               OrgUnitStatus                     @default(ACTIVE)
+  effectiveFrom        DateTime                          @db.Date
+  effectiveTo          DateTime?                         @db.Date
+  createdBy            String?                           @db.VarChar(150)
+  updatedBy            String?                           @db.VarChar(150)
+  createdAt            DateTime                          @default(now())
+  updatedAt            DateTime                          @updatedAt
+  legalEntity          LegalEntity?                      @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  cargosFamily         Cargo[]                           @relation("CargoFamily")
+  cargosClassification Cargo[]                           @relation("CargoClassification")
+  cargosResponsibility Cargo[]                           @relation("CargoResponsibility")
+  cargosCategory       Cargo[]                           @relation("CargoCategory")
+  cargosCompetency     Cargo[]                           @relation("CargoCompetency")
+  bandsFamily          SalaryBand[]                      @relation("BandFamily")
+  bandsGrade           SalaryBand[]                      @relation("BandGrade")
+  posType              Position[]                        @relation("PosType")
+  posFamily            Position[]                        @relation("PosFamily")
+  posEstablishment     Position[]                        @relation("PosEstablishment")
+  posWorkplace         Position[]                        @relation("PosWorkplace")
+  posResponsibility    Position[]                        @relation("PosResponsibility")
+  posGrade             Position[]                        @relation("PosGrade")
+  posWorkday           Position[]                        @relation("PosWorkday")
+  posAdminStatus       Position[]                        @relation("PosAdminStatus")
+  posBudgetStatus      Position[]                        @relation("PosBudgetStatus")
   /// POS-01: especialidad → profesión.
-  parentId            String?
-  parent              PositionCatalogItem?  @relation("CatalogParent", fields: [parentId], references: [id], onDelete: Restrict)
-  children            PositionCatalogItem[] @relation("CatalogParent")
+  parentId             String?
+  parent               PositionCatalogItem?              @relation("CatalogParent", fields: [parentId], references: [id], onDelete: Restrict)
+  children             PositionCatalogItem[]             @relation("CatalogParent")
   positionRequirements PositionProfessionalRequirement[]
 
-  @@index([parentId])
   @@unique([catalogType, code])
+  @@index([parentId])
   @@index([catalogType, status])
 }
 

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
@@ -8,6 +8,7 @@ import { completedYears, incomeTax } from '../payroll-engine/ct-rules.js';
 import { MedicalLeavesService } from './medical-leaves.service.js';
 import { LOOKBACK_MONTHS, type MonthNet, type Obligation, valuate, VALUATION_RULESET, ymLabel } from './valuation-rules.js';
 import type { EconomicEntryDto, EconomicReportQuery, EmployerPolicyDto, ValuateDto } from './dto/medical-leave.dto.js';
+import { componentBalances, isPrincipal } from './economic-rules.js';
 
 const MS = 86_400_000;
 const ymOf = (d: Date) => d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
@@ -27,7 +28,10 @@ type Right = { kind?: string; basis?: string } | null | undefined;
 /** Derecho a reembolso: legal por continuidad remuneracional o pactado (convenio de anticipo) en la valorización vigente. */
 const rightOf = (l: { remunerationResponsible: string | null }, v: { detail?: unknown } | null): Right =>
   l.remunerationResponsible === 'EMPLEADOR' ? { kind: 'LEGAL', basis: 'continuidad remuneracional' } : (v?.detail as { reimbursementRight?: Right } | undefined)?.reimbursementRight ?? null;
-type Entry = { id?: string; type: string; amount: Prisma.Decimal | number; reversesId?: string | null; category?: string | null; payrollResultId?: string | null; payroll?: boolean };
+type Entry = { id?: string; type: string; amount: Prisma.Decimal | number; reversesId?: string | null; category?: string | null; payrollResultId?: string | null; payroll?: boolean; component?: string | null; conceptCode?: string | null; contributionTypeCode?: string | null };
+/** LM-8: permiso efectivo (ADMIN conserva la compatibilidad transitoria del guard). */
+export const canDo = (user: AuthenticatedUser | null | undefined, permission: string) => user?.role === 'ADMIN' || !!user?.permissions?.includes(permission);
+export const APPROVE = 'medical_leaves.economic.approve';
 /** Hay pronunciamiento de la entidad: un reconocimiento o rechazo no revertido. */
 const recognitionActive = (entries: Entry[]) => {
   const reversed = new Set(entries.map((e) => e.reversesId).filter(Boolean));
@@ -200,7 +204,7 @@ export class MedicalLeaveEconomicsService {
   private async previousSubsidies(employeeId: string, exceptIds: string[], from: Date, to: Date) {
     const prev = await this.prisma.medicalLeave.findMany({
       where: { employeeId, id: { notIn: exceptIds }, annulledAt: null, remunerationResponsible: 'SUBSIDIO', startDate: { lte: to }, endDate: { gte: from } },
-      include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: { select: { id: true, type: true, amount: true, reversesId: true } } },
+      include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: { where: { component: 'PRINCIPAL' }, select: { id: true, type: true, amount: true, reversesId: true } } },
     });
     const byMonth = new Map<number, { amount: number; estimated: boolean; items: unknown[] }>();
     for (const l of prev) {
@@ -353,15 +357,18 @@ export class MedicalLeaveEconomicsService {
       // LM-6: liquidación calculada vigente = devengado; definitiva (cierre) = pagado.
       const final = r.payrollResult.status === 'FINAL';
       if (r.conceptCode === PAYROLL_ADVANCE && !final) continue;
-      const e: Entry = r.conceptCode === PAYROLL_ADVANCE ? { type: 'ANTICIPO_NOMINA', amount: r.amount, payrollResultId: r.payrollResultId, payroll: true }
-        : { type: final ? 'COSTO_EMPLEADOR' : 'DEVENGO_NOMINA', category: PAYROLL_CONTRIBUTION[r.conceptCode], amount: r.amount, payrollResultId: r.payrollResultId, payroll: true };
+      const e: Entry = r.conceptCode === PAYROLL_ADVANCE ? { type: 'ANTICIPO_NOMINA', amount: r.amount, payrollResultId: r.payrollResultId, payroll: true, conceptCode: r.conceptCode }
+        : { type: final ? 'COSTO_EMPLEADOR' : 'DEVENGO_NOMINA', category: PAYROLL_CONTRIBUTION[r.conceptCode], amount: r.amount, payrollResultId: r.payrollResultId, payroll: true, conceptCode: r.conceptCode };
       out.set(r.sourceRecordId!, [...(out.get(r.sourceRecordId!) ?? []), e]);
     }
     return out;
   }
 
   // ── Control económico ──────────────────────────────────────────────────
-  balances(l: { remunerationResponsible: string | null }, v: { amount: Prisma.Decimal; recoverableAmount: Prisma.Decimal | null; carenciaContribution: Prisma.Decimal; topeContribution: Prisma.Decimal; topeDifference: Prisma.Decimal; detail?: unknown } | null, entries: Entry[]) {
+  balances(l: { remunerationResponsible: string | null }, v: { amount: Prisma.Decimal; recoverableAmount: Prisma.Decimal | null; carenciaContribution: Prisma.Decimal; topeContribution: Prisma.Decimal; topeDifference: Prisma.Decimal; detail?: unknown } | null, allEntries: Entry[]) {
+    // LM-8: las reglas de recuperación se aplican al componente principal; cotizaciones, reajustes e
+    // intereses se concilian por separado (componentBalances), sin mezclarse con el subsidio.
+    const entries = allEntries.filter(isPrincipal);
     const sum = (pred: (e: Entry) => boolean) => entries.filter(pred).reduce((a, e) => a + num(e.amount), 0);
     const recognitions = sum((e) => e.type === 'RECONOCIMIENTO');
     const recognized = recognitions + sum((e) => e.type === 'AJUSTE') - sum((e) => e.type === 'RECHAZO');
@@ -402,6 +409,8 @@ export class MedicalLeaveEconomicsService {
       rejected: r2(sum((e) => e.type === 'RECHAZO')), recoveries: entries.filter((e) => e.type === 'RECUPERACION' && !e.reversesId && !entries.some((x) => x.reversesId && x.reversesId === e.id)).length,
       advancedByPayroll: r2(sum((e) => e.type === 'ANTICIPO_NOMINA')),
       pending: recoverable ? r2(Math.max(0, target - recovered)) : 0, difference: hasRecognition && v ? r2(recognized - num(v.amount)) : null, target: r2(target),
+      // LM-8: lo recibido sobre lo reconocido vigente (p. ej. rechazo posterior al reembolso) se restituye.
+      refundPending: r2(Math.max(0, recovered - target)), components: componentBalances(allEntries), otherShare,
       gap: (v?.detail as { gap?: unknown } | undefined)?.gap ?? null,
       contributions: { ...c, pendingPayment: { carencia: pendingPay(c.carencia), tope: pendingPay(c.tope), other: pendingPay(c.other), total: r2(pendingPay(c.carencia) + pendingPay(c.tope) + pendingPay(c.other)) },
         totalProjected: r2(c.carencia.projected + c.tope.projected + c.other.projected), totalAccrued: r2(c.carencia.accrued + c.tope.accrued + c.other.accrued), totalPaid: r2(c.carencia.paid + c.tope.paid + c.other.paid), total: r2(effective(c.carencia) + effective(c.tope) + effective(c.other)) },
@@ -409,17 +418,26 @@ export class MedicalLeaveEconomicsService {
   }
 
   /** Estado financiero derivado (nunca declara pérdida/incobrable automáticamente). */
-  private async syncStatus(tx: Prisma.TransactionClient, id: string) {
-    const l = await tx.medicalLeave.findUniqueOrThrow({ where: { id }, include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: true } });
-    if (['INCOBRABLE', 'OBSERVADA'].includes(l.financialStatus)) return;
+  async syncStatus(tx: Prisma.TransactionClient, id: string, user?: AuthenticatedUser | null, reason?: string) {
+    const l = await tx.medicalLeave.findUniqueOrThrow({ where: { id }, include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: true, differences: { where: { status: 'EN_REVISION' }, select: { id: true } } } });
+    if (['INCOBRABLE', 'OBSERVADA', 'CERRADA'].includes(l.financialStatus)) return;
     const b = this.balances(l, l.valuations[0] ?? null, l.economicEntries);
-    const fullyRejected = b.recognized !== null && b.recognized <= 0 && l.economicEntries.some((e) => e.type === 'RECHAZO');
+    const fullyRejected = b.recognized !== null && b.recognized <= 0 && l.economicEntries.some((e) => e.type === 'RECHAZO' && isPrincipal(e));
+    const comps = Object.values(b.components);
+    const refund = b.refundPending > 0 || comps.some((c) => c.excess > 0);
+    const recoveredAll = b.recovered + comps.reduce((a, c) => a + c.recovered, 0), pendingAll = b.pending + comps.reduce((a, c) => a + c.pending, 0);
+    // LM-8: devolución y diferencia en revisión prevalecen; el estado económico es independiente del administrativo.
     const status = !l.valuations[0] ? 'PENDIENTE_VALORIZACION'
-      : fullyRejected ? 'SIN_DERECHO'
-        : !b.recoverable ? (l.remunerationResponsible === 'SUBSIDIO' && b.recognized !== null ? 'PAGADA_TRABAJADOR' : 'PROYECTADA')
-          : b.recovered <= 0 ? (b.recognized !== null ? 'PENDIENTE_COBRO' : 'PROYECTADA')
-            : b.pending > 0 ? 'PARCIALMENTE_RECUPERADA' : 'TOTALMENTE_RECUPERADA';
-    if (status !== l.financialStatus) await tx.medicalLeave.update({ where: { id }, data: { financialStatus: status } });
+      : refund ? 'DEVOLUCION_PENDIENTE'
+        : l.differences.length ? 'DIFERENCIA_EN_REVISION'
+          : fullyRejected ? 'SIN_DERECHO'
+            : !b.recoverable ? (l.remunerationResponsible === 'SUBSIDIO' && b.recognized !== null ? 'PAGADA_TRABAJADOR' : 'PROYECTADA')
+              : recoveredAll <= 0 ? (b.recognized !== null ? 'PENDIENTE_COBRO' : 'PROYECTADA')
+                : pendingAll > 0 ? 'PARCIALMENTE_RECUPERADA' : 'TOTALMENTE_RECUPERADA';
+    if (status !== l.financialStatus) {
+      await tx.medicalLeave.update({ where: { id }, data: { financialStatus: status } });
+      await this.leaves.audit(tx, id, 'FINANCIAL_STATUS', user ?? null, { from: l.financialStatus, to: status, reason: reason ?? 'Derivado de los movimientos económicos' });
+    }
   }
 
   /** Liquidaciones definitivas de los meses de la licencia: indicio de días remunerados por Nómina. */
@@ -452,6 +470,7 @@ export class MedicalLeaveEconomicsService {
   async addEntry(id: string, dto: EconomicEntryDto, user: AuthenticatedUser) {
     const l = await this.leave(id, user);
     if (l.annulledAt) throw new BadRequestException('Una licencia anulada no registra movimientos');
+    if (l.financialStatus === 'CERRADA') throw new BadRequestException('El caso económico está cerrado: reábralo con autorización para registrar movimientos');
     const current = await this.prisma.medicalLeaveValuation.findFirst({ where: { leaveId: id, status: 'VIGENTE' } });
     if (!current) throw new BadRequestException('Valorice la licencia antes de registrar movimientos económicos');
     const t = (s?: string) => s?.trim() || null;
@@ -460,6 +479,15 @@ export class MedicalLeaveEconomicsService {
     if (['AJUSTE', 'REGULARIZACION', 'RECHAZO'].includes(dto.type) && !t(dto.notes)) throw new BadRequestException('Indique el motivo en las notas');
     if (RECOVERY.has(dto.type) && !rightOf(l, current)) throw new BadRequestException('Sin derecho a reembolso (continuidad remuneracional del régimen o convenio de anticipo): el subsidio lo percibe el trabajador y su pago no constituye recuperación del empleador');
     if (dto.type === 'RECUPERACION' && (!t(dto.institutionName) || !t(dto.reference) || !dto.documentId)) throw new BadRequestException('Una recuperación requiere institución, referencia y comprobante');
+    const component = dto.component ?? 'PRINCIPAL';
+    if (component !== 'PRINCIPAL' && dto.type === 'COSTO_EMPLEADOR') throw new BadRequestException('Los aportes empresariales no tienen componentes: use el componente PRINCIPAL');
+    if (dto.contributionTypeCode) {
+      if (dto.type !== 'COSTO_EMPLEADOR') throw new BadRequestException('El tipo de aporte solo se indica en aportes empresariales (COSTO_EMPLEADOR)');
+      const day = dayOfDate(l.startDate);
+      const v = await this.prisma.medicalLeaveContributionTypeVersion.findFirst({ where: { typeCode: dto.contributionTypeCode, status: { not: 'INACTIVA' }, effectiveFrom: { lte: l.startDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: l.startDate } }], type: { isActive: true } } });
+      if (!v) throw new BadRequestException(`El tipo de aporte ${dto.contributionTypeCode} no existe, está inactivo o no rige al ${day}`);
+      if (v.economicCategory !== dto.category) throw new BadRequestException(`El tipo ${dto.contributionTypeCode} es de naturaleza ${v.economicCategory}, no ${dto.category}`);
+    }
     if (dto.documentId) {
       const doc = await this.prisma.medicalLeaveDocument.findUnique({ where: { id: dto.documentId }, select: { leaveId: true, status: true } });
       if (!doc || doc.leaveId !== id || doc.status !== 'ACTIVE') throw new BadRequestException('El comprobante debe ser un documento vigente de esta licencia');
@@ -490,18 +518,38 @@ export class MedicalLeaveEconomicsService {
       if (!ob && !t(dto.basis)) throw new BadRequestException('No hay obligación legal ni pactada registrada: indique el fundamento del pago (contrato, convenio, política o liberalidad)');
     }
     return this.prisma.$transaction(async (tx) => {
-      const b = this.balances(l, current, [...entries, { type: dto.type, amount: dto.amount }]);
-      if (RECOVERY.has(dto.type) && b.recovered > b.target + 0.005) throw new ConflictException(`La recuperación (${b.recovered}) excede el monto a recuperar (${b.target}): registre primero el reconocimiento o un ajuste`);
+      // LM-8: la fila de la licencia serializa movimientos concurrentes (el saldo no se aplica dos veces).
+      const locked = await this.lockLeaves(tx, [id]);
+      const b = this.balances(l, current, [...locked.get(id)!, { type: dto.type, amount: dto.amount, component }]);
+      const err = this.recoveryExcess(b, dto.type, component);
+      if (err) throw new ConflictException(`${err}: registre primero el reconocimiento o un ajuste, o la diferencia para su revisión`);
       if (b.recovered < -0.005) throw new ConflictException('El monto recuperado no puede quedar negativo');
       const e = await tx.medicalLeaveEconomicEntry.create({
         data: { leaveId: id, type: dto.type, entryDate: dto.entryDate, amount: dto.amount, institutionName: t(dto.institutionName), reference: t(dto.reference), documentId: dto.documentId ?? null,
           category: dto.type === 'COSTO_EMPLEADOR' ? dto.category ?? null : null, basis: t(dto.basis), payrollReference: t(dto.payrollReference), payrollResultId: dto.type === 'COSTO_EMPLEADOR' ? dto.payrollResultId ?? null : null,
-          notes: t(dto.notes), createdBy: user?.email ?? null },
+          component, contributionTypeCode: dto.type === 'COSTO_EMPLEADOR' ? dto.contributionTypeCode ?? null : null, notes: t(dto.notes), createdBy: user?.email ?? null },
       });
-      await this.leaves.audit(tx, id, 'ECONOMIC_ENTRY', user, { type: e.type, category: e.category, amount: num(e.amount), entryDate: dayOfDate(e.entryDate), reference: e.reference, payrollResultId: e.payrollResultId });
-      await this.syncStatus(tx, id);
+      await this.leaves.audit(tx, id, 'ECONOMIC_ENTRY', user, { type: e.type, component, category: e.category, contributionTypeCode: e.contributionTypeCode, amount: num(e.amount), entryDate: dayOfDate(e.entryDate), reference: e.reference, payrollResultId: e.payrollResultId });
+      await this.syncStatus(tx, id, user);
       return e;
     });
+  }
+
+  /** Bloquea las licencias (orden por id: sin interbloqueos) y devuelve sus movimientos ya serializados. */
+  async lockLeaves(tx: Prisma.TransactionClient, ids: string[]) {
+    const sorted = [...new Set(ids)].sort();
+    await tx.$queryRaw`SELECT id FROM "MedicalLeave" WHERE id = ANY(${sorted}::text[]) ORDER BY id FOR UPDATE`;
+    const rows = await tx.medicalLeaveEconomicEntry.findMany({ where: { leaveId: { in: sorted } } });
+    return new Map(sorted.map((i) => [i, rows.filter((r) => r.leaveId === i)]));
+  }
+
+  /** Recuperación sobre lo reconocido: principal contra el monto a recuperar; otro componente contra su propio reconocimiento. */
+  private recoveryExcess(b: ReturnType<MedicalLeaveEconomicsService['balances']>, type: string, component: string) {
+    if (!RECOVERY.has(type)) return null;
+    if (component === 'PRINCIPAL') return b.recovered > b.target + 0.005 ? `La recuperación (${b.recovered}) excede el monto a recuperar (${b.target})` : null;
+    const c = b.components[component];
+    if (c && c.recovered < -0.005) return `Lo recuperado por ${component} no puede quedar negativo`;
+    return c && c.excess > 0.005 ? `La recuperación de ${component} (${c.recovered}) excede lo reconocido para ese componente (${c.recognized})` : null;
   }
 
   /**
@@ -509,7 +557,11 @@ export class MedicalLeaveEconomicsService {
    * cabecera), con las mismas reglas que una recuperación: derecho a reembolso, valorización vigente y
    * sin exceder lo reconocido (o proyectado). Se ejecuta dentro de la transacción de la cabecera.
    */
-  async allocateRecovery(tx: Prisma.TransactionClient, leaveId: string, header: { id: string; legalEntityId: string; institutionType: string; institutionName: string; receiptDate: Date; reference: string }, amount: number, user: AuthenticatedUser) {
+  async allocateRecovery(tx: Prisma.TransactionClient, leaveId: string, header: { id: string; legalEntityId: string; institutionType: string; institutionName: string; receiptDate: Date; reference: string }, amount: number, user: AuthenticatedUser,
+    opts: { component?: string; informedAmount?: number | null; notes?: string | null } = {}) {
+    // LM-8: bloqueo de la licencia antes de leer su saldo (dos conciliaciones simultáneas no aplican dos veces el mismo saldo).
+    await this.lockLeaves(tx, [leaveId]);
+    const component = opts.component ?? 'PRINCIPAL';
     const l = await tx.medicalLeave.findUnique({ where: { id: leaveId }, include: { valuations: { where: { status: 'VIGENTE' } }, economicEntries: true } });
     if (!l) throw new NotFoundException(`Licencia ${leaveId} no encontrada`);
     await this.leaves.assertScope(user, l.legalEntityId);
@@ -521,13 +573,16 @@ export class MedicalLeaveEconomicsService {
     const current = l.valuations[0];
     if (!current) throw new BadRequestException(`${tag}: valorice la licencia antes de asignarle un reintegro`);
     if (!rightOf(l, current)) throw new BadRequestException(`${tag}: sin derecho a reembolso (continuidad remuneracional o convenio de anticipo): no admite recuperaciones`);
-    const b = this.balances(l, current, [...l.economicEntries, { type: 'RECUPERACION', amount }]);
-    if (b.recovered > b.target + 0.005) throw new ConflictException(`${tag}: lo recuperado (${b.recovered}) excedería el monto a recuperar (${b.target})`);
+    if (l.financialStatus === 'CERRADA') throw new BadRequestException(`${tag}: el caso económico está cerrado (reábralo con autorización)`);
+    const b = this.balances(l, current, [...l.economicEntries, { type: 'RECUPERACION', amount, component }]);
+    const err = this.recoveryExcess(b, 'RECUPERACION', component);
+    if (err) throw new ConflictException(`${tag}: ${err}; registre la diferencia para su revisión`);
     const e = await tx.medicalLeaveEconomicEntry.create({
-      data: { leaveId, type: 'RECUPERACION', entryDate: header.receiptDate, amount, institutionName: header.institutionName, reference: header.reference, reimbursementId: header.id, notes: 'Asignación de reintegro institucional', createdBy: user?.email ?? null },
+      data: { leaveId, type: 'RECUPERACION', entryDate: header.receiptDate, amount, institutionName: header.institutionName, reference: header.reference, reimbursementId: header.id, component, informedAmount: opts.informedAmount ?? null,
+        notes: opts.notes?.trim() || 'Asignación de reintegro institucional', createdBy: user?.email ?? null },
     });
-    await this.leaves.audit(tx, leaveId, 'ECONOMIC_ENTRY', user, { type: e.type, amount, entryDate: dayOfDate(e.entryDate), reference: e.reference, reimbursementId: header.id });
-    await this.syncStatus(tx, leaveId);
+    await this.leaves.audit(tx, leaveId, 'ECONOMIC_ENTRY', user, { type: e.type, component, amount, informedAmount: opts.informedAmount ?? null, entryDate: dayOfDate(e.entryDate), reference: e.reference, reimbursementId: header.id });
+    await this.syncStatus(tx, leaveId, user);
     return e;
   }
 
@@ -558,20 +613,30 @@ export class MedicalLeaveEconomicsService {
   }
 
   /** Reverso de un movimiento (no se modifica ni elimina el original). */
-  async reverse(id: string, entryId: string, reason: string, user: AuthenticatedUser) {
+  async reverse(id: string, entryId: string, reason: string, user: AuthenticatedUser, approval?: string) {
     await this.leave(id, user);
-    const e = await this.prisma.medicalLeaveEconomicEntry.findUnique({ where: { id: entryId }, include: { reversedBy: { select: { id: true } } } });
+    const e = await this.prisma.medicalLeaveEconomicEntry.findUnique({ where: { id: entryId }, include: { reversedBy: { select: { id: true } }, payrollResult: { select: { status: true, payrollPeriod: { select: { year: true, month: true } } } }, reimbursement: { select: { closedAt: true } } } });
     if (!e || e.leaveId !== id) throw new NotFoundException('Movimiento no encontrado');
     if (e.reversesId) throw new BadRequestException('Un reverso no se revierte: registre un nuevo movimiento');
     if (e.reversedBy) throw new BadRequestException('El movimiento ya fue revertido');
+    if (e.reimbursement?.closedAt) throw new ConflictException('La conciliación del reintegro está cerrada: reábrala con autorización antes de revertir la asignación');
+    // LM-8: un aporte respaldado por una liquidación definitiva (período de Nómina cerrado) no se corrige
+    // libremente: requiere autorización expresa; la liquidación no se modifica (se corrige por proceso de corrección).
+    if (e.payrollResult?.status === 'FINAL') {
+      const period = `${e.payrollResult.payrollPeriod.year}-${String(e.payrollResult.payrollPeriod.month).padStart(2, '0')}`;
+      if (!approval?.trim()) throw new ConflictException(`El aporte está respaldado por la liquidación definitiva del período cerrado ${period}: la corrección requiere autorización (approval) y no modifica la liquidación`);
+      if (!canDo(user, APPROVE)) throw new ForbiddenException('La corrección sobre un período de Nómina cerrado requiere el permiso de aprobación de ajustes');
+    }
     return this.prisma.$transaction(async (tx) => {
+      await this.lockLeaves(tx, [id]);
       const r = await tx.medicalLeaveEconomicEntry.create({
         data: { leaveId: id, type: e.type, entryDate: new Date(`${dayOfDate(new Date())}T00:00:00Z`), amount: -num(e.amount), institutionName: e.institutionName, reference: e.reference, category: e.category,
+          component: e.component, contributionTypeCode: e.contributionTypeCode,
           notes: `Reverso: ${reason.trim()}`, reversesId: e.id, reimbursementId: e.reimbursementId, createdBy: user?.email ?? null },
       });
-      await this.leaves.audit(tx, id, 'ECONOMIC_REVERSE', user, { reverses: e.id, type: e.type, amount: -num(e.amount), reason: reason.trim(), reimbursementId: e.reimbursementId });
+      await this.leaves.audit(tx, id, 'ECONOMIC_REVERSE', user, { reverses: e.id, type: e.type, component: e.component, amount: -num(e.amount), reason: reason.trim(), reimbursementId: e.reimbursementId, ...(approval?.trim() ? { approval: approval.trim(), closedPayrollResultId: e.payrollResultId } : {}) });
       if (e.reimbursementId) await tx.institutionalReimbursementEvent.create({ data: { reimbursementId: e.reimbursementId, action: 'REVERSO_ASIGNACION', detail: { entryId: e.id, leaveId: id, amount: -num(e.amount), reason: reason.trim() }, performedBy: user?.email ?? null } });
-      await this.syncStatus(tx, id);
+      await this.syncStatus(tx, id, user, `Reverso: ${reason.trim()}`);
       return r;
     });
   }

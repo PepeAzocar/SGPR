@@ -7,7 +7,7 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { MedicalLeavesService } from './medical-leaves.service.js';
 import { MedicalLeaveEconomicsService } from './medical-leave-economics.service.js';
 import { MAX_DOCUMENT_BYTES } from './private-storage.js';
-import { AnnulMedicalLeaveDto, EconomicEntryDto, EconomicReportQuery, EmployerPolicyDto, ValuateDto, CreateMedicalLeaveDto, DeterminationQuery, ListMedicalLeavesQuery, ResolvePayerDto, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
+import { AnnulMedicalLeaveDto, EconomicEntryDto, EconomicReportQuery, EmployerPolicyDto, ValuateDto, CreateMedicalLeaveDto, DeterminationQuery, ListMedicalLeavesQuery, ResolvePayerDto, ReverseEntryDto, UpdateMedicalLeaveDto, UploadDocumentDto } from './dto/medical-leave.dto.js';
 
 type Upload = { originalname: string; size: number; buffer: Buffer; mimetype: string };
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1 } });
@@ -84,7 +84,7 @@ export class MedicalLeavesController {
   addEntry(@Param('id') id: string, @Body() dto: EconomicEntryDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.addEntry(id, dto, user); }
 
   @Post(':id/economic-entries/:entryId/reverse') @Permissions('medical_leaves.finance')
-  reverseEntry(@Param('id') id: string, @Param('entryId') entryId: string, @Body() dto: AnnulMedicalLeaveDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.reverse(id, entryId, dto.reason, user); }
+  reverseEntry(@Param('id') id: string, @Param('entryId') entryId: string, @Body() dto: ReverseEntryDto, @CurrentUser() user: AuthenticatedUser) { return this.economics.reverse(id, entryId, dto.reason, user, dto.approval); }
 
   @Post(':id/annul') @Permissions('medical_leaves.annul')
   annul(@Param('id') id: string, @Body() dto: AnnulMedicalLeaveDto, @CurrentUser() user: AuthenticatedUser) { return this.service.annul(id, dto.reason, user); }
