@@ -82,9 +82,29 @@ describe('SEQ-001 secuenciador', () => {
     const legalOk = run(steps, [{ conceptCode: 'BONO_A', stepCode: 'CFG-AA', stage: 'PRE', references: ['LICENCIA_MEDICA_DIAS', 'SUELDO_BASE'] }]);
     expect(legalOk.ok).toBe(true);
     const orphan = run(seed(), [{ conceptCode: 'BONO_A', stepCode: 'CFG-AA', stage: 'PRE', references: [] }]);
+    // SEQ-002: una versión no activa ligada a un paso de otro plan (p. ej. descartado) solo se advierte.
+    const pendingOrphan = run(seed(), [{ conceptCode: 'BONO_A', stepCode: 'CFG-AA', stage: 'PRE', references: [], pending: true }]);
+    expect(pendingOrphan.ok).toBe(true);
+    expect(pendingOrphan.warnings.join()).toMatch(/BONO_A \(no activa\): ligada a CFG-AA, que no está en este plan/);
     expect(orphan.errors.join()).toMatch(/se evalúa en CFG-AA, que no existe en el plan/);
     const stage = run(steps, [{ conceptCode: 'DESC', stepCode: 'CFG-AA', stage: 'POST', references: [] }]);
     expect(stage.errors.join()).toMatch(/etapa POST no corresponde a la zona PRE/);
+  });
+
+  it('SEQ-002: pasos desactivados — legales no; dependencias y lecturas de un paso inactivo se rechazan; fórmulas ligadas quedan advertidas', () => {
+    expect(run(seed().map((s) => (s.code === 'CT-05' ? { ...s, active: false } : s))).errors.join()).toMatch(/CT-05: los algoritmos legales y de núcleo no se desactivan/);
+    const steps = [...seed(), cfg('CFG-PREVIO', 1425, 'PRE', { active: false }), cfg('CFG-BONO', 1450, 'PRE', { dependsOn: ['CFG-PREVIO'] })];
+    expect(run(steps).errors.join()).toMatch(/CFG-BONO depende de CFG-PREVIO, que está desactivado/);
+    const reads = run([...seed(), cfg('CFG-PREVIO', 1425, 'PRE', { active: false }), cfg('CFG-BONO', 1450, 'PRE')],
+      [{ conceptCode: 'AJUSTE_P', stepCode: 'CFG-PREVIO', stage: 'PRE', references: [] }, { conceptCode: 'BONO_B', stepCode: 'CFG-BONO', stage: 'PRE', references: ['AJUSTE_P'] }]);
+    expect(reads.errors.join()).toMatch(/BONO_B \(CFG-BONO\) lee AJUSTE_P, que solo se calcula en CFG-PREVIO \(desactivado\)/);
+    expect(reads.warnings.join()).toMatch(/AJUSTE_P: ligada a CFG-PREVIO, desactivado/);
+    expect(reads.order.find((o) => o.code === 'CFG-PREVIO')?.active).toBe(false);
+    const ok = run([...seed(), cfg('CFG-PREVIO', 1425, 'PRE'), cfg('CFG-BONO', 1450, 'PRE', { dependsOn: ['CFG-PREVIO'] })],
+      [{ conceptCode: 'AJUSTE_P', stepCode: 'CFG-PREVIO', stage: 'PRE', references: [] }, { conceptCode: 'BONO_B', stepCode: 'CFG-BONO', stage: 'PRE', references: ['AJUSTE_P'] }]);
+    expect(ok.ok).toBe(true);
+    const reversed = run([...seed(), cfg('CFG-PREVIO', 1425, 'PRE', { dependsOn: ['CFG-BONO'] }), cfg('CFG-BONO', 1450, 'PRE')]);
+    expect(reversed.errors.join()).toMatch(/CFG-PREVIO \(posición 1425\) depende de CFG-BONO \(posición 1450\)/);
   });
 
   it('posición entre dos pasos: punto medio entero o sin espacio', () => {

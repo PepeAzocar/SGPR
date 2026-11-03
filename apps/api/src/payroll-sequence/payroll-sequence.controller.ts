@@ -4,7 +4,7 @@ import { RolesGuard } from '../common/guards/roles.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { PayrollSequenceService } from './payroll-sequence.service.js';
-import { ActivatePlanDto, CreatePlanDto, EffectiveQuery, InsertStepDto, MoveStepDto, ReasonDto } from './dto/payroll-sequence.dto.js';
+import { ActivatePlanDto, ComparePlanDto, CreatePlanDto, EffectiveQuery, InsertStepDto, MoveStepDto, ReasonDto } from './dto/payroll-sequence.dto.js';
 
 /**
  * SEQ-001 — Define Cálculo Nómina → Secuencia de ejecución. Misma separación de funciones que las
@@ -30,6 +30,10 @@ export class PayrollSequenceController {
 
   @Get('plans/:id/simulate')
   simulate(@Param('id') id: string) { return this.service.simulate(id); }
+
+  /** SEQ-002: simulación previa del cálculo y comparación de resultados (no graba liquidaciones). */
+  @Post('plans/:id/compare')
+  compare(@Param('id') id: string, @Body() dto: ComparePlanDto, @CurrentUser() user: AuthenticatedUser) { return this.service.compare(id, dto, user); }
 
   @Post('plans')
   create(@Body() dto: CreatePlanDto, @CurrentUser() user: AuthenticatedUser) { return this.service.create(dto, user); }

@@ -63,7 +63,7 @@ async function run(c: Case): Promise<Extract<Outcome, { kind: 'CALCULATED' }>> {
       findMany: async ({ where }: { where: { OR?: Array<{ stage?: string; effectiveFrom?: { lte: Date }; status?: { in: string[] } }>; segmentation?: string; targetGroupId?: unknown } }) => {
         // SEQ-001: fórmulas ligadas a pasos CFG-* (ninguna) y paso de cada concepto para el orden del plan.
         if ((where as { sequenceStepCode?: unknown }).sequenceStepCode) return [];
-        if ((where as { concept?: unknown }).concept && !where.OR && !(where as { targetGroupId?: unknown }).targetGroupId && !where.segmentation) return formulas.map((f) => ({ stage: f.stage, sequenceStepCode: null, concept: { code: f.concept.code } }));
+        if ((where as { concept?: unknown }).concept && where.OR && !(where.OR[0] as { stage?: string }).stage) return formulas.map((f) => ({ stage: f.stage, sequenceStepCode: null, concept: { code: f.concept.code } }));
         if (where.targetGroupId) return formulas.filter((f) => f.targetGroupId).map((f) => ({ targetGroupId: f.targetGroupId }));
         if ((where as { stage?: string }).stage === 'POST' && !where.OR && !where.segmentation) return formulas.filter((f) => f.stage === 'POST').map((f) => ({ concept: { code: f.concept.code } }));
         if (!where.OR) return formulas.filter((f) => f.segmentation === where.segmentation).map((f) => ({ conceptId: f.conceptId, segmentation: f.segmentation }));

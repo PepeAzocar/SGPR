@@ -63,6 +63,23 @@ La migración `20261114090000_payroll_sequence_plan` siembra el plan **v1 ACTIVO
 
 Mover un paso: botón **Mover** con una posición o «después de CÓDIGO». Quitar: **Quitar** (solo configurables y solo en un borrador).
 
+## 5b. Administración completa sin programación (SEQ-002)
+
+Todo se hace en *Define Cálculo Nómina → Secuencia de ejecución*, siempre sobre un **borrador** (botón «Nueva versión»):
+
+| Acción | Cómo |
+|---|---|
+| Crear un procedimiento | «Insertar procedimiento configurable» (identificador `CFG-…`, nombre, zona, etapa funcional, «Ubicar después de» o posición, dependencias) |
+| Editar | Botón **Editar** del paso: nombre, descripción, zona, etapa funcional y dependencias (los algoritmos legales no se editan) |
+| Ordenar | **Mover** (posición o «después de CÓDIGO»); la posición nunca puede contradecir una dependencia |
+| Desactivar / activar | **Desactivar** conserva el paso en la versión pero no lo ejecuta: sus fórmulas no se calculan y la traza lo informa («no calculado: paso desactivado»). Se rechaza si otro paso depende de él o si una fórmula activa lee un concepto que solo calcula ese paso (nunca se lee un cero supuesto). **Activar** lo reincorpora |
+| Fórmulas del paso | La tabla «Fórmulas de los pasos configurables» muestra cada versión (estado, vigencia, expresión, dependencias) con **Editar fórmula**, que abre el Maestro de conceptos en ese concepto. Allí se cambian expresión, condiciones, parámetros (`PARAM`: *Def. Proc. Cálculo → Parámetros*), dependencias y vigencia, y se elige el «Paso de ejecución» |
+| Simular el orden | **Simular orden de ejecución** |
+| Simular y comparar resultados | Elegir un **proceso regular** y pulsar **Comparar resultados**: calcula el proceso dos veces **sin grabar liquidaciones** —con el plan vigente y con el borrador, incluidas sus fórmulas aún no activas— y muestra por colaborador el estado, el líquido antes/después y los conceptos que cambian. Queda registrado en la bitácora (SIMULACION) |
+| Activar la versión | «Vigente desde» (período abierto) + **Activar** (ADMIN). Después se activan las fórmulas nuevas ligadas a sus pasos: una fórmula ligada a un paso solo se activa si el paso existe y está activo en el plan vigente desde su fecha |
+
+Validaciones automáticas al guardar, consultar y activar: dependencias inexistentes, ciclos (entre pasos y entre conceptos), contradicción posición/dependencia, posición fuera de zona, referencias a conceptos inexistentes o que se calculan después o en un paso desactivado, fórmulas activas sin paso (las versiones aún no activas ligadas a pasos de otro plan solo se advierten). En el cálculo: un concepto no elegible vale cero legítimo para quien lo lee; un error de cálculo (p. ej., división por cero) bloquea la liquidación con el motivo, nunca supone un monto.
+
 ## 6. API (`/api/payroll-sequence`)
 
 | Ruta | Rol |

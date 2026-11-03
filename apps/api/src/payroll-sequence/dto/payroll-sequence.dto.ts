@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsDate, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsDate, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { toDateOnly } from '../../common/utils/date-only.js';
 
 const date = () => Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]));
@@ -27,6 +27,8 @@ export class InsertStepDto extends PositionDto {
 }
 
 export class MoveStepDto extends PositionDto {
+  /** SEQ-002: activa o desactiva un paso configurable dentro del borrador. */
+  @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsString() @MinLength(3) @MaxLength(200) name?: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string;
   @IsOptional() @IsIn(['PRE', 'POST']) zone?: string;
@@ -41,6 +43,14 @@ export class ActivatePlanDto {
 
 export class ReasonDto {
   @IsString() @MinLength(5) @MaxLength(500) reason: string;
+}
+
+/** SEQ-002: comparación de resultados plan vigente vs. este plan sobre un proceso regular (sin grabar). */
+export class ComparePlanDto {
+  @IsString() processId: string;
+  @IsOptional() @IsIn(['GLOBAL', 'EMPLOYEE', 'AREA', 'COST_CENTER', 'STAFF_CATEGORY']) scope?: 'GLOBAL' | 'EMPLOYEE' | 'AREA' | 'COST_CENTER' | 'STAFF_CATEGORY';
+  @IsOptional() @IsString() scopeReferenceId?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) employeeIds?: string[];
 }
 
 export class EffectiveQuery {

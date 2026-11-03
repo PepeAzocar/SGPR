@@ -4767,6 +4767,8 @@ model PayrollSequenceStep {
   functionalStage String?             @db.VarChar(30)
   /// Dependencias adicionales declaradas por el usuario (CONFIGURABLE)
   dependsOn       Json                @default("[]")
+  /// SEQ-002: solo CONFIGURABLE puede quedar inactivo (no se ejecuta; sus fórmulas no se calculan, queda informado)
+  active          Boolean             @default(true)
   createdAt       DateTime            @default(now())
   plan            PayrollSequencePlan @relation(fields: [planId], references: [id], onDelete: Restrict, map: "PSS_planId_fkey")
 

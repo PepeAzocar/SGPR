@@ -184,6 +184,18 @@ export class PayrollFormulasService {
     }
     await this.assertConfigurableConcept(formula.conceptId);
     await this.assertValid(formula, formula.id);
+    // SEQ-002: una fórmula ligada a un paso configurable solo se activa si el paso existe y está activo en
+    // el plan de secuencia ACTIVO que rige desde su vigencia (si no, la nómina en curso quedaría bloqueada).
+    if (formula.sequenceStepCode) {
+      const plan = await this.prisma.payrollSequencePlan.findFirst({
+        where: { status: 'ACTIVO', effectiveFrom: { lte: formula.effectiveFrom }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: formula.effectiveFrom } }] },
+        include: { steps: { where: { code: formula.sequenceStepCode }, select: { active: true, zone: true } } },
+      });
+      const step = plan?.steps[0];
+      if (!step) throw new BadRequestException(`El paso ${formula.sequenceStepCode} no está en el plan de secuencia activo al ${formula.effectiveFrom.toISOString().slice(0, 10)}: active primero el plan que lo incluye (Define Cálculo Nómina → Secuencia de ejecución)`);
+      if (!step.active) throw new BadRequestException(`El paso ${formula.sequenceStepCode} está desactivado en el plan de secuencia v${plan!.version}: actívelo en una nueva versión del plan`);
+      if (step.zone !== formula.stage) throw new BadRequestException(`El paso ${formula.sequenceStepCode} se ejecuta en la zona ${step.zone}: la fórmula es de la etapa ${formula.stage}`);
+    }
     return this.prisma.$transaction(async (tx) => {
       await tx.payrollFormula.updateMany({
         where: {

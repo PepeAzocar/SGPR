@@ -114,6 +114,16 @@ export function ConceptMasterPage() {
     }).catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo cargar el maestro'));
   }, []);
 
+  // SEQ-002: apertura directa desde Define Cálculo Nómina → Secuencia de ejecución (?concept=CODIGO).
+  const [deepLinked, setDeepLinked] = useState(false);
+  useEffect(() => {
+    if (deepLinked || !concepts.length) return;
+    const code = new URLSearchParams(window.location.search).get('concept');
+    const c = code ? concepts.find((x) => x.code === code) : undefined;
+    setDeepLinked(true);
+    if (c) void open(c);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [concepts]);
   const isLegal = (c: Concept | null) => !!c && (c.isSystem || !!cat?.legalConcepts.includes(c.code));
   const listed = concepts.filter((c) => !filter || `${c.code} ${c.name}`.toLowerCase().includes(filter.toLowerCase()));
   const configurable = concepts.filter((c) => !isLegal(c) && c.id !== selected?.id);

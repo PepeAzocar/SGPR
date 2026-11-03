@@ -26,7 +26,7 @@ export interface CalcContext {
   asOf: Date;
   /** Fase 14: simulación de una versión de concepto configurable (sin escribir resultados). */
   /** Simulación: una versión de concepto configurable o de procedimiento (PROC-001), sin persistir. */
-  simulation?: { formulaId?: string; procedureVersionId?: string };
+  simulation?: { formulaId?: string; procedureVersionId?: string; /** SEQ-002: plan de secuencia candidato y versiones de fórmula no activas a incluir. */ sequencePlanId?: string; formulaIds?: string[] };
 }
 
 export interface OutLine {

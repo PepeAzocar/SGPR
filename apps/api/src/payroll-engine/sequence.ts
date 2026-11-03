@@ -16,10 +16,10 @@
 
 export type StepKind = 'LEGAL' | 'CORE' | 'CONFIGURABLE';
 export type Zone = 'PRE' | 'POST';
-export interface SeqStep { code: string; kind: StepKind; sequence: number; zone?: Zone | null; dependsOn?: string[]; name?: string | null; functionalStage?: string | null }
+export interface SeqStep { code: string; kind: StepKind; sequence: number; zone?: Zone | null; dependsOn?: string[]; name?: string | null; functionalStage?: string | null; /** SEQ-002: paso configurable desactivado (se conserva, no se ejecuta). */ active?: boolean }
 export interface AlgoInfo { code: string; dependsOn: string[]; kind?: string; concepts?: string[] }
 /** Fórmula vigente: concepto, paso que la evalúa (CFG-* o el paso base de su etapa) y conceptos que lee. */
-export interface FormulaRef { conceptCode: string; stepCode: string; stage: string; references: string[]; formulaId?: string; version?: number }
+export interface FormulaRef { conceptCode: string; stepCode: string; stage: string; references: string[]; formulaId?: string; version?: number; /** SEQ-002: versión aún no activa (borrador, pruebas, aprobada). */ pending?: boolean }
 
 export const DEFAULT_FORMULA_STEP: Record<Zone, string> = { PRE: 'CORE-FORMULAS', POST: 'CORE-FORMULAS-POST' };
 export const ZONE_ANCHORS: Record<Zone, { after: string[]; before: string[]; label: string }> = {
@@ -40,7 +40,7 @@ export function effectiveDeps(s: SeqStep, algos: Map<string, AlgoInfo>) {
 
 export interface SequenceValidation {
   ok: boolean; errors: string[]; warnings: string[];
-  order: Array<{ position: number; code: string; kind: StepKind; sequence: number; zone: Zone | null; functionalStage: string | null; name: string | null; dependsOn: string[]; formulas: string[] }>;
+  order: Array<{ position: number; code: string; kind: StepKind; sequence: number; zone: Zone | null; functionalStage: string | null; name: string | null; dependsOn: string[]; formulas: string[]; active: boolean }>;
 }
 
 /**
@@ -70,7 +70,8 @@ export function validateSequence(input: { steps: SeqStep[]; algorithms: AlgoInfo
       if (!s.zone || !ZONE_ANCHORS[s.zone]) errors.push(`${s.code}: indique la zona de ejecución (PRE o POST)`);
       else if (s.functionalStage && !FUNCTIONAL_STAGES[s.zone].includes(s.functionalStage)) errors.push(`${s.code}: la etapa funcional ${s.functionalStage} no corresponde a la zona ${s.zone} (${FUNCTIONAL_STAGES[s.zone].join(', ')})`);
       if (!s.name?.trim()) errors.push(`${s.code}: indique el nombre del paso`);
-    } else if (!algos.has(s.code)) errors.push(`${s.code}: no es un algoritmo implementado en el motor; solo se pueden crear pasos configurables (CFG-*)`);
+    } else if (s.active === false) errors.push(`${s.code}: los algoritmos legales y de núcleo no se desactivan`);
+    else if (!algos.has(s.code)) errors.push(`${s.code}: no es un algoritmo implementado en el motor; solo se pueden crear pasos configurables (CFG-*)`);
   }
   const fixed = steps.filter((s) => s.kind !== 'CONFIGURABLE' && algos.has(s.code)).map((s) => s.code);
   const ref = input.referenceOrder.filter((c) => byCode.has(c));
@@ -84,6 +85,7 @@ export function validateSequence(input: { steps: SeqStep[]; algorithms: AlgoInfo
   for (const s of steps) for (const d of deps.get(s.code)!) {
     if (d === s.code) errors.push(`${s.code} depende de sí mismo`);
     else if (!byCode.has(d)) errors.push(`${s.code} depende de ${d}, que no existe en el plan`);
+    else if (s.active !== false && byCode.get(d)!.active === false) errors.push(`${s.code} depende de ${d}, que está desactivado: actívelo o quite la dependencia`);
   }
   const state = new Map<string, 'visiting' | 'done'>(), cycles = new Set<string>();
   const visit = (c: string, path: string[]) => {
@@ -118,24 +120,29 @@ export function validateSequence(input: { steps: SeqStep[]; algorithms: AlgoInfo
   for (const f of formulas) {
     const tag = `Fórmula ${f.conceptCode}${f.version ? ` v${f.version}` : ''}`;
     const step = byCode.get(f.stepCode);
+    // Una versión aún no activa ligada a un paso ajeno a este plan no se calcula con él: se advierte (al activarla se exige el paso).
+    if (!step && f.pending) { warnings.push(`${tag} (no activa): ligada a ${f.stepCode}, que no está en este plan; no podrá activarse mientras rija este plan`); continue; }
     if (!step) { errors.push(`${tag}: se evalúa en ${f.stepCode}, que no existe en el plan (sus montos no se calcularían)`); continue; }
+    if (step.active === false) { warnings.push(`${tag}: ligada a ${f.stepCode}, desactivado; no se calcula mientras el paso esté inactivo`); continue; }
     const zone = step.kind === 'CONFIGURABLE' ? step.zone : f.stepCode === DEFAULT_FORMULA_STEP.POST ? 'POST' : f.stepCode === DEFAULT_FORMULA_STEP.PRE ? 'PRE' : null;
     if (zone && zone !== f.stage) errors.push(`${tag}: su etapa ${f.stage} no corresponde a la zona ${zone} de ${f.stepCode}`);
     for (const r of new Set(f.references)) {
       const from = [...(producers.get(r) ?? [])].map((c) => byCode.get(c)).filter(Boolean) as SeqStep[];
       const alg = algoProducer.get(r) ? byCode.get(algoProducer.get(r)!) : undefined;
       if (alg) from.push(alg);
-      const late = from.filter((p) => p.sequence > step.sequence);
+      const off = from.length > 0 && from.every((p) => p.active === false);
+      if (off) { errors.push(`${tag} (${f.stepCode}) lee ${r}, que solo se calcula en ${from.map((p) => p.code).join(', ')} (desactivado): resultado no disponible`); continue; }
+      const late = from.filter((p) => p.active !== false && p.sequence > step.sequence);
       if (late.length) errors.push(`${tag} (${f.stepCode}, posición ${step.sequence}) lee ${r}, que se calcula después en ${late.map((p) => `${p.code} (posición ${p.sequence})`).join(', ')}: resultado no disponible`);
     }
   }
   const configurable = steps.filter((s) => s.kind === 'CONFIGURABLE');
-  for (const s of configurable) if (input.formulas && !formulas.some((f) => f.stepCode === s.code)) warnings.push(`${s.code}: no tiene fórmulas vigentes ligadas (se ejecuta sin producir líneas)`);
+  for (const s of configurable) if (input.formulas && s.active !== false && !formulas.some((f) => f.stepCode === s.code)) warnings.push(`${s.code}: no tiene fórmulas vigentes ligadas (se ejecuta sin producir líneas)`);
 
   return {
     ok: errors.length === 0, errors: [...new Set(errors)], warnings,
     order: steps.map((s, i) => ({ position: i + 1, code: s.code, kind: s.kind, sequence: s.sequence, zone: s.kind === 'CONFIGURABLE' ? s.zone ?? null : null, functionalStage: s.functionalStage ?? null, name: s.name ?? null,
-      dependsOn: deps.get(s.code) ?? [], formulas: formulas.filter((f) => f.stepCode === s.code).map((f) => f.conceptCode) })),
+      dependsOn: deps.get(s.code) ?? [], formulas: formulas.filter((f) => f.stepCode === s.code).map((f) => f.conceptCode), active: s.active !== false })),
   };
 }
 

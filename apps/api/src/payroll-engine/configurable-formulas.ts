@@ -200,6 +200,8 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
     async run({ ctx, state, params }) {
       const end = dayStart(ctx.period.end);
       const sim = ctx.simulation?.formulaId;
+      const simIds = [...new Set([...(sim ? [sim] : []), ...(ctx.simulation?.formulaIds ?? [])])];
+      const isSim = (id: string) => simIds.includes(id);
       const all = (await deps.prisma.payrollFormula.findMany({
         where: {
           OR: [
@@ -209,7 +211,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
               status: { in: ['ACTIVE', 'INACTIVE'] }, stage, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }],
               concept: { isActive: true, calculationMode: 'FORMULA' },
             },
-            ...(sim ? [{ id: sim }] : []),
+            ...(simIds.length ? [{ id: { in: simIds } }] : []),
           ],
         },
         include: { concept: true },
@@ -220,7 +222,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         state.notes.push(`Fórmula ${f.concept.code} v${f.version} no aplicada: ${f.concept.code} es un concepto legal calculado por los algoritmos del régimen`);
       }
       // Una versión por concepto: la simulada, o la de alcance más específico (empleador > régimen > general).
-      const spec = (f: FormulaRow) => (f.id === sim ? 10 : 0) + (f.legalEntityId ? 2 : 0) + (f.laborRegimeId ? 1 : 0);
+      const spec = (f: FormulaRow) => (isSim(f.id) ? 10 : 0) + (f.legalEntityId ? 2 : 0) + (f.laborRegimeId ? 1 : 0);
       const byConcept = new Map<string, FormulaRow>();
       for (const f of formulas.filter((x) => !isLegalConcept(x.concept))) {
         const prev = byConcept.get(f.conceptId);
@@ -318,15 +320,18 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
       // de secuencia en curso (evaluación aislada): la etapa POST es posterior a la PRE.
       // SEQ-001: el paso de cada concepto (CFG-* o el paso base de su etapa) se compara con el orden del plan.
       const planOrder = state.info.get('PLAN_ORDER')?.split(',') ?? null;
+      // SEQ-002: los conceptos de un paso desactivado no se calculan: tampoco se leen (nunca un cero supuesto).
+      const inactiveSteps = new Set((state.info.get('INACTIVE_STEPS') ?? '').split(',').filter(Boolean));
       const selfIndex = planOrder ? planOrder.indexOf(selfCode) : -1;
       let later: Map<string, string> | null = null;
       const laterSteps = async () => (later ??= new Map((await deps.prisma.payrollFormula.findMany({
-        where: { status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }], concept: { isActive: true } },
+        // Las versiones simuladas (no activas) también cuentan: su resultado tampoco existe antes de su paso.
+        where: { OR: [{ status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }] }, ...(simIds.length ? [{ id: { in: simIds } }] : [])], concept: { isActive: true } },
         select: { stage: true, sequenceStepCode: true, concept: { select: { code: true } } },
       })).map((x) => [x.concept.code, x.sequenceStepCode ?? (x.stage === 'POST' ? POST_FORMULA_ALGORITHM : FORMULA_ALGORITHM)] as const)
-        .filter(([, s]) => (planOrder && selfIndex >= 0 ? planOrder.indexOf(s) > selfIndex : !post && s === POST_FORMULA_ALGORITHM))));
+        .filter(([, s]) => inactiveSteps.has(s) || (planOrder && selfIndex >= 0 ? planOrder.indexOf(s) > selfIndex : !post && s === POST_FORMULA_ALGORITHM))));
       const laterStageCodes = async () => new Set((await laterSteps()).keys());
-      const laterMessage = async (c: string) => { const s = (await laterSteps()).get(c); return s === POST_FORMULA_ALGORITHM ? `${c} se calcula en la etapa POST, después de esta fórmula` : `${c} se calcula en el paso ${s}, posterior a ${selfCode}`; };
+      const laterMessage = async (c: string) => { const s = (await laterSteps()).get(c); return inactiveSteps.has(s!) ? `${c} se calcula en el paso ${s}, que está desactivado en el plan` : s === POST_FORMULA_ALGORITHM ? `${c} se calcula en la etapa POST, después de esta fórmula` : `${c} se calcula en el paso ${s}, posterior a ${selfCode}`; };
       // Conceptos legales ya producidos por los algoritmos ejecutados antes de este paso.
       const executed = state.info.has('EXECUTED') ? new Set(state.info.get('EXECUTED')!.split(',')) : null;
       const legalAvailable = (c: string) => c === 'SUELDO_BASE' || (!!executed && !!CT_CONCEPT_PRODUCER[c] && executed.has(CT_CONCEPT_PRODUCER[c]));
@@ -358,7 +363,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
           const prorated = isProrated(mode);
           const label = `Concepto ${c.code} v${f.version}${multi ? ` [contrato ${contract.contractId}]` : ''}`;
           const ev: ConceptEvaluation = {
-            conceptCode: c.code, conceptName: c.name, formulaId: f.id, version: f.version, simulated: f.id === sim, outcome: 'ELEGIBLE', checks: [], formula: f.formulaExpression,
+            conceptCode: c.code, conceptName: c.name, formulaId: f.id, version: f.version, simulated: isSim(f.id), outcome: 'ELEGIBLE', checks: [], formula: f.formulaExpression,
             variables: {}, calls: [], montoBase: null, raw: null, rounding: f.rounding, amount: null, reason: null, contractId: contract.contractId,
             costCenterId: ref(values, 'CTR.CENTRO_COSTO'), fundingSource: c.fundingSource, staffCategoryId: contract.staffCategoryId, segmentation: mode, stage, step: selfCode,
           };

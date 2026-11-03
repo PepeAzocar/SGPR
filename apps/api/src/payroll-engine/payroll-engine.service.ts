@@ -78,7 +78,8 @@ export class PayrollEngineService implements EmployeeCalculator {
   buildPlan(regime: string, steps: SeqStep[]) {
     const v = validateSequence({ steps, ...this.algorithmCatalog(regime) });
     if (!v.ok) return { validation: v, algorithms: null };
-    const algorithms = [...steps].sort((a, b) => a.sequence - b.sequence).map((s) => {
+    // SEQ-002: un paso configurable desactivado se conserva en el plan pero no se ejecuta.
+    const algorithms = [...steps].filter((s) => s.active !== false).sort((a, b) => a.sequence - b.sequence).map((s) => {
       if (s.kind !== 'CONFIGURABLE') return this.registry.get(s.code)!;
       const key = `${s.code}|${s.zone}|${(s.dependsOn ?? []).join(',')}|${s.name}`;
       if (!this.stepAlgorithms.has(key)) this.stepAlgorithms.set(key, formulaAlgorithm({ prisma: this.prisma, reader: this.reader }, s.zone as Zone, { code: s.code, name: s.name ?? s.code, dependsOn: s.dependsOn ?? [] }));
@@ -87,21 +88,31 @@ export class PayrollEngineService implements EmployeeCalculator {
     return { validation: v, algorithms };
   }
 
-  /** Plan efectivo de ejecución: el plan ACTIVO vigente al cierre del período o, sin plan, el orden por dependencias. */
-  async executionPlan(regime: string, on: Date) {
-    const p = await this.prisma.payrollSequencePlan.findFirst({
-      where: { engineRegime: regime, status: 'ACTIVO', effectiveFrom: { lte: on }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] },
-      include: { steps: true },
-    });
+  /**
+   * Plan efectivo de ejecución: el plan ACTIVO vigente al cierre del período o, sin plan, el orden por
+   * dependencias. SEQ-002: una simulación puede indicar un plan candidato (borrador) por su id.
+   */
+  async executionPlan(regime: string, on: Date, candidateId?: string) {
+    const p = candidateId
+      ? await this.prisma.payrollSequencePlan.findFirst({ where: { id: candidateId, engineRegime: regime, status: { not: 'DESCARTADO' } }, include: { steps: true } })
+      : await this.prisma.payrollSequencePlan.findFirst({
+        where: { engineRegime: regime, status: 'ACTIVO', effectiveFrom: { lte: on }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] },
+        include: { steps: true },
+      });
+    if (candidateId && !p) throw new CalculationDataError('SEQUENCE_INVALID', 'El plan de secuencia simulado no existe, es de otro régimen o está descartado');
     if (!p) return { plan: null, algorithms: this.registry.plan(regime) };
-    // Un plan activo no cambia (trigger): su lista de algoritmos se conserva en memoria.
-    if (!this.planCache.has(p.id)) {
-      const steps = p.steps.map((s) => ({ code: s.code, kind: s.kind as SeqStep['kind'], sequence: s.sequence, zone: s.zone as Zone | null, dependsOn: (s.dependsOn as string[]) ?? [], name: s.name, functionalStage: s.functionalStage }));
+    const build = () => {
+      const steps = p.steps.map((s) => ({ code: s.code, kind: s.kind as SeqStep['kind'], sequence: s.sequence, zone: s.zone as Zone | null, dependsOn: (s.dependsOn as string[]) ?? [], name: s.name, functionalStage: s.functionalStage, active: s.active }));
       const built = this.buildPlan(regime, steps);
       if (!built.algorithms) throw new CalculationDataError('SEQUENCE_INVALID', `El plan de secuencia v${p.version} no es ejecutable: ${built.validation.errors.join(' · ')}`);
-      this.planCache.set(p.id, built.algorithms);
-    }
-    return { plan: { id: p.id, version: p.version, configurable: p.steps.filter((s) => s.kind === 'CONFIGURABLE').map((s) => s.code) }, algorithms: this.planCache.get(p.id)! };
+      return built.algorithms;
+    };
+    // Un plan activo no cambia (trigger): su lista de algoritmos se conserva en memoria. Un borrador simulado se arma cada vez.
+    let algorithms: PayrollAlgorithm[];
+    if (p.status !== 'ACTIVO') algorithms = build();
+    else { if (!this.planCache.has(p.id)) this.planCache.set(p.id, build()); algorithms = this.planCache.get(p.id)!; }
+    const cfg = p.steps.filter((s) => s.kind === 'CONFIGURABLE');
+    return { plan: { id: p.id, version: p.version, status: p.status, configurable: cfg.filter((s) => s.active).map((s) => s.code), inactive: cfg.filter((s) => !s.active).map((s) => s.code) }, algorithms };
   }
 
   async calculate(ctx: CalcContext): Promise<Outcome> {
@@ -113,20 +124,25 @@ export class PayrollEngineService implements EmployeeCalculator {
     const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map(), rules: new Map() };
     const params = new EngineParameters(this.legal);
     const executed: AlgorithmTrace[] = [];
-    let sequencePlan: { id: string; version: number; configurable: string[] } | null = null;
+    let sequencePlan: { id: string; version: number; status: string; configurable: string[]; inactive: string[] } | null = null;
     try {
       const periodEnd = new Date(`${ctx.period.end}T00:00:00.000Z`);
-      const { plan, algorithms } = await this.executionPlan(regime, periodEnd);
+      const { plan, algorithms } = await this.executionPlan(regime, periodEnd, ctx.simulation?.sequencePlanId);
       sequencePlan = plan;
       // El evaluador de fórmulas conoce el orden del plan y lo ya ejecutado (resultados disponibles).
       state.info.set('PLAN_ORDER', algorithms.map((a) => a.code).join(','));
       state.info.set('EXECUTED', '');
+      state.info.set('INACTIVE_STEPS', (plan?.inactive ?? []).join(','));
       // Fórmulas vigentes ligadas a un paso que no existe en el plan del período: no se omiten en silencio.
       const orphan = await this.prisma.payrollFormula.findMany({
-        where: { sequenceStepCode: { not: null, notIn: plan?.configurable ?? [] }, status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: periodEnd }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: periodEnd } }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }], concept: { isActive: true } },
+        where: { sequenceStepCode: { not: null, notIn: plan?.configurable ?? [] }, OR: [{ status: { in: ['ACTIVE', 'INACTIVE'] } }, { id: { in: ctx.simulation?.formulaIds ?? [] } }], effectiveFrom: { lte: periodEnd }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: periodEnd } }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }], concept: { isActive: true } },
         select: { sequenceStepCode: true, version: true, concept: { select: { code: true } } },
       });
-      for (const f of orphan) params.block(`Concepto ${f.concept.code} v${f.version}: ligado al paso ${f.sequenceStepCode}, que no existe en el plan de secuencia vigente; no se calcula`);
+      for (const f of orphan) {
+        // SEQ-002: paso desactivado expresamente en el plan: el concepto no se calcula y queda informado (no es una omisión silenciosa).
+        if (plan?.inactive.includes(f.sequenceStepCode!)) state.notes.push(`Concepto ${f.concept.code} v${f.version} no calculado: el paso ${f.sequenceStepCode} está desactivado en el plan de secuencia v${plan.version}`);
+        else params.block(`Concepto ${f.concept.code} v${f.version}: ligado al paso ${f.sequenceStepCode}, que no existe en el plan de secuencia vigente; no se calcula`);
+      }
       for (const a of algorithms) {
         const t0 = Date.now();
         const before = state.lines.length;
@@ -165,7 +181,7 @@ export class PayrollEngineService implements EmployeeCalculator {
       engineVersion: ENGINE_VERSION, regime, dataAsOf: ctx.asOf.toISOString(),
       transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes, blocks: params.blocks,
       // SEQ-001: plan de secuencia aplicado (nulo: orden por dependencias del registro).
-      sequencePlan: sequencePlan ? { id: sequencePlan.id, version: sequencePlan.version } : null,
+      sequencePlan: sequencePlan ? { id: sequencePlan.id, version: sequencePlan.version, ...(sequencePlan.status !== 'ACTIVO' ? { status: sequencePlan.status } : {}), ...(sequencePlan.inactive.length ? { inactive: sequencePlan.inactive } : {}) } : null,
       // Acumuladores parametrizables (versión aplicada y detalle por línea).
       ...(state.accumulators ? { parametrizedAccumulators: state.accumulators.map((a) => ({ ...a, value: a.value?.toString() ?? null })) } : {}),
       // Acumuladores intermedios (bases, topes y totales) para reconstruir el cálculo.
