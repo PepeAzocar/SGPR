@@ -45,6 +45,7 @@ import type { CalcContext } from '../payroll-run/calculation-types.js';
 import { bindDataFunctions, temporalValues, type DataSnapshot, type FunctionCallTrace } from './data-functions.js';
 import { loadDataSnapshot } from './data-functions.service.js';
 import { conditionChecks, coverageChecks, verdictOf, type EligibilityCheck } from './eligibility.js';
+import { CT_CONCEPT_PRODUCER } from './ct-route.js';
 
 export const FORMULA_ALGORITHM = 'CORE-FORMULAS';
 
@@ -79,6 +80,8 @@ export interface ConceptEvaluation {
   staffCategoryId?: string | null;
   /** Motor parametrizable: comportamiento frente al Splitter, etapa y grupo objetivo aplicado. */
   segmentation?: string; stage?: string;
+  /** SEQ-001: paso del plan que evaluó el concepto (CORE-FORMULAS, CORE-FORMULAS-POST o CFG-*). */
+  step?: string;
   targetGroup?: { code: string; version: number; versionId: string };
 }
 
@@ -174,13 +177,26 @@ export const POST_FORMULA_ALGORITHM = 'CORE-FORMULAS-POST';
 
 type FormulaRow = Awaited<ReturnType<PrismaService['payrollFormula']['findMany']>>[number] & { concept: { id: string; code: string; name: string; type: string; isSystem: boolean; incomeTaxable: boolean; pensionTaxable: boolean; healthTaxable: boolean; afcTaxable: boolean; isEmployerContribution: boolean; dataClassCode: string | null; fundingSource: string | null } };
 
-export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataClassReader }, stage: 'PRE' | 'POST' = 'PRE'): PayrollAlgorithm {
+/**
+ * SEQ-001: paso configurable del plan de secuencia (CFG-*). Evalúa solo las fórmulas ligadas a su
+ * código, con la semántica de su zona (PRE o POST); los pasos base CORE-FORMULAS y
+ * CORE-FORMULAS-POST evalúan las fórmulas sin paso asignado.
+ */
+export interface ConfigurableStep { code: string; name: string; description?: string | null; dependsOn: string[] }
+
+export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataClassReader }, stage: 'PRE' | 'POST' = 'PRE', step?: ConfigurableStep): PayrollAlgorithm {
   const post = stage === 'POST';
+  const selfCode = step?.code ?? (post ? POST_FORMULA_ALGORITHM : FORMULA_ALGORITHM);
+  const stepCode = step?.code ?? null;
+  // Pasos posteriores a otra etapa de fórmulas: leen los resultados de las etapas anteriores.
+  const prior = post || !!step;
   return {
-    code: post ? POST_FORMULA_ALGORITHM : FORMULA_ALGORITHM, version: post ? 1 : 4, regimes: ['CODIGO_TRABAJO'], dependsOn: post ? ['CT-08', 'CT-10'] : ['CT-01'], kind: 'CONFIGURABLE',
-    description: post
-      ? 'Conceptos configurables de la etapa POST (después de bases, cotizaciones e impuesto): descuentos, aportes y haberes no imponibles ni tributables, con acumuladores'
-      : 'Conceptos configurables activos: grupo objetivo y cobertura sobre Clases de Datos, condiciones, comportamiento frente al Splitter y cálculo (monto base, fórmula, dependencias y redondeo)',
+    code: selfCode, version: step ? 1 : post ? 1 : 4, regimes: ['CODIGO_TRABAJO'], dependsOn: [...new Set([...(post ? ['CT-08', 'CT-10'] : ['CT-01']), ...(step?.dependsOn ?? [])])], kind: 'CONFIGURABLE',
+    description: step
+      ? `Paso configurable ${step.name} (zona ${stage}): evalúa las fórmulas ligadas a ${step.code}${step.description ? ` — ${step.description}` : ''}`
+      : post
+        ? 'Conceptos configurables de la etapa POST (después de bases, cotizaciones e impuesto): descuentos, aportes y haberes no imponibles ni tributables, con acumuladores'
+        : 'Conceptos configurables activos: grupo objetivo y cobertura sobre Clases de Datos, condiciones, comportamiento frente al Splitter y cálculo (monto base, fórmula, dependencias y redondeo)',
     async run({ ctx, state, params }) {
       const end = dayStart(ctx.period.end);
       const sim = ctx.simulation?.formulaId;
@@ -199,7 +215,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         include: { concept: true },
         orderBy: [{ priority: 'asc' }, { version: 'desc' }],
       })) as FormulaRow[];
-      const formulas = all.filter((f) => (f.stage ?? 'PRE') === stage);
+      const formulas = all.filter((f) => (f.stage ?? 'PRE') === stage && (f.sequenceStepCode ?? null) === stepCode);
       for (const f of formulas.filter((x) => isLegalConcept(x.concept))) {
         state.notes.push(`Fórmula ${f.concept.code} v${f.version} no aplicada: ${f.concept.code} es un concepto legal calculado por los algoritmos del régimen`);
       }
@@ -270,7 +286,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
       // Etapa POST: resultado de la etapa PRE de un concepto en el contrato (cero legítimo si no fue
       // elegible; no disponible si quedó bloqueado o no verificable).
       const UNAVAILABLE = new Set(['BLOQUEADO', 'NO VERIFICABLE']);
-      const priorEval = (code: string, contractId: string | null) => (post ? evaluations.find((e) => e.stage === 'PRE' && e.conceptCode === code && e.contractId === contractId) : undefined);
+      const priorEval = (code: string, contractId: string | null) => (prior ? evaluations.find((e) => (e.step ?? (e.stage === 'POST' ? POST_FORMULA_ALGORITHM : FORMULA_ALGORITHM)) !== selfCode && (post || e.stage === 'PRE') && e.conceptCode === code && e.contractId === contractId) : undefined);
       // Conceptos PRE no disponibles que alimentarían un acumulador (no se lee un acumulador incompleto).
       let flags: Map<string, { type: string; flags: Set<string> }> | null = null;
       const conceptFacts = async (codes: string[]) => {
@@ -298,12 +314,22 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         const hit = missingPre.find((c) => feeds(accCode, c));
         return hit ? `incluye ${hit}, que no pudo calcularse en la etapa PRE` : null;
       };
-      // Conceptos con fórmula vigente en la etapa POST (no legibles desde PRE).
-      let later: Set<string> | null = null;
-      const laterStageCodes = async () => (later ??= post ? new Set<string>() : new Set((await deps.prisma.payrollFormula.findMany({
-        where: { stage: 'POST', status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }], concept: { isActive: true } },
-        select: { concept: { select: { code: true } } },
-      })).map((x) => x.concept.code)));
+      // Conceptos con fórmula vigente en un paso posterior del plan (no legibles desde este paso). Sin plan
+      // de secuencia en curso (evaluación aislada): la etapa POST es posterior a la PRE.
+      // SEQ-001: el paso de cada concepto (CFG-* o el paso base de su etapa) se compara con el orden del plan.
+      const planOrder = state.info.get('PLAN_ORDER')?.split(',') ?? null;
+      const selfIndex = planOrder ? planOrder.indexOf(selfCode) : -1;
+      let later: Map<string, string> | null = null;
+      const laterSteps = async () => (later ??= new Map((await deps.prisma.payrollFormula.findMany({
+        where: { status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }], concept: { isActive: true } },
+        select: { stage: true, sequenceStepCode: true, concept: { select: { code: true } } },
+      })).map((x) => [x.concept.code, x.sequenceStepCode ?? (x.stage === 'POST' ? POST_FORMULA_ALGORITHM : FORMULA_ALGORITHM)] as const)
+        .filter(([, s]) => (planOrder && selfIndex >= 0 ? planOrder.indexOf(s) > selfIndex : !post && s === POST_FORMULA_ALGORITHM))));
+      const laterStageCodes = async () => new Set((await laterSteps()).keys());
+      const laterMessage = async (c: string) => { const s = (await laterSteps()).get(c); return s === POST_FORMULA_ALGORITHM ? `${c} se calcula en la etapa POST, después de esta fórmula` : `${c} se calcula en el paso ${s}, posterior a ${selfCode}`; };
+      // Conceptos legales ya producidos por los algoritmos ejecutados antes de este paso.
+      const executed = state.info.has('EXECUTED') ? new Set(state.info.get('EXECUTED')!.split(',')) : null;
+      const legalAvailable = (c: string) => c === 'SUELDO_BASE' || (!!executed && !!CT_CONCEPT_PRODUCER[c] && executed.has(CT_CONCEPT_PRODUCER[c]));
       const { ordered, cyclic } = dependencyOrder([...byConcept.values()]);
       for (const f of cyclic) params.block(`Concepto ${f.concept.code} v${f.version}: dependencia circular entre conceptos; no se calcula`);
       const proportionalCodes = new Set([...byConcept.values()].filter((x) => isProrated(segmentationOf(x))).map((x) => x.concept.code));
@@ -334,7 +360,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
           const ev: ConceptEvaluation = {
             conceptCode: c.code, conceptName: c.name, formulaId: f.id, version: f.version, simulated: f.id === sim, outcome: 'ELEGIBLE', checks: [], formula: f.formulaExpression,
             variables: {}, calls: [], montoBase: null, raw: null, rounding: f.rounding, amount: null, reason: null, contractId: contract.contractId,
-            costCenterId: ref(values, 'CTR.CENTRO_COSTO'), fundingSource: c.fundingSource, staffCategoryId: contract.staffCategoryId, segmentation: mode, stage,
+            costCenterId: ref(values, 'CTR.CENTRO_COSTO'), fundingSource: c.fundingSource, staffCategoryId: contract.staffCategoryId, segmentation: mode, stage, step: selfCode,
           };
           evaluations.push(ev);
           const finish = (outcome: ConceptEvaluation['outcome'], reason: string | null) => {
@@ -440,8 +466,8 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
               const code = n.slice(CONCEPT_PREFIX.length);
               const pending = [...byConcept.values()].some((x) => x.concept.code === code) && (!f.dependsOn.includes(code) || !computed.has(code))
                 ? `${code} se calcula en esta misma etapa y todavía no se ha calculado: declárelo en «Depende de»`
-                : !post && (await laterStageCodes()).has(code) ? `${code} se calcula en la etapa POST, después de esta fórmula`
-                : !post && SYSTEM_CONCEPT_CODES.includes(code as (typeof SYSTEM_CONCEPT_CODES)[number]) && code !== 'SUELDO_BASE' ? `${code} lo calcula el régimen después de la etapa PRE`
+                : (await laterStageCodes()).has(code) ? await laterMessage(code)
+                : !post && SYSTEM_CONCEPT_CODES.includes(code as (typeof SYSTEM_CONCEPT_CODES)[number]) && !legalAvailable(code) ? `${code} lo calcula el régimen después de ${step ? selfCode : 'la etapa PRE'}`
                 : null;
               const pe = priorEval(code, contract.contractId);
               const notComputed = (computed.has(code) && computed.get(code) === null) || (pe && UNAVAILABLE.has(pe.outcome)) ? `${code} no pudo calcularse (${pe?.reason ?? 'bloqueado o no verificable'})` : null;
@@ -462,6 +488,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             else if (f.dependsOn.includes(n) || (n.endsWith(THEORETICAL_SUFFIX) && f.dependsOn.includes(n.slice(0, -THEORETICAL_SUFFIX.length)))) {
               const dep = f.dependsOn.includes(n) ? n : n.slice(0, -THEORETICAL_SUFFIX.length);
               const source = dep === n ? computed : theoretical;
+              if (!source.has(dep) && (await laterStageCodes()).has(dep)) { unavailable = `${n}: ${await laterMessage(dep)}`; continue; }
               if (!source.has(dep)) {
                 // Dependencia calculada en la etapa anterior (POST depende de un concepto PRE): cero legítimo
                 // si no fue elegible; no disponible si quedó bloqueada; el teórico, el registrado en PRE.
@@ -470,7 +497,7 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
                 if (pe && UNAVAILABLE.has(pe.outcome)) v = null;
                 else if (pe && pe.outcome === 'NO ELEGIBLE') v = new Dec(0);
                 else if (pe && dep !== n) v = pe.theoretical != null ? new Dec(pe.theoretical) : prev.reduce((s, l) => s.plus(l.amount), new Dec(0));
-                else if (post && (pe || prev.length)) v = prev.reduce((s, l) => s.plus(l.amount), new Dec(0));
+                else if (prior && (pe || prev.length)) v = prev.reduce((s, l) => s.plus(l.amount), new Dec(0));
                 else { missing.push(n); continue; }
               } else v = source.get(dep);
               if (v === null) { finish('NO VERIFICABLE', `Depende de ${dep}, que no pudo calcularse`); break; }

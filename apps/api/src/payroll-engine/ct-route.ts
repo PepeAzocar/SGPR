@@ -624,6 +624,9 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   return route;
 }
 
+/** SEQ-001: algoritmo legal que produce cada concepto (disponibilidad de resultados por posición del plan). */
+export const CT_CONCEPT_PRODUCER: Record<string, string> = {};
+
 /** Catálogo administrativo de la ruta CT: tipo, conceptos producidos y parámetros legales. */
 const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'parameterCodes' | 'applicability'>> = {
   'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas'], parameterCodes: [] },
@@ -640,3 +643,4 @@ const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'p
   'CT-10': { kind: 'LEGAL', concepts: ['SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL'], parameterCodes: ['SIS_TASA_PCT', 'APORTE_EMPLEADOR_21735_CCI_PCT', 'APORTE_EMPLEADOR_21735_CEV_PCT', 'APORTE_EMPLEADOR_21735_CRP_PCT', 'MUTUAL_COTIZACION_BASICA_PCT', 'MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', 'MUTUAL_SANNA_PCT', 'MUTUAL_COTIZACION_ADICIONAL_PCT'] },
   'CT-09': { kind: 'LEGAL', concepts: ['Totales y líquido'], parameterCodes: [] },
 };
+for (const [code, c] of Object.entries(CT_CATALOG)) for (const concept of c.concepts ?? []) if (/^[A-Z0-9_]+$/.test(concept)) CT_CONCEPT_PRODUCER[concept] = code;

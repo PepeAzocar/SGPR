@@ -20,6 +20,8 @@ export interface FormulaVersion {
   proportional: boolean; notes: string | null; approvedBy: string | null; approvedAt: string | null; createdBy: string | null;
   /** Motor parametrizable: grupo objetivo, comportamiento frente al Splitter y etapa. */
   targetGroupId: string | null; segmentation: string | null; stage: string;
+  /** SEQ-001: paso configurable del plan de secuencia (nulo: paso base de la etapa). */
+  sequenceStepCode?: string | null;
 }
 interface TargetGroupRef { id: string; code: string; name: string; isActive: boolean; versions: Array<{ status: string; version: number }> }
 interface AccumulatorRef { id: string; code: string; name: string; kind: string }
@@ -49,7 +51,7 @@ const nature = (c: Concept) => (c.isEmployerContribution ? 'Aporte institucional
 // Conceptos legales (isSystem): el motor emite sus líneas según la categoría, no según las marcas del mantenedor.
 const classif = (c: Concept) => (c.type === 'EARNING' ? (c.isSystem ? (c.category === 'TAXABLE' ? TAX_CLASSES.IMP_TRIB.label : TAX_CLASSES.NO_IMP.label) : TAX_CLASSES[taxClassOf(c)].label) : c.category === 'LEGAL_DEDUCTION' ? 'Descuento legal' : 'Otro descuento');
 const emptyConcept = { taxClass: 'IMP_TRIB', code: '', name: '', type: 'EARNING', category: 'TAXABLE', description: '', periodicity: 'MENSUAL', benefitOrigin: 'POLITICA_INSTITUCIONAL', legalInstrument: '', responsible: '', projectedAmount: '', budgetAmount: '', fundingSource: '', budgetCostCenterId: '', isEmployerContribution: false, dataClassCode: '', laborRegimeIds: [] as string[], effectiveFrom: '', effectiveTo: '' };
-const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null, targetGroupId: null, segmentation: null, stage: 'PRE' });
+const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null, targetGroupId: null, segmentation: null, stage: 'PRE', sequenceStepCode: null });
 
 /** Selector múltiple compacto. */
 function Multi({ label, options, value, onChange }: { label: string; options: Array<{ id: string; label: string }>; value: string[] | undefined; onChange: (v: string[]) => void }) {
@@ -89,6 +91,9 @@ export function ConceptMasterPage() {
   const [filter, setFilter] = useState('');
   const [accDeps, setAccDeps] = useState<AccDependency[]>([]);
   const [assoc, setAssoc] = useState({ accumulatorId: '', effectiveFrom: '', activate: true });
+  // SEQ-001: pasos configurables de planes activos o en borrador (destino posible de la fórmula).
+  const [seqSteps, setSeqSteps] = useState<Array<{ code: string; name: string; zone: string; sequence: number; planVersion: number; planStatus: string }>>([]);
+  useEffect(() => { api.get<{ configurableSteps: typeof seqSteps }>('/payroll-sequence/catalog').then((c) => setSeqSteps(c.configurableSteps)).catch(() => setSeqSteps([])); }, []);
 
   async function loadConcepts() {
     setConcepts(await api.get<Concept[]>('/payroll-concepts'));
@@ -142,7 +147,7 @@ export function ConceptMasterPage() {
     conceptId: selected!.id, formulaExpression: draft.formulaExpression, laborRegimeId: draft.laborRegimeId || undefined, priority: draft.priority,
     effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || undefined, conditions: (draft.conditions ?? []).filter((c) => c.expression.trim()),
     coverage: draft.coverage ?? {}, adjustment: draft.adjustment ?? undefined, rounding: draft.rounding, dependsOn: draft.dependsOn, proportional: draft.proportional, notes: draft.notes || undefined,
-    targetGroupId: draft.targetGroupId || null, segmentation: draft.segmentation || null, stage: draft.stage || 'PRE',
+    targetGroupId: draft.targetGroupId || null, segmentation: draft.segmentation || null, stage: draft.stage || 'PRE', sequenceStepCode: draft.sequenceStepCode || null,
   });
 
   async function validate() {
@@ -309,7 +314,7 @@ export function ConceptMasterPage() {
                       <td>v{v.version}</td>
                       <td>{v.effectiveFrom.slice(0, 10)} a {v.effectiveTo?.slice(0, 10) ?? 'vigente'}</td>
                       <td style={{ fontFamily: 'monospace', maxWidth: 320 }}>{v.formulaExpression}</td>
-                      <td className="hint">{cat.groups.find((g) => g.id === v.targetGroupId)?.code ?? 'Todos'}<div>{v.segmentation ?? (v.proportional ? 'PROPORCIONAL_SEGMENTO' : 'NO_AFECTADO')} · {v.stage ?? 'PRE'}</div></td>
+                      <td className="hint">{cat.groups.find((g) => g.id === v.targetGroupId)?.code ?? 'Todos'}<div>{v.segmentation ?? (v.proportional ? 'PROPORCIONAL_SEGMENTO' : 'NO_AFECTADO')} · {v.stage ?? 'PRE'}{v.sequenceStepCode ? ` · ${v.sequenceStepCode}` : ''}</div></td>
                       <td>{(v.conditions ?? []).map((c) => <div key={c.code} className="hint">{c.code}: {c.label}</div>)}</td>
                       <td>{STATUS[v.status] ?? v.status}{v.approvedBy ? <div className="hint">Aprobada por {v.approvedBy}</div> : null}</td>
                       <td className="row-actions">
@@ -365,6 +370,12 @@ export function ConceptMasterPage() {
                   <select value={draft.stage} onChange={(e) => setDraft({ ...draft, stage: e.target.value })}>
                     <option value="PRE">PRE — antes de las bases legales (haberes imponibles y tributables)</option>
                     <option value="POST">POST — después de bases e impuesto (descuentos, aportes, con acumuladores)</option>
+                  </select>
+                </label>
+                <label>Paso de ejecución (secuencia)
+                  <select value={draft.sequenceStepCode ?? ''} onChange={(e) => setDraft({ ...draft, sequenceStepCode: e.target.value || null })}>
+                    <option value="">{draft.stage === 'POST' ? 'CORE-FORMULAS-POST (paso base de la etapa POST)' : 'CORE-FORMULAS (paso base de la etapa PRE)'}</option>
+                    {seqSteps.filter((s) => s.zone === (draft.stage || 'PRE')).filter((s, i, a) => a.findIndex((x) => x.code === s.code) === i).map((s) => <option key={s.code} value={s.code}>{s.code} · {s.name} (posición {s.sequence}, plan v{s.planVersion} {s.planStatus.toLowerCase()})</option>)}
                   </select>
                 </label>
               </div>

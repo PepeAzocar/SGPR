@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 
 /** Condición de aplicación (elegibilidad) evaluada antes de la fórmula económica. */
 export class FormulaConditionDto {
@@ -86,4 +86,8 @@ export class CreatePayrollFormulaDto {
 
   @IsOptional() @IsIn(['PRE', 'POST'])
   stage?: string;
+
+  /** SEQ-001: paso configurable del plan de secuencia que evalúa la fórmula (nulo: paso base de su etapa). */
+  @IsOptional() @IsString() @Matches(/^CFG-[A-Z0-9-]{2,36}$/, { message: 'Paso configurable: CFG-<CÓDIGO>' })
+  sequenceStepCode?: string | null;
 }

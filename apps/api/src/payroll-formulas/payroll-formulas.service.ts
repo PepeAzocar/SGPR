@@ -54,11 +54,25 @@ export class PayrollFormulasService {
     if (r.errors.length) throw new BadRequestException(r.errors.join(' · '));
   }
 
+  /**
+   * SEQ-001: una fórmula ligada a un paso configurable exige que el paso exista en un plan activo o en
+   * borrador y que su etapa coincida con la zona del paso (PRE antes de las bases, POST después).
+   */
+  private async assertSequenceStep(stepCode: string | null | undefined, stage: string | null | undefined) {
+    if (!stepCode) return;
+    const steps = await this.prisma.payrollSequenceStep.findMany({ where: { code: stepCode, kind: 'CONFIGURABLE', plan: { status: { in: ['ACTIVO', 'BORRADOR'] } } }, select: { zone: true, plan: { select: { version: true, status: true } } } });
+    if (!steps.length) throw new BadRequestException(`El paso ${stepCode} no existe en un plan de secuencia activo ni en borrador (Define Cálculo Nómina → Secuencia de ejecución)`);
+    const st = stage ?? 'PRE';
+    const wrong = steps.filter((s) => s.zone !== st);
+    if (wrong.length) throw new BadRequestException(`El paso ${stepCode} se ejecuta en la zona ${wrong[0].zone} (plan v${wrong[0].plan.version}): la fórmula debe ser de la etapa ${wrong[0].zone}`);
+  }
+
   async create(dto: CreatePayrollFormulaDto, createdBy?: string) {
     if (dto.segmentation) dto.proportional = isProrated(dto.segmentation as Segmentation);
     assertValidSyntax(dto.formulaExpression, dto.condition);
     await this.assertConfigurableConcept(dto.conceptId);
     await this.assertValid(dto);
+    await this.assertSequenceStep(dto.sequenceStepCode, dto.stage);
 
     const last = await this.prisma.payrollFormula.findFirst({
       where: { conceptId: dto.conceptId },
@@ -111,6 +125,7 @@ export class PayrollFormulasService {
       rounding: dto.rounding ?? current.rounding, dependsOn: dto.dependsOn ?? current.dependsOn, proportional: dto.proportional ?? current.proportional,
       targetGroupId: dto.targetGroupId !== undefined ? dto.targetGroupId : current.targetGroupId, segmentation: dto.segmentation !== undefined ? dto.segmentation : current.segmentation, stage: dto.stage ?? current.stage,
     }, id);
+    await this.assertSequenceStep(dto.sequenceStepCode !== undefined ? dto.sequenceStepCode : current.sequenceStepCode, dto.stage ?? current.stage);
     try {
       return await this.prisma.payrollFormula.update({
         where: { id },

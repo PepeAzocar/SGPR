@@ -50,6 +50,8 @@ function engine(missing: string[] = []) {
     calculationProcedureVersion: { findFirst: async () => null, findUnique: async () => null },
     // Sin fórmulas configurables activas: el resultado legal debe ser idéntico al de C3.
     payrollFormula: { findMany: async () => [] },
+    // SEQ-001: sin plan de secuencia activo, el motor usa el orden por dependencias del registro.
+    payrollSequencePlan: { findFirst: async () => null },
     // LM-5 (CT-01L) y SG-01 (CT-07S): sin licencias ni afiliaciones sindicales en estos casos.
     payrollConcept: { findUnique: async () => null },
     // Motor parametrizable: sin acumuladores configurados en estos casos.

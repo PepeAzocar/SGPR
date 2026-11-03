@@ -65,6 +65,7 @@ import { PayrollVariablesModule } from './payroll-variables/payroll-variables.mo
 import { PayrollParametersModule } from './payroll-parameters/payroll-parameters.module.js';
 import { PayrollTablesModule } from './payroll-tables/payroll-tables.module.js';
 import { PayrollFormulasModule } from './payroll-formulas/payroll-formulas.module.js';
+import { PayrollSequenceModule } from './payroll-sequence/payroll-sequence.module.js';
 import { PayrollInputsModule } from './payroll-inputs/payroll-inputs.module.js';
 import { ContractDocumentsModule } from './contract-documents/contract-documents.module.js';
 import { ApsModule } from './aps/aps.module.js';
@@ -138,6 +139,7 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
     PayrollParametersModule,
     PayrollTablesModule,
     PayrollFormulasModule,
+    PayrollSequenceModule,
     PayrollInputsModule,
     ContractDocumentsModule,
     ApsModule,

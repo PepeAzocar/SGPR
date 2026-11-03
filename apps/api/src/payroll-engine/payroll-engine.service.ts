@@ -6,7 +6,8 @@ import { IMPLEMENTED_ENGINE_REGIMES, NOT_CALCULATED_REGIME, resolveEngineRegime 
 import type { PayrollEngineRegime } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ref, type CalcContext, type Decimal, type EmployeeCalculator, type Outcome } from '../payroll-run/calculation-types.js';
-import { AlgorithmRegistry, type AlgorithmTrace, type EngineState } from './algorithm.js';
+import { AlgorithmRegistry, type AlgorithmTrace, type EngineState, type PayrollAlgorithm } from './algorithm.js';
+import { type SeqStep, validateSequence, type Zone } from './sequence.js';
 import { EngineParameters } from './engine-parameters.js';
 import { CalculationDataError, ctRoute } from './ct-route.js';
 import { formulaAlgorithm, prepareStandalone } from './configurable-formulas.js';
@@ -61,6 +62,48 @@ export class PayrollEngineService implements EmployeeCalculator {
     for (const r of IMPLEMENTED_ENGINE_REGIMES) this.registry.plan(r); // valida el catálogo al iniciar
   }
 
+  /** SEQ-001: algoritmos registrados del régimen y su orden de referencia (dependencias + código). */
+  algorithmCatalog(regime: string) {
+    const ref = this.registry.plan(regime);
+    return { referenceOrder: ref.map((a) => a.code), algorithms: ref.map((a) => ({ code: a.code, dependsOn: a.dependsOn, kind: a.kind ?? 'LEGAL', concepts: a.concepts ?? [], description: a.description, version: a.version })) };
+  }
+
+  private readonly planCache = new Map<string, PayrollAlgorithm[]>();
+  private readonly stepAlgorithms = new Map<string, PayrollAlgorithm>();
+
+  /**
+   * SEQ-001: algoritmos de un plan en el orden de su posición. Los LEGAL/CORE son los del registro;
+   * los CONFIGURABLE se interpretan con el evaluador de fórmulas en su zona. Valida antes de ejecutar.
+   */
+  buildPlan(regime: string, steps: SeqStep[]) {
+    const v = validateSequence({ steps, ...this.algorithmCatalog(regime) });
+    if (!v.ok) return { validation: v, algorithms: null };
+    const algorithms = [...steps].sort((a, b) => a.sequence - b.sequence).map((s) => {
+      if (s.kind !== 'CONFIGURABLE') return this.registry.get(s.code)!;
+      const key = `${s.code}|${s.zone}|${(s.dependsOn ?? []).join(',')}|${s.name}`;
+      if (!this.stepAlgorithms.has(key)) this.stepAlgorithms.set(key, formulaAlgorithm({ prisma: this.prisma, reader: this.reader }, s.zone as Zone, { code: s.code, name: s.name ?? s.code, dependsOn: s.dependsOn ?? [] }));
+      return this.stepAlgorithms.get(key)!;
+    });
+    return { validation: v, algorithms };
+  }
+
+  /** Plan efectivo de ejecución: el plan ACTIVO vigente al cierre del período o, sin plan, el orden por dependencias. */
+  async executionPlan(regime: string, on: Date) {
+    const p = await this.prisma.payrollSequencePlan.findFirst({
+      where: { engineRegime: regime, status: 'ACTIVO', effectiveFrom: { lte: on }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] },
+      include: { steps: true },
+    });
+    if (!p) return { plan: null, algorithms: this.registry.plan(regime) };
+    // Un plan activo no cambia (trigger): su lista de algoritmos se conserva en memoria.
+    if (!this.planCache.has(p.id)) {
+      const steps = p.steps.map((s) => ({ code: s.code, kind: s.kind as SeqStep['kind'], sequence: s.sequence, zone: s.zone as Zone | null, dependsOn: (s.dependsOn as string[]) ?? [], name: s.name, functionalStage: s.functionalStage }));
+      const built = this.buildPlan(regime, steps);
+      if (!built.algorithms) throw new CalculationDataError('SEQUENCE_INVALID', `El plan de secuencia v${p.version} no es ejecutable: ${built.validation.errors.join(' · ')}`);
+      this.planCache.set(p.id, built.algorithms);
+    }
+    return { plan: { id: p.id, version: p.version, configurable: p.steps.filter((s) => s.kind === 'CONFIGURABLE').map((s) => s.code) }, algorithms: this.planCache.get(p.id)! };
+  }
+
   async calculate(ctx: CalcContext): Promise<Outcome> {
     const { regime, implemented } = await this.regimes.resolve(ctx);
     if (!implemented || !regime) {
@@ -70,8 +113,21 @@ export class PayrollEngineService implements EmployeeCalculator {
     const state: EngineState = { lines: [], contracts: [], values: new Map(), info: new Map(), totals: null, notes: [], applicability: new Map(), rules: new Map() };
     const params = new EngineParameters(this.legal);
     const executed: AlgorithmTrace[] = [];
+    let sequencePlan: { id: string; version: number; configurable: string[] } | null = null;
     try {
-      for (const a of this.registry.plan(regime)) {
+      const periodEnd = new Date(`${ctx.period.end}T00:00:00.000Z`);
+      const { plan, algorithms } = await this.executionPlan(regime, periodEnd);
+      sequencePlan = plan;
+      // El evaluador de fórmulas conoce el orden del plan y lo ya ejecutado (resultados disponibles).
+      state.info.set('PLAN_ORDER', algorithms.map((a) => a.code).join(','));
+      state.info.set('EXECUTED', '');
+      // Fórmulas vigentes ligadas a un paso que no existe en el plan del período: no se omiten en silencio.
+      const orphan = await this.prisma.payrollFormula.findMany({
+        where: { sequenceStepCode: { not: null, notIn: plan?.configurable ?? [] }, status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: periodEnd }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: periodEnd } }] }, { OR: [{ laborRegimeId: null }, { laborRegimeId: ctx.process.laborRegimeId }] }, { OR: [{ legalEntityId: null }, { legalEntityId: ctx.process.legalEntityId }] }], concept: { isActive: true } },
+        select: { sequenceStepCode: true, version: true, concept: { select: { code: true } } },
+      });
+      for (const f of orphan) params.block(`Concepto ${f.concept.code} v${f.version}: ligado al paso ${f.sequenceStepCode}, que no existe en el plan de secuencia vigente; no se calcula`);
+      for (const a of algorithms) {
         const t0 = Date.now();
         const before = state.lines.length;
         // PROC-001: aplicabilidad versionada por contrato (sin versión vigente: comportamiento original).
@@ -97,6 +153,7 @@ export class PayrollEngineService implements EmployeeCalculator {
           ...(definition ? { definition } : {}),
           ...(state.rules?.has(a.code) ? { rules: state.rules.get(a.code) } : {}),
         });
+        state.info.set('EXECUTED', executed.map((e) => e.code).join(','));
       }
     } catch (err) {
       if (err instanceof CalculationDataError) return { kind: 'ERROR', code: err.code, message: err.message };
@@ -107,6 +164,8 @@ export class PayrollEngineService implements EmployeeCalculator {
     const trace = {
       engineVersion: ENGINE_VERSION, regime, dataAsOf: ctx.asOf.toISOString(),
       transitional: executed.some((e) => e.transitional), algorithms: executed, notes: state.notes, blocks: params.blocks,
+      // SEQ-001: plan de secuencia aplicado (nulo: orden por dependencias del registro).
+      sequencePlan: sequencePlan ? { id: sequencePlan.id, version: sequencePlan.version } : null,
       // Acumuladores parametrizables (versión aplicada y detalle por línea).
       ...(state.accumulators ? { parametrizedAccumulators: state.accumulators.map((a) => ({ ...a, value: a.value?.toString() ?? null })) } : {}),
       // Acumuladores intermedios (bases, topes y totales) para reconstruir el cálculo.

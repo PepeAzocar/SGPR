@@ -1887,6 +1887,8 @@ model PayrollFormula {
   segmentation      String?                    @db.VarChar(30)
   /// Etapa: PRE (antes de las bases legales, CORE-FORMULAS) | POST (después de bases e impuesto, con acumuladores).
   stage             String                     @default("PRE") @db.VarChar(10)
+  /// SEQ-001: paso configurable (CFG-*) del plan de secuencia que evalúa esta fórmula; nulo = CORE-FORMULAS o CORE-FORMULAS-POST según la etapa.
+  sequenceStepCode  String?                    @db.VarChar(40)
 
   @@unique([conceptId, version])
 }
@@ -4723,4 +4725,64 @@ model PayrollResultAccumulator {
   payrollResult        PayrollResult @relation(fields: [payrollResultId], references: [id], onDelete: Cascade)
 
   @@unique([payrollResultId, accumulatorCode])
+}
+
+/// SEQ-001: plan de secuencia de ejecución del motor (versión con vigencia; un solo ACTIVO por fecha y régimen).
+model PayrollSequencePlan {
+  id            String                 @id @default(cuid())
+  engineRegime  String                 @db.VarChar(30)
+  version       Int
+  /// BORRADOR | ACTIVO | DESCARTADO
+  status        String                 @default("BORRADOR") @db.VarChar(12)
+  effectiveFrom DateTime?              @db.Date
+  effectiveTo   DateTime?              @db.Date
+  reason        String?                @db.VarChar(500)
+  basedOnId     String?
+  createdBy     String?                @db.VarChar(150)
+  createdAt     DateTime               @default(now())
+  activatedBy   String?                @db.VarChar(150)
+  activatedAt   DateTime?
+  updatedAt     DateTime               @default(now())
+  basedOn       PayrollSequencePlan?   @relation("PayrollSequencePlanBase", fields: [basedOnId], references: [id], onDelete: Restrict, map: "PSP_basedOnId_fkey")
+  derived       PayrollSequencePlan[]  @relation("PayrollSequencePlanBase")
+  steps         PayrollSequenceStep[]
+  events        PayrollSequenceEvent[]
+
+  @@unique([engineRegime, version], map: "PSP_regime_version_key")
+}
+
+/// SEQ-001: paso del plan. La posición (sequence) es independiente del código, dependencias, aplicabilidad y versión.
+model PayrollSequenceStep {
+  id              String              @id @default(cuid())
+  planId          String
+  /// Algoritmo registrado (LEGAL/CORE) o paso configurable CFG-*
+  code            String              @db.VarChar(40)
+  /// LEGAL | CORE | CONFIGURABLE
+  kind            String              @db.VarChar(12)
+  sequence        Int
+  name            String?             @db.VarChar(200)
+  description     String?             @db.VarChar(500)
+  /// Solo CONFIGURABLE: PRE (antes de las bases legales) | POST (después de impuesto y aportes)
+  zone            String?             @db.VarChar(4)
+  functionalStage String?             @db.VarChar(30)
+  /// Dependencias adicionales declaradas por el usuario (CONFIGURABLE)
+  dependsOn       Json                @default("[]")
+  createdAt       DateTime            @default(now())
+  plan            PayrollSequencePlan @relation(fields: [planId], references: [id], onDelete: Restrict, map: "PSS_planId_fkey")
+
+  @@unique([planId, code], map: "PSS_plan_code_key")
+  @@unique([planId, sequence], map: "PSS_plan_sequence_key")
+}
+
+/// SEQ-001: bitácora append-only del secuenciador.
+model PayrollSequenceEvent {
+  id          String              @id @default(cuid())
+  planId      String
+  action      String              @db.VarChar(30)
+  detail      Json?
+  performedBy String?             @db.VarChar(150)
+  performedAt DateTime            @default(now())
+  plan        PayrollSequencePlan @relation(fields: [planId], references: [id], onDelete: Restrict, map: "PSE_planId_fkey")
+
+  @@index([planId, performedAt], map: "PSE_plan_idx")
 }

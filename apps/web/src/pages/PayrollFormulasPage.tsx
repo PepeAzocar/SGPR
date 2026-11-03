@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ProceduresTab } from '../components/ProceduresTab';
 import { FunctionCatalogTab } from '../components/FunctionCatalogTab';
+import { SequenceTab } from '../components/SequenceTab';
 import { useAuth } from '../auth/AuthContext';
 import { api, ApiError } from '../api/client';
 import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
@@ -14,7 +15,7 @@ import type {
   PayrollTable,
 } from '../api/types';
 
-type Tab = 'procedures' | 'algorithms' | 'functions' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
+type Tab = 'sequence' | 'procedures' | 'algorithms' | 'functions' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
 
 /** Catálogo del motor (GET /payroll-engine/algorithms): fuente única de algoritmos y aplicación de fórmulas. */
 interface EngineCatalog {
@@ -75,11 +76,15 @@ export function PayrollFormulasPage() {
       <p className="hint">
         Un solo motor de cálculo. Los <strong>algoritmos legales</strong> (CT-01 a CT-10) calculan los conceptos
         normativos y no se modifican aquí. Las <strong>fórmulas configurables</strong> se administran como
-        configuración versionada para conceptos no legales y el motor las evalúa en su paso CORE-FORMULAS (tras el
-        sueldo devengado, antes de la gratificación y las cotizaciones), con un lenguaje de expresiones limitado y
-        seguro. Una fórmula nunca se edita una vez que sale de borrador: los cambios crean una nueva versión.
+        configuración versionada para conceptos no legales y el motor las evalúa en su paso CORE-FORMULAS (etapa PRE),
+        CORE-FORMULAS-POST (etapa POST) o en el paso configurable CFG-* al que se liguen, según la{' '}
+        <strong>Secuencia de ejecución</strong>, con un lenguaje de expresiones limitado y seguro. Una fórmula nunca se
+        edita una vez que sale de borrador: los cambios crean una nueva versión.
       </p>
       <div className="tabs">
+        <button className={tab === 'sequence' ? 'active' : ''} onClick={() => setTab('sequence')}>
+          Secuencia de ejecución
+        </button>
         <button className={tab === 'procedures' ? 'active' : ''} onClick={() => setTab('procedures')}>
           Procedimientos
         </button>
@@ -106,6 +111,7 @@ export function PayrollFormulasPage() {
         </button>
       </div>
 
+      {tab === 'sequence' && <SequenceTab isAdmin={isAdmin} />}
       {tab === 'procedures' && <ProceduresTab isAdmin={isAdmin} />}
       {tab === 'algorithms' && <AlgorithmsTab />}
       {tab === 'functions' && <FunctionCatalogTab />}

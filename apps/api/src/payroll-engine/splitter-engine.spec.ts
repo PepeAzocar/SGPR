@@ -67,8 +67,13 @@ async function run(c: Case): Promise<Extract<Outcome, { kind: 'CALCULATED' }>> {
     legalParameter: { findFirst: async () => ({ numericValue: D('3.5') }) },
     calculationProcedureVersion: { findFirst: async () => null, findUnique: async () => null },
     payrollConcept: { findUnique: async () => null },
+    // SEQ-001: sin plan de secuencia activo, el motor usa el orden por dependencias del registro.
+    payrollSequencePlan: { findFirst: async () => null },
     payrollFormula: {
       findMany: async ({ where }: { where: { OR?: Array<{ status?: { in: string[] }; stage?: string; effectiveFrom?: { lte: Date } }>; segmentation?: string } }) => {
+        // SEQ-001: fórmulas ligadas a pasos CFG-* (ninguna) y paso de cada concepto para el orden del plan.
+        if ((where as { sequenceStepCode?: unknown }).sequenceStepCode) return [];
+        if ((where as { concept?: unknown }).concept && !where.OR && !(where as { targetGroupId?: unknown }).targetGroupId && !where.segmentation) return formulas.map((f) => ({ stage: f.stage ?? 'PRE', sequenceStepCode: null, concept: { code: f.concept.code } }));
         if (!where.OR) return formulas.filter((f) => f.segmentation === where.segmentation);
         const w = where.OR[0];
         const end = w.effectiveFrom!.lte;

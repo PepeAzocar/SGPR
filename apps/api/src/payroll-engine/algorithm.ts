@@ -101,6 +101,10 @@ export class AlgorithmRegistry {
     return [...this.byCode.values()];
   }
 
+  get(code: string): PayrollAlgorithm | undefined {
+    return this.byCode.get(code);
+  }
+
   /** Plan del régimen ordenado por dependencias (orden estable por código). */
   plan(regime: EngineRegime): PayrollAlgorithm[] {
     const scoped = this.list().filter((a) => a.regimes.includes(regime));
