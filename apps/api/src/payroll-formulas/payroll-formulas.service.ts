@@ -5,7 +5,7 @@ import { UpdatePayrollFormulaDto } from './dto/update-payroll-formula.dto.js';
 import { EvaluateFormulaDto } from './dto/evaluate-formula.dto.js';
 import { evaluateFormula, extractVariables, FormulaError, parseFormula } from './formula-engine.js';
 import { isLegalConcept, isProrated, type Segmentation } from '../payroll-engine/configurable-formulas.js';
-import { validateDefinition, type AdjustmentDef, type ConditionDef, type CoverageDef } from './formula-validation.js';
+import { validateDefinition, validateExpressions, type AdjustmentDef, type ConditionDef, type CoverageDef } from './formula-validation.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { PayrollFormulaStatus } from '../generated/prisma/enums.js';
@@ -224,8 +224,18 @@ export class PayrollFormulasService {
     });
   }
 
-  /** Simulador ("Testear"): evalúa una expresión contra variables de prueba, sin tocar la base de datos. */
-  evaluate(dto: EvaluateFormulaDto) {
+  /**
+   * Simulador ("Testear"): evalúa una expresión contra valores de prueba, sin grabar nada. Antes valida
+   * las variables con la MISMA regla que el guardado y el motor (validateExpressions): una fórmula que
+   * no se puede guardar ni calcular tampoco se testea.
+   */
+  async evaluate(dto: EvaluateFormulaDto) {
+    if (!dto.conceptId) throw new BadRequestException('Seleccione el concepto: las variables disponibles dependen del concepto y de la etapa de cálculo');
+    const check = await validateExpressions(this.prisma, {
+      conceptId: dto.conceptId, formulaExpression: dto.formulaExpression, condition: dto.condition, stage: dto.stage, dependsOn: dto.dependsOn,
+      segmentation: dto.segmentation, adjustment: dto.adjustment ?? null, formulaId: dto.formulaId,
+    });
+    if (check.errors.length) throw new BadRequestException(check.errors.join(' · '));
     try {
       const result = evaluateFormula(dto.formulaExpression, { variables: dto.variables });
       const conditionMet = dto.condition ? evaluateFormula(dto.condition, { variables: dto.variables }) !== 0 : undefined;

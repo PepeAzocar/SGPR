@@ -36,6 +36,8 @@ interface EngineCatalog {
     maintainer: Array<{ code: string; name: string; source: string; providedByEngine: boolean }>;
     parameters: string[];
     tables: string[];
+    /** Acumuladores (ACUM_): en la etapa POST se leen los disponibles antes de CT-09. */
+    accumulators?: Array<{ code: string; description: string; kind: string; availableInPost: boolean }>;
   };
 }
 
@@ -557,6 +559,8 @@ const emptyFormulaForm = {
   priority: '500',
   effectiveFrom: '',
   effectiveTo: '',
+  /** Etapa de cálculo: PRE (antes de las bases legales) o POST (después de CT-08/CT-10: descuentos y aportes). */
+  stage: 'PRE',
 };
 
 function AlgorithmsTab() {
@@ -684,6 +688,8 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
   const [filterConceptId, setFilterConceptId] = useState('');
   /** Conceptos legales (los calcula el motor): sus fórmulas no se aplican. */
   const [legalConcepts, setLegalConcepts] = useState<Set<string>>(new Set());
+  /** Variables que el motor entrega (misma fuente que valida el guardado y el Testear). */
+  const [engineVars, setEngineVars] = useState<EngineCatalog['variables'] | null>(null);
 
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyFormulaForm);
@@ -696,7 +702,7 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
   async function loadFormulas() {
     setFormulas(await api.get<PayrollFormula[]>('/payroll-formulas'));
     const c = await api.get<EngineCatalog>('/payroll-engine/algorithms').catch(() => null);
-    if (c) setLegalConcepts(new Set(c.legalConcepts));
+    if (c) { setLegalConcepts(new Set(c.legalConcepts)); setEngineVars(c.variables); }
   }
 
   useEffect(() => {
@@ -731,6 +737,7 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
       priority: String(f.priority ?? 500),
       effectiveFrom: '',
       effectiveTo: '',
+      stage: (f as PayrollFormula & { stage?: string }).stage ?? 'PRE',
     });
     setSimResult(null);
     setSimError(null);
@@ -759,6 +766,7 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
         priority: Number(form.priority) || undefined,
         effectiveFrom: form.effectiveFrom,
         effectiveTo: form.effectiveTo || undefined,
+        stage: form.stage,
       });
       setForm(emptyFormulaForm);
       setShowForm(false);
@@ -778,6 +786,9 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
         formulaExpression: form.formulaExpression,
         condition: form.condition || undefined,
         variables,
+        // Mismo contexto que el guardado: el servidor valida las variables con la misma regla.
+        conceptId: form.conceptId || undefined,
+        stage: form.stage,
       });
       setSimResult(res);
     } catch (err) {
@@ -858,6 +869,13 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
             </select>
           </label>
           <label>
+            Etapa de cálculo
+            <select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })}>
+              <option value="PRE">PRE — antes de las bases legales (haberes)</option>
+              <option value="POST">POST — después de bases, cotizaciones e impuesto (descuentos y aportes; lee acumuladores ACUM_)</option>
+            </select>
+          </label>
+          <label>
             Prioridad (orden de cálculo)
             <input type="number" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />
           </label>
@@ -894,6 +912,19 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
               <p className="hint">Variables detectadas: {detectedVariables.join(', ')}</p>
             </div>
           )}
+          {engineVars && (
+            <p className="hint" style={{ gridColumn: '1 / -1' }}>
+              Variables disponibles en la etapa {form.stage}: {engineVars.engine.map((v) => v.code).join(', ')}
+              {engineVars.parameters.length ? `, ${engineVars.parameters.join(', ')}` : ''}
+              {form.stage === 'POST' && engineVars.accumulators?.length
+                ? `, ${engineVars.accumulators.filter((a) => a.availableInPost).map((a) => a.code).join(', ')}`
+                : ''}
+              ; además PL_ (parámetros legales) y CONCEPTO_ (conceptos ya calculados).
+              {form.stage === 'POST'
+                ? ' Total de haberes imponibles sin tope: ACUM_BASE_PREVISIONAL; base con tope AFP/salud: ACUM_BASE_AFP.'
+                : ' Los acumuladores ACUM_ solo se leen en la etapa POST.'}
+            </p>
+          )}
 
           <fieldset style={{ gridColumn: '1 / -1' }}>
             <legend>Probar fórmula</legend>
@@ -911,7 +942,7 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
               ))}
             </div>
             <div className="row-actions">
-              <button type="button" onClick={handleTest} disabled={!form.formulaExpression}>
+              <button type="button" onClick={handleTest} disabled={!form.formulaExpression || !form.conceptId} title={form.conceptId ? undefined : 'Seleccione el concepto'}>
                 Testear
               </button>
               {simResult && (

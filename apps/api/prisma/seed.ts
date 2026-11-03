@@ -382,7 +382,7 @@ async function main() {
     { code: 'UTM', name: 'Valor UTM del período', source: 'INDICATOR' },
     { code: 'IMM', name: 'Ingreso mínimo mensual', source: 'INDICATOR' },
     { code: 'TOPE_AFP', name: 'Tope imponible AFP/salud (UF)', source: 'INDICATOR' },
-    { code: 'BASE_IMPONIBLE', name: 'Base imponible calculada', source: 'SYSTEM' },
+    { code: 'BASE_IMPONIBLE', name: 'Base imponible (solo documental: el motor no la entrega)', source: 'SYSTEM', description: 'No usar en fórmulas. Total de haberes imponibles sin tope: ACUM_BASE_PREVISIONAL; base con tope AFP/salud: ACUM_BASE_AFP (ambas en la etapa POST).' },
     { code: 'BASE_TRIBUTABLE', name: 'Base tributable calculada', source: 'SYSTEM' },
   ];
   for (const v of payrollVariables) {

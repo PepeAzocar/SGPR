@@ -45,13 +45,41 @@ export interface DefinitionInput {
   stage?: string | null;
 }
 
-/** Errores (impiden guardar o activar) y lo que usa la definición. */
-export async function validateDefinition(prisma: PrismaService, d: DefinitionInput) {
-  const errors: string[] = [];
-  const concept = await prisma.payrollConcept.findUnique({ where: { id: d.conceptId }, select: { code: true, isSystem: true, type: true, isEmployerContribution: true, pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } });
-  if (!concept) return { errors: ['Concepto inexistente'], variables: [], functions: [] };
-  if (isLegalConcept(concept)) errors.push(`${concept.code} es un concepto legal calculado por los algoritmos del régimen: no admite fórmula configurable`);
+/**
+ * Nombres del catálogo documental (PayrollVariable) que el motor NO entrega a las fórmulas,
+ * con la variable real que corresponde. BASE_IMPONIBLE es ambigua: el motor distingue la base
+ * previsional sin tope (CT-03 IMPONIBLE) de la base con tope AFP/salud (CT-03 IMPONIBLE_TOPADO).
+ */
+export const VARIABLE_HINTS: Record<string, string> = {
+  BASE_IMPONIBLE: 'el motor no entrega BASE_IMPONIBLE. Total de haberes imponibles sin tope: ACUM_BASE_PREVISIONAL; base con tope AFP/salud: ACUM_BASE_AFP (ambas en la etapa POST)',
+  BASE_TRIBUTABLE: 'el motor no entrega BASE_TRIBUTABLE como variable: use ACUM_BASE_TRIBUTABLE (etapa POST)',
+};
 
+type ConceptFacts = { code: string; isSystem: boolean; type: string; isEmployerContribution: boolean; pensionTaxable: boolean; healthTaxable: boolean; afcTaxable: boolean; incomeTaxable: boolean };
+const CONCEPT_FACTS = { code: true, isSystem: true, type: true, isEmployerContribution: true, pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } as const;
+
+/** Lo que determina qué variables admite una expresión (mismo contexto al guardar y al Testear). */
+export type ExpressionInput = Pick<DefinitionInput, 'conceptId' | 'formulaExpression' | 'condition' | 'conditions' | 'dependsOn' | 'proportional' | 'formulaId' | 'segmentation' | 'stage'> & { adjustment?: AdjustmentDef | boolean | null };
+
+/**
+ * Fuente única de las variables admitidas: la usan el guardado, la validación del editor y el
+ * probador (Testear). Replica el orden de resolución del motor (CORE-FORMULAS / -POST): palabras
+ * temporales, MONTO_BASE, variables de ocurrencia, ENGINE_FORMULA_VARIABLES, PL_, CONCEPTO_,
+ * ACUM_ (solo POST), parámetros configurables y dependencias declaradas.
+ */
+export async function validateExpressions(prisma: PrismaService, d: ExpressionInput) {
+  const concept = (await prisma.payrollConcept.findUnique({ where: { id: d.conceptId }, select: CONCEPT_FACTS })) as ConceptFacts | null;
+  if (!concept) return { errors: ['Concepto inexistente'], variables: [] as string[], functions: [] as string[], concept: null };
+  const r = await checkExpressions(prisma, concept, d);
+  return { errors: r.errors, variables: [...r.variables], functions: [...r.functions], concept };
+}
+
+async function checkExpressions(prisma: PrismaService, concept: ConceptFacts, d: ExpressionInput) {
+  const errors: string[] = [];
+  const earning = concept.type === 'EARNING' && !concept.isEmployerContribution;
+  const deps = (d.dependsOn ?? []).filter(Boolean);
+  const stage = d.stage ?? 'PRE';
+  const mode: Segmentation = (d.segmentation as Segmentation | null) ?? (d.proportional ? 'PROPORCIONAL_SEGMENTO' : 'NO_AFECTADO');
   const expressions: Array<{ where: string; text: string }> = [{ where: 'Fórmula', text: d.formulaExpression }];
   if (d.condition) expressions.push({ where: 'Condición', text: d.condition });
   const codes = new Set<string>();
@@ -63,19 +91,6 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
   }
 
   const params = new Set((await prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } })).map((p) => p.code));
-  const deps = (d.dependsOn ?? []).filter(Boolean);
-  const stage = d.stage ?? 'PRE';
-  const mode: Segmentation = (d.segmentation as Segmentation | null) ?? (d.proportional ? 'PROPORCIONAL_SEGMENTO' : 'NO_AFECTADO');
-  if (!['PRE', 'POST'].includes(stage)) errors.push(`Etapa inválida: ${stage}`);
-  if (d.segmentation && !SEGMENTATIONS[d.segmentation as Segmentation]) errors.push(`Comportamiento frente al Splitter inválido: ${d.segmentation}`);
-  if (mode === 'OCURRENCIA' && stage !== 'PRE') errors.push('Un concepto por ocurrencia se calcula en la etapa PRE');
-  const earning = concept.type === 'EARNING' && !concept.isEmployerContribution;
-  if (stage === 'POST' && earning && (concept.pensionTaxable || concept.incomeTaxable)) errors.push('Etapa POST: un haber imponible o tributable debe calcularse en la etapa PRE (antes de las bases legales)');
-  if (d.targetGroupId) {
-    const g = await prisma.payrollTargetGroup.findUnique({ where: { id: d.targetGroupId }, select: { isActive: true, code: true } });
-    if (!g) errors.push('Grupo objetivo inexistente');
-    else if (!g.isActive) errors.push(`El grupo objetivo ${g.code} está desactivado`);
-  }
   const legalCodes = new Set(LEGAL_PARAMETER_CATALOG.map((x) => x.code));
   const allowed = new Set<string>([...Object.keys(ENGINE_FORMULA_VARIABLES), ...Object.keys(TEMPORAL_VARIABLES), ...params, ...deps, ...deps.map((x) => `${x}${THEORETICAL_SUFFIX}`), ...(d.adjustment ? ['MONTO_BASE'] : []), ...(mode === 'OCURRENCIA' ? Object.keys(OCCURRENCE_VARIABLES) : [])]);
   const prefixed: string[] = [];
@@ -96,7 +111,7 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
     }
     for (const v of extractVariables(e.text)) {
       if (!allowed.has(v) && (v.startsWith(LEGAL_PARAM_PREFIX) || v.startsWith(CONCEPT_PREFIX) || v.startsWith(ACCUMULATOR_PREFIX))) { prefixed.push(v); variables.add(v); continue; }
-      if (!allowed.has(v)) errors.push(`${e.where}: variable ${v} no disponible (variables del motor, palabras temporales, parámetros configurables${d.adjustment ? ', MONTO_BASE' : ''} y conceptos de los que depende, calculados o con sufijo ${THEORETICAL_SUFFIX})`);
+      if (!allowed.has(v)) errors.push(VARIABLE_HINTS[v] ? `${e.where}: variable ${v} no disponible: ${VARIABLE_HINTS[v]}` : `${e.where}: variable ${v} no disponible (variables del motor, palabras temporales, parámetros configurables${d.adjustment ? ', MONTO_BASE' : ''}, conceptos de los que depende, calculados o con sufijo ${THEORETICAL_SUFFIX}, y variables con prefijo ${LEGAL_PARAM_PREFIX}, ${CONCEPT_PREFIX} o ${ACCUMULATOR_PREFIX})`);
       else variables.add(v);
     }
   }
@@ -154,6 +169,32 @@ export async function validateDefinition(prisma: PrismaService, d: DefinitionInp
       }
     }
   }
+  return { errors, variables, functions };
+}
+
+/** Errores (impiden guardar o activar) y lo que usa la definición. */
+export async function validateDefinition(prisma: PrismaService, d: DefinitionInput) {
+  const errors: string[] = [];
+  const concept = (await prisma.payrollConcept.findUnique({ where: { id: d.conceptId }, select: CONCEPT_FACTS })) as ConceptFacts | null;
+  if (!concept) return { errors: ['Concepto inexistente'], variables: [], functions: [] };
+  if (isLegalConcept(concept)) errors.push(`${concept.code} es un concepto legal calculado por los algoritmos del régimen: no admite fórmula configurable`);
+
+  const deps = (d.dependsOn ?? []).filter(Boolean);
+  const stage = d.stage ?? 'PRE';
+  const mode: Segmentation = (d.segmentation as Segmentation | null) ?? (d.proportional ? 'PROPORCIONAL_SEGMENTO' : 'NO_AFECTADO');
+  if (!['PRE', 'POST'].includes(stage)) errors.push(`Etapa inválida: ${stage}`);
+  if (d.segmentation && !SEGMENTATIONS[d.segmentation as Segmentation]) errors.push(`Comportamiento frente al Splitter inválido: ${d.segmentation}`);
+  if (mode === 'OCURRENCIA' && stage !== 'PRE') errors.push('Un concepto por ocurrencia se calcula en la etapa PRE');
+  const earning = concept.type === 'EARNING' && !concept.isEmployerContribution;
+  if (stage === 'POST' && earning && (concept.pensionTaxable || concept.incomeTaxable)) errors.push('Etapa POST: un haber imponible o tributable debe calcularse en la etapa PRE (antes de las bases legales)');
+  if (d.targetGroupId) {
+    const g = await prisma.payrollTargetGroup.findUnique({ where: { id: d.targetGroupId }, select: { isActive: true, code: true } });
+    if (!g) errors.push('Grupo objetivo inexistente');
+    else if (!g.isActive) errors.push(`El grupo objetivo ${g.code} está desactivado`);
+  }
+  const checked = await checkExpressions(prisma, concept, d);
+  errors.push(...checked.errors);
+  const { variables, functions } = checked;
 
   if (d.adjustment) {
     if (!ADJUSTMENT_MODES[d.adjustment.mode]) errors.push(`Reajustabilidad: modalidad inválida ${d.adjustment.mode}`);
