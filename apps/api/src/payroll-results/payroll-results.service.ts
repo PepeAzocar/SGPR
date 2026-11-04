@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { displayValue, maskAccount, medicalLeaveSection, paymentConsistency, receiptSections, type ReceiptField } from './payroll-receipt.js';
 import { DataClassReader, type DataReading } from '../payroll-data/data-class-reader.service.js';
 import { pesosInWords } from './amount-in-words.js';
+import { chargesText, type HeaderCharges } from '../family-allowance/rules.js';
 
 type Money = { toFixed: (n: number) => string };
 const CLP = (v: Money | string) => '$' + Number(typeof v === 'string' ? v : v.toFixed(0)).toLocaleString('es-CL');
@@ -141,6 +142,10 @@ export class PayrollResultsService {
     const name = [r.employee.firstName, r.employee.lastName, r.employee.secondLastName].filter(Boolean).join(' ');
     const periodEnd = new Date(Date.UTC(r.payrollPeriod.year, r.payrollPeriod.month, 0)).toISOString().slice(0, 10);
     const identification = await this.identification(r, periodEnd, sections.employerContributions, name);
+    // ASF-01: cargas por las que se paga asignación familiar en ESTA liquidación (traza inmutable del cálculo).
+    const familyCharges = familyChargesOf(r.engineTrace);
+    const fc = chargesText(familyCharges);
+    identification.push({ key: 'familyCharges', label: 'N.º de cargas familiares', value: fc.count }, { key: 'familyChargeType', label: 'Tipo de carga', value: fc.type });
     // LM-5: sección de licencias médicas (si la liquidación las incorpora).
     const leaveIds = [...new Set(r.details.filter((d) => d.conceptCode.startsWith('LICENCIA_MEDICA_') && d.sourceRecordId).map((d) => d.sourceRecordId!))];
     const leaves = leaveIds.length ? await this.prisma.medicalLeave.findMany({ where: { id: { in: leaveIds } }, select: { id: true, leaveNumber: true, startDate: true, endDate: true } }) : [];
@@ -157,7 +162,7 @@ export class PayrollResultsService {
       netAmountInWords: pesosInWords(r.netAmount.toNumber()),
       contract: { number: r.contract.contractNumber, position: r.contract.position?.title ?? null, startDate: r.contract.startDate, endDate: r.contract.endDate },
       contracts: r.contracts.map((c) => ({ contractId: c.contractId, number: c.contract.contractNumber, baseSalary: c.baseSalary.toFixed(0) })),
-      sections, subtotals, medicalLeaves,
+      sections, subtotals, medicalLeaves, familyCharges,
       totals: {
         totalEarnings: r.totalEarnings.toFixed(0), totalPensionable: r.totalPensionable.toFixed(0), totalTaxable: r.totalTaxable.toFixed(0),
         totalLegalDeductions: r.totalLegalDeductions.toFixed(0), totalOtherDeductions: r.totalOtherDeductions.toFixed(0),
@@ -208,4 +213,12 @@ export class PayrollResultsService {
       })),
     };
   }
+}
+
+/** Cargas pagadas según la traza del cálculo (CORE-ANTECEDENTES → familyAllowance); null si no hubo pago. */
+export function familyChargesOf(trace: unknown): HeaderCharges | null {
+  const algos = (trace as { algorithms?: Array<{ code: string; rules?: Array<{ familyAllowance?: { amount: number; chargesCount: number | null; simple: number; double: number; maternal: number; unknown: number } }> }> } | null)?.algorithms ?? [];
+  const fa = algos.find((a) => a.code === 'CORE-ANTECEDENTES')?.rules?.find((x) => x.familyAllowance)?.familyAllowance;
+  if (!fa || !(fa.amount > 0)) return null;
+  return { count: fa.chargesCount, simple: fa.simple, double: fa.double, maternal: fa.maternal, unknown: fa.unknown, paidAmount: fa.amount };
 }

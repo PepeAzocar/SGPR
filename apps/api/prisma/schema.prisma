@@ -4807,3 +4807,222 @@ model PayrollSequenceEvent {
 
   @@index([planId, performedAt], map: "PSE_plan_idx")
 }
+
+// ---------------------------------------------------------------------------
+// ASF — Grupo familiar y Asignación Familiar (Ley 18.020 / DFL 150 de 1981).
+// ---------------------------------------------------------------------------
+
+/// Integrante del grupo familiar del colaborador, tenga o no derecho a beneficio. Histórico e
+/// independiente del contrato. Estado: REGISTRADO (solo registrado), RECONOCIDA (carga legalmente
+/// reconocida), PAGO_AUTORIZADO (con pago autorizado por la entidad), EXTINGUIDA.
+model FamilyMember {
+  id                  String               @id @default(cuid())
+  employeeId          String
+  run                 String?              @db.VarChar(12)
+  firstNames          String               @db.VarChar(120)
+  lastNames           String               @db.VarChar(120)
+  birthDate           DateTime?            @db.Date
+  sex                 String?              @db.VarChar(1)
+  /// CONYUGE | CONVIVIENTE_CIVIL | HIJO | HIJASTRO | NIETO | BISNIETO | MADRE_VIUDA | ASCENDIENTE | MENOR_A_CARGO | OTRO
+  relationship        String               @db.VarChar(30)
+  /// SIMPLE | DOBLE (invalidez) | MATERNAL
+  chargeType          String?              @db.VarChar(12)
+  status              String               @default("REGISTRADO") @db.VarChar(20)
+  validFrom           DateTime             @db.Date
+  validTo             DateTime?            @db.Date
+  recognitionFrom     DateTime?            @db.Date
+  recognitionTo       DateTime?            @db.Date
+  administeringEntity String?              @db.VarChar(120)
+  recognitionDocument String?              @db.VarChar(200)
+  authorizedAt        DateTime?            @db.Date
+  extinctionReason    String?              @db.VarChar(300)
+  notes               String?              @db.VarChar(500)
+  createdBy           String?              @db.VarChar(150)
+  updatedBy           String?              @db.VarChar(150)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  changes             FamilyMemberChange[]
+
+  @@index([employeeId])
+  @@index([run])
+}
+
+/// Historial append-only de altas, modificaciones, extinciones y documentos de un integrante.
+model FamilyMemberChange {
+  id             String       @id @default(cuid())
+  familyMemberId String
+  action         String       @db.VarChar(20)
+  before         Json?
+  after          Json?
+  reason         String?      @db.VarChar(500)
+  changedBy      String?      @db.VarChar(150)
+  changedAt      DateTime     @default(now())
+  member         FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Restrict)
+
+  @@index([familyMemberId, changedAt])
+}
+
+/// Plantilla de importación: correspondencia campo → encabezado de columna del Excel de la entidad.
+model FamilyAllowanceTemplate {
+  id        String                       @id @default(cuid())
+  code      String                       @unique @db.VarChar(40)
+  name      String                       @db.VarChar(150)
+  /// CONSOLIDADO (una fila por trabajador) | DETALLE (una fila por carga)
+  layout    String                       @db.VarChar(12)
+  sheet     Int                          @default(1)
+  headerRow Int                          @default(1)
+  columns   Json
+  isActive  Boolean                      @default(true)
+  createdBy String?                      @db.VarChar(150)
+  createdAt DateTime                     @default(now())
+  updatedAt DateTime                     @updatedAt
+  batches   FamilyAllowanceImportBatch[]
+}
+
+/// Lote de importación: conserva el archivo original (almacenamiento privado + huella SHA-256).
+model FamilyAllowanceImportBatch {
+  id            String                     @id @default(cuid())
+  templateId    String
+  legalEntityId String?
+  payPeriod     String                     @db.VarChar(7)
+  fileName      String                     @db.VarChar(255)
+  fileSha256    String                     @db.VarChar(64)
+  fileSize      Int
+  storagePath   String                     @db.VarChar(500)
+  layout        String                     @db.VarChar(12)
+  status        String                     @default("VALIDADO") @db.VarChar(20)
+  summary       Json?
+  createdBy     String?                    @db.VarChar(150)
+  createdAt     DateTime                   @default(now())
+  approvedBy    String?                    @db.VarChar(150)
+  approvedAt    DateTime?
+  template      FamilyAllowanceTemplate    @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  rows          FamilyAllowanceImportRow[]
+
+  @@index([fileSha256])
+  @@index([payPeriod])
+}
+
+/// Registro de la instancia temporal de validación (nunca va directo a remuneraciones).
+model FamilyAllowanceImportRow {
+  id             String                     @id @default(cuid())
+  batchId        String
+  rowNumber      Int
+  /// Fila original del Excel (encabezado → valor), inmutable.
+  raw            Json
+  /// Correcciones de preparación (no alteran el original).
+  prepared       Json?
+  employeeRun    String?                    @db.VarChar(12)
+  employeeName   String?                    @db.VarChar(200)
+  employeeId     String?
+  chargeRun      String?                    @db.VarChar(12)
+  chargeName     String?                    @db.VarChar(200)
+  relationship   String?                    @db.VarChar(30)
+  chargeType     String?                    @db.VarChar(12)
+  chargesCount   Int?
+  chargesSimple  Int?
+  chargesDouble  Int?
+  chargesMaternal Int?
+  tramo          String?                    @db.VarChar(5)
+  unitAmount     Decimal?                   @db.Decimal(14, 0)
+  totalAmount    Decimal?                   @db.Decimal(14, 0)
+  originPeriod   String?                    @db.VarChar(7)
+  payPeriod      String?                    @db.VarChar(7)
+  /// NORMAL | RETROACTIVO | REGULARIZACION
+  movementType   String                     @default("NORMAL") @db.VarChar(15)
+  entity         String?                    @db.VarChar(120)
+  /// VALIDO | OBSERVADO | RECHAZADO
+  classification String                     @db.VarChar(10)
+  issues         Json
+  dedupKey       String?                    @db.VarChar(200)
+  /// PENDIENTE | APROBADO | EXCLUIDO
+  approvalStatus String                     @default("PENDIENTE") @db.VarChar(10)
+  approvedBy     String?                    @db.VarChar(150)
+  approvedAt     DateTime?
+  approvalReason String?                    @db.VarChar(500)
+  paymentId      String?                    @unique
+  updatedBy      String?                    @db.VarChar(150)
+  updatedAt      DateTime                   @updatedAt
+  batch          FamilyAllowanceImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@index([batchId, classification])
+  @@index([dedupKey])
+  @@index([employeeId])
+}
+
+/// Asignación familiar oficial aprobada para pago (fuente única de lo que paga el motor).
+model FamilyAllowancePayment {
+  id              String    @id @default(cuid())
+  employeeId      String
+  legalEntityId   String?
+  payPeriod       String    @db.VarChar(7)
+  originPeriod    String    @db.VarChar(7)
+  movementType    String    @db.VarChar(15)
+  /// CCAF | IPS_DIRECTO | REGULARIZACION
+  source          String    @db.VarChar(15)
+  entity          String?   @db.VarChar(120)
+  tramo           String?   @db.VarChar(5)
+  /// null: la entidad no informó la cantidad (no se inventa).
+  chargesCount    Int?
+  chargesSimple   Int       @default(0)
+  chargesDouble   Int       @default(0)
+  chargesMaternal Int       @default(0)
+  chargesUnknown  Int       @default(0)
+  amount          Decimal   @db.Decimal(14, 0)
+  members         Json?
+  sourceRowId     String?   @unique
+  batchId         String?
+  dedupKey        String    @unique @db.VarChar(200)
+  /// APROBADO | ANULADO
+  status          String    @default("APROBADO") @db.VarChar(10)
+  approvedBy      String    @db.VarChar(150)
+  approvedAt      DateTime  @default(now())
+  approvalReason  String?   @db.VarChar(500)
+  annulledBy      String?   @db.VarChar(150)
+  annulledAt      DateTime?
+  annulReason     String?   @db.VarChar(500)
+
+  @@index([employeeId, payPeriod])
+  @@index([payPeriod, status])
+}
+
+/// Caso de revisión de conciliación (oficial / GPR / aprobado / pagado).
+model FamilyAllowanceCase {
+  id             String    @id @default(cuid())
+  employeeId     String
+  period         String    @db.VarChar(7)
+  /// OFICIAL_VS_GPR | INFORMADO_VS_APROBADO | APROBADO_VS_PAGADO
+  kind           String    @db.VarChar(25)
+  officialAmount Decimal   @db.Decimal(14, 0)
+  gprAmount      Decimal?  @db.Decimal(14, 0)
+  approvedAmount Decimal   @db.Decimal(14, 0)
+  paidAmount     Decimal   @db.Decimal(14, 0)
+  difference     Decimal   @db.Decimal(14, 0)
+  probableCause  String    @db.VarChar(500)
+  members        Json?
+  documents      Json?
+  responsible    String?   @db.VarChar(150)
+  /// ABIERTO | EN_REVISION | RESUELTO | CERRADO
+  status         String    @default("ABIERTO") @db.VarChar(12)
+  resolution     String?   @db.VarChar(1000)
+  closedAt       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([employeeId, period, kind])
+}
+
+/// Montos compensados o recuperados por el empleador (control económico, separado del trabajador).
+model FamilyAllowanceCompensation {
+  id            String   @id @default(cuid())
+  legalEntityId String?
+  period        String   @db.VarChar(7)
+  amount        Decimal  @db.Decimal(14, 0)
+  mechanism     String   @db.VarChar(120)
+  document      String?  @db.VarChar(200)
+  notes         String?  @db.VarChar(500)
+  createdBy     String?  @db.VarChar(150)
+  createdAt     DateTime @default(now())
+
+  @@index([period])
+}

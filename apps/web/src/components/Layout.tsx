@@ -81,7 +81,11 @@ const menuTree: NavNode[] = [
     link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
     link('/leaves', 'Ausencias'),
     link('/hr-supplemental', 'Antecedentes complementarios'),
-    pending('Ficha familiar'),
+    link('/family-group', 'Grupo Familiar', PEOPLE_ADMIN),
+    group('Asignación Familiar', [
+      link('/family-allowance/import', 'Importación Masiva', PEOPLE_ADMIN),
+      link('/family-allowance/control', 'Conciliación y Control', PEOPLE_ADMIN),
+    ]),
     link('/work-requests?tipo=OVERTIME', 'Reg. Hrs. Extras'),
     link('/aps-training-years', 'Registro de Capacitación'),
     link('/biennium-control', 'Control de Bienios'),

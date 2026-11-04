@@ -77,6 +77,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   IMPUESTO_UNICO: 'Impuesto Único de Segunda Categoría',
   GRATIFICACION: 'Gratificación legal',
   ACCIDENTES: 'Seguro de accidentes del trabajo (Ley 16.744)',
+  ASIGNACION_FAMILIAR: 'Asignación familiar (tramos)',
 };
 
 const pct = (code: string, name: string, category: string, officialSource: string, legalBasis: string, description: string, scope: LegalParameterScope = 'GLOBAL'): LegalParameterDefinition => ({
@@ -153,6 +154,19 @@ export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
   pct('MUTUAL_COTIZACION_BASICA_PCT', 'Ley 16.744 — cotización básica', 'ACCIDENTES', 'Dirección del Trabajo / SUSESO', 'Ley 16.744', 'Cotización básica de cargo del empleador.'),
   pct('MUTUAL_COTIZACION_EXTRAORDINARIA_PCT', 'Ley 16.744 — cotización extraordinaria', 'ACCIDENTES', 'SUSESO', 'Normativa Ley 16.744 (SUSESO)', 'Cotización extraordinaria de cargo del empleador.'),
   pct('MUTUAL_SANNA_PCT', 'Seguro SANNA (Ley 21.063)', 'ACCIDENTES', 'SUSESO', 'Ley 21.063', 'Cotización para el seguro de acompañamiento de niños y niñas (SANNA).'),
+  // --- Asignación familiar (cálculo pasivo de control; el pago usa la valorización oficial) ---
+  { code: 'ASIG_FAM_TRAMO_A_LIMITE_CLP', name: 'Asignación familiar — ingreso máximo del tramo A', category: 'ASIGNACION_FAMILIAR', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
+    officialSource: 'Superintendencia de Seguridad Social (SUSESO) / IPS', legalBasisHint: 'DFL 150 de 1981 y ley de reajuste vigente', description: 'Ingreso mensual (promedio del semestre de referencia) hasta el cual rige el tramo A.', nature: 'ANUAL', reviewAfterMonths: 12 },
+  { code: 'ASIG_FAM_TRAMO_A_MONTO_CLP', name: 'Asignación familiar — monto por carga del tramo A', category: 'ASIGNACION_FAMILIAR', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
+    officialSource: 'Superintendencia de Seguridad Social (SUSESO) / IPS', legalBasisHint: 'DFL 150 de 1981 y ley de reajuste vigente', description: 'Monto mensual por carga simple del tramo A (la carga doble paga el doble).', nature: 'ANUAL', reviewAfterMonths: 12 },
+  { code: 'ASIG_FAM_TRAMO_B_LIMITE_CLP', name: 'Asignación familiar — ingreso máximo del tramo B', category: 'ASIGNACION_FAMILIAR', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
+    officialSource: 'Superintendencia de Seguridad Social (SUSESO) / IPS', legalBasisHint: 'DFL 150 de 1981 y ley de reajuste vigente', description: 'Ingreso mensual (promedio del semestre de referencia) hasta el cual rige el tramo B.', nature: 'ANUAL', reviewAfterMonths: 12 },
+  { code: 'ASIG_FAM_TRAMO_B_MONTO_CLP', name: 'Asignación familiar — monto por carga del tramo B', category: 'ASIGNACION_FAMILIAR', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
+    officialSource: 'Superintendencia de Seguridad Social (SUSESO) / IPS', legalBasisHint: 'DFL 150 de 1981 y ley de reajuste vigente', description: 'Monto mensual por carga simple del tramo B (la carga doble paga el doble).', nature: 'ANUAL', reviewAfterMonths: 12 },
+  { code: 'ASIG_FAM_TRAMO_C_LIMITE_CLP', name: 'Asignación familiar — ingreso máximo del tramo C', category: 'ASIGNACION_FAMILIAR', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
+    officialSource: 'Superintendencia de Seguridad Social (SUSESO) / IPS', legalBasisHint: 'DFL 150 de 1981 y ley de reajuste vigente', description: 'Ingreso mensual (promedio del semestre de referencia) hasta el cual rige el tramo C.', nature: 'ANUAL', reviewAfterMonths: 12 },
+  { code: 'ASIG_FAM_TRAMO_C_MONTO_CLP', name: 'Asignación familiar — monto por carga del tramo C', category: 'ASIGNACION_FAMILIAR', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
+    officialSource: 'Superintendencia de Seguridad Social (SUSESO) / IPS', legalBasisHint: 'DFL 150 de 1981 y ley de reajuste vigente', description: 'Monto mensual por carga simple del tramo C (la carga doble paga el doble).', nature: 'ANUAL', reviewAfterMonths: 12 },
   pct('MUTUAL_COTIZACION_ADICIONAL_PCT', 'Ley 16.744 — cotización adicional diferenciada (por empleador)', 'ACCIDENTES', 'Mutualidad / ISL / SUSESO', 'Ley 16.744; DS 67 de 1999', 'Tasa adicional según actividad y siniestralidad de cada empleador.', 'LEGAL_ENTITY'),
 ];
 

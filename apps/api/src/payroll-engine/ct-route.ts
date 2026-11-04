@@ -49,8 +49,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   const rec = (v: Record<string, { recordId: string } | undefined>, ...codes: string[]) => codes.map((c) => v[c]?.recordId).filter((x): x is string => !!x);
 
   const antecedentes: PayrollAlgorithm = {
-    code: 'CORE-ANTECEDENTES', version: 2, regimes: CT, dependsOn: [],
-    description: 'Antecedentes desde Clases de Datos: contratos consolidados, imputaciones aprobadas, previsión y salud',
+    code: 'CORE-ANTECEDENTES', version: 3, regimes: CT, dependsOn: [],
+    description: 'Antecedentes desde Clases de Datos: contratos consolidados, imputaciones aprobadas, previsión y salud; asignación familiar oficial aprobada (ASF-01)',
     async run({ ctx, state }) {
       const earningCodes = new Set<string>(['SUELDO_BASE', 'GRATIFICACION']);
       const occurrences: Array<Record<string, string | null>> = [];
@@ -98,6 +98,29 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
             });
           }
         }
+      }
+      // ASF-01: asignación familiar OFICIAL aprobada para el período de pago (valorización de la CCAF o
+      // determinación directa aprobada). El cálculo GPR pasivo nunca llega aquí: solo pagos aprobados.
+      const payPeriod = `${ctx.period.year}-${String(ctx.period.month).padStart(2, '0')}`;
+      const asf = (deps.prisma as { familyAllowancePayment?: PrismaService['familyAllowancePayment'] }).familyAllowancePayment;
+      const familyPayments = asf && !ctx.simulation ? await asf.findMany({ where: { employeeId: ctx.employeeId, payPeriod, status: 'APROBADO' }, orderBy: { approvedAt: 'asc' } }) : [];
+      for (const p of familyPayments) {
+        earningCodes.add('ASIGNACION_FAMILIAR');
+        state.lines.push({
+          conceptCode: 'ASIGNACION_FAMILIAR', amount: new Dec(p.amount.toString()), contractId: primary.contractId, origin: p.originPeriod < payPeriod ? 'RETROACTIVE' : 'VARIABLE_MOVEMENT', sourceRecordId: p.id,
+          taxable: false, pensionable: false, healthTaxable: false, unemploymentTaxable: false, incomeTaxable: false,
+          dataItemCode: 'ASF.PAGO_OFICIAL', dataRecordIds: [p.id], quantity: p.chargesCount === null ? null : new Dec(p.chargesCount),
+          formula: `Asignación familiar ${p.source === 'IPS_DIRECTO' ? 'determinada por el empleador' : 'informada por la entidad'}${p.entity ? ` (${p.entity})` : ''}: ${p.chargesCount ?? 's/i'} carga(s), período de origen ${p.originPeriod}${p.tramo ? `, tramo ${p.tramo}` : ''} — pago ${p.id}${p.batchId ? `, lote ${p.batchId}` : ''}`,
+        });
+      }
+      if (familyPayments.length) {
+        state.rules?.set('CORE-ANTECEDENTES', [{ familyAllowance: {
+          payPeriod, paymentIds: familyPayments.map((p) => p.id), amount: familyPayments.reduce((s, p) => s + Number(p.amount), 0),
+          chargesCount: familyPayments.some((p) => p.chargesCount === null) ? null : familyPayments.reduce((s, p) => s + (p.chargesCount ?? 0), 0),
+          simple: familyPayments.reduce((s, p) => s + p.chargesSimple, 0), double: familyPayments.reduce((s, p) => s + p.chargesDouble, 0),
+          maternal: familyPayments.reduce((s, p) => s + p.chargesMaternal, 0), unknown: familyPayments.reduce((s, p) => s + p.chargesUnknown, 0),
+          payments: familyPayments.map((p) => ({ id: p.id, originPeriod: p.originPeriod, movementType: p.movementType, source: p.source, amount: Number(p.amount), chargesCount: p.chargesCount, batchId: p.batchId, sourceRowId: p.sourceRowId })),
+        } }]);
       }
       if (!ref(ctx.employee, 'PRE.AFP')) throw new CalculationDataError('AFP_MISSING', 'Sin afiliación AFP vigente en las Clases de Datos al cierre del período');
       if (!ref(ctx.employee, 'SAL.INSTITUCION')) throw new CalculationDataError('HEALTH_MISSING', 'Sin afiliación de salud vigente en las Clases de Datos al cierre del período');
@@ -690,7 +713,7 @@ export const CT_CONCEPT_PRODUCER: Record<string, string> = {};
 
 /** Catálogo administrativo de la ruta CT: tipo, conceptos producidos y parámetros legales. */
 const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'parameterCodes' | 'applicability'>> = {
-  'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas'], parameterCodes: [] },
+  'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas', 'ASIGNACION_FAMILIAR'], parameterCodes: [] },
   'CT-01': { kind: 'LEGAL', concepts: ['SUELDO_BASE'], parameterCodes: [] },
   'CT-01L': { kind: 'LEGAL', concepts: ['LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL', 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO'], parameterCodes: [] },
   'CT-02': { kind: 'LEGAL', concepts: ['GRATIFICACION'], parameterCodes: ['GRATIF_ART50_PCT', 'GRATIF_ART50_TOPE_IMM', 'IMM_GENERAL'] },

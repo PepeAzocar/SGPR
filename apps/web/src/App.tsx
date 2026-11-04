@@ -35,6 +35,9 @@ import { ContractsPage } from "./pages/ContractsPage";
 import { LeavesPage } from "./pages/LeavesPage";
 import { MedicalLeavesPage } from "./pages/MedicalLeavesPage";
 import { EconomicControlPage } from "./pages/EconomicControlPage";
+import { FamilyGroupPage } from "./pages/FamilyGroupPage";
+import { FamilyAllowanceImportPage } from "./pages/FamilyAllowanceImportPage";
+import { FamilyAllowanceControlPage } from "./pages/FamilyAllowanceControlPage";
 import { TeamRequestsPage } from "./pages/TeamRequestsPage";
 import { PayrollPeriodsPage } from "./pages/PayrollPeriodsPage";
 import { PayrollPeriodDetailPage } from "./pages/PayrollPeriodDetailPage";
@@ -151,6 +154,9 @@ export default function App() {
             <Route path="/leaves" element={<LeavesPage />} />
             <Route path="/medical-leaves" element={<MedicalLeavesPage />} />
             <Route path="/medical-leaves/economic-control" element={<EconomicControlPage />} />
+            <Route path="/family-group" element={<FamilyGroupPage />} />
+            <Route path="/family-allowance/import" element={<FamilyAllowanceImportPage />} />
+            <Route path="/family-allowance/control" element={<FamilyAllowanceControlPage />} />
             <Route path="/work-requests" element={<WorkRequestsPage />} />
             <Route path="/team-requests" element={<TeamRequestsPage />} />
             <Route path="/payroll-periods" element={<PayrollPeriodsPage />} />

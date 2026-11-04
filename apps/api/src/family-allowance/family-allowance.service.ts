@@ -1,0 +1,512 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
+import { readSheet } from '../common/utils/xlsx-reader.js';
+import { workbook, type Cell } from '../common/utils/xlsx.js';
+import { checkRut } from '../common/validators/rut.util.js';
+import { openFile, saveFile } from '../medical-leaves/private-storage.js';
+import {
+  FIELDS, ISSUE_LABELS, mapRows, passiveCalculation, paymentBreakdown, referenceSemester, validateRecords,
+  type ImportedRecord, type Layout, type TemplateColumns, type Tramos, type ValidationContext,
+} from './rules.js';
+import type { CaseUpdateDto, CompensationDto, DirectPaymentDto, ImportDto, PeriodQuery, PrepareRowDto, RowQuery, TemplateDto } from './dto.js';
+
+const D = Prisma.Decimal;
+const MAX_XLSX_BYTES = 20 * 1024 * 1024;
+const PAGE = 200;
+const n = (d: Prisma.Decimal | number | null | undefined) => (d === null || d === undefined ? 0 : Number(d));
+const monthStart = (p: string) => new Date(`${p}-01T00:00:00.000Z`);
+const monthEnd = (p: string) => new Date(Date.UTC(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0));
+const dk = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const periodsBetween = (from: string, to: string) => { const out: string[] = []; for (let y = +from.slice(0, 4), m = +from.slice(5, 7); `${y}-${String(m).padStart(2, '0')}` <= to; m === 12 ? (y++, (m = 1)) : m++) out.push(`${y}-${String(m).padStart(2, '0')}`); return out; };
+
+type Tx = Prisma.TransactionClient;
+type RowWithBatch = Prisma.FamilyAllowanceImportRowGetPayload<{ include: { batch: true } }>;
+
+/**
+ * ASF-01 — Asignación Familiar: importación masiva desde la entidad administradora, instancia
+ * temporal de validación, aprobación (masiva e individual) hacia pagos oficiales, cálculo GPR
+ * pasivo, conciliación, control económico del empleador y reportes.
+ *
+ * El motor de remuneraciones SOLO paga FamilyAllowancePayment APROBADO (CORE-ANTECEDENTES).
+ * El cálculo pasivo nunca crea pagos en modalidad CCAF; en modalidad de determinación directa
+ * (IPS) solo por aprobación explícita.
+ */
+@Injectable()
+export class FamilyAllowanceService {
+  constructor(private prisma: PrismaService, private legal: LegalParameterResolverService) {}
+
+  // ---------------------------------------------------------------- plantillas
+  templates() { return this.prisma.familyAllowanceTemplate.findMany({ orderBy: { code: 'asc' } }); }
+
+  async saveTemplate(dto: TemplateDto, user: string) {
+    const bad = Object.keys(dto.columns).filter((k) => !(FIELDS as readonly string[]).includes(k));
+    if (bad.length) throw new BadRequestException(`Campos desconocidos en la plantilla: ${bad.join(', ')} (válidos: ${FIELDS.join(', ')})`);
+    if (!dto.columns.employeeRun || !dto.columns.totalAmount) throw new BadRequestException('La plantilla debe indicar al menos las columnas del RUN del colaborador (employeeRun) y del monto (totalAmount)');
+    if (dto.layout === 'DETALLE' && !dto.columns.chargeRun) throw new BadRequestException('Una plantilla de detalle debe indicar la columna del RUN de la carga (chargeRun)');
+    const data = { name: dto.name, layout: dto.layout, sheet: dto.sheet ?? 1, headerRow: dto.headerRow ?? 1, columns: dto.columns as Prisma.InputJsonValue, isActive: dto.isActive ?? true };
+    return this.prisma.familyAllowanceTemplate.upsert({ where: { code: dto.code }, create: { code: dto.code, ...data, createdBy: user }, update: data });
+  }
+
+  // ------------------------------------------------------- contexto de validación
+  private async context(records: ImportedRecord[], layout: Layout, batchPayPeriod: string, excludeBatchId?: string, excludeRowId?: string): Promise<ValidationContext> {
+    const runs = [...new Set(records.map((r) => r.employeeRun && checkRut(r.employeeRun)).filter((c): c is { valid: true; normalized: string; body: string; dv: string } => !!c && c.valid).map((c) => c.normalized))];
+    const emps = runs.length ? await this.prisma.employee.findMany({ where: { rut: { in: runs } }, select: { id: true, rut: true, firstName: true, lastName: true, secondLastName: true } }) : [];
+    const ids = emps.map((e) => e.id);
+    const [contracts, members, leaves, closed] = await Promise.all([
+      ids.length ? this.prisma.contract.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, startDate: true, endDate: true, staffCategoryId: true } }) : [],
+      ids.length ? this.prisma.familyMember.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, run: true, status: true, chargeType: true, recognitionFrom: true, recognitionTo: true } }) : [],
+      ids.length ? this.prisma.medicalLeave.findMany({ where: { employeeId: { in: ids }, adminStatus: { notIn: ['ANULADA', 'RECHAZADA'] } }, select: { employeeId: true, startDate: true, endDate: true } }) : [],
+      this.prisma.payrollProcess.findMany({ where: { type: 'REGULAR', status: 'CLOSED' }, select: { payrollPeriod: { select: { code: true } } } }),
+    ]);
+    const group = <T extends { employeeId: string }>(xs: T[]) => { const m = new Map<string, T[]>(); for (const x of xs) m.set(x.employeeId, [...(m.get(x.employeeId) ?? []), x]); return m; };
+    const periods = [...new Set(records.flatMap((r) => [r.originPeriod, r.payPeriod, batchPayPeriod]).filter((p): p is string => !!p))];
+    const fullMonthLeaves = new Set<string>();
+    for (const l of leaves) for (const p of periods) if (l.startDate <= monthStart(p) && l.endDate >= monthEnd(p)) fullMonthLeaves.add(`${l.employeeId}|${p}`);
+    const ctx: ValidationContext = {
+      layout, batchPayPeriod,
+      employeesByRun: new Map(emps.map((e) => [e.rut!, { id: e.id, name: [e.firstName, e.lastName, e.secondLastName].filter(Boolean).join(' ') }])),
+      contracts: new Map([...group(contracts)].map(([k, v]) => [k, v.map((c) => ({ from: dk(c.startDate)!, to: dk(c.endDate), staffCategoryId: c.staffCategoryId }))])),
+      members: new Map([...group(members)].map(([k, v]) => [k, v.map((m) => ({ run: m.run, status: m.status, chargeType: m.chargeType, recognitionFrom: dk(m.recognitionFrom), recognitionTo: dk(m.recognitionTo) }))])),
+      paidKeys: new Set(), pendingKeys: new Set(), fullMonthLeaves,
+      closedPayPeriods: new Set(closed.map((c) => c.payrollPeriod.code!).filter(Boolean)),
+    };
+    // Claves de duplicidad: primera pasada para conocerlas, luego se consultan pagos e importaciones previas.
+    const keys = [...new Set(validateRecords(records, ctx).map((r) => r.dedupKey).filter((k): k is string => !!k))];
+    if (keys.length) {
+      const [paid, pending] = await Promise.all([
+        this.prisma.familyAllowancePayment.findMany({ where: { dedupKey: { in: keys }, status: 'APROBADO' }, select: { dedupKey: true } }),
+        this.prisma.familyAllowanceImportRow.findMany({ where: { dedupKey: { in: keys }, approvalStatus: 'PENDIENTE', classification: { not: 'RECHAZADO' }, ...(excludeBatchId ? { batchId: { not: excludeBatchId } } : {}), ...(excludeRowId ? { id: { not: excludeRowId } } : {}) }, select: { dedupKey: true } }),
+      ]);
+      paid.forEach((p) => ctx.paidKeys.add(p.dedupKey));
+      pending.forEach((p) => ctx.pendingKeys.add(p.dedupKey!));
+    }
+    return ctx;
+  }
+
+  // ------------------------------------------------------------- importación
+  async importFile(file: { originalname: string; size: number; buffer: Buffer } | undefined, dto: ImportDto, user: string) {
+    if (!file?.buffer?.length) throw new BadRequestException('Adjunte el archivo Excel (.xlsx) de la entidad');
+    if (file.size > MAX_XLSX_BYTES) throw new BadRequestException('El archivo supera el máximo de 20 MB');
+    if (!file.originalname.toLowerCase().endsWith('.xlsx') || file.buffer.readUInt32LE(0) !== 0x04034b50) throw new BadRequestException('El archivo debe ser un Excel .xlsx (se verifica su contenido)');
+    const template = await this.prisma.familyAllowanceTemplate.findUnique({ where: { id: dto.templateId } });
+    if (!template || !template.isActive) throw new BadRequestException('Plantilla de importación inexistente o inactiva');
+    let sheet;
+    try { sheet = readSheet(file.buffer, template.sheet); } catch (e) { throw new BadRequestException(`No se pudo leer el Excel: ${(e as Error).message}`); }
+    const { records, missing, headers } = mapRows(sheet.rows, template.headerRow, template.columns as TemplateColumns);
+    if (missing.length) throw new BadRequestException(`El archivo no tiene las columnas obligatorias de la plantilla ${template.code}: ${missing.join(', ')}. Encabezados encontrados: ${headers.filter(Boolean).join(', ')}`);
+    if (!records.length) throw new BadRequestException('El archivo no contiene registros bajo la fila de encabezados');
+    const layout = template.layout as Layout;
+    const validated = validateRecords(records, await this.context(records, layout, dto.payPeriod));
+    const sha = createHash('sha256').update(file.buffer).digest('hex');
+    const previous = await this.prisma.familyAllowanceImportBatch.findFirst({ where: { fileSha256: sha }, orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } });
+    const storagePath = saveFile('asignacion-familiar', file.buffer);
+    const summary = summarize(validated.map((r) => ({ classification: r.classification, totalAmount: r.totalAmount, issues: r.issues })));
+    const batch = await this.prisma.$transaction(async (tx) => {
+      const b = await tx.familyAllowanceImportBatch.create({
+        data: { templateId: template.id, legalEntityId: dto.legalEntityId ?? null, payPeriod: dto.payPeriod, fileName: file.originalname.slice(0, 255), fileSha256: sha, fileSize: file.size, storagePath, layout, createdBy: user,
+          summary: { ...summary, sheet: sheet.sheetName, repeatedFileOf: previous?.id ?? null } as Prisma.InputJsonValue },
+      });
+      for (let i = 0; i < validated.length; i += 1000) {
+        await tx.familyAllowanceImportRow.createMany({
+          data: validated.slice(i, i + 1000).map((r) => ({
+            batchId: b.id, rowNumber: r.rowNumber, raw: r.raw as Prisma.InputJsonValue, employeeRun: r.runNormalized ?? r.employeeRun, employeeName: r.employeeName, employeeId: r.employeeId,
+            chargeRun: r.chargeRunNormalized ?? r.chargeRun, chargeName: r.chargeName, relationship: r.relationship, chargeType: r.chargeType,
+            chargesCount: r.chargesCount, chargesSimple: r.chargesSimple, chargesDouble: r.chargesDouble, chargesMaternal: r.chargesMaternal, tramo: r.tramo,
+            unitAmount: r.unitAmount, totalAmount: r.totalAmount, originPeriod: r.originPeriod, payPeriod: r.payPeriod, movementType: r.movementType, entity: r.entity,
+            classification: r.classification, issues: r.issues as unknown as Prisma.InputJsonValue, dedupKey: r.dedupKey,
+          })),
+        });
+      }
+      return b;
+    }, { timeout: 120000 });
+    return { batchId: batch.id, ...summary, repeatedFileOf: previous ? { batchId: previous.id, createdAt: previous.createdAt } : null };
+  }
+
+  batches() {
+    return this.prisma.familyAllowanceImportBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { template: { select: { code: true, name: true } } } });
+  }
+
+  async openOriginal(batchId: string) {
+    const b = await this.prisma.familyAllowanceImportBatch.findUnique({ where: { id: batchId } });
+    if (!b) throw new NotFoundException('Lote no encontrado');
+    return { stream: openFile(b.storagePath), name: b.fileName };
+  }
+
+  /** Revisión del lote: resumen por clasificación, inconsistencias y registros filtrados. */
+  async review(batchId: string, q: RowQuery) {
+    const batch = await this.prisma.familyAllowanceImportBatch.findUnique({ where: { id: batchId }, include: { template: { select: { code: true, name: true } } } });
+    if (!batch) throw new NotFoundException('Lote no encontrado');
+    const all = await this.prisma.familyAllowanceImportRow.findMany({ where: { batchId }, orderBy: { rowNumber: 'asc' } });
+    const summary = summarize(all.map((r) => ({ classification: r.classification, totalAmount: r.totalAmount === null ? null : n(r.totalAmount), issues: r.issues as never, approvalStatus: r.approvalStatus })));
+    const term = q.q?.trim().toUpperCase();
+    const filtered = all.filter((r) => (!q.classification || r.classification === q.classification) && (!q.approvalStatus || r.approvalStatus === q.approvalStatus)
+      && (!q.issue || (r.issues as Array<{ code: string }>).some((i) => i.code === q.issue))
+      && (!term || [r.employeeRun, r.employeeName, r.chargeRun, r.chargeName].some((v) => v?.toUpperCase().includes(term))));
+    const page = q.page ?? 1;
+    return { batch, summary, total: filtered.length, page, pageSize: PAGE, rows: filtered.slice((page - 1) * PAGE, page * PAGE), issueLabels: ISSUE_LABELS };
+  }
+
+  async exportReview(batchId: string) {
+    const { batch, rows } = await this.review(batchId, { page: 1 }).then(async (r) => ({ batch: r.batch, rows: await this.prisma.familyAllowanceImportRow.findMany({ where: { batchId }, orderBy: { rowNumber: 'asc' } }) }));
+    const head: Cell[] = ['Fila', 'RUN colaborador', 'Nombre', 'RUN carga', 'Nombre carga', 'Tipo carga', 'N° cargas', 'Tramo', 'Valor unitario', 'Monto', 'Período origen', 'Período pago', 'Movimiento', 'Clasificación', 'Aprobación', 'Inconsistencias'];
+    const body: Cell[][] = rows.map((r) => [r.rowNumber, r.employeeRun, r.employeeName, r.chargeRun, r.chargeName, r.chargeType, r.chargesCount, r.tramo, r.unitAmount === null ? null : n(r.unitAmount), r.totalAmount === null ? null : n(r.totalAmount), r.originPeriod, r.payPeriod, r.movementType, r.classification, r.approvalStatus,
+      (r.issues as Array<{ severity: string; message: string }>).map((i) => `[${i.severity}] ${i.message}`).join(' | ')]);
+    return { name: `asignacion_familiar_validacion_${batch.payPeriod}_${batch.id.slice(-6)}.xlsx`, body: workbook([{ name: 'Validación', rows: [head, ...body] }]) };
+  }
+
+  /** Corrige datos de preparación (sin alterar la fila original) y revalida el registro. */
+  async prepareRow(rowId: string, dto: PrepareRowDto, user: string) {
+    const row = await this.prisma.familyAllowanceImportRow.findUnique({ where: { id: rowId }, include: { batch: true } });
+    if (!row) throw new NotFoundException('Registro no encontrado');
+    if (row.approvalStatus !== 'PENDIENTE') throw new ConflictException('Solo se corrige un registro pendiente');
+    const prev = (row.prepared ?? {}) as Record<string, unknown>;
+    const { reason, ...changes } = dto;
+    const prepared = { ...prev, ...Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)), _log: [...((prev._log as unknown[]) ?? []), { at: new Date().toISOString(), by: user, reason, changes }] };
+    const rec = this.recordOf(row, prepared);
+    const ctx = await this.context([rec], row.batch.layout as Layout, row.batch.payPeriod, undefined, row.id);
+    const [v] = validateRecords([rec], ctx);
+    return this.prisma.familyAllowanceImportRow.update({
+      where: { id: rowId },
+      data: { prepared: prepared as Prisma.InputJsonValue, employeeRun: v.runNormalized ?? v.employeeRun, employeeId: v.employeeId, chargeType: v.chargeType, chargesCount: v.chargesCount, originPeriod: v.originPeriod, payPeriod: v.payPeriod, movementType: v.movementType, classification: v.classification, issues: v.issues as unknown as Prisma.InputJsonValue, dedupKey: v.dedupKey, updatedBy: user },
+    });
+  }
+
+  private recordOf(r: RowWithBatch | Prisma.FamilyAllowanceImportRowGetPayload<object>, prepared: Record<string, unknown> = (r.prepared ?? {}) as Record<string, unknown>): ImportedRecord {
+    const p = (k: string) => prepared[k] as never;
+    return {
+      rowNumber: r.rowNumber, raw: r.raw as never, employeeRun: p('employeeRun') ?? r.employeeRun, employeeName: r.employeeName, chargeRun: r.chargeRun, chargeName: r.chargeName, relationship: r.relationship,
+      chargeType: p('chargeType') ?? r.chargeType, chargesCount: p('chargesCount') ?? r.chargesCount, chargesSimple: r.chargesSimple, chargesDouble: r.chargesDouble, chargesMaternal: r.chargesMaternal,
+      tramo: r.tramo, unitAmount: r.unitAmount === null ? null : n(r.unitAmount), totalAmount: r.totalAmount === null ? null : n(r.totalAmount),
+      originPeriod: p('originPeriod') ?? r.originPeriod, payPeriod: p('payPeriod') ?? r.payPeriod, movementType: p('movementType') ?? r.movementType, entity: r.entity, parseIssues: [],
+    };
+  }
+
+  // ---------------------------------------------------------------- aprobación
+  private async modeOf(legalEntityId: string | null, period: string): Promise<'CCAF' | 'IPS_DIRECTO'> {
+    if (!legalEntityId) return 'CCAF';
+    const at = monthEnd(period);
+    const a = await this.prisma.legalEntitySocialAffiliation.findFirst({ where: { legalEntityId, kind: 'CCAF', effectiveFrom: { lte: at }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }] }, orderBy: { effectiveFrom: 'desc' } });
+    return a?.status === 'AFILIADA' ? 'CCAF' : 'IPS_DIRECTO';
+  }
+
+  private async createPayment(tx: Tx, row: RowWithBatch, user: string, reason: string | null) {
+    if (!row.employeeId || !row.originPeriod || !row.payPeriod || row.totalAmount === null || !row.dedupKey) throw new BadRequestException(`Fila ${row.rowNumber}: faltan datos para aprobar`);
+    const existing = await tx.familyAllowancePayment.findUnique({ where: { dedupKey: row.dedupKey } });
+    if (existing && existing.status === 'APROBADO') return null;
+    const contract = await tx.contract.findFirst({ where: { employeeId: row.employeeId, startDate: { lte: monthEnd(row.payPeriod) }, OR: [{ endDate: null }, { endDate: { gte: monthStart(row.payPeriod) } }] }, select: { legalEntityId: true }, orderBy: { startDate: 'desc' } });
+    const legalEntityId = row.batch.legalEntityId ?? contract?.legalEntityId ?? null;
+    const b = paymentBreakdown({ layout: row.batch.layout as Layout, chargeType: row.chargeType, chargesCount: row.chargesCount, chargesSimple: row.chargesSimple, chargesDouble: row.chargesDouble, chargesMaternal: row.chargesMaternal });
+    const mode = await this.modeOf(legalEntityId, row.payPeriod);
+    const pay = await tx.familyAllowancePayment.create({
+      data: {
+        employeeId: row.employeeId, legalEntityId, payPeriod: row.payPeriod, originPeriod: row.originPeriod, movementType: row.movementType,
+        source: row.movementType === 'REGULARIZACION' ? 'REGULARIZACION' : mode === 'CCAF' ? 'CCAF' : 'IPS_DIRECTO', entity: row.entity, tramo: row.tramo, ...b,
+        amount: row.totalAmount, members: row.batch.layout === 'DETALLE' ? [{ run: row.chargeRun, name: row.chargeName, relationship: row.relationship, chargeType: row.chargeType }] : Prisma.JsonNull,
+        sourceRowId: row.id, batchId: row.batchId, dedupKey: existing ? `${row.dedupKey}#${row.id}` : row.dedupKey, approvedBy: user, approvalReason: reason,
+      },
+    });
+    await tx.familyAllowanceImportRow.update({ where: { id: row.id }, data: { approvalStatus: 'APROBADO', approvedBy: user, approvedAt: new Date(), approvalReason: reason, paymentId: pay.id } });
+    return pay;
+  }
+
+  /** Aprobación masiva de los registros VÁLIDOS pendientes (los observados no la impiden). */
+  async approveValid(batchId: string, user: string) {
+    const rows = await this.prisma.familyAllowanceImportRow.findMany({ where: { batchId, classification: 'VALIDO', approvalStatus: 'PENDIENTE' }, include: { batch: true }, orderBy: { rowNumber: 'asc' } });
+    // Revalidación de duplicidad al aprobar (otra importación pudo aprobarse entre medio).
+    const paid = new Set((await this.prisma.familyAllowancePayment.findMany({ where: { dedupKey: { in: rows.map((r) => r.dedupKey!).filter(Boolean) }, status: 'APROBADO' }, select: { dedupKey: true } })).map((p) => p.dedupKey));
+    let approved = 0, amount = 0, skipped = 0;
+    await this.prisma.$transaction(async (tx) => {
+      for (const r of rows) {
+        if (paid.has(r.dedupKey!)) { skipped++; continue; }
+        const p = await this.createPayment(tx, r, user, null);
+        if (p) { approved++; amount += n(p.amount); paid.add(r.dedupKey!); } else skipped++;
+      }
+      const pending = await tx.familyAllowanceImportRow.count({ where: { batchId, approvalStatus: 'PENDIENTE', classification: { not: 'RECHAZADO' } } });
+      await tx.familyAllowanceImportBatch.update({ where: { id: batchId }, data: { status: pending ? 'APROBADO_PARCIAL' : 'APROBADO', approvedBy: user, approvedAt: new Date() } });
+    }, { timeout: 300000 });
+    return { approved, amount, skippedDuplicates: skipped };
+  }
+
+  /** Aprobación individual de una excepción OBSERVADA, con motivo (trazabilidad). Un RECHAZADO no se aprueba. */
+  async approveException(rowId: string, reason: string, user: string) {
+    if (!reason?.trim()) throw new BadRequestException('La aprobación de una excepción requiere el motivo');
+    const row = await this.prisma.familyAllowanceImportRow.findUnique({ where: { id: rowId }, include: { batch: true } });
+    if (!row) throw new NotFoundException('Registro no encontrado');
+    if (row.approvalStatus !== 'PENDIENTE') throw new ConflictException('El registro ya fue aprobado o excluido');
+    if (row.classification === 'RECHAZADO') throw new ConflictException('Un registro RECHAZADO no se aprueba: corrija su preparación (si corresponde) o exclúyalo');
+    return this.prisma.$transaction(async (tx) => {
+      const p = await this.createPayment(tx, row, user, `Excepción aprobada: ${reason.trim()}`);
+      if (!p) throw new ConflictException('El mismo beneficio ya está aprobado para pago (duplicado)');
+      return p;
+    });
+  }
+
+  async excludeRow(rowId: string, reason: string, user: string) {
+    const row = await this.prisma.familyAllowanceImportRow.findUnique({ where: { id: rowId } });
+    if (!row) throw new NotFoundException('Registro no encontrado');
+    if (row.approvalStatus !== 'PENDIENTE') throw new ConflictException('Solo se excluye un registro pendiente');
+    return this.prisma.familyAllowanceImportRow.update({ where: { id: rowId }, data: { approvalStatus: 'EXCLUIDO', approvalReason: reason, approvedBy: user, approvedAt: new Date() } });
+  }
+
+  payments(q: PeriodQuery) {
+    return this.prisma.familyAllowancePayment.findMany({ where: { ...(q.period ? { payPeriod: q.period } : {}), ...(q.employeeId ? { employeeId: q.employeeId } : {}) }, orderBy: [{ payPeriod: 'desc' }, { approvedAt: 'desc' }], take: 1000 });
+  }
+
+  async annulPayment(id: string, reason: string, user: string) {
+    if (!reason?.trim()) throw new BadRequestException('Indique el motivo de la anulación');
+    try {
+      return await this.prisma.familyAllowancePayment.update({ where: { id }, data: { status: 'ANULADO', annulledBy: user, annulledAt: new Date(), annulReason: reason } });
+    } catch (e) {
+      const msg = (e as Error).message ?? '';
+      if (msg.includes('ASF_GUARD')) throw new ConflictException(msg.slice(msg.indexOf('ASF_GUARD')).split('\n')[0]);
+      throw e;
+    }
+  }
+
+  // -------------------------------------------------------------- cálculo pasivo
+  private async tramos(period: string): Promise<Tramos | null> {
+    const at = monthEnd(period);
+    try {
+      const v = async (c: string) => Number((await this.legal.resolveNumber(c, at)).value);
+      const t = async (x: 'A' | 'B' | 'C') => ({ limit: await v(`ASIG_FAM_TRAMO_${x}_LIMITE_CLP`), amount: await v(`ASIG_FAM_TRAMO_${x}_MONTO_CLP`) });
+      return { A: await t('A'), B: await t('B'), C: await t('C') };
+    } catch { return null; }
+  }
+
+  /** Colaboradores con contrato en el período (filtros de estamento, centro de costo y unidad). */
+  private async population(period: string, q: PeriodQuery) {
+    const contracts = await this.prisma.contract.findMany({
+      where: {
+        startDate: { lte: monthEnd(period) }, OR: [{ endDate: null }, { endDate: { gte: monthStart(period) } }],
+        ...(q.legalEntityId ? { legalEntityId: q.legalEntityId } : {}), ...(q.staffCategoryId ? { staffCategoryId: q.staffCategoryId } : {}),
+        ...(q.costCenterId ? { costCenterId: q.costCenterId } : {}), ...(q.departmentId ? { position: { departmentId: q.departmentId } } : {}), ...(q.employeeId ? { employeeId: q.employeeId } : {}),
+      },
+      select: { employeeId: true, legalEntityId: true, staffCategory: { select: { name: true } }, costCenter: { select: { name: true } }, employee: { select: { rut: true, firstName: true, lastName: true, secondLastName: true } } },
+    });
+    const byEmp = new Map<string, (typeof contracts)[number]>();
+    for (const c of contracts) if (!byEmp.has(c.employeeId)) byEmp.set(c.employeeId, c);
+    return byEmp;
+  }
+
+  /** Cálculo GPR independiente (informativo): cargas reconocidas, tramo y valores legales vigentes. */
+  async passive(q: PeriodQuery) {
+    const period = q.period;
+    if (!period) throw new BadRequestException('Indique el período (AAAA-MM)');
+    const pop = await this.population(period, q);
+    const ids = [...pop.keys()];
+    const semester = referenceSemester(period);
+    const [members, results, tramos] = await Promise.all([
+      this.prisma.familyMember.findMany({ where: { employeeId: { in: ids } } }),
+      this.prisma.payrollResult.findMany({ where: { employeeId: { in: ids }, isCurrent: true, resultType: 'REGULAR', payrollPeriod: { code: { in: semester } } }, select: { employeeId: true, totalPensionable: true, payrollPeriod: { select: { code: true } } } }),
+      this.tramos(period),
+    ]);
+    const modes = new Map<string, 'CCAF' | 'IPS_DIRECTO'>();
+    for (const c of pop.values()) if (!modes.has(c.legalEntityId)) modes.set(c.legalEntityId, await this.modeOf(c.legalEntityId, period));
+    return ids.map((id) => {
+      const c = pop.get(id)!;
+      const rs = results.filter((r) => r.employeeId === id);
+      const months = new Set(rs.map((r) => r.payrollPeriod.code)).size;
+      const income = rs.length ? { average: Math.round(rs.reduce((s, r) => s + n(r.totalPensionable), 0) / months), months } : null;
+      const res = passiveCalculation({ period, members: members.filter((m) => m.employeeId === id).map((m) => ({ status: m.status, chargeType: m.chargeType, recognitionFrom: dk(m.recognitionFrom), recognitionTo: dk(m.recognitionTo) })), income, tramos });
+      const mode = modes.get(c.legalEntityId)!;
+      return { employeeId: id, run: c.employee.rut, name: [c.employee.firstName, c.employee.lastName, c.employee.secondLastName].filter(Boolean).join(' '), legalEntityId: c.legalEntityId, mode, informativeOnly: mode === 'CCAF', ...res };
+    });
+  }
+
+  /** Determinación directa (empleador no afiliado a CCAF, p. ej. IPS): aprueba como pago el cálculo GPR DETERMINADO. */
+  async approveDirect(dto: DirectPaymentDto, user: string) {
+    const rows = (await this.passive({ period: dto.period })).filter((r) => (!dto.employeeIds?.length || dto.employeeIds.includes(r.employeeId)));
+    const ccaf = rows.filter((r) => r.mode === 'CCAF' && (dto.employeeIds ?? []).includes(r.employeeId));
+    if (ccaf.length) throw new BadRequestException('En empleadores afiliados a CCAF el cálculo GPR es solo de control: el pago usa la valorización oficial importada');
+    const eligible = rows.filter((r) => r.mode === 'IPS_DIRECTO' && r.status === 'DETERMINADO' && (r.amount ?? 0) > 0);
+    let created = 0;
+    await this.prisma.$transaction(async (tx) => {
+      for (const r of eligible) {
+        const key = `IPS|${r.run}|${dto.period}|NORMAL|${r.amount}`;
+        if (await tx.familyAllowancePayment.findUnique({ where: { dedupKey: key } })) continue;
+        await tx.familyAllowancePayment.create({ data: {
+          employeeId: r.employeeId, legalEntityId: r.legalEntityId, payPeriod: dto.period, originPeriod: dto.period, movementType: 'NORMAL', source: 'IPS_DIRECTO', entity: 'Determinación directa del empleador',
+          tramo: r.tramo, chargesCount: r.charges.simple + r.charges.double + r.charges.maternal, chargesSimple: r.charges.simple, chargesDouble: r.charges.double, chargesMaternal: r.charges.maternal,
+          amount: r.amount!, dedupKey: key, approvedBy: user, approvalReason: dto.reason,
+        } });
+        created++;
+      }
+    });
+    return { created, notEligible: rows.length - eligible.length };
+  }
+
+  // ------------------------------------------------------------- conciliación
+  async reconciliation(q: PeriodQuery) {
+    const period = q.period;
+    if (!period) throw new BadRequestException('Indique el período (AAAA-MM)');
+    const [rows, payments, passive] = await Promise.all([
+      this.prisma.familyAllowanceImportRow.findMany({ where: { originPeriod: period, classification: { in: ['VALIDO', 'OBSERVADO'] }, approvalStatus: { not: 'EXCLUIDO' }, employeeId: { not: null } }, select: { employeeId: true, totalAmount: true, chargesCount: true, chargeRun: true } }),
+      this.prisma.familyAllowancePayment.findMany({ where: { originPeriod: period, status: 'APROBADO' } }),
+      this.passive(q).catch(() => []),
+    ]);
+    const paidLines = payments.length ? await this.prisma.payrollResultDetail.findMany({
+      where: { conceptCode: 'ASIGNACION_FAMILIAR', sourceRecordId: { in: payments.map((p) => p.id) }, payrollResult: { isCurrent: true } },
+      select: { sourceRecordId: true, amount: true, payrollResult: { select: { process: { select: { status: true } } } } },
+    }) : [];
+    const ids = new Set([...rows.map((r) => r.employeeId!), ...payments.map((p) => p.employeeId), ...passive.filter((p) => (p.amount ?? 0) > 0).map((p) => p.employeeId)]);
+    const emps = await this.prisma.employee.findMany({ where: { id: { in: [...ids] } }, select: { id: true, rut: true, firstName: true, lastName: true, secondLastName: true } });
+    return emps.map((e) => {
+      const off = rows.filter((r) => r.employeeId === e.id), pays = payments.filter((p) => p.employeeId === e.id), pas = passive.find((p) => p.employeeId === e.id);
+      const lines = paidLines.filter((l) => pays.some((p) => p.id === l.sourceRecordId));
+      const official = off.reduce((s, r) => s + n(r.totalAmount), 0), approved = pays.reduce((s, p) => s + n(p.amount), 0);
+      const paid = lines.filter((l) => l.payrollResult.process?.status === 'CLOSED').reduce((s, l) => s + n(l.amount), 0);
+      const inPayroll = lines.filter((l) => l.payrollResult.process?.status !== 'CLOSED').reduce((s, l) => s + n(l.amount), 0);
+      const officialCharges = off.reduce((s, r) => s + (r.chargesCount ?? (r.chargeRun ? 1 : 0)), 0);
+      return {
+        employeeId: e.id, run: e.rut, name: [e.firstName, e.lastName, e.secondLastName].filter(Boolean).join(' '), period,
+        official, gpr: pas?.amount ?? null, gprStatus: pas?.status ?? 'SIN_CONTRATO_EN_PERIODO', gprTramo: pas?.tramo ?? null, gprCharges: pas ? pas.charges.simple + pas.charges.double + pas.charges.maternal : null,
+        officialCharges, approved, paid, inPayroll, pending: approved - paid - inPayroll,
+        diffOfficialGpr: pas?.amount === null || pas?.amount === undefined ? null : official - pas.amount, diffOfficialApproved: official - approved, diffApprovedPaid: approved - paid,
+        mode: pas?.mode ?? null,
+      };
+    });
+  }
+
+  /** Genera o actualiza casos de revisión por las diferencias (no modifica pagos oficiales). */
+  async generateCases(q: PeriodQuery, user: string) {
+    const rec = await this.reconciliation(q);
+    let created = 0, updated = 0;
+    const upsert = async (r: (typeof rec)[number], kind: string, difference: number, cause: string) => {
+      const key = { employeeId_period_kind: { employeeId: r.employeeId, period: r.period, kind } };
+      const ex = await this.prisma.familyAllowanceCase.findUnique({ where: key });
+      const data = { officialAmount: r.official, gprAmount: r.gpr, approvedAmount: r.approved, paidAmount: r.paid, difference, probableCause: cause.slice(0, 500) };
+      if (!ex) { await this.prisma.familyAllowanceCase.create({ data: { employeeId: r.employeeId, period: r.period, kind, ...data, responsible: null } }); created++; return; }
+      if ((ex.status === 'CERRADO' || ex.status === 'RESUELTO') && n(ex.difference) === difference) return;
+      await this.prisma.familyAllowanceCase.update({ where: key, data: { ...data, ...(n(ex.difference) !== difference && (ex.status === 'CERRADO' || ex.status === 'RESUELTO') ? { status: 'ABIERTO', resolution: `${ex.resolution ?? ''}\n[${new Date().toISOString().slice(0, 10)} ${user}] Reabierto: la diferencia cambió`.trim() } : {}) } });
+      updated++;
+    };
+    for (const r of rec) {
+      if (r.diffOfficialGpr !== null && r.diffOfficialGpr !== 0 && (r.official > 0 || (r.gpr ?? 0) > 0)) {
+        const cause = r.gprCharges !== null && r.gprCharges !== r.officialCharges ? `Cantidad de cargas: entidad ${r.officialCharges}, GPR ${r.gprCharges} reconocidas` : r.gprStatus === 'ESTIMADO' ? 'Cálculo GPR estimado (antecedentes incompletos)' : `Tramo o valor: GPR tramo ${r.gprTramo ?? '—'}`;
+        await upsert(r, 'OFICIAL_VS_GPR', r.diffOfficialGpr, cause);
+      }
+      if (r.diffOfficialApproved !== 0) await upsert(r, 'INFORMADO_VS_APROBADO', r.diffOfficialApproved, 'Registros informados por la entidad observados o pendientes de aprobación');
+      if (r.diffApprovedPaid !== 0 && r.inPayroll === 0) await upsert(r, 'APROBADO_VS_PAGADO', r.diffApprovedPaid, 'Aprobado sin liquidación cerrada que lo pague (desvinculado, período cerrado o colaborador fuera de nómina)');
+    }
+    return { created, updated, reviewed: rec.length };
+  }
+
+  cases(q: PeriodQuery & { status?: string }) {
+    return this.prisma.familyAllowanceCase.findMany({ where: { ...(q.period ? { period: q.period } : {}), ...(q.employeeId ? { employeeId: q.employeeId } : {}), ...(q.status ? { status: q.status } : {}) }, orderBy: [{ status: 'asc' }, { period: 'desc' }] });
+  }
+
+  async updateCase(id: string, dto: CaseUpdateDto, user: string) {
+    const c = await this.prisma.familyAllowanceCase.findUnique({ where: { id } });
+    if (!c) throw new NotFoundException('Caso no encontrado');
+    if ((dto.status === 'RESUELTO' || dto.status === 'CERRADO') && !(dto.resolution ?? c.resolution)) throw new BadRequestException('Registre la resolución antes de resolver o cerrar el caso');
+    return this.prisma.familyAllowanceCase.update({
+      where: { id },
+      data: {
+        responsible: dto.responsible ?? c.responsible, status: dto.status ?? c.status, documents: (dto.documents ?? c.documents ?? undefined) as Prisma.InputJsonValue | undefined,
+        resolution: dto.resolution ? `${c.resolution ? `${c.resolution}\n` : ''}[${new Date().toISOString().slice(0, 10)} ${user}] ${dto.resolution}` : c.resolution,
+        closedAt: dto.status === 'CERRADO' || dto.status === 'RESUELTO' ? new Date() : dto.status ? null : c.closedAt,
+      },
+    });
+  }
+
+  // ------------------------------------------------------- control del empleador
+  addCompensation(dto: CompensationDto, user: string) {
+    return this.prisma.familyAllowanceCompensation.create({ data: { ...dto, amount: new D(Math.round(dto.amount)), createdBy: user } });
+  }
+
+  async economic(q: PeriodQuery) {
+    const from = q.from ?? q.period, to = q.to ?? q.period;
+    if (!from || !to) throw new BadRequestException('Indique el período o el rango (AAAA-MM)');
+    const out = [];
+    for (const p of periodsBetween(from, to)) {
+      const r = await this.reconciliation({ ...q, period: p });
+      const comp = await this.prisma.familyAllowanceCompensation.aggregate({ where: { period: p, ...(q.legalEntityId ? { legalEntityId: q.legalEntityId } : {}) }, _sum: { amount: true } });
+      const reg = await this.prisma.familyAllowancePayment.aggregate({ where: { originPeriod: p, status: 'APROBADO', movementType: { in: ['RETROACTIVO', 'REGULARIZACION'] } }, _sum: { amount: true } });
+      const open = await this.prisma.familyAllowanceCase.aggregate({ where: { period: p, status: { in: ['ABIERTO', 'EN_REVISION'] } }, _sum: { difference: true }, _count: { _all: true } });
+      const sum = (k: 'official' | 'approved' | 'paid' | 'inPayroll' | 'pending') => r.reduce((s, x) => s + x[k], 0);
+      out.push({ period: p, informed: sum('official'), approved: sum('approved'), paid: sum('paid'), inPayroll: sum('inPayroll'), pending: sum('pending'), regularizations: n(reg._sum.amount), openCases: open._count._all, openDifferences: n(open._sum.difference), compensated: n(comp._sum.amount), toRecover: sum('paid') - n(comp._sum.amount) });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------------ reportes
+  async report(kind: string, q: PeriodQuery): Promise<{ title: string; head: string[]; rows: Cell[][] }> {
+    const period = q.period ?? new Date().toISOString().slice(0, 7);
+    const name = (e: { firstName: string; lastName: string; secondLastName: string | null }) => [e.firstName, e.lastName, e.secondLastName].filter(Boolean).join(' ');
+    const pop = await this.population(period, q);
+    const empIds = q.employeeId ? [q.employeeId] : [...pop.keys()];
+    const meta = (id: string) => { const c = pop.get(id); return [c?.staffCategory?.name ?? null, c?.costCenter?.name ?? null]; };
+    switch (kind) {
+      case 'grupo-familiar':
+      case 'cargas': {
+        const ms = await this.prisma.familyMember.findMany({ where: { employeeId: { in: empIds } }, orderBy: [{ employeeId: 'asc' }, { status: 'asc' }] });
+        const emps = new Map((await this.prisma.employee.findMany({ where: { id: { in: empIds } }, select: { id: true, rut: true, firstName: true, lastName: true, secondLastName: true } })).map((e) => [e.id, e]));
+        const pe = monthEnd(period), ps = monthStart(period);
+        return { title: kind === 'cargas' ? 'Cargas familiares' : 'Grupo familiar por colaborador',
+          head: ['RUN colaborador', 'Colaborador', 'Estamento', 'Centro de costo', 'RUN integrante', 'Integrante', 'Parentesco', 'Tipo de carga', 'Estado', 'Reconocida', 'Vigente en el período', 'Con derecho a pago', 'Reconocimiento desde', 'Hasta', 'Entidad', 'Documento'],
+          rows: ms.map((m) => { const e = emps.get(m.employeeId); const recog = m.status === 'RECONOCIDA' || m.status === 'PAGO_AUTORIZADO'; const vig = !!m.recognitionFrom && m.recognitionFrom <= pe && (!m.recognitionTo || m.recognitionTo >= ps) && m.status !== 'EXTINGUIDA';
+            return [e?.rut ?? null, e ? name(e) : null, ...meta(m.employeeId), m.run, `${m.firstNames} ${m.lastNames}`, m.relationship, m.chargeType, m.status, recog ? 'Sí' : 'No', vig ? 'Vigente' : m.status === 'EXTINGUIDA' ? 'Extinguida' : 'No vigente', m.status === 'PAGO_AUTORIZADO' && vig ? 'Sí' : 'No', dk(m.recognitionFrom), dk(m.recognitionTo), m.administeringEntity, m.recognitionDocument]; }) };
+      }
+      case 'historico':
+      case 'pagos': {
+        const pays = await this.prisma.familyAllowancePayment.findMany({ where: { employeeId: { in: empIds }, ...(kind === 'pagos' ? { payPeriod: period } : {}) }, orderBy: [{ employeeId: 'asc' }, { payPeriod: 'asc' }] });
+        const lines = pays.length ? await this.prisma.payrollResultDetail.findMany({ where: { conceptCode: 'ASIGNACION_FAMILIAR', sourceRecordId: { in: pays.map((p) => p.id) }, payrollResult: { isCurrent: true } }, select: { sourceRecordId: true, payrollResult: { select: { process: { select: { status: true } } } } } }) : [];
+        const emps = new Map((await this.prisma.employee.findMany({ where: { id: { in: empIds } }, select: { id: true, rut: true, firstName: true, lastName: true, secondLastName: true } })).map((e) => [e.id, e]));
+        return { title: kind === 'pagos' ? `Asignaciones pagadas y pendientes ${period}` : 'Histórico de beneficios por trabajador',
+          head: ['RUN', 'Colaborador', 'Estamento', 'Centro de costo', 'Período pago', 'Período origen', 'Movimiento', 'Fuente', 'Entidad', 'Tramo', 'N° cargas', 'Simples', 'Dobles', 'Maternales', 'Monto', 'Estado', 'Situación de pago'],
+          rows: pays.map((p) => { const e = emps.get(p.employeeId); const l = lines.find((x) => x.sourceRecordId === p.id);
+            return [e?.rut ?? null, e ? name(e) : null, ...meta(p.employeeId), p.payPeriod, p.originPeriod, p.movementType, p.source, p.entity, p.tramo, p.chargesCount, p.chargesSimple, p.chargesDouble, p.chargesMaternal, n(p.amount), p.status,
+              p.status === 'ANULADO' ? 'Anulado' : !l ? 'Pendiente (sin liquidación)' : l.payrollResult.process?.status === 'CLOSED' ? 'Pagado' : 'En liquidación (no cerrada)']; }) };
+      }
+      case 'importaciones': {
+        const bs = await this.batches();
+        return { title: 'Importaciones por lote', head: ['Lote', 'Fecha', 'Usuario', 'Archivo', 'SHA-256', 'Plantilla', 'Período pago', 'Estado', 'Registros', 'Válidos', 'Observados', 'Rechazados', 'Monto válido', 'Aprobado por'],
+          rows: bs.map((b) => { const s = (b.summary ?? {}) as Record<string, number>; return [b.id, b.createdAt.toISOString().slice(0, 16), b.createdBy, b.fileName, b.fileSha256, b.template.code, b.payPeriod, b.status, s.received, s.VALIDO, s.OBSERVADO, s.RECHAZADO, s.amountVALIDO, b.approvedBy]; }) };
+      }
+      case 'observados-rechazados': {
+        const rows = await this.prisma.familyAllowanceImportRow.findMany({ where: { classification: { in: ['OBSERVADO', 'RECHAZADO'] }, approvalStatus: 'PENDIENTE', OR: [{ payPeriod: period }, { originPeriod: period }] }, orderBy: [{ batchId: 'asc' }, { rowNumber: 'asc' }] });
+        return { title: 'Registros observados y rechazados', head: ['Lote', 'Fila', 'RUN', 'Nombre', 'RUN carga', 'Monto', 'Período origen', 'Clasificación', 'Inconsistencias'],
+          rows: rows.map((r) => [r.batchId, r.rowNumber, r.employeeRun, r.employeeName, r.chargeRun, r.totalAmount === null ? null : n(r.totalAmount), r.originPeriod, r.classification, (r.issues as Array<{ message: string }>).map((i) => i.message).join(' | ')]) };
+      }
+      case 'diferencias':
+      case 'conciliacion': {
+        const rec = await this.reconciliation({ ...q, period });
+        const rows = kind === 'diferencias' ? rec.filter((r) => (r.diffOfficialGpr ?? 0) !== 0 || r.diffOfficialApproved !== 0 || r.diffApprovedPaid !== 0) : rec;
+        return { title: kind === 'diferencias' ? `Diferencias Caja / GPR ${period}` : `Conciliación de pagos ${period}`, head: ['RUN', 'Colaborador', 'Informado entidad', 'Cálculo GPR', 'Estado cálculo GPR', 'Aprobado', 'Pagado (cerrado)', 'En liquidación', 'Pendiente', 'Dif. entidad − GPR', 'Dif. informado − aprobado', 'Dif. aprobado − pagado'],
+          rows: rows.map((r) => [r.run, r.name, r.official, r.gpr, r.gprStatus, r.approved, r.paid, r.inPayroll, r.pending, r.diffOfficialGpr, r.diffOfficialApproved, r.diffApprovedPaid]) };
+      }
+      case 'casos': {
+        const cs = await this.prisma.familyAllowanceCase.findMany({ where: { status: { in: ['ABIERTO', 'EN_REVISION'] } }, orderBy: [{ period: 'desc' }] });
+        const emps = new Map((await this.prisma.employee.findMany({ where: { id: { in: cs.map((c) => c.employeeId) } }, select: { id: true, rut: true, firstName: true, lastName: true, secondLastName: true } })).map((e) => [e.id, e]));
+        return { title: 'Casos pendientes de resolución', head: ['RUN', 'Colaborador', 'Período', 'Tipo', 'Informado', 'GPR', 'Aprobado', 'Pagado', 'Diferencia', 'Causa probable', 'Responsable', 'Estado'],
+          rows: cs.map((c) => { const e = emps.get(c.employeeId); return [e?.rut ?? null, e ? name(e) : null, c.period, c.kind, n(c.officialAmount), c.gprAmount === null ? null : n(c.gprAmount), n(c.approvedAmount), n(c.paidAmount), n(c.difference), c.probableCause, c.responsible, c.status]; }) };
+      }
+      case 'compensaciones': {
+        const e = await this.economic({ ...q, from: q.from ?? period, to: q.to ?? period });
+        return { title: 'Control económico del empleador', head: ['Período', 'Informado', 'Aprobado', 'Pagado', 'En liquidación', 'Pendiente', 'Regularizaciones', 'Casos abiertos', 'Diferencias abiertas', 'Compensado/recuperado', 'Por recuperar'],
+          rows: e.map((x) => [x.period, x.informed, x.approved, x.paid, x.inPayroll, x.pending, x.regularizations, x.openCases, x.openDifferences, x.compensated, x.toRecover]) };
+      }
+      default: throw new BadRequestException(`Reporte desconocido: ${kind}`);
+    }
+  }
+
+  async reportXlsx(kind: string, q: PeriodQuery) {
+    const r = await this.report(kind, q);
+    return { name: `asignacion_familiar_${kind}_${q.period ?? q.from ?? ''}.xlsx`, body: workbook([{ name: r.title.slice(0, 31), rows: [r.head, ...r.rows] }]) };
+  }
+}
+
+function summarize(rows: Array<{ classification: string; totalAmount: number | null; issues: Array<{ code: string; severity: string }>; approvalStatus?: string }>) {
+  const s: Record<string, number> = { received: rows.length, VALIDO: 0, OBSERVADO: 0, RECHAZADO: 0, amountVALIDO: 0, amountOBSERVADO: 0, amountRECHAZADO: 0, approved: 0, excluded: 0 };
+  const issues: Record<string, number> = {};
+  for (const r of rows) {
+    s[r.classification]++; s[`amount${r.classification}`] += r.totalAmount ?? 0;
+    if (r.approvalStatus === 'APROBADO') s.approved++;
+    if (r.approvalStatus === 'EXCLUIDO') s.excluded++;
+    for (const i of r.issues) if (i.severity !== 'INFO') issues[i.code] = (issues[i.code] ?? 0) + 1;
+  }
+  return { ...s, issues };
+}

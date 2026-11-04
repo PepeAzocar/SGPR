@@ -5,6 +5,7 @@ export const SYSTEM_CONCEPT_CODES = [
   'SUELDO_BASE', 'GRATIFICACION', 'AFP', 'AFP_COMISION', 'SALUD', 'SALUD_ADICIONAL', 'AFC', 'IMPUESTO_UNICO', 'APV_A', 'APV_B', 'AHORRO_VOLUNTARIO',
   'AFC_EMPLEADOR', 'SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL',
   'LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL',
+  'ASIGNACION_FAMILIAR',
 ] as const;
 /**
  * LM-5: conceptos que genera el motor pero cuya naturaleza previsional/tributaria configura el
@@ -41,6 +42,8 @@ const DEFAULTS: Record<SystemConceptCode, { name: string; type: 'EARNING' | 'DED
   LICENCIA_MEDICA_CARENCIA: { name: 'Remuneración de días de carencia (empleador)', type: 'EARNING', category: 'TAXABLE' },
   LICENCIA_MEDICA_APORTE_EMPLEADOR: { name: 'Aporte empresarial por licencia médica', type: 'EARNING', category: 'NON_TAXABLE' },
   LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL: { name: 'Subsidio por incapacidad laboral (referencial)', type: 'EARNING', category: 'NON_TAXABLE' },
+  // ASF-01: haber no imponible ni tributable (DFL 150 de 1981); solo montos oficiales aprobados.
+  ASIGNACION_FAMILIAR: { name: 'Asignación familiar', type: 'EARNING', category: 'NON_TAXABLE' },
 };
 
 /** Cotizaciones legales de cargo del empleador (líneas employerCost) e informativos de licencias (no suman). */
