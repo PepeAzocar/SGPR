@@ -7,6 +7,9 @@ interface Opt { id: string; name: string }
 interface Rec { employeeId: string; run: string | null; name: string; official: number | null; informed: boolean; entityPaid: number; gpr: number | null; gprStatus: string; gprTramo: string | null; officialCharges: number; gprCharges: number | null; approved: number; paid: number; inPayroll: number; pending: number; diffOfficialGpr: number | null; diffOfficialApproved: number; diffApprovedPaid: number; mode: string | null }
 interface Case { id: string; employeeId: string; period: string; kind: string; officialAmount: string; gprAmount: string | null; approvedAmount: string; paidAmount: string; difference: string; probableCause: string; responsible: string | null; status: string; resolution: string | null; closedAt: string | null }
 interface Passive { employeeId: string; run: string | null; name: string; mode: string; informativeOnly: boolean; tramoPeriod: string | null; incomeSemester: string[]; tramoSource: string | null; status: string; tramo: string | null; income: number | null; charges: { simple: number; double: number; maternal: number }; amount: number | null; reasons: string[] }
+interface SourceAlert { code: string; message: string; employees?: Array<string | null> }
+interface SourceStatus { legalEntityId: string; legalEntity: string; period: string; mode: 'CCAF' | 'IPS_DIRECTO' | 'SIN_CONFIGURAR'; configuration: { status: string; ccaf: string | null; effectiveFrom: string | null; effectiveTo: string | null } | null; paymentSource: string; employees: number; withCharges: number; ccafBatches: number; alerts: SourceAlert[] }
+const MODE: Record<string, string> = { CCAF: 'CCAF', IPS_DIRECTO: 'IPS (determinación GPR)', SIN_CONFIGURAR: 'Sin configurar' };
 interface Econ { period: string; informed: number; approved: number; monthly: number; retroactive: number; entityPaid: number; paid: number; inPayroll: number; pending: number; regularizations: number; openCases: number; openDifferences: number; compensated: number; toRecover: number }
 
 const REPORTS: Record<string, string> = {
@@ -14,7 +17,7 @@ const REPORTS: Record<string, string> = {
   retroactivos: 'Pagos retroactivos (con y sin desglose)', importaciones: 'Importaciones por lote', 'observados-rechazados': 'Registros observados y rechazados', diferencias: 'Diferencias entre Caja y GPR', casos: 'Casos pendientes de resolución',
   pagos: 'Asignaciones pagadas y pendientes', conciliacion: 'Conciliación de pagos', compensaciones: 'Conciliación de pagos y compensaciones (empleador)',
 };
-const KIND: Record<string, string> = { OFICIAL_VS_GPR: 'Entidad vs. GPR', INFORMADO_VS_APROBADO: 'Informado vs. aprobado', APROBADO_VS_PAGADO: 'Aprobado vs. pagado', NO_INFORMADO: 'No informado por la entidad', RETRO_SIN_DESGLOSE: 'Retroactivo sin desglose', DIFERENCIA_RETROACTIVA: 'Diferencia retroactiva (original + ajuste)' };
+const KIND: Record<string, string> = { OFICIAL_VS_GPR: 'Entidad vs. GPR', INFORMADO_VS_APROBADO: 'Informado vs. aprobado', APROBADO_VS_PAGADO: 'Aprobado vs. pagado', NO_INFORMADO: 'No informado por la entidad', RETRO_SIN_DESGLOSE: 'Retroactivo sin desglose', DIFERENCIA_RETROACTIVA: 'Diferencia retroactiva (original + ajuste)', NOMINA_CCAF_FALTANTE: 'Nómina CCAF faltante', FUENTE_SIN_CONFIGURAR: 'Fuente de pago sin configurar' };
 const GPR_STATUS: Record<string, string> = { DETERMINADO: 'Determinado', ESTIMADO: 'Estimado', NO_DETERMINABLE: 'No determinable', SIN_CARGAS_RECONOCIDAS: 'Sin cargas reconocidas', SIN_CONTRATO_EN_PERIODO: 'Sin contrato en el período' };
 
 /**
@@ -31,6 +34,7 @@ export function FamilyAllowanceControlPage() {
   const [cases, setCases] = useState<Case[]>([]);
   const [passive, setPassive] = useState<Passive[]>([]);
   const [econ, setEcon] = useState<Econ[]>([]);
+  const [sources, setSources] = useState<SourceStatus[]>([]);
   const [report, setReport] = useState('pagos');
   const [preview, setPreview] = useState<{ title: string; head: string[]; rows: Array<Array<string | number | null>> } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -43,6 +47,7 @@ export function FamilyAllowanceControlPage() {
   const filters = { period: flt.period, legalEntityId: flt.legalEntityId, staffCategoryId: flt.staffCategoryId, costCenterId: flt.costCenterId, departmentId: flt.departmentId };
   const run = async () => {
     try {
+      if (tab === 'rec' || tab === 'passive') setSources(await api.get<SourceStatus[]>(`/family-allowance/source-status?${qs(filters)}`).catch(() => []));
       if (tab === 'rec') setRec(await api.get<Rec[]>(`/family-allowance/reconciliation?${qs(filters)}`));
       if (tab === 'cases') setCases(await api.get<Case[]>(`/family-allowance/cases?${qs({ period: flt.period })}`));
       if (tab === 'passive') setPassive(await api.get<Passive[]>(`/family-allowance/passive?${qs(filters)}`));
@@ -56,9 +61,9 @@ export function FamilyAllowanceControlPage() {
   const generate = async () => { try { const r = await api.post<{ created: number; updated: number }>('/family-allowance/cases/generate', { period: flt.period }); setMsg({ ok: true, text: `Casos generados: ${r.created} nuevos, ${r.updated} actualizados (los pagos oficiales no se modifican)` }); } catch (e) { setMsg({ ok: false, text: errText(e, 'No se pudieron generar') }); } };
   const updateCase = async (c: Case, change: Partial<Case>) => { try { await api.patch(`/family-allowance/cases/${c.id}`, change); await run(); } catch (e) { setMsg({ ok: false, text: errText(e, 'No se pudo actualizar') }); } };
   const direct = async () => {
-    const reason = window.prompt('Determinación directa (empleador no afiliado a CCAF): motivo/acto que aprueba pagar el cálculo GPR DETERMINADO del período:');
+    const reason = window.prompt('Determinación directa (modalidad IPS: empleador registrado «Sin afiliación» a CCAF): motivo/acto que aprueba pagar el cálculo GPR DETERMINADO del período:');
     if (!reason?.trim()) return;
-    try { const r = await api.post<{ created: number; notEligible: number }>('/family-allowance/direct-payments', { period: flt.period, reason }); setMsg({ ok: true, text: `${r.created} pago(s) aprobados por determinación directa; ${r.notEligible} no elegibles (CCAF, estimados o sin derecho)` }); await run(); } catch (e) { setMsg({ ok: false, text: errText(e, 'No se pudo aprobar') }); }
+    try { const r = await api.post<{ created: number; notEligible: number; conflicts?: Array<{ employeeId: string; reason: string }> }>('/family-allowance/direct-payments', { period: flt.period, reason }); setMsg({ ok: !(r.conflicts ?? []).length, text: `${r.created} pago(s) aprobados por determinación directa; ${r.notEligible} no elegibles (CCAF, sin configurar, estimados o sin derecho)${(r.conflicts ?? []).length ? `; ${r.conflicts!.length} omitidos: ${[...new Set(r.conflicts!.map((c) => c.reason))].join(' · ')}` : ''}` }); await run(); } catch (e) { setMsg({ ok: false, text: errText(e, 'No se pudo aprobar') }); }
   };
   const compensation = async () => {
     const amount = window.prompt(`Monto compensado o recuperado en ${flt.period} (pesos):`); if (!amount) return;
@@ -71,7 +76,7 @@ export function FamilyAllowanceControlPage() {
   return (
     <div>
       <div className="page-header"><h1>Asignación Familiar — Conciliación y Control</h1></div>
-      <p className="hint">El pago usa la valorización oficial aprobada. El cálculo GPR es independiente y solo de control en empleadores afiliados a CCAF: nunca genera haberes ni modifica pagos oficiales.</p>
+      <p className="hint">La fuente del pago depende de la afiliación CCAF del empleador en el período: CCAF = solo la valorización oficial importada y aprobada (el cálculo GPR es de control); IPS = determinación GPR aprobada; sin configurar = no se paga. Nunca pagan dos fuentes el mismo mes.</p>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <div className="tabs">
         {([['rec', 'Conciliación'], ['cases', 'Casos de revisión'], ['passive', 'Cálculo GPR (control)'], ['econ', 'Control económico del empleador'], ['reports', 'Reportes']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
@@ -84,10 +89,27 @@ export function FamilyAllowanceControlPage() {
         {tab === 'reports' && <label>Reporte<select value={report} onChange={(e) => setReport(e.target.value)}>{Object.entries(REPORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
         <button onClick={run}>Consultar</button>
         {tab === 'rec' && <button onClick={generate}>Generar casos de revisión</button>}
-        {tab === 'passive' && isAdmin && <button onClick={direct}>Aprobar determinación directa (no CCAF)</button>}
+        {tab === 'passive' && isAdmin && sources.some((s) => s.mode === 'IPS_DIRECTO') && <button onClick={direct}>Aprobar determinación directa (modalidad IPS)</button>}
         {tab === 'econ' && isAdmin && <button onClick={compensation}>Registrar compensación / recuperación</button>}
         {tab === 'reports' && <button onClick={() => downloadFile(`/family-allowance/reports/${report}?${qs({ ...filters, from: flt.from, to: flt.to, format: 'xlsx' })}`, `${report}.xlsx`).catch((e) => setMsg({ ok: false, text: errText(e, 'No se pudo exportar') }))}>Exportar Excel</button>}
       </div>
+
+      {(tab === 'rec' || tab === 'passive') && sources.length > 0 && (
+        <table className="table" style={{ marginBottom: 16 }}>
+          <thead><tr><th>Empleador</th><th>Modalidad {flt.period}</th><th>Fuente del pago</th><th>Cargas</th><th>Alertas</th></tr></thead>
+          <tbody>
+            {sources.map((s) => (
+              <tr key={s.legalEntityId}>
+                <td>{s.legalEntity}</td>
+                <td><strong>{MODE[s.mode]}</strong><div className="hint">{s.configuration ? `${s.configuration.status === 'AFILIADA' ? s.configuration.ccaf ?? 'CCAF' : 'Sin afiliación CCAF'} · desde ${s.configuration.effectiveFrom}${s.configuration.effectiveTo ? ` hasta ${s.configuration.effectiveTo}` : ''}` : 'Registre la afiliación CCAF en Entidades legales'}</div></td>
+                <td>{s.paymentSource}{s.mode === 'CCAF' && <div className="hint">{s.ccafBatches} nómina(s) importada(s)</div>}</td>
+                <td>{s.withCharges} de {s.employees} colaborador(es)</td>
+                <td>{s.alerts.length === 0 ? 'Sin alertas' : s.alerts.map((a) => <div key={a.code} className="alert alert-error" style={{ margin: '2px 0' }}>{a.message}{a.employees?.length ? <div className="hint">{a.employees.filter(Boolean).join(', ')}</div> : null}</div>)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       {tab === 'rec' && (
         <table className="table">
@@ -135,7 +157,7 @@ export function FamilyAllowanceControlPage() {
             {passive.map((p) => (
               <tr key={p.employeeId}>
                 <td>{p.name}<div className="hint">{p.run}</div></td>
-                <td>{p.mode === 'CCAF' ? 'CCAF (solo control)' : 'Determinación directa'}</td>
+                <td>{p.mode === 'CCAF' ? 'CCAF (solo control)' : p.mode === 'IPS_DIRECTO' ? 'IPS: determinación GPR' : 'Sin configurar (no paga)'}</td>
                 <td>{p.charges.simple + p.charges.double + p.charges.maternal}<div className="hint">{p.charges.simple} simples / {p.charges.double} dobles / {p.charges.maternal} maternales</div></td>
                 <td>{p.income === null ? '—' : clp(p.income)}<div className="hint">semestre {p.incomeSemester?.join(' a ')}</div></td><td>{p.tramo ?? '—'}<div className="hint">{p.tramoPeriod ? `período SUSESO ${p.tramoPeriod}` : ''}{p.tramoSource === 'ACREDITADO' ? ' · acreditado' : p.tramoSource === 'CALCULADO' ? ' · calculado' : ''}</div></td><td>{p.amount === null ? '—' : clp(p.amount)}</td>
                 <td>{GPR_STATUS[p.status] ?? p.status}{p.reasons.map((r) => <div key={r} className="hint">{r}</div>)}</td>

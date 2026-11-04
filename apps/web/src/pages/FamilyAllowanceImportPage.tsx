@@ -59,7 +59,7 @@ export function FamilyAllowanceImportPage() {
     } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo importar') }); } finally { setBusy(false); }
   };
   const act = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ ok: true, text: ok }); await Promise.all([loadReview(), loadBase()]); } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo completar') }); } };
-  const approveValid = () => { if (rev && window.confirm(`¿Aprobar para pago los ${rev.summary.VALIDO - (rev.rows.filter((r) => r.classification === 'VALIDO' && r.approvalStatus !== 'PENDIENTE').length)} registros válidos pendientes? Los observados y rechazados no se incorporan.`)) act(async () => { const r = await api.post<{ approved: number; amount: number; skippedDuplicates: number }>(`/family-allowance/imports/${sel}/approve-valid`); setMsg({ ok: true, text: `Aprobados ${r.approved} registros por ${clp(r.amount)}${r.skippedDuplicates ? `; ${r.skippedDuplicates} omitidos por duplicidad` : ''}` }); }, 'Aprobación registrada'); };
+  const approveValid = () => { if (rev && window.confirm(`¿Aprobar para pago los ${rev.summary.VALIDO - (rev.rows.filter((r) => r.classification === 'VALIDO' && r.approvalStatus !== 'PENDIENTE').length)} registros válidos pendientes? Los observados y rechazados no se incorporan.`)) act(async () => { const r = await api.post<{ approved: number; amount: number; skippedDuplicates: number; notApprovable?: Array<{ rowNumber: number; reason: string }> }>(`/family-allowance/imports/${sel}/approve-valid`); const na = r.notApprovable ?? []; setMsg({ ok: na.length === 0, text: `Aprobados ${r.approved} registros por ${clp(r.amount)}${r.skippedDuplicates ? `; ${r.skippedDuplicates} omitidos por duplicidad` : ''}${na.length ? `; ${na.length} quedan pendientes por la fuente de pago: ${[...new Set(na.map((x) => x.reason))].join(' · ')} (filas ${na.map((x) => x.rowNumber).join(', ')})` : ''}` }); }, 'Aprobación registrada'); };
   const exception = (r: Row) => {
     const reason = window.prompt(`Justificación para aprobar la excepción de la fila ${r.rowNumber} (${r.issues.filter((i) => i.severity !== 'INFO').map((i) => i.message).join('; ')}):`);
     if (!reason?.trim()) return;
@@ -70,7 +70,7 @@ export function FamilyAllowanceImportPage() {
       if (payer !== 'EMPLEADOR' && payer !== 'ENTIDAD') { setMsg({ ok: false, text: 'Indique EMPLEADOR o ENTIDAD para aprobar el pago de un excolaborador' }); return; }
     }
     let authorizationRef: string | undefined;
-    if (payer === 'EMPLEADOR' || r.issues.some((i) => i.code === 'RETRO_PERIODO_YA_PAGADO')) {
+    if (payer === 'EMPLEADOR' || r.movementType !== 'NORMAL' || r.issues.some((i) => i.code === 'RETRO_PERIODO_YA_PAGADO')) {
       authorizationRef = window.prompt('Respaldo de la autorización (folio, resolución o documento de la entidad):', r.folio ?? '')?.trim() || undefined;
       if (!authorizationRef) { setMsg({ ok: false, text: 'Registre el respaldo de la autorización para aprobar esta excepción' }); return; }
     }
@@ -183,7 +183,7 @@ export function FamilyAllowanceImportPage() {
                   <td>{r.issues.map((i, k) => <div key={k} className={SEV[i.severity]}>{i.severity === 'INFO' ? 'ⓘ ' : ''}{i.message}</div>)}</td>
                   <td className="row-actions">
                     {r.approvalStatus === 'PENDIENTE' && <button onClick={() => openPrep(r)}>Corregir</button>}
-                    {r.approvalStatus === 'PENDIENTE' && r.classification === 'OBSERVADO' && isAdmin && <button onClick={() => exception(r)}>Aprobar excepción</button>}
+                    {r.approvalStatus === 'PENDIENTE' && (r.classification === 'OBSERVADO' || r.movementType === 'REGULARIZACION') && isAdmin && <button onClick={() => exception(r)}>{r.classification === 'OBSERVADO' ? 'Aprobar excepción' : 'Aprobar con respaldo'}</button>}
                     {r.approvalStatus === 'PENDIENTE' && <button onClick={() => exclude(r)}>Excluir</button>}
                   </td>
                 </tr>

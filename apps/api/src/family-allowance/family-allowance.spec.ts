@@ -6,7 +6,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { workbook } from '../common/utils/xlsx.js';
 import { readSheet } from '../common/utils/xlsx-reader.js';
 import { computeVerifierDigit } from '../common/validators/rut.util.js';
-import { causanteError, chargesSummary, chargesText, mapRows, passiveCalculation, paymentBreakdown, referenceSemester, tramoPeriodFor, validateRecords, type CausanteRule, type RecognitionView, type ValidationContext } from './rules.js';
+import { causanteError, chargesSummary, chargesText, mapRows, modeFromAffiliation, passiveCalculation, paymentBreakdown, paymentSourceError, referenceSemester, requiredAccreditations, sourceConflict, tramoPeriodFor, validateRecords, type CausanteRule, type RecognitionView, type ValidationContext } from './rules.js';
 import { equivalentPermissions } from '../common/guards/roles.guard.js';
 import { familyChargesOf } from '../payroll-results/payroll-results.service.js';
 import { PayrollEngineService } from '../payroll-engine/payroll-engine.service.js';
@@ -264,8 +264,8 @@ describe('ASF-03 — tramos oficiales 2026 (cálculo pasivo de control)', () => 
 describe('ASF-03 — causantes SIAGF (parentesco ≠ condición legal de causante)', () => {
   const r = (code: string, attributes: CausanteRule['attributes'], validFrom = '1900-01-01', validTo: string | null = null): CausanteRule => ({ code, name: code, validFrom, validTo, attributes });
   const base = { valuationType: 'SIMPLE', benefitType: 'ASIGNACION_FAMILIAR', rightFrom: '2026-03-01', birthDate: null };
-  it('el conviviente civil no es causante; el hijo del otro conviviente sí (código 29)', () => {
-    expect(causanteError({ ...base, relationshipCode: 'CONV_CIVIL', causanteTypeCode: '12' }, r('12', { relationships: ['CONYUGE'] }))).toMatch(/conviviente civil no es causante/);
+  it('el conviviente civil no usa el código de cónyuge; el hijo del otro conviviente sí es causante (código 29)', () => {
+    expect(causanteError({ ...base, relationshipCode: 'CONV_CIVIL', causanteTypeCode: '12' }, r('12', { relationships: ['CONYUGE'] }))).toMatch(/no corresponde al parentesco CONV_CIVIL/);
     expect(causanteError({ ...base, relationshipCode: 'HIJO_CONV', causanteTypeCode: '29' }, r('29', { relationships: ['HIJO_CONV'], valuation: 'SIMPLE', maxAge: 18 }))).toBeNull();
   });
   it('códigos históricos incompatibles: cónyuge 01/03 solo hasta el 09-03-2022; desde el 10-03-2022 se usa 12', () => {
@@ -302,5 +302,76 @@ describe('Permisos: Grupo Familiar y Asignación Familiar pertenecen a Gestión 
     expect(equivalentPermissions('family-group', 'GET', ['ADMIN', 'RRHH'] as never)).toEqual([['people.view']]);
     expect(equivalentPermissions('family-group', 'POST', ['ADMIN', 'RRHH'] as never)).toEqual([['people.manage']]);
     expect(equivalentPermissions('family-allowance', 'POST', ['ADMIN', 'RRHH'] as never)).toEqual([['people.manage']]);
+  });
+});
+
+describe('ASF-04 — fuente de pago por empleador y período', () => {
+  it('modalidad desde la afiliación CCAF vigente; sin registro = SIN_CONFIGURAR (nunca IPS por omisión)', () => {
+    expect(modeFromAffiliation({ status: 'AFILIADA' })).toBe('CCAF');
+    expect(modeFromAffiliation({ status: 'SIN_AFILIACION' })).toBe('IPS_DIRECTO');
+    expect(modeFromAffiliation(null)).toBe('SIN_CONFIGURAR');
+  });
+  it('CCAF: solo la nómina oficial importada paga; el cálculo GPR es pasivo', () => {
+    expect(paymentSourceError({ mode: 'CCAF', path: 'IMPORTACION', movementType: 'NORMAL' })).toBeNull();
+    expect(paymentSourceError({ mode: 'CCAF', path: 'IMPORTACION', movementType: 'RETROACTIVO' })).toBeNull();
+    expect(paymentSourceError({ mode: 'CCAF', path: 'CALCULO_GPR', movementType: 'NORMAL' })).toMatch(/solo de control/);
+  });
+  it('IPS: el monto mensual lo determina GPR; la importación normal no paga', () => {
+    expect(paymentSourceError({ mode: 'IPS_DIRECTO', path: 'CALCULO_GPR', movementType: 'NORMAL' })).toBeNull();
+    expect(paymentSourceError({ mode: 'IPS_DIRECTO', path: 'IMPORTACION', movementType: 'NORMAL' })).toMatch(/lo determina GPR/);
+    expect(paymentSourceError({ mode: 'IPS_DIRECTO', path: 'IMPORTACION', movementType: 'NORMAL', authorizationRef: 'RES-1' })).toMatch(/regularización con respaldo/);
+    expect(paymentSourceError({ mode: 'IPS_DIRECTO', path: 'IMPORTACION', movementType: 'RETROACTIVO' })).toMatch(/respaldo oficial/);
+    expect(paymentSourceError({ mode: 'IPS_DIRECTO', path: 'IMPORTACION', movementType: 'RETROACTIVO', authorizationRef: 'RES IPS 12' })).toBeNull();
+  });
+  it('regularizaciones: respaldo oficial obligatorio en ambas modalidades', () => {
+    for (const mode of ['CCAF', 'IPS_DIRECTO'] as const) {
+      expect(paymentSourceError({ mode, path: 'IMPORTACION', movementType: 'REGULARIZACION' })).toMatch(/respaldo oficial/);
+      expect(paymentSourceError({ mode, path: 'IMPORTACION', movementType: 'REGULARIZACION', authorizationRef: 'Res. 2026-1' })).toBeNull();
+    }
+  });
+  it('sin configuración no paga ninguna fuente', () => {
+    expect(paymentSourceError({ mode: 'SIN_CONFIGURAR', path: 'IMPORTACION', movementType: 'NORMAL' })).toMatch(/no se paga por ninguna fuente/);
+    expect(paymentSourceError({ mode: 'SIN_CONFIGURAR', path: 'CALCULO_GPR', movementType: 'NORMAL' })).toMatch(/no se paga por ninguna fuente/);
+  });
+  it('dos fuentes no pagan el mismo mes; la determinación directa es única; retro/regularización no chocan', () => {
+    const ccaf = [{ source: 'CCAF', movementType: 'NORMAL', status: 'APROBADO' }];
+    expect(sourceConflict(ccaf, { source: 'IPS_DIRECTO', movementType: 'NORMAL' })).toMatch(/dos fuentes/);
+    expect(sourceConflict([{ source: 'IPS_DIRECTO', movementType: 'NORMAL', status: 'APROBADO' }], { source: 'CCAF', movementType: 'NORMAL' })).toMatch(/dos fuentes/);
+    expect(sourceConflict([{ source: 'IPS_DIRECTO', movementType: 'NORMAL', status: 'APROBADO' }], { source: 'IPS_DIRECTO', movementType: 'NORMAL' })).toMatch(/anúlela/);
+    expect(sourceConflict(ccaf, { source: 'CCAF', movementType: 'NORMAL' })).toBeNull();
+    expect(sourceConflict([{ source: 'CCAF', movementType: 'NORMAL', status: 'ANULADO' }], { source: 'IPS_DIRECTO', movementType: 'NORMAL' })).toBeNull();
+    expect(sourceConflict(ccaf, { source: 'REGULARIZACION', movementType: 'REGULARIZACION' })).toBeNull();
+  });
+});
+
+describe('ASF-04 — cónyuge y conviviente civil (Circular SUSESO 3882)', () => {
+  const r = (code: string, attributes: CausanteRule['attributes'], validFrom = '1900-01-01', validTo: string | null = null): CausanteRule => ({ code, name: code, validFrom, validTo, attributes });
+  const c15 = r('15', { relationships: ['CONV_CIVIL'], valuation: 'SIMPLE', valuations: ['SIMPLE', 'DUPLO', 'MATERNAL'], benefit: 'ASIGNACION_FAMILIAR', benefitByValuation: { MATERNAL: 'ASIGNACION_MATERNAL' }, requires: 'AUC_VIGENTE', requiresByValuation: { DUPLO: 'INVALIDEZ', MATERNAL: 'EMBARAZO' } }, '2025-10-01');
+  const base = { relationshipCode: 'CONV_CIVIL', causanteTypeCode: '15', valuationType: 'SIMPLE', benefitType: 'ASIGNACION_FAMILIAR', rightFrom: '2025-10-01', birthDate: null };
+  it('conviviente civil: código 15 desde el 01-10-2025, nunca antes', () => {
+    expect(causanteError(base, c15)).toBeNull();
+    expect(causanteError({ ...base, rightFrom: '2025-09-30' }, c15)).toMatch(/Circular SUSESO 3882/);
+    expect(causanteError({ ...base, relationshipCode: 'CONYUGE' }, c15)).toMatch(/no corresponde al parentesco/);
+  });
+  it('conviviente: duplo exige invalidez, maternal exige embarazo y beneficio maternal; siempre AUC vigente', () => {
+    expect(causanteError({ ...base, valuationType: 'DUPLO' }, c15)).toBeNull();
+    expect(causanteError({ ...base, valuationType: 'MATERNAL' }, c15)).toMatch(/ASIGNACION_MATERNAL/);
+    expect(causanteError({ ...base, valuationType: 'MATERNAL', benefitType: 'ASIGNACION_MATERNAL' }, c15)).toBeNull();
+    expect(requiredAccreditations(c15.attributes, 'SIMPLE')).toEqual(['AUC_VIGENTE']);
+    expect(requiredAccreditations(c15.attributes, 'DUPLO')).toEqual(['AUC_VIGENTE', 'INVALIDEZ']);
+  });
+  it('cónyuge: 12 vigente desde 10-03-2022; 01/03 históricos; 02 inválido duplo; 22 embarazada maternal', () => {
+    const b = { relationshipCode: 'CONYUGE', valuationType: 'SIMPLE', benefitType: 'ASIGNACION_FAMILIAR', rightFrom: '2026-01-01', birthDate: null };
+    expect(causanteError({ ...b, causanteTypeCode: '12' }, r('12', { relationships: ['CONYUGE'], valuation: 'SIMPLE' }, '2022-03-10'))).toBeNull();
+    expect(causanteError({ ...b, causanteTypeCode: '03' }, r('03', { relationships: ['CONYUGE'] }, '1900-01-01', '2022-03-09'))).toMatch(/histórico/);
+    expect(causanteError({ ...b, causanteTypeCode: '02' }, r('02', { relationships: ['CONYUGE'], valuation: 'DUPLO', requires: 'INVALIDEZ' }))).toMatch(/DUPLO/);
+    expect(causanteError({ ...b, causanteTypeCode: '22', valuationType: 'MATERNAL' }, r('22', { relationships: ['CONYUGE'], valuation: 'MATERNAL', benefit: 'ASIGNACION_MATERNAL' }))).toMatch(/ASIGNACION_MATERNAL/);
+  });
+  it('pasivo cónyuge tramo A 2026: $22.601 simple; sin autorización de pago no hay derecho', () => {
+    const tramos = { A: { limit: 649039, amount: 22601 }, B: { limit: 947990, amount: 13870 }, C: { limit: 1478539, amount: 4382 } };
+    const rec = { status: 'VIGENTE', valuationType: 'SIMPLE', rightFrom: '2026-01-01', rightTo: null, paymentAuthorized: true };
+    expect(passiveCalculation({ period: '2026-11', recognitions: [rec], tramoCondition: null, income: { average: 600000, months: 6 }, tramos })).toMatchObject({ status: 'DETERMINADO', tramo: 'A', amount: 22601 });
+    expect(passiveCalculation({ period: '2026-11', recognitions: [{ ...rec, paymentAuthorized: false }], tramoCondition: null, income: { average: 600000, months: 6 }, tramos })).toMatchObject({ status: 'SIN_CARGAS_RECONOCIDAS', amount: 0 });
+    expect(passiveCalculation({ period: '2026-11', recognitions: [{ ...rec, missingAccreditation: 'AUC_VIGENTE' }], tramoCondition: null, income: { average: 600000, months: 6 }, tramos }).status).toBe('ESTIMADO');
   });
 });

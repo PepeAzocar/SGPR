@@ -9,7 +9,8 @@ import { workbook, type Cell } from '../common/utils/xlsx.js';
 import { checkRut } from '../common/validators/rut.util.js';
 import { openFile, saveFile } from '../medical-leaves/private-storage.js';
 import {
-  FIELDS, ISSUE_LABELS, mapRows, passiveCalculation, paymentBreakdown, tramoPeriodFor, validateRecords,
+  FIELDS, ISSUE_LABELS, mapRows, modeFromAffiliation, passiveCalculation, paymentBreakdown, paymentSourceError, requiredAccreditations, sourceConflict, tramoPeriodFor, validateRecords,
+  type CausanteAttributes, type PaymentMode,
   type ImportedRecord, type Layout, type TemplateColumns, type Tramos, type ValidationContext,
 } from './rules.js';
 import type { CaseUpdateDto, CompensationDto, DirectPaymentDto, ImportDto, PeriodQuery, PrepareRowDto, RowQuery, TemplateDto } from './dto.js';
@@ -214,11 +215,22 @@ export class FamilyAllowanceService {
   }
 
   // ---------------------------------------------------------------- aprobación
-  private async modeOf(legalEntityId: string | null, period: string): Promise<'CCAF' | 'IPS_DIRECTO'> {
-    if (!legalEntityId) return 'CCAF';
+  /** Configuración de la fuente de pago del empleador en el período: su afiliación CCAF vigente al cierre del mes. */
+  private async affiliationOf(legalEntityId: string | null, period: string, db: Tx | PrismaService = this.prisma) {
+    if (!legalEntityId) return null;
     const at = monthEnd(period);
-    const a = await this.prisma.legalEntitySocialAffiliation.findFirst({ where: { legalEntityId, kind: 'CCAF', effectiveFrom: { lte: at }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }] }, orderBy: { effectiveFrom: 'desc' } });
-    return a?.status === 'AFILIADA' ? 'CCAF' : 'IPS_DIRECTO';
+    return db.legalEntitySocialAffiliation.findFirst({ where: { legalEntityId, kind: 'CCAF', effectiveFrom: { lte: at }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }] }, orderBy: { effectiveFrom: 'desc' }, include: { ccaf: { select: { code: true, legalName: true } } } });
+  }
+
+  private async modeOf(legalEntityId: string | null, period: string, db: Tx | PrismaService = this.prisma): Promise<PaymentMode> {
+    return modeFromAffiliation(await this.affiliationOf(legalEntityId, period, db));
+  }
+
+  /** Impide que dos fuentes paguen el mismo mes normal (además del resguardo en la base). */
+  private async assertSingleSource(tx: Tx, employeeId: string, originPeriod: string, candidate: { source: string; movementType: string }) {
+    const existing = await tx.familyAllowancePayment.findMany({ where: { employeeId, originPeriod, status: 'APROBADO', movementType: 'NORMAL' }, select: { source: true, movementType: true, status: true } });
+    const err = sourceConflict(existing, candidate);
+    if (err) throw new ConflictException(err);
   }
 
   private async createPayment(tx: Tx, row: RowWithBatch, user: string, reason: string | null, payer: 'EMPLEADOR' | 'ENTIDAD', authorizationRef: string | null = null) {
@@ -229,13 +241,17 @@ export class FamilyAllowanceService {
     const legalEntityId = row.batch.legalEntityId ?? contract?.legalEntityId ?? null;
     const layout = row.batch.layout as Layout;
     const b = paymentBreakdown({ layout, valuationType: row.valuationType, causanteTypeCode: row.causanteTypeCode, chargesCount: row.chargesCount, chargesSimple: row.chargesSimple, chargesDouble: row.chargesDouble, chargesMaternal: row.chargesMaternal, chargesWithoutPay: row.chargesWithoutPay });
-    const mode = await this.modeOf(legalEntityId, row.payPeriod);
+    const mode = await this.modeOf(legalEntityId, row.payPeriod, tx);
+    const srcErr = paymentSourceError({ mode, path: 'IMPORTACION', movementType: row.movementType ?? 'NORMAL', authorizationRef });
+    if (srcErr) throw new BadRequestException(`Fila ${row.rowNumber}: ${srcErr}`);
+    const source = row.movementType === 'REGULARIZACION' ? 'REGULARIZACION' : mode === 'CCAF' ? 'CCAF' : 'IPS_DIRECTO';
+    await this.assertSingleSource(tx, row.employeeId, row.originPeriod, { source, movementType: row.movementType ?? 'NORMAL' });
     const month = n(row.monthAmount ?? row.totalAmount), retro = n(row.retroAmount);
     const member = layout === 'DETALLE' && row.chargeRun ? await tx.familyMember.findFirst({ where: { employeeId: row.employeeId, run: row.chargeRun }, select: { id: true } }) : null;
     const pay = await tx.familyAllowancePayment.create({
       data: {
         employeeId: row.employeeId, legalEntityId, payPeriod: row.payPeriod, originPeriod: row.originPeriod, movementType: row.movementType,
-        source: row.movementType === 'REGULARIZACION' ? 'REGULARIZACION' : mode === 'CCAF' ? 'CCAF' : 'IPS_DIRECTO', payer, entity: row.entity, folio: row.folio, tramo: row.tramo,
+        source, payer, entity: row.entity, folio: row.folio, tramo: row.tramo,
         chargesCount: b.chargesCount, chargesSimple: b.chargesSimple, chargesDouble: b.chargesDouble, chargesMaternal: b.chargesMaternal, chargesUnknown: b.chargesUnknown, chargesWithoutPay: b.chargesWithoutPay,
         classification: (b.classification ?? Prisma.JsonNull) as Prisma.InputJsonValue, monthAmount: month, retroAmount: retro, amount: row.totalAmount,
         members: layout === 'DETALLE' ? [{ run: row.chargeRun, name: row.chargeName, causanteTypeCode: row.causanteTypeCode, valuationType: row.valuationType, memberId: member?.id ?? null }] : Prisma.JsonNull,
@@ -271,8 +287,20 @@ export class FamilyAllowanceService {
     const rows = await this.prisma.familyAllowanceImportRow.findMany({ where: { batchId, classification: 'VALIDO', approvalStatus: 'PENDIENTE' }, include: { batch: true }, orderBy: { rowNumber: 'asc' } });
     const paid = new Set((await this.prisma.familyAllowancePayment.findMany({ where: { dedupKey: { in: rows.map((r) => r.dedupKey!).filter(Boolean) }, status: 'APROBADO' }, select: { dedupKey: true } })).map((p) => p.dedupKey));
     let approved = 0, amount = 0, skipped = 0;
+    // Fuente de pago: solo lo que admite la modalidad del empleador; el resto queda pendiente con su motivo.
+    const notApprovable: Array<{ rowNumber: number; reason: string }> = [];
+    const modeCache = new Map<string, PaymentMode>();
+    const approvable: typeof rows = [];
+    for (const r of rows) {
+      const pp = r.payPeriod ?? r.batch.payPeriod;
+      const le = r.batch.legalEntityId ?? (r.employeeId ? (await this.prisma.contract.findFirst({ where: { employeeId: r.employeeId, startDate: { lte: monthEnd(pp) } }, select: { legalEntityId: true }, orderBy: { startDate: 'desc' } }))?.legalEntityId ?? null : null);
+      const k = `${le}|${pp}`;
+      if (!modeCache.has(k)) modeCache.set(k, await this.modeOf(le, pp));
+      const err = paymentSourceError({ mode: modeCache.get(k)!, path: 'IMPORTACION', movementType: r.movementType ?? 'NORMAL' });
+      if (err) notApprovable.push({ rowNumber: r.rowNumber, reason: err }); else approvable.push(r);
+    }
     await this.prisma.$transaction(async (tx) => {
-      for (const r of rows) {
+      for (const r of approvable) {
         if (paid.has(r.dedupKey!)) { skipped++; continue; }
         const p = await this.createPayment(tx, r, user, null, 'EMPLEADOR');
         if (p) { approved++; amount += n(p.amount); paid.add(r.dedupKey!); } else skipped++;
@@ -280,7 +308,7 @@ export class FamilyAllowanceService {
       const pending = await tx.familyAllowanceImportRow.count({ where: { batchId, approvalStatus: 'PENDIENTE', classification: { not: 'RECHAZADO' } } });
       await tx.familyAllowanceImportBatch.update({ where: { id: batchId }, data: { status: pending ? 'APROBADO_PARCIAL' : 'APROBADO', approvedBy: user, approvedAt: new Date() } });
     }, { timeout: 300000 });
-    return { approved, amount, skippedDuplicates: skipped };
+    return { approved, amount, skippedDuplicates: skipped, notApprovable };
   }
 
   /**
@@ -373,14 +401,14 @@ export class FamilyAllowanceService {
     const periodRows = await this.prisma.familyAllowanceCatalog.findMany({ where: { catalogType: 'PERIODO_TRAMO' } });
     const tp = tramoPeriodFor(period, periodRows.map((p) => ({ code: p.code, validFrom: dk(p.validFrom)!, validTo: dk(p.validTo), attributes: p.attributes as { semester?: [string, string] } | null })));
     const semester = tp.semester;
-    const causantes = new Map((await this.prisma.familyAllowanceCatalog.findMany({ where: { catalogType: 'TIPO_CAUSANTE' } })).map((c) => [c.code, (c.attributes ?? {}) as { requires?: string }]));
+    const causantes = new Map((await this.prisma.familyAllowanceCatalog.findMany({ where: { catalogType: 'TIPO_CAUSANTE' } })).map((c) => [c.code, (c.attributes ?? {}) as CausanteAttributes]));
     const [members, tramoConds, results, tramos] = await Promise.all([
       this.prisma.familyMember.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, id: true, recognitions: { select: { status: true, valuationType: true, rightFrom: true, rightTo: true, paymentAuthorized: true, causanteTypeCode: true } }, conditions: { where: { status: 'VIGENTE', validFrom: { lte: monthEnd(period) }, OR: [{ validTo: null }, { validTo: { gte: monthStart(period) } }] }, select: { kind: true } } } }),
       this.prisma.familyChargeCondition.findMany({ where: { employeeId: { in: ids }, kind: 'TRAMO', status: 'VIGENTE', validFrom: { lte: monthEnd(period) }, OR: [{ validTo: null }, { validTo: { gte: monthStart(period) } }] }, orderBy: { validFrom: 'desc' } }),
       this.prisma.payrollResult.findMany({ where: { employeeId: { in: ids }, isCurrent: true, resultType: 'REGULAR', payrollPeriod: { code: { in: semester } } }, select: { employeeId: true, totalPensionable: true, payrollPeriod: { select: { code: true } } } }),
       this.tramos(period),
     ]);
-    const modes = new Map<string, 'CCAF' | 'IPS_DIRECTO'>();
+    const modes = new Map<string, PaymentMode>();
     for (const c of pop.values()) if (!modes.has(c.legalEntityId)) modes.set(c.legalEntityId, await this.modeOf(c.legalEntityId, period));
     return ids.map((id) => {
       const c = pop.get(id)!;
@@ -391,26 +419,31 @@ export class FamilyAllowanceService {
       const res = passiveCalculation({
         period, income, tramos,
         recognitions: members.filter((m) => m.employeeId === id).flatMap((m) => m.recognitions.map((r) => {
-          const req = causantes.get(r.causanteTypeCode)?.requires;
-          return { status: r.status, valuationType: r.valuationType, rightFrom: dk(r.rightFrom)!, rightTo: dk(r.rightTo), paymentAuthorized: r.paymentAuthorized, missingAccreditation: req && !m.conditions.some((c) => c.kind === req) ? req : null };
+          const missing = requiredAccreditations(causantes.get(r.causanteTypeCode), r.valuationType).find((req) => !m.conditions.some((c) => c.kind === req)) ?? null;
+          return { status: r.status, valuationType: r.valuationType, rightFrom: dk(r.rightFrom)!, rightTo: dk(r.rightTo), paymentAuthorized: r.paymentAuthorized, missingAccreditation: missing };
         })),
         tramoCondition: tc ? { tramo: tc.tramo!, averageIncome: tc.averageIncome === null ? null : n(tc.averageIncome) } : null,
       });
       const mode = modes.get(c.legalEntityId)!;
-      return { employeeId: id, run: c.employee.rut, name: nameOf(c.employee), legalEntityId: c.legalEntityId, mode, informativeOnly: mode === 'CCAF', tramoPeriod: tp.code, incomeSemester: [semester[0], semester.at(-1)], ...res };
+      return { employeeId: id, run: c.employee.rut, name: nameOf(c.employee), legalEntityId: c.legalEntityId, mode, informativeOnly: mode !== 'IPS_DIRECTO', tramoPeriod: tp.code, incomeSemester: [semester[0], semester.at(-1)], ...res };
     });
   }
 
   /** Determinación directa (empleador no afiliado a CCAF, p. ej. IPS): aprueba como pago el cálculo GPR DETERMINADO. */
   async approveDirect(dto: DirectPaymentDto, user: string) {
     const rows = (await this.passive({ period: dto.period })).filter((r) => (!dto.employeeIds?.length || dto.employeeIds.includes(r.employeeId)));
-    if (rows.some((r) => r.mode === 'CCAF' && (dto.employeeIds ?? []).includes(r.employeeId))) throw new BadRequestException('En empleadores afiliados a CCAF el cálculo GPR es solo de control: el pago usa la valorización oficial importada');
+    const blocked = rows.find((x) => x.mode !== 'IPS_DIRECTO' && (dto.employeeIds ?? []).includes(x.employeeId));
+    if (blocked) throw new BadRequestException(paymentSourceError({ mode: blocked.mode, path: 'CALCULO_GPR', movementType: 'NORMAL' })!);
     const eligible = rows.filter((r) => r.mode === 'IPS_DIRECTO' && r.status === 'DETERMINADO' && (r.amount ?? 0) > 0);
     let created = 0;
+    const conflicts: Array<{ employeeId: string; reason: string }> = [];
     await this.prisma.$transaction(async (tx) => {
       for (const r of eligible) {
-        const key = `IPS|${r.run}|${dto.period}|NORMAL|${r.amount}`;
-        if (await tx.familyAllowancePayment.findUnique({ where: { dedupKey: key } })) continue;
+        // Una determinación por colaborador y mes (sin el monto en la clave: recalcular no duplica el pago).
+        const key = `IPS|${r.run}|${dto.period}|NORMAL`;
+        const existing = await tx.familyAllowancePayment.findMany({ where: { employeeId: r.employeeId, originPeriod: dto.period, status: 'APROBADO', movementType: 'NORMAL' }, select: { source: true, movementType: true, status: true } });
+        const err = sourceConflict(existing, { source: 'IPS_DIRECTO', movementType: 'NORMAL' });
+        if (err || (await tx.familyAllowancePayment.findUnique({ where: { dedupKey: key } }))) { conflicts.push({ employeeId: r.employeeId, reason: err ?? 'Determinación directa ya registrada para el período' }); continue; }
         const p = await tx.familyAllowancePayment.create({ data: {
           employeeId: r.employeeId, legalEntityId: r.legalEntityId, payPeriod: dto.period, originPeriod: dto.period, movementType: 'NORMAL', source: 'IPS_DIRECTO', payer: 'EMPLEADOR', entity: 'Determinación directa del empleador',
           tramo: r.tramo, chargesCount: r.charges.simple + r.charges.double + r.charges.maternal, chargesSimple: r.charges.simple, chargesDouble: r.charges.double, chargesMaternal: r.charges.maternal,
@@ -420,7 +453,7 @@ export class FamilyAllowanceService {
         created++;
       }
     });
-    return { created, notEligible: rows.length - eligible.length };
+    return { created, notEligible: rows.length - eligible.length, conflicts };
   }
 
   // ------------------------------------------------------------- conciliación
@@ -480,7 +513,9 @@ export class FamilyAllowanceService {
         const cause = r.gprCharges !== null && r.gprCharges !== r.officialCharges ? `Cantidad de cargas: entidad ${r.officialCharges}, GPR ${r.gprCharges} reconocidas con pago` : r.gprStatus === 'ESTIMADO' ? 'Cálculo GPR estimado (antecedentes incompletos)' : `Tramo o valor: GPR tramo ${r.gprTramo ?? '—'}`;
         await upsert(r, 'OFICIAL_VS_GPR', r.diffOfficialGpr, cause);
       }
-      if (!r.informed && (r.gpr ?? 0) > 0) await upsert(r, 'NO_INFORMADO', -(r.gpr ?? 0), 'GPR determina derecho, pero la entidad no informó al colaborador en el período (no se presume $0): consultar a la entidad');
+      if (r.mode === 'SIN_CONFIGURAR' && (r.gprCharges ?? 0) > 0) await upsert(r, 'FUENTE_SIN_CONFIGURAR', 0, 'El empleador no tiene modalidad de pago vigente (CCAF o IPS): no se paga por ninguna fuente hasta registrar su afiliación CCAF en Entidades legales');
+      if (r.mode === 'CCAF' && !r.informed && r.approved === 0 && (r.gprCharges ?? 0) > 0) await upsert(r, 'NOMINA_CCAF_FALTANTE', 0, 'Modalidad CCAF sin nómina oficial del período: no se usa el cálculo GPR ni se repiten montos anteriores; importar y aprobar la nómina de la Caja');
+      if (!r.informed && (r.gpr ?? 0) > 0 && r.mode !== 'IPS_DIRECTO') await upsert(r, 'NO_INFORMADO', -(r.gpr ?? 0), 'GPR determina derecho, pero la entidad no informó al colaborador en el período (no se presume $0): consultar a la entidad');
       if (r.diffOfficialApproved !== 0 && r.informed) await upsert(r, 'INFORMADO_VS_APROBADO', r.diffOfficialApproved, 'Registros informados por la entidad observados o pendientes de aprobación');
       if (r.diffApprovedPaid !== 0 && r.inPayroll === 0) await upsert(r, 'APROBADO_VS_PAGADO', r.diffApprovedPaid, 'Aprobado sin liquidación cerrada que lo pague (excolaborador, período cerrado o colaborador fuera de nómina)');
     }
@@ -493,6 +528,43 @@ export class FamilyAllowanceService {
       }
     }
     return { created, updated, reviewed: rec.length };
+  }
+
+  /**
+   * Fuente de pago por empleador en el período y alertas: modalidad configurada, nómina CCAF recibida,
+   * colaboradores con cargas sin pago y fuentes simultáneas. No genera pagos.
+   */
+  async sourceStatus(q: PeriodQuery) {
+    const period = q.period;
+    if (!period) throw new BadRequestException('Indique el período (AAAA-MM)');
+    const passive = await this.passive(q);
+    const entities = [...new Set(passive.map((p) => p.legalEntityId))];
+    const les = await this.prisma.legalEntity.findMany({ where: { id: { in: entities } }, select: { id: true, code: true, name: true } });
+    const payments = await this.prisma.familyAllowancePayment.findMany({ where: { originPeriod: period, status: 'APROBADO', movementType: 'NORMAL', employeeId: { in: passive.map((p) => p.employeeId) } }, select: { employeeId: true, source: true } });
+    const out = [];
+    for (const le of les) {
+      const aff = await this.affiliationOf(le.id, period);
+      const mode = modeFromAffiliation(aff);
+      const emps = passive.filter((p) => p.legalEntityId === le.id);
+      const withCharges = emps.filter((p) => p.charges.simple + p.charges.double + p.charges.maternal > 0);
+      const batches = await this.prisma.familyAllowanceImportBatch.count({ where: { payPeriod: period, OR: [{ legalEntityId: le.id }, { legalEntityId: null, rows: { some: { employeeId: { in: emps.map((e) => e.employeeId) } } } }] } });
+      const paidBy = (id: string) => [...new Set(payments.filter((p) => p.employeeId === id).map((p) => p.source))];
+      const alerts: Array<{ code: string; message: string; employees?: Array<string | null> }> = [];
+      if (mode === 'SIN_CONFIGURAR') alerts.push({ code: 'FUENTE_SIN_CONFIGURAR', message: 'Sin modalidad de pago vigente: registre la afiliación CCAF del empleador («Afiliada» a una Caja o «Sin afiliación» = IPS) en Entidades legales. Mientras tanto no se paga asignación familiar por ninguna fuente.' });
+      if (mode === 'CCAF' && batches === 0 && withCharges.length) alerts.push({ code: 'NOMINA_CCAF_FALTANTE', message: `No se ha importado la nómina oficial de la Caja para ${period}: ${withCharges.length} colaborador(es) con cargas reconocidas quedan sin pago (no se usa el cálculo GPR ni se repiten montos anteriores).`, employees: withCharges.map((e) => e.run) });
+      const unpaid = withCharges.filter((e) => !paidBy(e.employeeId).length);
+      if (mode === 'CCAF' && batches > 0 && unpaid.length) alerts.push({ code: 'CCAF_SIN_INFORMAR', message: `${unpaid.length} colaborador(es) con cargas reconocidas sin pago oficial aprobado en ${period}`, employees: unpaid.map((e) => e.run) });
+      if (mode === 'IPS_DIRECTO' && unpaid.length) alerts.push({ code: 'IPS_PENDIENTE', message: `${unpaid.length} colaborador(es) con cargas sin determinación directa aprobada en ${period}`, employees: unpaid.map((e) => e.run) });
+      const both = emps.filter((e) => paidBy(e.employeeId).length > 1);
+      if (both.length) alerts.push({ code: 'FUENTES_SIMULTANEAS', message: 'Pagos mensuales de dos fuentes para el mismo colaborador y período: anule el que no corresponde', employees: both.map((e) => e.run) });
+      out.push({
+        legalEntityId: le.id, legalEntity: `${le.code} · ${le.name}`, period, mode,
+        configuration: aff ? { status: aff.status, ccaf: aff.ccaf?.legalName ?? null, effectiveFrom: dk(aff.effectiveFrom), effectiveTo: dk(aff.effectiveTo) } : null,
+        paymentSource: mode === 'CCAF' ? 'Valorización oficial importada, validada y aprobada (cálculo GPR pasivo)' : mode === 'IPS_DIRECTO' ? 'Determinación GPR aprobada (cargas reconocidas, autorización y parámetros legales)' : 'Ninguna (sin configurar)',
+        employees: emps.length, withCharges: withCharges.length, ccafBatches: batches, alerts,
+      });
+    }
+    return out;
   }
 
   cases(q: PeriodQuery & { status?: string }) {

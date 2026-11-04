@@ -4,7 +4,7 @@ const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const RECOGNITION_STATUS = ['EN_TRAMITE', 'VIGENTE', 'SUSPENDIDA', 'EXTINGUIDA', 'RECHAZADA'] as const;
 export const VALUATION_TYPES = ['SIMPLE', 'DUPLO', 'MATERNAL'] as const;
-export const CONDITION_KINDS = ['ESTUDIANTE', 'INVALIDEZ', 'VIVIR_A_EXPENSAS', 'TRAMO'] as const;
+export const CONDITION_KINDS = ['ESTUDIANTE', 'INVALIDEZ', 'VIVIR_A_EXPENSAS', 'TRAMO', 'AUC_VIGENTE', 'EMBARAZO'] as const;
 
 /** gp_grupo_familiar: registro del integrante (independiente del derecho a pago). */
 export class FamilyMemberDto {
@@ -84,7 +84,7 @@ export class ConditionDto {
 }
 
 export class DocumentDto {
-  @IsIn(['RESOLUCION', 'CERTIFICADO_ALUMNO_REGULAR', 'CERTIFICADO_INVALIDEZ', 'DECLARACION_EXPENSAS', 'CERTIFICADO_NACIMIENTO', 'ACREDITACION_TRAMO', 'OTRO']) documentType: string;
+  @IsIn(['RESOLUCION', 'CERTIFICADO_ALUMNO_REGULAR', 'CERTIFICADO_INVALIDEZ', 'DECLARACION_EXPENSAS', 'CERTIFICADO_NACIMIENTO', 'ACREDITACION_TRAMO', 'CERTIFICADO_AUC', 'CERTIFICADO_EMBARAZO', 'OTRO']) documentType: string;
   @IsOptional() @IsString() familyMemberId?: string;
 }
 

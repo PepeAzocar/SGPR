@@ -426,7 +426,13 @@ export function paymentBreakdown(r: { layout: Layout; valuationType: string | nu
 // ---------------------------------------------------------------------------
 // ASF-03: reglas normativas (Circular SUSESO 3844, Anexo N°1; tabla de tramos SUSESO; dictámenes).
 // ---------------------------------------------------------------------------
-export interface CausanteRule { code: string; name: string; validFrom: string; validTo: string | null; attributes: { relationships?: string[]; valuation?: string; benefit?: string; requires?: string; maxAge?: number; minAge?: number } | null }
+export interface CausanteAttributes { relationships?: string[]; valuation?: string; valuations?: string[]; benefit?: string; benefitByValuation?: Record<string, string>; requires?: string; requiresByValuation?: Record<string, string>; maxAge?: number; minAge?: number }
+export interface CausanteRule { code: string; name: string; validFrom: string; validTo: string | null; attributes: CausanteAttributes | null }
+
+/** Acreditaciones que exige el causante para su valorización (p. ej. 15 conviviente: AUC vigente; duplo: invalidez). */
+export function requiredAccreditations(a: CausanteAttributes | null | undefined, valuationType: string): string[] {
+  return [a?.requires, a?.requiresByValuation?.[valuationType]].filter((x): x is string => !!x);
+}
 
 /** Edad cumplida a una fecha (AAAA-MM-DD). */
 export function ageAt(birth: string, on: string): number {
@@ -439,14 +445,15 @@ export function ageAt(birth: string, on: string): number {
  * familiar no es la condición legal de causante), valorización y edad. Devuelve el error o null.
  */
 export function causanteError(input: { relationshipCode: string; causanteTypeCode: string; valuationType: string; benefitType: string; rightFrom: string; birthDate: string | null }, rule: CausanteRule | null): string | null {
-  if (input.relationshipCode === 'CONV_CIVIL') return 'El conviviente civil no es causante de asignación familiar (Circular SUSESO 3844, Anexo N°1: solo el hijo del otro conviviente civil, códigos 29, 30, 31 y 36). Registre al hijo con parentesco «Hijo del otro conviviente civil»';
   if (!rule) return `El tipo de causante ${input.causanteTypeCode} no existe en el catálogo SIAGF vigente al ${input.rightFrom}`;
   if (rule.validTo && input.rightFrom > rule.validTo) return `El código ${rule.code} (${rule.name}) es histórico hasta el ${rule.validTo}; use el código vigente`;
-  if (input.rightFrom < rule.validFrom) return `El código ${rule.code} (${rule.name}) rige desde el ${rule.validFrom}`;
+  if (input.rightFrom < rule.validFrom) return `El código ${rule.code} (${rule.name}) rige desde el ${rule.validFrom}${rule.code === '15' ? ' (Circular SUSESO 3882: el reconocimiento del conviviente civil no puede ser anterior al 01-10-2025)' : ''}`;
   const a = rule.attributes ?? {};
   if (a.relationships && !a.relationships.includes(input.relationshipCode)) return `El tipo de causante ${rule.code} (${rule.name}) no corresponde al parentesco ${input.relationshipCode}`;
-  if (a.valuation && a.valuation !== input.valuationType) return `El tipo de causante ${rule.code} se valoriza como ${a.valuation} (no ${input.valuationType})`;
-  if (a.benefit && a.benefit !== input.benefitType) return `El tipo de causante ${rule.code} corresponde al beneficio ${a.benefit}`;
+  if (a.valuations && !a.valuations.includes(input.valuationType)) return `El tipo de causante ${rule.code} se valoriza como ${a.valuations.join(' o ')} (no ${input.valuationType})`;
+  if (!a.valuations && a.valuation && a.valuation !== input.valuationType) return `El tipo de causante ${rule.code} se valoriza como ${a.valuation} (no ${input.valuationType})`;
+  const benefit = a.benefitByValuation?.[input.valuationType] ?? a.benefit;
+  if (benefit && benefit !== input.benefitType) return `El tipo de causante ${rule.code} con valorización ${input.valuationType} corresponde al beneficio ${benefit}`;
   if (input.birthDate && a.maxAge !== undefined && ageAt(input.birthDate, input.rightFrom) > a.maxAge) return `El causante tiene más de ${a.maxAge} años al ${input.rightFrom}: corresponde otro tipo de causante (estudiante o inválido)`;
   if (input.birthDate && a.minAge !== undefined && ageAt(input.birthDate, input.rightFrom) < a.minAge) return `El causante no cumple ${a.minAge} años al ${input.rightFrom}`;
   return null;
@@ -467,3 +474,49 @@ export function tramoPeriodFor(period: string, periods: Array<{ code: string; va
 
 /** Meses entre dos períodos AAAA-MM (b − a). */
 export const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+
+// ---------------------------------------------------------------------------
+// ASF-04: fuente de pago por empleador y período (afiliación CCAF del empleador).
+// ---------------------------------------------------------------------------
+/**
+ * CCAF: solo la valorización oficial importada, validada y aprobada se imputa; el cálculo GPR es pasivo.
+ * IPS: el empleador no afiliado (registro explícito SIN_AFILIACION) determina el monto con el cálculo GPR.
+ * SIN_CONFIGURAR: sin registro de afiliación vigente no se paga por ninguna fuente (alerta).
+ */
+export type PaymentMode = 'CCAF' | 'IPS_DIRECTO' | 'SIN_CONFIGURAR';
+export type PaymentPath = 'IMPORTACION' | 'CALCULO_GPR';
+
+export function modeFromAffiliation(a: { status: string } | null | undefined): PaymentMode {
+  if (!a) return 'SIN_CONFIGURAR';
+  if (a.status === 'AFILIADA') return 'CCAF';
+  if (a.status === 'SIN_AFILIACION') return 'IPS_DIRECTO';
+  return 'SIN_CONFIGURAR';
+}
+
+/** ¿Puede esta vía generar un pago en la modalidad del empleador? Devuelve el motivo del rechazo o null. */
+export function paymentSourceError(input: { mode: PaymentMode; path: PaymentPath; movementType: string; authorizationRef?: string | null }): string | null {
+  const ref = !!input.authorizationRef?.trim();
+  if (input.mode === 'SIN_CONFIGURAR') return 'El empleador no tiene modalidad de pago de asignación familiar vigente en el período (afiliación CCAF «Afiliada» o «Sin afiliación» en Entidades legales): no se paga por ninguna fuente hasta configurarla';
+  if (input.movementType === 'REGULARIZACION' && !ref) return 'Una regularización requiere el respaldo oficial (folio o resolución de la entidad) y aprobación individual';
+  if (input.path === 'CALCULO_GPR') {
+    if (input.mode === 'CCAF') return 'Modalidad CCAF: el cálculo GPR es solo de control; el pago usa la valorización oficial importada y aprobada';
+    if (input.movementType !== 'NORMAL') return 'La determinación directa solo genera el pago mensual normal';
+    return null;
+  }
+  // Importación
+  if (input.mode === 'IPS_DIRECTO' && !ref) return input.movementType === 'NORMAL'
+    ? 'Modalidad IPS: el monto mensual lo determina GPR (cargas reconocidas, autorizaciones y parámetros legales); una nómina importada no genera el pago mensual'
+    : 'Modalidad IPS: un retroactivo o regularización importado requiere el respaldo oficial de la entidad';
+  if (input.mode === 'IPS_DIRECTO' && input.movementType === 'NORMAL') return 'Modalidad IPS: el monto mensual lo determina GPR; registre la diferencia como regularización con respaldo';
+  return null;
+}
+
+/** Dos fuentes no pagan el mismo mes normal: devuelve el conflicto con pagos ya aprobados o null. */
+export function sourceConflict(existing: Array<{ source: string; movementType: string; status: string }>, candidate: { source: string; movementType: string }): string | null {
+  if (candidate.movementType !== 'NORMAL') return null;
+  const normal = existing.filter((p) => p.status === 'APROBADO' && p.movementType === 'NORMAL');
+  const other = normal.find((p) => p.source !== candidate.source);
+  if (other) return `Ya existe un pago mensual aprobado por la fuente ${other.source} para el mismo colaborador y período: dos fuentes no pueden pagar el mismo beneficio`;
+  if (candidate.source === 'IPS_DIRECTO' && normal.length) return 'Ya existe una determinación directa aprobada para el colaborador y período: anúlela antes de aprobar otra';
+  return null;
+}

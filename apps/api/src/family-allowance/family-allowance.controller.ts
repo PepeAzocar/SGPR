@@ -136,6 +136,9 @@ export class FamilyAllowanceController {
   @Roles('ADMIN', 'RRHH') @Post('direct-payments')
   direct(@Body() dto: DirectPaymentDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveDirect(dto, approver(u)); }
 
+  @Roles('ADMIN', 'RRHH') @Get('source-status')
+  sourceStatus(@Query() q: PeriodQuery) { return this.svc.sourceStatus(q); }
+
   @Roles('ADMIN', 'RRHH') @Get('reconciliation')
   reconciliation(@Query() q: PeriodQuery) { return this.svc.reconciliation(q); }
 
