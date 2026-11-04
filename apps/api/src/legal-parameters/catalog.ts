@@ -29,6 +29,12 @@ export interface LegalParameterDefinition {
   legalBasisHint: string;
   description: string;
   /**
+   * Indicadores que solo requieren valor y fecha: la fuente oficial se asigna sola al
+   * registrar la versión ({year} = año de la vigencia), con la misma convención de las
+   * versiones ya aprobadas.
+   */
+  autoSource?: { name: string; url: string };
+  /**
    * RATE: valor utilizable por los algoritmos.
    * CONTROL_TOTAL: total de control; no se usa en cálculos (se calculan sus
    *   componentes) y se valida contra la suma de ellos.
@@ -58,9 +64,11 @@ const pct = (code: string, name: string, category: string, officialSource: strin
 export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
   // --- Indicadores económicos ---
   { code: 'UF', name: 'Unidad de Fomento', category: 'INDICADORES', unit: 'CLP', periodicity: 'DAILY', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 2,
-    officialSource: 'Banco Central de Chile (publicada también por el SII)', legalBasisHint: 'Ley 18.840 (Orgánica Constitucional del Banco Central)', description: 'Valor diario de la UF en pesos.' },
+    officialSource: 'Banco Central de Chile (publicada también por el SII)', legalBasisHint: 'Ley 18.840 (Orgánica Constitucional del Banco Central)', description: 'Valor diario de la UF en pesos.',
+    autoSource: { name: 'SII — Valores y fechas: Unidad de Fomento {year}', url: 'https://www.sii.cl/valores_y_fechas/uf/uf{year}.htm' } },
   { code: 'UTM', name: 'Unidad Tributaria Mensual', category: 'INDICADORES', unit: 'CLP', periodicity: 'MONTHLY', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
-    officialSource: 'Servicio de Impuestos Internos', legalBasisHint: 'Código Tributario', description: 'Valor mensual de la UTM en pesos.' },
+    officialSource: 'Servicio de Impuestos Internos', legalBasisHint: 'Código Tributario', description: 'Valor mensual de la UTM en pesos.',
+    autoSource: { name: 'SII — Valores y fechas: UTM {year}', url: 'https://www.sii.cl/valores_y_fechas/utm/utm{year}.htm' } },
   { code: 'IPC_INDICE_GENERAL', name: 'Índice de Precios al Consumidor (índice general)', category: 'INDICADORES', unit: 'INDICE', periodicity: 'MONTHLY', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 2, max: 100000,
     officialSource: 'Instituto Nacional de Estadísticas (INE)', legalBasisHint: 'DFL 44 de 1978, art. 8 (límite del subsidio maternal)', description: 'Índice mensual oficial del IPC; su variación reajusta el límite del subsidio maternal.' },
   // --- Ingreso mínimo mensual ---

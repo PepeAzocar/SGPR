@@ -1290,6 +1290,8 @@ export interface LegalParameterCatalogScope {
 }
 
 export interface LegalParameterCatalogEntry {
+  /** UF y UTM: la fuente oficial la asigna el sistema (solo se piden valor y fecha). */
+  autoSource?: { name: string; url: string };
   code: string;
   name: string;
   category: string;

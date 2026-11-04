@@ -18,6 +18,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const include = { taxBrackets: { orderBy: { fromUtm: 'asc' as const } } };
 type Tx = Prisma.TransactionClient;
 
+/** UF y UTM: si no se informa fuente, se usa la oficial del catálogo para el año de la vigencia. */
+function withAutoSource<T extends LegalParameterSourceDto>(def: LegalParameterDefinition, dto: T, day: string): T {
+  if (!def.autoSource || dto.sourceName || dto.sourceUrl || dto.sourceDocument) return dto;
+  const year = day.slice(0, 4);
+  return { ...dto, sourceName: def.autoSource.name.replace('{year}', year), sourceUrl: def.autoSource.url.replace('{year}', year) };
+}
+
 function sourceData(dto: LegalParameterSourceDto) {
   return {
     legalReference: dto.legalReference,
@@ -151,7 +158,7 @@ export class LegalParametersService {
             parameterCode: def.code, parameterName: def.name, category: def.category, unit: def.unit, periodicity: def.periodicity,
             scopeKey, version: await this.nextVersion(tx, def.code, scopeKey), numericValue,
             effectiveFrom: validity.from, effectiveTo: validity.to, isExample: dto.isExample ?? false,
-            status: 'DRAFT', createdBy: user, loadBatch: dto.loadBatch, ...sourceData(dto),
+            status: 'DRAFT', createdBy: user, loadBatch: dto.loadBatch, ...sourceData(withAutoSource(def, dto, dayKey(validity.from))),
           },
           include,
         }),
@@ -175,7 +182,7 @@ export class LegalParametersService {
               data: {
                 parameterCode: def.code, parameterName: def.name, category: def.category, unit: def.unit, periodicity: def.periodicity,
                 scopeKey: 'GLOBAL', version: version++, numericValue: parseNumericValue(def, item.value),
-                effectiveFrom: from, effectiveTo: from, status: 'DRAFT', createdBy: user, loadBatch: dto.loadBatch, ...sourceData(dto),
+                effectiveFrom: from, effectiveTo: from, status: 'DRAFT', createdBy: user, loadBatch: dto.loadBatch, ...sourceData(withAutoSource(def, dto, dayKey(from))),
               },
             }),
           );
@@ -218,6 +225,12 @@ export class LegalParametersService {
     if (!row) throw new NotFoundException('Versión de parámetro no encontrada');
     if (row.status !== 'DRAFT') throw new ConflictException('Solo un borrador puede registrar verificación normativa');
     if (row.isExample) throw new BadRequestException('Un valor de ejemplo no puede verificarse');
+    // Borradores de UF/UTM registrados sin fuente: se completa la oficial del catálogo.
+    const auto = getDefinition(row.parameterCode)?.autoSource;
+    if (auto && !row.sourceName && !row.sourceUrl && !row.sourceDocument) {
+      const year = dayKey(row.effectiveFrom).slice(0, 4);
+      Object.assign(row, { sourceName: auto.name.replace('{year}', year), sourceUrl: auto.url.replace('{year}', year) });
+    }
     if (!row.sourceName || (!row.sourceUrl && !row.sourceDocument)) {
       throw new BadRequestException('Para verificar registre primero la fuente oficial (nombre y URL o documento)');
     }
@@ -225,6 +238,7 @@ export class LegalParametersService {
       this.prisma.legalParameter.update({
         where: { id },
         data: {
+          sourceName: row.sourceName, sourceUrl: row.sourceUrl,
           normativeStatus: 'VERIFIED',
           verifiedBy: opts.loadBatch ? (opts.verifierLabel ?? user) : user,
           verifiedAt: new Date(),

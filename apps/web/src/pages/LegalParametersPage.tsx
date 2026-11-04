@@ -139,6 +139,12 @@ function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: 
           <input type="date" value={form.effectiveTo} onChange={(e) => set('effectiveTo', e.target.value)} />
         </label>
       )}
+      {entry.autoSource && (
+        <p className="hint" style={{ gridColumn: '1 / -1' }}>
+          Fuente asignada automáticamente: {entry.autoSource.name.replace('{year}', (form.effectiveFrom || todayChile()).slice(0, 4))}.
+        </p>
+      )}
+      {!entry.autoSource && <>
       <label>
         Referencia normativa
         <input value={form.legalReference} onChange={(e) => set('legalReference', e.target.value)} placeholder={entry.legalBasisHint} maxLength={200} />
@@ -167,6 +173,7 @@ function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: 
         Notas de verificación
         <textarea value={form.verificationNotes} onChange={(e) => set('verificationNotes', e.target.value)} maxLength={1000} rows={2} />
       </label>
+      </>}
       {isTable && (
         <div style={{ gridColumn: '1 / -1' }}>
           <p className="hint">
