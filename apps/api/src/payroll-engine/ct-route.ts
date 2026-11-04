@@ -272,32 +272,61 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   };
 
   const ct03: PayrollAlgorithm = {
-    code: 'CT-03', version: 1, regimes: CT, dependsOn: ['CT-02'],
-    description: 'Remuneración imponible y tributable; topes imponibles AFP/salud y AFC en UF',
+    code: 'CT-03', version: 2, regimes: CT, dependsOn: ['CT-02'],
+    description: 'Remuneración imponible y tributable; bases diferenciadas con tope en UF del último día del período: AFP/salud/SIS/Ley 21.735/Ley 16.744 (tope AFP y salud) y AFC por contrato (tope AFC); sin UF o tope vigente la base no se determina (nunca se usa la remuneración sin tope)',
     async run({ ctx, state, params }) {
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
       const earn = state.lines.filter((l) => isEarning(l, codes));
       const sum = (pick: (l: OutLine) => boolean | undefined) => earn.filter(pick).reduce((s, l) => s.plus(l.amount), ZERO());
       const pension = sum((l) => l.pensionable), health = sum((l) => l.healthTaxable), afc = sum((l) => l.unemploymentTaxable), income = sum((l) => l.incomeTaxable);
+      // UF del último día del mes de la remuneración (DL 3.500 art. 16; Ley 19.728 art. 6; la Ley 16.744 y la
+      // Ley 21.735 cotizan sobre la misma remuneración imponible con tope): versión aprobada vigente a esa fecha.
+      const ufDate = ctx.period.end;
       const [uf, capAfpUf, capAfcUf] = await Promise.all([
-        params.required('UF', ctx.period.end, 'Topes imponibles'),
-        params.required('TOPE_IMPONIBLE_AFP_SALUD_UF', ctx.period.end, 'Tope imponible AFP y salud'),
-        params.required('TOPE_IMPONIBLE_AFC_UF', ctx.period.end, 'Tope imponible seguro de cesantía'),
+        params.required('UF', ufDate, 'Topes imponibles'),
+        params.required('TOPE_IMPONIBLE_AFP_SALUD_UF', ufDate, 'Tope imponible AFP y salud'),
+        params.required('TOPE_IMPONIBLE_AFC_UF', ufDate, 'Tope imponible seguro de cesantía'),
       ]);
       const capAfp = uf && capAfpUf ? peso(capAfpUf.times(uf)) : null;
       const capAfc = uf && capAfcUf ? peso(capAfcUf.times(uf)) : null;
       state.values.set('IMPONIBLE', pension);
-      state.values.set('IMPONIBLE_TOPADO', capAfp ? Dec.min(pension, capAfp) : pension);
-      state.values.set('SALUD_BASE', capAfp ? Dec.min(health, capAfp) : health);
       state.values.set('TRIBUTABLE_BRUTO', income);
       if (uf) state.values.set('UF', uf);
+      const missing = (cap: string | null) => [!uf && `UF al ${ufDate}`, cap].filter(Boolean).join(' y ');
+      if (capAfp) {
+        state.values.set('IMPONIBLE_TOPADO', Dec.min(pension, capAfp));
+        state.values.set('SALUD_BASE', Dec.min(health, capAfp));
+        if (pension.greaterThan(capAfp)) state.notes.push(`Imponible ${pension.toFixed(0)} topado en ${capAfp.toFixed(0)} (${capAfpUf!.toString()} UF × UF ${uf!.toString()} al ${ufDate})`);
+      } else {
+        // Sin tope verificable NO se usa la remuneración completa: las cotizaciones topadas quedan sin calcular (bloqueado).
+        state.info.set('BASE_AFP_PENDIENTE', missing(capAfpUf ? null : 'TOPE_IMPONIBLE_AFP_SALUD_UF'));
+        state.notes.push(`Base imponible topada AFP/salud no determinada (falta ${state.info.get('BASE_AFP_PENDIENTE')}): no se calculan AFP, comisión, salud, SIS, Ley 21.735, Ley 16.744, APV porcentual ni Impuesto Único; no se usa la remuneración sin tope`);
+      }
       // Base AFC por contrato (para su tipo de contrato), con el tope repartido proporcionalmente.
       const parts = state.contracts.map((c) => earn.filter((l) => l.unemploymentTaxable && l.contractId === c.contractId).reduce((s, l) => s.plus(l.amount), ZERO()));
       const unassigned = afc.minus(parts.reduce((s, p) => s.plus(p), ZERO()));
       if (unassigned.greaterThan(0)) parts[0] = parts[0].plus(unassigned); // gratificación y otros del total: contrato principal
-      const capped = capAfc ? allocateCap(parts, capAfc) : parts;
-      state.contracts.forEach((c, i) => state.values.set(`AFC_BASE:${c.contractId}`, capped[i]));
-      if (capAfp && pension.greaterThan(capAfp)) state.notes.push(`Imponible ${pension.toFixed(0)} topado en ${capAfp.toFixed(0)} (${capAfpUf!.toString()} UF)`);
+      if (capAfc) {
+        const capped = allocateCap(parts, capAfc);
+        state.contracts.forEach((c, i) => state.values.set(`AFC_BASE:${c.contractId}`, capped[i]));
+        if (afc.greaterThan(capAfc)) state.notes.push(`Imponible AFC ${afc.toFixed(0)} topado en ${capAfc.toFixed(0)} (${capAfcUf!.toString()} UF × UF ${uf!.toString()} al ${ufDate})`);
+      } else {
+        state.info.set('BASE_AFC_PENDIENTE', missing(capAfcUf ? null : 'TOPE_IMPONIBLE_AFC_UF'));
+        state.notes.push(`Base AFC topada no determinada (falta ${state.info.get('BASE_AFC_PENDIENTE')}): no se calcula el seguro de cesantía; no se usa la remuneración sin tope`);
+      }
+      // Bases diferenciadas, para auditoría y reliquidación (traza inmutable de la liquidación).
+      const fmt = (d: Decimal | undefined | null) => (d === undefined || d === null ? null : d.toFixed(0));
+      state.rules?.set('CT-03', [{
+        ufDate, uf: uf?.toString() ?? null,
+        caps: { afpSaludUf: capAfpUf?.toString() ?? null, afpSalud: fmt(capAfp), afcUf: capAfcUf?.toString() ?? null, afc: fmt(capAfc) },
+        bases: {
+          imponibleSinTope: fmt(pension), afp: fmt(state.values.get('IMPONIBLE_TOPADO')), salud: fmt(state.values.get('SALUD_BASE')),
+          sisLey21735Ley16744: fmt(state.values.get('IMPONIBLE_TOPADO')), afcSinTope: fmt(afc),
+          afcPorContrato: Object.fromEntries(state.contracts.map((c) => [c.contractId, fmt(state.values.get(`AFC_BASE:${c.contractId}`))])),
+          tributableBruto: fmt(income),
+        },
+        rule: 'AFP, comisión, SIS, Ley 21.735 (CCI, CEV, CRP) y Ley 16.744 sobre mín(imponible; tope AFP/salud); salud sobre mín(afecto a salud; tope AFP/salud); AFC por contrato con el tope AFC repartido; sin UF o tope vigente: base no determinada y cálculo bloqueado',
+      }]);
     },
   };
 
@@ -309,7 +338,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       if (ctx.employee['PRE.TRABAJO_PESADO']?.value.value === true) {
         params.block('Trabajo pesado: la sobrecotización (Ley 19.404) no tiene parámetro en el catálogo legal; no se calcula sin su tasa oficial');
       }
-      const base = state.values.get('IMPONIBLE_TOPADO')!;
+      const base = state.values.get('IMPONIBLE_TOPADO');
+      if (!base) { state.notes.push('AFP y comisión no calculadas: base imponible topada no determinada (CT-03)'); return; }
       const [rate, commission] = await Promise.all([
         params.required('AFP_COTIZACION_OBLIGATORIA_PCT', ctx.period.end, 'Cotización AFP'),
         params.required('AFP_COMISION_PCT', ctx.period.end, 'Comisión AFP', afpId),
@@ -329,7 +359,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     code: 'CT-05', version: 1, regimes: CT, dependsOn: ['CT-03'],
     description: 'Salud: 7 % legal sobre el imponible topado (Fonasa); Isapre: el mayor entre el 7 % y el plan pactado en UF (adicional voluntario)',
     async run({ ctx, state, params }) {
-      const base = state.values.get('SALUD_BASE')!;
+      const base = state.values.get('SALUD_BASE');
+      if (!base) { state.notes.push('Salud no calculada: base de salud topada no determinada (CT-03)'); return; }
       const rate = await params.required('SALUD_COTIZACION_PCT', ctx.period.end, 'Cotización de salud');
       const legalAmount = rate ? pct(base, rate) : ZERO();
       const inst = await deps.prisma.healthInstitution.findUnique({ where: { id: ref(ctx.employee, 'SAL.INSTITUCION')! }, select: { type: true } });
@@ -360,7 +391,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         // PROC-001: un contrato excluido por la versión vigente del procedimiento no cotiza.
         const gate = state.applicability?.get('CT-06')?.contracts.find((x) => x.contractId === c.contractId);
         if (gate && !gate.applicable) { state.notes.push(`Seguro de cesantía no aplica al contrato ${c.contractId}: ${gate.reason ?? 'excluido'}`); rules.push({ contractId: c.contractId, branch: 'EXCLUIDO', reason: gate.reason, applicability: { versionId: state.applicability?.get('CT-06')?.versionId, applicable: false } }); continue; }
-        const base = state.values.get(`AFC_BASE:${c.contractId}`)!;
+        const base = state.values.get(`AFC_BASE:${c.contractId}`);
+        if (!base) { rules.push({ contractId: c.contractId, branch: 'BASE NO DETERMINADA', reason: `tope AFC sin ${state.info.get('BASE_AFC_PENDIENTE') ?? 'base'}` }); continue; }
         const type = state.info.get(`TIPO:${c.contractId}`);
         const values = ctx.contracts.find((x) => x.contractId === c.contractId)!.values;
         const start = (values['CTR.FECHA_INICIO']?.value.value as string | undefined) ?? c.from;
@@ -436,7 +468,9 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         let amount: Decimal | null = null;
         if (t('APV.MODALIDAD') === 'PORCENTAJE') {
           const rate = v['APV.PORCENTAJE'] ? new Dec(t('APV.PORCENTAJE')!) : null;
-          amount = rate ? pct(state.values.get('IMPONIBLE_TOPADO')!, rate) : null;
+          const topado = state.values.get('IMPONIBLE_TOPADO');
+          if (rate && !topado) { state.notes.push(`APV ${p.productId}: porcentaje sin base imponible topada determinada (CT-03); no se descuenta`); continue; }
+          amount = rate && topado ? pct(topado, rate) : null;
         } else {
           const raw = v['APV.MONTO'] ? new Dec(t('APV.MONTO')!) : null;
           const currency = (t('APV.MONEDA') ?? 'CLP').toUpperCase();
@@ -477,11 +511,12 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         // Bases por contrato (los haberes sin contrato, como la gratificación del total, van al principal).
         const mine = state.lines.filter((l) => isEarning(l, codes) && (l.contractId === c.contractId || (l.contractId === null && c.isPrimary)));
         const imponible = mine.filter((l) => l.pensionable).reduce((s, l) => s.plus(l.amount), ZERO());
-        const totalImponible = state.values.get('IMPONIBLE') ?? ZERO(), topado = state.values.get('IMPONIBLE_TOPADO') ?? ZERO();
-        const bases: Record<string, Decimal> = {
+        const totalImponible = state.values.get('IMPONIBLE') ?? ZERO(), topado = state.values.get('IMPONIBLE_TOPADO');
+        const bases: Record<string, Decimal | undefined> = {
           IMPONIBLE: imponible, TOTAL_HABERES: mine.reduce((s, l) => s.plus(l.amount), ZERO()),
           SUELDO_BASE: mine.filter((l) => l.conceptCode === 'SUELDO_BASE' || l.conceptCode === 'LICENCIA_MEDICA_AJUSTE').reduce((s, l) => s.plus(l.amount), ZERO()),
-          IMPONIBLE_TOPADO: totalImponible.greaterThan(0) ? peso(topado.times(imponible).dividedBy(totalImponible)) : ZERO(),
+          // Sin tope determinado (CT-03) la base topada no existe: la cuota porcentual sobre ella se bloquea.
+          IMPONIBLE_TOPADO: !topado ? undefined : totalImponible.greaterThan(0) ? peso(topado.times(imponible).dividedBy(totalImponible)) : ZERO(),
         };
         const instances = new Map<string, typeof rows>();
         for (const r of rows) instances.set(r.instanceKey ?? r.sourceId ?? '', [...(instances.get(r.instanceKey ?? r.sourceId ?? '') ?? []), r]);
@@ -509,7 +544,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
             const isLast = i === segs.length - 1 || (segs[i + 1] && segs[i + 1].validFrom > c.to);
             const share = partial === 'PROPORCIONAL' ? monthly.times(days).dividedBy(30) : partial === 'COMPLETA' ? (isLast ? monthly : ZERO()) : null;
             if (share === null) { if (isLast) amount = amount.plus(monthly); } else amount = amount.plus(share);
-            parts.push(`${type === 'PORCENTAJE' ? `${value.toString()} % de ${pctBase} ${bases[pctBase].toFixed(0)}` : type === 'UF' ? `${value.toString()} UF` : `$${value.toFixed(0)}`}${partial === 'PROPORCIONAL' ? ` × ${days}/30` : ''} (${from} a ${to})`);
+            parts.push(`${type === 'PORCENTAJE' ? `${value.toString()} % de ${pctBase} ${bases[pctBase]!.toFixed(0)}` : type === 'UF' ? `${value.toString()} UF` : `$${value.toFixed(0)}`}${partial === 'PROPORCIONAL' ? ` × ${days}/30` : ''} (${from} a ${to})`);
             for (const m of [tipo, valor, base, concepto, clase]) { const r = m.get(k); if (r) records.push(r.recordId); }
             records.push(s.recordId);
           }
@@ -534,6 +569,9 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     description: 'Impuesto Único: tributable menos cotizaciones obligatorias (AFP y comisión, salud legal, AFC) y APV régimen B con tope mensual; tabla mensual en pesos generada desde la tabla normativa en UTM y la UTM del período',
     async run({ ctx, state, params }) {
       const v = (k: string) => state.values.get(k) ?? ZERO();
+      // Las cotizaciones obligatorias rebajan la base: si alguna base topada no se determinó, el impuesto tampoco.
+      const pending = [state.info.get('BASE_AFP_PENDIENTE') !== undefined && 'AFP/salud', state.info.get('BASE_AFC_PENDIENTE') !== undefined && 'AFC'].filter(Boolean);
+      if (pending.length) { state.notes.push(`Impuesto Único no calculado: base topada ${pending.join(' y ')} no determinada (CT-03); las cotizaciones obligatorias rebajan la base tributable`); return; }
       let apvB = v('APV_B');
       if (apvB.greaterThan(0)) {
         const top = await params.required('APV_B_TOPE_MENSUAL_UF', ctx.period.end, 'APV régimen B (tope tributario)');
@@ -578,7 +616,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     code: 'CT-10', version: 2, regimes: CT, dependsOn: ['CT-03'],
     description: 'Cotizaciones de cargo del empleador: SIS, Ley 21.735 (CCI, CEV, rentabilidad protegida), Ley 16.744 (básica, extraordinaria hasta 2019, adicional) y SANNA',
     async run({ ctx, state, params }) {
-      const base = state.values.get('IMPONIBLE_TOPADO')!;
+      const base = state.values.get('IMPONIBLE_TOPADO');
+      if (!base) { state.notes.push('Cotizaciones del empleador (SIS, Ley 21.735, Ley 16.744, SANNA) no calculadas: base imponible topada no determinada (CT-03)'); return; }
       const end = ctx.period.end;
       const [sis, cci, cev, crp] = await Promise.all([
         params.required('SIS_TASA_PCT', end, 'SIS (empleador)'),
