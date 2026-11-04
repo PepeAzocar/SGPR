@@ -99,9 +99,10 @@ export function PayslipDocument({ data }: { data: PayslipData }) {
                 const e = earnings[i], d = deductions[i];
                 return (
                   <tr key={i}>
-                    <td>{e && <><span className="payslip-code">{e.code}</span> {e.name}</>}</td>
+                    {/* Solo la descripción del concepto; el código queda en los datos (cálculo, traza y auditoría). */}
+                    <td data-concept={e?.code}>{e?.name ?? ''}</td>
                     <td className="num">{e ? money(e.amount) : ''}</td>
-                    <td>{d && <><span className="payslip-code">{d.code}</span> {d.name}</>}</td>
+                    <td data-concept={d?.code}>{d?.name ?? ''}</td>
                     <td className="num">{d ? money(d.amount) : ''}</td>
                   </tr>
                 );
