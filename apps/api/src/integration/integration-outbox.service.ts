@@ -23,7 +23,8 @@ export type IntegrationSourceType =
   | 'EXPERIENCE'
   | 'BIENNIUM_POLICY'
   | 'MEDICAL_LEAVE'
-  | 'UNION_AFFILIATION';
+  | 'UNION_AFFILIATION'
+  | 'FAMILY_ALLOWANCE';
 
 export interface OutboxEntry {
   aggregateType?: DataAggregateType;

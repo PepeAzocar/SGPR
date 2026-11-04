@@ -51,14 +51,14 @@ const p = (ref: string, description: string): ManifestInput => ({ kind: 'CONFIGU
 
 export const PROCEDURE_MANIFESTS: Record<string, ProcedureManifest> = {
   'CORE-ANTECEDENTES': {
-    code: 'CORE-ANTECEDENTES', version: 3, granularity: 'COLABORADOR',
+    code: 'CORE-ANTECEDENTES', version: 4, granularity: 'COLABORADOR',
     inputs: [d('CTR.SUELDO_BASE', 'Sueldo base vigente de cada contrato'), d('CTR.CALIDAD', 'Tipo de contrato'), d('CTR.ESTAMENTO', 'Estamento'), d('CTR.CENTRO_COSTO', 'Centro de costo'),
       d('CTR.AREA', 'Área'), d('CTR.POSICION', 'Cargo'), d('CTR.JORNADA_SEMANAL', 'Jornada'), d('HAB.NOVEDAD', 'Imputaciones de haberes aprobadas del período'), d('DES.NOVEDAD', 'Imputaciones de descuentos aprobadas del período'),
-      d('PRE.AFP', 'Afiliación AFP vigente'), d('SAL.INSTITUCION', 'Afiliación de salud vigente'), d('ASF.PAGO_OFICIAL', 'Asignación familiar oficial aprobada para el período de pago (ASF-01)')],
+      d('PRE.AFP', 'Afiliación AFP vigente'), d('SAL.INSTITUCION', 'Afiliación de salud vigente'), d('AFA.PAGO_MES', 'Asignación familiar oficial del mes (Clase AFA)'), d('AFA.PAGO_RETRO', 'Asignación familiar retroactiva oficial (Clase AFA)'), d('AFA.PAGO_CARGAS', 'Cargas que generan pago (Clase AFA)')],
     operations: ['Consolida los contratos del proceso (el más antiguo es el principal)', 'Incorpora las imputaciones aprobadas (cantidad × valor unitario o monto)', 'Registra los códigos de haberes del período'],
     conditions: ['Solo contratos del empleador, régimen y período del proceso'],
     exceptions: ['Contrato sin sueldo base integrado: INCONSISTENTE', 'Imputación aprobada sin monto valorizado: INCONSISTENTE', 'Sin AFP o sin salud vigente: INCONSISTENTE'],
-    outputs: { concepts: ['Imputaciones HAB/DES aprobadas', 'ASIGNACION_FAMILIAR'], values: ['EARNING_CODES', 'TIPO:<contrato>'] },
+    outputs: { concepts: ['Imputaciones HAB/DES aprobadas', 'ASIGNACION_FAMILIAR', 'ASIGNACION_FAMILIAR_RETROACTIVA'], values: ['EARNING_CODES', 'TIPO:<contrato>'] },
     functional: 'Lee los antecedentes del colaborador exclusivamente desde Clases de Datos integradas al corte del cálculo.', normativeBasis: [],
   },
   'CORE-SPLITTER': {

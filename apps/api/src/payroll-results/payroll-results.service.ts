@@ -145,7 +145,10 @@ export class PayrollResultsService {
     // ASF-01: cargas por las que se paga asignación familiar en ESTA liquidación (traza inmutable del cálculo).
     const familyCharges = familyChargesOf(r.engineTrace);
     const fc = chargesText(familyCharges);
-    identification.push({ key: 'familyCharges', label: 'N.º de cargas familiares', value: fc.count }, { key: 'familyChargeType', label: 'Tipo de carga', value: fc.type });
+    identification.push(
+      { key: 'familyCharges', label: 'N.º de cargas familiares', value: fc.count },
+      { key: 'familyChargeType', label: 'Clasificación y tipo de carga', value: fc.type === '—' ? '—' : fc.classification.startsWith('No informada') ? fc.type : `${fc.type} (${fc.classification})` },
+    );
     // LM-5: sección de licencias médicas (si la liquidación las incorpora).
     const leaveIds = [...new Set(r.details.filter((d) => d.conceptCode.startsWith('LICENCIA_MEDICA_') && d.sourceRecordId).map((d) => d.sourceRecordId!))];
     const leaves = leaveIds.length ? await this.prisma.medicalLeave.findMany({ where: { id: { in: leaveIds } }, select: { id: true, leaveNumber: true, startDate: true, endDate: true } }) : [];
@@ -215,10 +218,11 @@ export class PayrollResultsService {
   }
 }
 
-/** Cargas pagadas según la traza del cálculo (CORE-ANTECEDENTES → familyAllowance); null si no hubo pago. */
+/** Cargas del MES pagadas según la traza del cálculo (CORE-ANTECEDENTES → familyAllowance); null si no hubo asignación del mes. */
 export function familyChargesOf(trace: unknown): HeaderCharges | null {
-  const algos = (trace as { algorithms?: Array<{ code: string; rules?: Array<{ familyAllowance?: { amount: number; chargesCount: number | null; simple: number; double: number; maternal: number; unknown: number } }> }> } | null)?.algorithms ?? [];
+  type Fa = { amount: number; chargesCount: number | null; simple: number; double: number; maternal: number; unknown: number; classification?: Record<string, number> | null };
+  const algos = (trace as { algorithms?: Array<{ code: string; rules?: Array<{ familyAllowance?: Fa }> }> } | null)?.algorithms ?? [];
   const fa = algos.find((a) => a.code === 'CORE-ANTECEDENTES')?.rules?.find((x) => x.familyAllowance)?.familyAllowance;
   if (!fa || !(fa.amount > 0)) return null;
-  return { count: fa.chargesCount, simple: fa.simple, double: fa.double, maternal: fa.maternal, unknown: fa.unknown, paidAmount: fa.amount };
+  return { count: fa.chargesCount, simple: fa.simple, double: fa.double, maternal: fa.maternal, unknown: fa.unknown, paidAmount: fa.amount, classification: fa.classification ?? null };
 }

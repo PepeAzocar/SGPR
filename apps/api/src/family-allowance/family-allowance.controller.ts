@@ -1,32 +1,47 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
+import { MAX_DOCUMENT_BYTES } from '../medical-leaves/private-storage.js';
 import { FamilyAllowanceService } from './family-allowance.service.js';
 import { FamilyGroupService } from './family-group.service.js';
-import { CaseUpdateDto, CompensationDto, DirectPaymentDto, ExtinguishDto, FamilyMemberDto, ImportDto, PeriodQuery, PrepareRowDto, ReasonDto, RowQuery, TemplateDto, UpdateFamilyMemberDto } from './dto.js';
+import {
+  CaseUpdateDto, CompensationDto, ConditionDto, DirectPaymentDto, DocumentDto, ExceptionDto, ExtinguishDto, FamilyMemberDto, ImportDto, PeriodQuery, PrepareRowDto, ReasonDto,
+  RecognitionDto, RowQuery, TemplateDto, UpdateFamilyMemberDto, UpdateRecognitionDto,
+} from './dto.js';
 
-const upload = FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 + 1, files: 1 } });
+type Upload = { originalname: string; size: number; buffer: Buffer };
+const xlsxUpload = FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 + 1, files: 1 } });
+const docUpload = FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1 } });
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const send = (res: Response, f: { name: string; body: Buffer }) => {
   res.set({ 'Content-Type': XLSX, 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${f.name}"` });
   return new StreamableFile(f.body);
 };
+const actor = (u: AuthenticatedUser) => ({ email: u.email, role: u.role, permissions: u.permissions });
+/** Aprobar pagos: administrador o permiso family_allowance.approve. */
+const approver = (u: AuthenticatedUser) => {
+  if (u.role !== 'ADMIN' && !(u.permissions ?? []).includes('family_allowance.approve')) throw new ForbiddenException('Requiere el permiso family_allowance.approve');
+  return u.email;
+};
 
-/** ASF-01 — Gestión de Personas → Grupo Familiar. */
+/** Gestión de Personas → Grupo Familiar (registro, reconocimiento legal, condiciones y documentos). */
 @UseGuards(RolesGuard)
 @Controller('family-group')
 export class FamilyGroupController {
   constructor(private readonly svc: FamilyGroupService) {}
 
+  @Roles('ADMIN', 'RRHH') @Get('catalogs')
+  catalogs(@Query('on') on?: string) { return this.svc.catalogs(on); }
+
   @Roles('ADMIN', 'RRHH') @Get('employees')
   search(@Query('q') q: string) { return this.svc.searchEmployees(q); }
 
   @Roles('ADMIN', 'RRHH') @Get('employees/:employeeId/members')
-  list(@Param('employeeId') employeeId: string) { return this.svc.list(employeeId); }
+  list(@Param('employeeId') employeeId: string, @CurrentUser() u: AuthenticatedUser) { return this.svc.list(employeeId, actor(u)); }
 
   @Roles('ADMIN', 'RRHH') @Post('employees/:employeeId/members')
   create(@Param('employeeId') employeeId: string, @Body() dto: FamilyMemberDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.create(employeeId, dto, u.email); }
@@ -39,9 +54,31 @@ export class FamilyGroupController {
 
   @Roles('ADMIN', 'RRHH') @Get('members/:id/history')
   history(@Param('id') id: string) { return this.svc.history(id); }
+
+  @Roles('ADMIN', 'RRHH') @Post('members/:id/recognitions')
+  addRecognition(@Param('id') id: string, @Body() dto: RecognitionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.addRecognition(id, dto, u.email); }
+
+  @Roles('ADMIN', 'RRHH') @Patch('recognitions/:id')
+  updateRecognition(@Param('id') id: string, @Body() dto: UpdateRecognitionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.updateRecognition(id, dto, u.email); }
+
+  @Roles('ADMIN', 'RRHH') @Post('employees/:employeeId/conditions')
+  addCondition(@Param('employeeId') employeeId: string, @Body() dto: ConditionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.addCondition(employeeId, dto, u.email); }
+
+  @Roles('ADMIN', 'RRHH') @Post('conditions/:id/annul')
+  annulCondition(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.annulCondition(id, dto.reason, u.email); }
+
+  @Roles('ADMIN', 'RRHH') @Post('employees/:employeeId/documents') @UseInterceptors(docUpload)
+  upload(@Param('employeeId') employeeId: string, @UploadedFile() file: Upload, @Body() dto: DocumentDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.uploadDocument(employeeId, file, dto, u.email); }
+
+  @Roles('ADMIN', 'RRHH') @Get('documents/:id')
+  async document(@Param('id') id: string, @CurrentUser() u: AuthenticatedUser, @Res({ passthrough: true }) res: Response) {
+    const { stream, doc } = await this.svc.openDocument(id, actor(u));
+    res.set({ 'Content-Type': doc.mimeType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename="${encodeURIComponent(doc.originalName)}"` });
+    return new StreamableFile(stream);
+  }
 }
 
-/** ASF-01 — Gestión de Personas → Asignación Familiar (importación, revisión, pago, conciliación). */
+/** Gestión de Personas → Asignación Familiar (importación, revisión, pago, conciliación). */
 @UseGuards(RolesGuard)
 @Controller('family-allowance')
 export class FamilyAllowanceController {
@@ -53,8 +90,8 @@ export class FamilyAllowanceController {
   @Roles('ADMIN') @Post('templates')
   saveTemplate(@Body() dto: TemplateDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.saveTemplate(dto, u.email); }
 
-  @Roles('ADMIN', 'RRHH') @Post('imports') @UseInterceptors(upload)
-  importFile(@UploadedFile() file: { originalname: string; size: number; buffer: Buffer }, @Body() dto: ImportDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.importFile(file, dto, u.email); }
+  @Roles('ADMIN', 'RRHH') @Post('imports') @UseInterceptors(xlsxUpload)
+  importFile(@UploadedFile() file: Upload, @Body() dto: ImportDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.importFile(file, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Get('imports')
   batches() { return this.svc.batches(); }
@@ -72,14 +109,14 @@ export class FamilyAllowanceController {
     return new StreamableFile(f.stream);
   }
 
-  @Roles('ADMIN') @Post('imports/:id/approve-valid')
-  approveValid(@Param('id') id: string, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveValid(id, u.email); }
+  @Roles('ADMIN', 'RRHH') @Post('imports/:id/approve-valid')
+  approveValid(@Param('id') id: string, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveValid(id, approver(u)); }
 
   @Roles('ADMIN', 'RRHH') @Patch('rows/:id')
   prepare(@Param('id') id: string, @Body() dto: PrepareRowDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.prepareRow(id, dto, u.email); }
 
-  @Roles('ADMIN') @Post('rows/:id/approve-exception')
-  approveException(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveException(id, dto.reason, u.email); }
+  @Roles('ADMIN', 'RRHH') @Post('rows/:id/approve-exception')
+  approveException(@Param('id') id: string, @Body() dto: ExceptionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveException(id, dto.reason, approver(u), dto.payer); }
 
   @Roles('ADMIN', 'RRHH') @Post('rows/:id/exclude')
   exclude(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.excludeRow(id, dto.reason, u.email); }
@@ -87,14 +124,17 @@ export class FamilyAllowanceController {
   @Roles('ADMIN', 'RRHH') @Get('payments')
   payments(@Query() q: PeriodQuery) { return this.svc.payments(q); }
 
-  @Roles('ADMIN') @Post('payments/:id/annul')
-  annul(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.annulPayment(id, dto.reason, u.email); }
+  @Roles('ADMIN', 'RRHH') @Get('retroactives')
+  retros(@Query() q: PeriodQuery) { return this.svc.retros(q); }
+
+  @Roles('ADMIN', 'RRHH') @Post('payments/:id/annul')
+  annul(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.annulPayment(id, dto.reason, approver(u)); }
 
   @Roles('ADMIN', 'RRHH') @Get('passive')
   passive(@Query() q: PeriodQuery) { return this.svc.passive(q); }
 
-  @Roles('ADMIN') @Post('direct-payments')
-  direct(@Body() dto: DirectPaymentDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveDirect(dto, u.email); }
+  @Roles('ADMIN', 'RRHH') @Post('direct-payments')
+  direct(@Body() dto: DirectPaymentDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveDirect(dto, approver(u)); }
 
   @Roles('ADMIN', 'RRHH') @Get('reconciliation')
   reconciliation(@Query() q: PeriodQuery) { return this.svc.reconciliation(q); }

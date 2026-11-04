@@ -4,17 +4,17 @@ import { useAuth } from '../auth/AuthContext';
 import { clp, currentPeriod, downloadFile, errText, qs } from './familyAllowanceShared';
 
 interface Opt { id: string; name: string }
-interface Rec { employeeId: string; run: string | null; name: string; official: number; gpr: number | null; gprStatus: string; gprTramo: string | null; officialCharges: number; gprCharges: number | null; approved: number; paid: number; inPayroll: number; pending: number; diffOfficialGpr: number | null; diffOfficialApproved: number; diffApprovedPaid: number; mode: string | null }
+interface Rec { employeeId: string; run: string | null; name: string; official: number | null; informed: boolean; entityPaid: number; gpr: number | null; gprStatus: string; gprTramo: string | null; officialCharges: number; gprCharges: number | null; approved: number; paid: number; inPayroll: number; pending: number; diffOfficialGpr: number | null; diffOfficialApproved: number; diffApprovedPaid: number; mode: string | null }
 interface Case { id: string; employeeId: string; period: string; kind: string; officialAmount: string; gprAmount: string | null; approvedAmount: string; paidAmount: string; difference: string; probableCause: string; responsible: string | null; status: string; resolution: string | null; closedAt: string | null }
 interface Passive { employeeId: string; run: string | null; name: string; mode: string; informativeOnly: boolean; status: string; tramo: string | null; income: number | null; charges: { simple: number; double: number; maternal: number }; amount: number | null; reasons: string[] }
-interface Econ { period: string; informed: number; approved: number; paid: number; inPayroll: number; pending: number; regularizations: number; openCases: number; openDifferences: number; compensated: number; toRecover: number }
+interface Econ { period: string; informed: number; approved: number; monthly: number; retroactive: number; entityPaid: number; paid: number; inPayroll: number; pending: number; regularizations: number; openCases: number; openDifferences: number; compensated: number; toRecover: number }
 
 const REPORTS: Record<string, string> = {
   'grupo-familiar': 'Grupo familiar por colaborador', cargas: 'Cargas reconocidas / no reconocidas, vigentes / extinguidas, con / sin derecho', historico: 'Histórico de beneficios por trabajador',
-  importaciones: 'Importaciones por lote', 'observados-rechazados': 'Registros observados y rechazados', diferencias: 'Diferencias entre Caja y GPR', casos: 'Casos pendientes de resolución',
+  retroactivos: 'Pagos retroactivos (con y sin desglose)', importaciones: 'Importaciones por lote', 'observados-rechazados': 'Registros observados y rechazados', diferencias: 'Diferencias entre Caja y GPR', casos: 'Casos pendientes de resolución',
   pagos: 'Asignaciones pagadas y pendientes', conciliacion: 'Conciliación de pagos', compensaciones: 'Conciliación de pagos y compensaciones (empleador)',
 };
-const KIND: Record<string, string> = { OFICIAL_VS_GPR: 'Entidad vs. GPR', INFORMADO_VS_APROBADO: 'Informado vs. aprobado', APROBADO_VS_PAGADO: 'Aprobado vs. pagado' };
+const KIND: Record<string, string> = { OFICIAL_VS_GPR: 'Entidad vs. GPR', INFORMADO_VS_APROBADO: 'Informado vs. aprobado', APROBADO_VS_PAGADO: 'Aprobado vs. pagado', NO_INFORMADO: 'No informado por la entidad', RETRO_SIN_DESGLOSE: 'Retroactivo sin desglose' };
 const GPR_STATUS: Record<string, string> = { DETERMINADO: 'Determinado', ESTIMADO: 'Estimado', NO_DETERMINABLE: 'No determinable', SIN_CARGAS_RECONOCIDAS: 'Sin cargas reconocidas', SIN_CONTRATO_EN_PERIODO: 'Sin contrato en el período' };
 
 /**
@@ -97,9 +97,9 @@ export function FamilyAllowanceControlPage() {
             {rec.map((r) => (
               <tr key={r.employeeId}>
                 <td>{r.name}<div className="hint">{r.run} · {r.mode ?? '—'}</div></td>
-                <td>{clp(r.official)}<div className="hint">{r.officialCharges} carga(s)</div></td>
+                <td>{r.informed ? clp(r.official) : 'No informado'}<div className="hint">{r.informed ? `${r.officialCharges} carga(s)` : 'no se presume $0'}</div></td>
                 <td>{r.gpr === null ? '—' : clp(r.gpr)}<div className="hint">{GPR_STATUS[r.gprStatus] ?? r.gprStatus}{r.gprTramo ? ` · tramo ${r.gprTramo}` : ''}{r.gprCharges !== null ? ` · ${r.gprCharges} carga(s)` : ''}</div></td>
-                <td>{clp(r.approved)}</td><td>{clp(r.paid)}</td><td>{clp(r.inPayroll)}</td><td>{clp(r.pending)}</td>
+                <td>{clp(r.approved)}{r.entityPaid ? <div className="hint">{clp(r.entityPaid)} lo paga la entidad</div> : null}</td><td>{clp(r.paid)}</td><td>{clp(r.inPayroll)}</td><td>{clp(r.pending)}</td>
                 <td>{[r.diffOfficialGpr ? `Entidad − GPR ${clp(r.diffOfficialGpr)}` : null, r.diffOfficialApproved ? `Informado − aprobado ${clp(r.diffOfficialApproved)}` : null, r.diffApprovedPaid ? `Aprobado − pagado ${clp(r.diffApprovedPaid)}` : null].filter(Boolean).map((t) => <div key={t!} className="hint">{t}</div>)}</td>
               </tr>
             ))}
@@ -147,8 +147,8 @@ export function FamilyAllowanceControlPage() {
 
       {tab === 'econ' && (
         <table className="table">
-          <thead><tr><th>Período</th><th>Informado</th><th>Aprobado</th><th>Pagado</th><th>En liquidación</th><th>Pendiente</th><th>Regularizaciones</th><th>Casos abiertos</th><th>Diferencias abiertas</th><th>Compensado / recuperado</th><th>Por recuperar</th></tr></thead>
-          <tbody>{econ.map((e) => <tr key={e.period}><td>{e.period}</td><td>{clp(e.informed)}</td><td>{clp(e.approved)}</td><td>{clp(e.paid)}</td><td>{clp(e.inPayroll)}</td><td>{clp(e.pending)}</td><td>{clp(e.regularizations)}</td><td>{e.openCases}</td><td>{clp(e.openDifferences)}</td><td>{clp(e.compensated)}</td><td>{clp(e.toRecover)}</td></tr>)}</tbody>
+          <thead><tr><th>Período</th><th>Informado</th><th>Aprobado</th><th>Del mes</th><th>Retroactivo</th><th>Pagado por la entidad</th><th>Pagado</th><th>En liquidación</th><th>Pendiente</th><th>Regularizaciones</th><th>Casos abiertos</th><th>Diferencias abiertas</th><th>Compensado / recuperado</th><th>Por recuperar</th></tr></thead>
+          <tbody>{econ.map((e) => <tr key={e.period}><td>{e.period}</td><td>{clp(e.informed)}</td><td>{clp(e.approved)}</td><td>{clp(e.monthly)}</td><td>{clp(e.retroactive)}</td><td>{clp(e.entityPaid)}</td><td>{clp(e.paid)}</td><td>{clp(e.inPayroll)}</td><td>{clp(e.pending)}</td><td>{clp(e.regularizations)}</td><td>{e.openCases}</td><td>{clp(e.openDifferences)}</td><td>{clp(e.compensated)}</td><td>{clp(e.toRecover)}</td></tr>)}</tbody>
         </table>
       )}
 

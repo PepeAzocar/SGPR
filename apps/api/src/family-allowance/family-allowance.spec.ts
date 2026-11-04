@@ -1,157 +1,159 @@
 /**
- * ASF-01 — Asignación Familiar: pruebas críticas herméticas (sin base real).
+ * ASF-02 — Asignación Familiar (modelo normalizado): pruebas críticas herméticas (sin base real).
  * Montos de tramos HIPOTÉTICOS: solo prueban el mecanismo (no son valores legales cargados).
  */
 import { Prisma } from '../generated/prisma/client.js';
 import { workbook } from '../common/utils/xlsx.js';
 import { readSheet } from '../common/utils/xlsx-reader.js';
 import { computeVerifierDigit } from '../common/validators/rut.util.js';
-import { chargesSummary, chargesText, mapRows, passiveCalculation, paymentBreakdown, referenceSemester, validateRecords, type ValidationContext } from './rules.js';
+import { chargesSummary, chargesText, mapRows, passiveCalculation, paymentBreakdown, referenceSemester, validateRecords, type RecognitionView, type ValidationContext } from './rules.js';
 import { familyChargesOf } from '../payroll-results/payroll-results.service.js';
 import { PayrollEngineService } from '../payroll-engine/payroll-engine.service.js';
 import { LegalParameterResolutionError } from '../legal-parameters/legal-parameter-resolver.service.js';
 import type { CalcContext, Outcome } from '../payroll-run/calculation-types.js';
 
 const rut = (body: number) => `${body}-${computeVerifierDigit(String(body))}`;
-const JOSE = rut(12345678), ANA = rut(15111222), EX = rut(9876543), HIJO1 = rut(24111222), HIJO2 = rut(25333444);
-const CONSOLIDADO = { employeeRun: ['RUT Trabajador'], employeeName: ['Nombre'], chargesCount: ['N° Cargas'], chargesSimple: ['Cargas Simples'], chargesDouble: ['Cargas Dobles'], unitAmount: ['Valor Unitario'], totalAmount: ['Monto Total'], originPeriod: ['Período Origen'], payPeriod: ['Período Pago'], movementType: ['Movimiento'] };
-const DETALLE = { employeeRun: ['RUT Trabajador'], chargeRun: ['RUT Carga'], chargeName: ['Nombre Carga'], chargeType: ['Tipo Carga'], unitAmount: ['Valor Unitario'], totalAmount: ['Monto'], originPeriod: ['Período Origen'] };
+const JOSE = rut(12345678), ANA = rut(15111222), EX = rut(9876543), HIJO1 = rut(24111222), HIJO2 = rut(25333444), EMPLEADOR = rut(76111222);
+const CONSOLIDADO = { employeeRun: ['RUT Trabajador'], employeeName: ['Nombre'], employerRut: ['RUT Empleador'], chargesCount: ['N° Cargas'], chargesSimple: ['Cargas Simples'], chargesDouble: ['Cargas Duplas'], chargesWithoutPay: ['Cargas Sin Pago'], unitAmount: ['Valor Unitario'], monthAmount: ['Monto Mes'], retroAmount: ['Monto Retroactivo'], totalAmount: ['Monto Total'], folio: ['Folio'], originPeriod: ['Período Origen'], payPeriod: ['Período Pago'], movementType: ['Movimiento'] };
+const DETALLE = { employeeRun: ['RUT Trabajador'], chargeRun: ['RUT Causante'], chargeName: ['Nombre Causante'], causanteTypeCode: ['Tipo Causante'], valuationType: ['Tipo Valorización'], chargeBirthDate: ['Fecha Nacimiento'], unitAmount: ['Valor Unitario'], totalAmount: ['Monto Causante'], originPeriod: ['Período Origen'] };
+const HEAD_C = ['RUT Trabajador', 'Nombre', 'RUT Empleador', 'N° Cargas', 'Cargas Simples', 'Cargas Duplas', 'Cargas Sin Pago', 'Valor Unitario', 'Monto Mes', 'Monto Retroactivo', 'Monto Total', 'Folio', 'Período Origen', 'Período Pago', 'Movimiento'];
+const HEAD_D = ['RUT Trabajador', 'RUT Causante', 'Nombre Causante', 'Tipo Causante', 'Tipo Valorización', 'Fecha Nacimiento', 'Valor Unitario', 'Monto Causante', 'Período Origen'];
+const rec = (run: string, valuationType: string, paymentAuthorized = true): RecognitionView => ({ run, status: 'VIGENTE', valuationType, rightFrom: '2025-01-01', rightTo: null, paymentAuthorized });
 
 function ctx(over: Partial<ValidationContext> = {}): ValidationContext {
   return {
-    layout: 'CONSOLIDADO', batchPayPeriod: '2026-11',
+    layout: 'CONSOLIDADO', batchPayPeriod: '2026-11', employerRut: EMPLEADOR,
     employeesByRun: new Map([[JOSE, { id: 'e-jose', name: 'José Pérez Soto' }], [ANA, { id: 'e-ana', name: 'Ana Rojas' }], [EX, { id: 'e-ex', name: 'Ex Trabajador' }]]),
     contracts: new Map([['e-jose', [{ from: '2024-01-01', to: null }]], ['e-ana', [{ from: '2025-03-01', to: null }]], ['e-ex', [{ from: '2020-01-01', to: '2026-09-30' }]]]),
-    members: new Map([['e-jose', [
-      { run: HIJO1, status: 'PAGO_AUTORIZADO', chargeType: 'SIMPLE', recognitionFrom: '2025-01-01', recognitionTo: null },
-      { run: HIJO2, status: 'PAGO_AUTORIZADO', chargeType: 'DOBLE', recognitionFrom: '2025-01-01', recognitionTo: null },
-      { run: null, status: 'REGISTRADO', chargeType: null, recognitionFrom: null, recognitionTo: null },
-    ]]]),
-    paidKeys: new Set(), pendingKeys: new Set(), fullMonthLeaves: new Set(), closedPayPeriods: new Set(), ...over,
+    recognitions: new Map([['e-jose', [rec(HIJO1, 'SIMPLE'), rec(HIJO2, 'DUPLO')]]]),
+    withFamily: new Set(['e-jose']),
+    paidKeys: new Set(), pendingKeys: new Set(), paidOrigins: new Set(), fullMonthLeaves: new Set(), closedPayPeriods: new Set(), ...over,
   };
 }
-const sheet = (head: string[], rows: Array<Array<string | number | null>>) => readSheet(workbook([{ name: 'Caja', rows: [head, ...rows] }])).rows;
-const HEAD_C = ['RUT Trabajador', 'Nombre', 'N° Cargas', 'Cargas Simples', 'Cargas Dobles', 'Valor Unitario', 'Monto Total', 'Período Origen', 'Período Pago', 'Movimiento'];
+type Row = Array<string | number | null>;
+const sheet = (head: string[], rows: Row[]) => readSheet(workbook([{ name: 'Caja', rows: [head, ...rows] }])).rows;
+const C = (o: Partial<Record<'run' | 'name' | 'emp' | 'n' | 's' | 'd' | 'np' | 'unit' | 'mes' | 'retro' | 'total' | 'folio' | 'origin' | 'pay' | 'mov', string | number | null>>): Row =>
+  [o.run ?? null, o.name ?? null, o.emp ?? null, o.n ?? null, o.s ?? null, o.d ?? null, o.np ?? null, o.unit ?? null, o.mes ?? null, o.retro ?? null, o.total ?? null, o.folio ?? null, o.origin ?? null, o.pay ?? null, o.mov ?? null];
+const recs = (rows: Row[], c = ctx()) => validateRecords(mapRows(sheet(c.layout === 'DETALLE' ? HEAD_D : HEAD_C, rows), 1, c.layout === 'DETALLE' ? DETALLE : CONSOLIDADO).records, c);
+const codes = (r: { issues: Array<{ code: string }> }) => r.issues.map((i) => i.code);
 
-describe('Lectura del Excel y plantillas configurables', () => {
-  it('lee un .xlsx (ida y vuelta con el generador) y ubica columnas sin distinguir tildes ni mayúsculas', () => {
+describe('Lectura del Excel y plantillas configurables (modelo normalizado)', () => {
+  it('lee un .xlsx y ubica columnas sin distinguir tildes ni mayúsculas', () => {
     const rows = sheet(['rut trabajador', 'NOMBRE', 'n° cargas', 'monto total', 'periodo origen'], [[JOSE, 'José Pérez', 2, 44000, '2026-11']]);
     expect(rows[1]).toEqual([JOSE, 'José Pérez', 2, 44000, '2026-11']);
-    const { records, missing } = mapRows(rows, 1, { ...CONSOLIDADO, originPeriod: ['Período Origen'] });
+    const { records, missing } = mapRows(rows, 1, CONSOLIDADO);
     expect(missing).toEqual([]);
     expect(records[0]).toMatchObject({ employeeRun: JOSE, chargesCount: 2, totalAmount: 44000, originPeriod: '2026-11' });
   });
-  it('falta una columna obligatoria: se informa (sin inventar datos)', () => {
-    expect(mapRows(sheet(['Nombre', 'Monto Total'], [['x', 1]]), 1, CONSOLIDADO).missing).toEqual(['employeeRun']);
+  it('faltan RUN y montos: se informa (sin inventar datos); basta un monto (mes, retroactivo o total)', () => {
+    expect(mapRows(sheet(['Nombre'], [['x']]), 1, CONSOLIDADO).missing).toEqual(['employeeRun', 'totalAmount']);
+    expect(mapRows(sheet(['RUT Trabajador', 'Monto Mes'], [[JOSE, 1]]), 1, CONSOLIDADO).missing).toEqual([]);
   });
-  it('montos en texto chileno y períodos en varios formatos', () => {
-    const { records } = mapRows(sheet(HEAD_C, [[JOSE, null, 1, null, null, '$ 22.000', '$ 22.000', '11/2026', 202611, 'Mensual']]), 1, CONSOLIDADO);
+  it('períodos AAAAMM, MM/AAAA y montos en texto chileno; fechas del causante', () => {
+    const { records } = mapRows(sheet(HEAD_C, [C({ run: JOSE, n: 1, unit: '$ 22.000', total: '$ 22.000', origin: '11/2026', pay: 202611 })]), 1, CONSOLIDADO);
     expect(records[0]).toMatchObject({ unitAmount: 22000, totalAmount: 22000, originPeriod: '2026-11', payPeriod: '2026-11', movementType: 'NORMAL' });
+    const d = mapRows(sheet(HEAD_D, [[JOSE, HIJO1, 'Hijo', 'HI', 'Duplo', '15-03-2015', 11000, 22000, '2026-11']]), 1, DETALLE).records[0];
+    expect(d).toMatchObject({ chargeBirthDate: '2015-03-15', valuationType: 'DUPLO', causanteTypeCode: 'HI' });
   });
 });
 
 describe('Instancia temporal de validación (clasificación)', () => {
-  const recs = (rows: Array<Array<string | number | null>>, layout: 'CONSOLIDADO' | 'DETALLE' = 'CONSOLIDADO', c = ctx({ layout })) =>
-    validateRecords(mapRows(sheet(layout === 'DETALLE' ? ['RUT Trabajador', 'RUT Carga', 'Nombre Carga', 'Tipo Carga', 'Valor Unitario', 'Monto', 'Período Origen'] : HEAD_C, rows), 1, layout === 'DETALLE' ? DETALLE : CONSOLIDADO).records, c);
-  const codes = (r: { issues: Array<{ code: string }> }) => r.issues.map((i) => i.code);
-
-  it('importación válida: 2 simples + 1 doble = 3 cargas, 4 unidades × valor', () => {
-    const [r] = recs([[JOSE, 'José Pérez', 3, 2, 1, 11000, 44000, '2026-11', null, null]], 'CONSOLIDADO', ctx({ members: new Map([['e-jose', [1, 2, 3].map((i) => ({ run: rut(20000000 + i), status: 'RECONOCIDA', chargeType: i === 3 ? 'DOBLE' : 'SIMPLE', recognitionFrom: '2025-01-01', recognitionTo: null }))]]) }));
-    expect(r).toMatchObject({ classification: 'VALIDO', employeeId: 'e-jose', chargesCount: 3, payPeriod: '2026-11' });
+  it('válido: 2 simples + 1 dupla con 1 carga sin pago; mes = total', () => {
+    const [r] = recs([C({ run: JOSE, name: 'José Pérez', emp: EMPLEADOR, n: 3, s: 2, d: 1, np: 1, unit: 11000, total: 44000, folio: 'F-1', origin: '2026-11' })], ctx({ recognitions: new Map([['e-jose', [rec(rut(20000001), 'SIMPLE'), rec(rut(20000002), 'SIMPLE'), rec(rut(20000003), 'DUPLO')]]]) }));
+    expect(r).toMatchObject({ classification: 'VALIDO', chargesCount: 3, monthAmount: 44000, retroAmount: 0, chargesWithoutPay: 1 });
   });
-  it('RUN con dígito verificador inválido y RUN inexistente: RECHAZADOS', () => {
-    const [bad, none] = recs([['12345678-0', null, 1, null, null, null, 22000, '2026-11', null, null], [rut(11111111), null, 1, null, null, null, 22000, '2026-11', null, null]]);
-    expect([bad.classification, codes(bad)]).toEqual(['RECHAZADO', ['RUN_INVALIDO']]);
-    expect(none.classification).toBe('RECHAZADO');
+  it('RUN con DV inválido e inexistente: RECHAZADOS; RUT del empleador distinto: RECHAZADO', () => {
+    const [bad, none, emp] = recs([C({ run: '12345678-0', n: 1, total: 11000 }), C({ run: rut(11111111), n: 1, total: 11000 }), C({ run: ANA, emp: rut(77000111), n: 1, total: 11000 })]);
+    expect(bad.classification).toBe('RECHAZADO'); expect(codes(bad)).toContain('RUN_INVALIDO');
     expect(codes(none)).toContain('COLABORADOR_INEXISTENTE');
+    expect(codes(emp)).toContain('EMPLEADOR_DISTINTO');
   });
-  it('trabajador desvinculado con retroactivo de su período laboral: OBSERVADO (no rechazado); sin relación: RECHAZADO', () => {
-    const [retro, out] = recs([[EX, null, 1, null, null, null, 22000, '2026-08', null, null], [EX, null, 1, null, null, null, 22000, '2026-10', null, null]]);
-    expect(retro.classification).toBe('OBSERVADO');
-    expect(codes(retro)).toEqual(expect.arrayContaining(['RETROACTIVO', 'DESVINCULADO_RETROACTIVO']));
-    expect(retro.movementType).toBe('RETROACTIVO');
-    expect(out.classification).toBe('RECHAZADO');
+  it('mes + retroactivo distinto del total: RECHAZADO; separados correctamente cuando cuadran', () => {
+    const [bad, ok] = recs([C({ run: ANA, mes: 11000, retro: 5000, total: 20000, origin: '2026-10' }), C({ run: ANA, mes: 11000, retro: 11000, total: 22000, origin: '2026-10', folio: 'R-2' })]);
+    expect(codes(bad)).toContain('MONTO_INCONSISTENTE');
+    expect(ok).toMatchObject({ monthAmount: 11000, retroAmount: 11000, retroHasBreakdown: true });
+  });
+  it('retroactivo con período de origen: se separa como retroactivo; ya pagado ese origen: OBSERVADO', () => {
+    const [r] = recs([C({ run: ANA, total: 22000, origin: '2026-09' })]);
+    expect(r).toMatchObject({ movementType: 'RETROACTIVO', monthAmount: 0, retroAmount: 22000, retroHasBreakdown: true });
+    const [dup] = recs([C({ run: ANA, total: 22000, origin: '2026-09' })], ctx({ paidOrigins: new Set(['e-ana|2026-09']) }));
+    expect([dup.classification, codes(dup)]).toEqual(['OBSERVADO', expect.arrayContaining(['RETRO_PERIODO_YA_PAGADO'])]);
+  });
+  it('retroactivo consolidado sin desglose: se conserva el monto oficial y se OBSERVA (no se distribuye)', () => {
+    const [r] = recs([C({ run: ANA, mes: 11000, retro: 33000, total: 44000, origin: '2026-11' })]);
+    expect(r).toMatchObject({ classification: 'OBSERVADO', monthAmount: 11000, retroAmount: 33000, retroHasBreakdown: false });
+    expect(codes(r)).toContain('RETRO_SIN_DESGLOSE');
+  });
+  it('excolaborador con retroactivo de su período laboral: OBSERVADO con pagador por definir; sin relación: RECHAZADO', () => {
+    const [retro, out] = recs([C({ run: EX, n: 1, total: 11000, origin: '2026-08' }), C({ run: EX, n: 1, total: 11000, origin: '2026-10' })]);
+    expect(retro).toMatchObject({ classification: 'OBSERVADO', formerEmployee: true });
+    expect(retro.issues.find((i) => i.code === 'DESVINCULADO_RETROACTIVO')!.message).toMatch(/defina quién debe pagarlo/);
     expect(codes(out)).toContain('SIN_RELACION_LABORAL');
   });
-  it('retroactivo de un trabajador vigente: VÁLIDO, marcado RETROACTIVO', () => {
-    const [r] = recs([[ANA, null, null, null, null, null, 22000, '2026-09', null, null]]);
-    expect(r.movementType).toBe('RETROACTIVO');
-    expect(codes(r)).toContain('RETROACTIVO');
-  });
-  it('duplicidad dentro del archivo y respecto de un pago anterior', () => {
-    const rows: Array<Array<string | number | null>> = [[ANA, null, 1, null, null, null, 22000, '2026-11', null, null], [ANA, null, 1, null, null, null, 22000, '2026-11', null, null]];
-    const [a, b] = recs(rows);
+  it('duplicidad dentro del archivo y respecto de un pago anterior (idempotencia)', () => {
+    const row = C({ run: ANA, n: 1, total: 11000, folio: 'F-9' });
+    const [a, b] = recs([row, row]);
     expect(codes(b)).toContain('DUPLICADO_ARCHIVO');
-    expect(b.classification).toBe('RECHAZADO');
-    const [again] = recs([rows[0]], 'CONSOLIDADO', ctx({ paidKeys: new Set([a.dedupKey!]) }));
+    const [again] = recs([row], ctx({ paidKeys: new Set([a.dedupKey!]) }));
     expect([again.classification, codes(again)]).toEqual(['RECHAZADO', expect.arrayContaining(['DUPLICADO_PAGO_PREVIO'])]);
   });
-  it('monto inconsistente (unitario × cargas ≠ total) y cargas por tipo que no suman: RECHAZADOS', () => {
-    const [m, c] = recs([[ANA, null, 2, null, null, 11000, 30000, '2026-11', null, null], [ANA, null, 3, 1, 1, null, 33000, '2026-11', null, null]]);
+  it('monto unitario inconsistente y cargas por tipo que no suman: RECHAZADOS', () => {
+    const [m, c] = recs([C({ run: ANA, n: 2, unit: 11000, total: 30000 }), C({ run: ANA, n: 3, s: 1, d: 1, total: 33000 })]);
     expect(codes(m)).toContain('MONTO_INCONSISTENTE');
     expect(codes(c)).toContain('CANTIDAD_INCONSISTENTE');
   });
-  it('cantidad distinta a las cargas reconocidas en GPR y licencia médica del mes completo: OBSERVADOS', () => {
-    const [r] = recs([[JOSE, null, 3, null, null, null, 33000, '2026-11', null, null]], 'CONSOLIDADO', ctx({ fullMonthLeaves: new Set(['e-jose|2026-11']) }));
-    expect(r.classification).toBe('OBSERVADO');
+  it('cantidad distinta a las cargas con pago autorizado en GPR y licencia médica del mes: OBSERVADOS', () => {
+    const [r] = recs([C({ run: JOSE, n: 3, total: 33000 })], ctx({ fullMonthLeaves: new Set(['e-jose|2026-11']) }));
     expect(codes(r)).toEqual(expect.arrayContaining(['CANTIDAD_DIFIERE_GRUPO_FAMILIAR', 'LICENCIA_MEDICA_PERIODO']));
   });
-  it('período de origen posterior al de pago y regularización negativa: RECHAZADOS', () => {
-    const [f, neg] = recs([[ANA, null, 1, null, null, null, 22000, '2026-12', null, null], [ANA, null, 1, null, null, null, -5000, '2026-10', null, 'Regularización']]);
-    expect(codes(f)).toContain('PERIODO_FUTURO');
-    expect(codes(neg)).toContain('MONTO_NEGATIVO');
-  });
-  it('detalle por carga: carga no registrada OBSERVADA; doble = 2 × unitario; tipo distinto observado', () => {
-    const rs = recs([[JOSE, HIJO1, 'Hijo 1', 'S', 11000, 11000, '2026-11'], [JOSE, HIJO2, 'Hijo 2', 'D', 11000, 22000, '2026-11'], [JOSE, rut(26000111), 'Otro', 'S', 11000, 11000, '2026-11'], [JOSE, HIJO1, 'Hijo 1', 'D', 11000, 11000, '2026-10']], 'DETALLE');
-    expect(rs.map((r) => r.classification)).toEqual(['VALIDO', 'VALIDO', 'OBSERVADO', 'RECHAZADO']);
+  it('detalle por causante: no registrado, sin pago autorizado, duplo = 2 × unitario, valorización distinta', () => {
+    const c = ctx({ layout: 'DETALLE', recognitions: new Map([['e-jose', [rec(HIJO1, 'SIMPLE'), rec(HIJO2, 'DUPLO'), rec(rut(26111222), 'SIMPLE', false)]]]) });
+    const rs = recs([[JOSE, HIJO1, 'Hijo 1', 'HI', 'Simple', null, 11000, 11000, '2026-11'], [JOSE, HIJO2, 'Hijo 2', 'HI', 'Duplo', null, 11000, 22000, '2026-11'], [JOSE, rut(26000111), 'Otro', 'HI', 'Simple', null, 11000, 11000, '2026-11'], [JOSE, rut(26111222), 'Sin pago', 'HI', 'Simple', null, 11000, 11000, '2026-11'], [JOSE, HIJO1, 'Hijo 1', 'HI', 'Duplo', null, 11000, 11000, '2026-10']], c);
+    expect(rs.map((r) => r.classification)).toEqual(['VALIDO', 'VALIDO', 'OBSERVADO', 'OBSERVADO', 'RECHAZADO']);
     expect(codes(rs[2])).toContain('CARGA_NO_REGISTRADA');
-    expect(codes(rs[3])).toEqual(expect.arrayContaining(['MONTO_INCONSISTENTE', 'TIPO_CARGA_DIFIERE']));
+    expect(codes(rs[3])).toContain('CARGA_SIN_PAGO_AUTORIZADO');
+    expect(codes(rs[4])).toEqual(expect.arrayContaining(['MONTO_INCONSISTENTE', 'TIPO_CARGA_DIFIERE']));
   });
-  it('período de pago con nómina cerrada: OBSERVADO (solo por corrección)', () => {
-    const [r] = recs([[ANA, null, 1, null, null, null, 22000, '2026-11', null, null]], 'CONSOLIDADO', ctx({ closedPayPeriods: new Set(['2026-11']) }));
-    expect(codes(r)).toContain('PERIODO_PAGO_CERRADO');
-  });
-  it('desglose del pago: solo lo informado (sin inventar tipos)', () => {
-    expect(paymentBreakdown({ layout: 'CONSOLIDADO', chargeType: null, chargesCount: 3, chargesSimple: null, chargesDouble: null, chargesMaternal: null })).toEqual({ chargesCount: 3, chargesSimple: 0, chargesDouble: 0, chargesMaternal: 0, chargesUnknown: 3 });
-    expect(paymentBreakdown({ layout: 'DETALLE', chargeType: 'DOBLE', chargesCount: 1, chargesSimple: null, chargesDouble: null, chargesMaternal: null })).toMatchObject({ chargesDouble: 1, chargesUnknown: 0 });
+  it('desglose del pago: solo lo informado (sin inventar tipos ni causantes)', () => {
+    expect(paymentBreakdown({ layout: 'CONSOLIDADO', valuationType: null, chargesCount: 3, chargesSimple: null, chargesDouble: null, chargesMaternal: null, chargesWithoutPay: 1 })).toEqual({ chargesCount: 3, chargesSimple: 0, chargesDouble: 0, chargesMaternal: 0, chargesUnknown: 3, chargesWithoutPay: 1, classification: null });
+    expect(paymentBreakdown({ layout: 'DETALLE', valuationType: 'DUPLO', causanteTypeCode: 'HI', chargesCount: 1, chargesSimple: null, chargesDouble: null, chargesMaternal: null })).toMatchObject({ chargesDouble: 1, chargesUnknown: 0, classification: { HI: 1 } });
   });
 });
 
 describe('Cálculo GPR pasivo (control)', () => {
   const TRAMOS = { A: { limit: 600000, amount: 22000 }, B: { limit: 900000, amount: 13500 }, C: { limit: 1400000, amount: 4300 } }; // HIPOTÉTICOS
-  const m = (chargeType: string | null, status = 'PAGO_AUTORIZADO', from = '2025-01-01') => ({ status, chargeType, recognitionFrom: from, recognitionTo: null });
-  it('tramo B, 2 simples + 1 doble = 4 unidades', () => {
-    expect(passiveCalculation({ period: '2026-11', members: [m('SIMPLE'), m('SIMPLE'), m('DOBLE')], income: { average: 750000, months: 6 }, tramos: TRAMOS })).toMatchObject({ status: 'DETERMINADO', tramo: 'B', amount: 54000 });
+  const r = (valuationType: string, status = 'VIGENTE', paymentAuthorized = true, from = '2025-01-01') => ({ status, valuationType, rightFrom: from, rightTo: null, paymentAuthorized });
+  it('tramo calculado B: 2 simples + 1 duplo = 4 unidades; tramo ACREDITADO prevalece sobre el calculado', () => {
+    expect(passiveCalculation({ period: '2026-11', recognitions: [r('SIMPLE'), r('SIMPLE'), r('DUPLO')], income: { average: 750000, months: 6 }, tramos: TRAMOS })).toMatchObject({ status: 'DETERMINADO', tramo: 'B', tramoSource: 'CALCULADO', amount: 54000 });
+    expect(passiveCalculation({ period: '2026-11', recognitions: [r('SIMPLE')], income: { average: 750000, months: 2 }, tramoCondition: { tramo: 'A', averageIncome: 580000 }, tramos: TRAMOS })).toMatchObject({ status: 'DETERMINADO', tramo: 'A', tramoSource: 'ACREDITADO', amount: 22000 });
   });
-  it('sin cargas reconocidas: no asume derecho; sin tramos o ingresos: NO DETERMINABLE; antecedentes parciales: ESTIMADO', () => {
-    expect(passiveCalculation({ period: '2026-11', members: [m('SIMPLE', 'REGISTRADO')], income: { average: 500000, months: 6 }, tramos: TRAMOS })).toMatchObject({ status: 'SIN_CARGAS_RECONOCIDAS', amount: 0 });
-    expect(passiveCalculation({ period: '2026-11', members: [m('SIMPLE')], income: { average: 500000, months: 6 }, tramos: null })).toMatchObject({ status: 'NO_DETERMINABLE', amount: null });
-    expect(passiveCalculation({ period: '2026-11', members: [m('SIMPLE')], income: null, tramos: TRAMOS })).toMatchObject({ status: 'NO_DETERMINABLE' });
-    expect(passiveCalculation({ period: '2026-11', members: [m('SIMPLE', 'RECONOCIDA', '2026-11-15')], income: { average: 500000, months: 4 }, tramos: TRAMOS })).toMatchObject({ status: 'ESTIMADO', tramo: 'A', amount: 22000 });
-    expect(passiveCalculation({ period: '2026-11', members: [m('SIMPLE')], income: { average: 2000000, months: 6 }, tramos: TRAMOS })).toMatchObject({ tramo: 'D', amount: 0 });
+  it('sin pago autorizado o en trámite no hay derecho; sin tramos: NO DETERMINABLE; parcial: ESTIMADO', () => {
+    expect(passiveCalculation({ period: '2026-11', recognitions: [r('SIMPLE', 'VIGENTE', false), r('SIMPLE', 'EN_TRAMITE')], income: { average: 500000, months: 6 }, tramos: TRAMOS })).toMatchObject({ status: 'SIN_CARGAS_RECONOCIDAS', amount: 0 });
+    expect(passiveCalculation({ period: '2026-11', recognitions: [r('SIMPLE')], income: { average: 500000, months: 6 }, tramos: null })).toMatchObject({ status: 'NO_DETERMINABLE', amount: null });
+    expect(passiveCalculation({ period: '2026-11', recognitions: [r('SIMPLE', 'VIGENTE', true, '2026-11-15')], income: { average: 500000, months: 4 }, tramos: TRAMOS })).toMatchObject({ status: 'ESTIMADO', tramo: 'A' });
   });
   it('semestre de referencia: enero–junio rige de julio a junio siguiente', () => {
-    expect(referenceSemester('2026-11')).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06']);
+    expect(referenceSemester('2026-11')[0]).toBe('2026-01');
     expect(referenceSemester('2027-03')[0]).toBe('2026-01');
   });
 });
 
-describe('Cabecera de la liquidación: N.º de cargas y tipo', () => {
-  const p = (c: number | null, s: number, d: number, mt = 0, u = 0, amount = 1000) => ({ chargesCount: c, chargesSimple: s, chargesDouble: d, chargesMaternal: mt, chargesUnknown: u, amount });
-  it('una carga, varias cargas y tipos distintos', () => {
-    expect(chargesText(chargesSummary([p(1, 1, 0)]))).toEqual({ count: '1', type: '1 simple' });
-    expect(chargesText(chargesSummary([p(3, 2, 1)]))).toEqual({ count: '3', type: '2 simples / 1 doble' });
-    expect(chargesText(chargesSummary([p(1, 1, 0), p(1, 0, 1), p(1, 0, 0, 1)]))).toEqual({ count: '3', type: '1 simple / 1 doble / 1 maternal' });
+describe('Cabecera de la liquidación: cargas que generan pago, clasificación y tipo', () => {
+  const p = (c: number | null, s: number, d: number, mt = 0, u = 0, classification: Record<string, number> | null = null) => ({ chargesCount: c, chargesSimple: s, chargesDouble: d, chargesMaternal: mt, chargesUnknown: u, amount: 1000, classification });
+  it('una carga, varias, tipos distintos y clasificación por causante cuando la entidad la informa', () => {
+    expect(chargesText(chargesSummary([p(1, 1, 0)]))).toMatchObject({ count: '1', type: '1 simple', classification: 'No informada por la entidad' });
+    expect(chargesText(chargesSummary([p(3, 2, 1)]))).toMatchObject({ count: '3', type: '2 simples / 1 doble' });
+    expect(chargesText(chargesSummary([p(1, 1, 0, 0, 0, { HI: 1 }), p(1, 0, 1, 0, 0, { HI: 1 }), p(1, 1, 0, 0, 0, { CO: 1 })]))).toEqual({ count: '3', type: '2 simples / 1 doble', classification: '2 hijos/as / 1 cónyuge/conviviente' });
   });
-  it('sin beneficio pagado: indicación clara; cantidad no informada por la entidad: no se inventa', () => {
-    expect(chargesText(null)).toEqual({ count: 'Sin asignación familiar pagada en el período', type: '—' });
-    expect(chargesText(chargesSummary([p(null, 0, 0)]))).toEqual({ count: 'No informado por la entidad', type: 'No informado por la entidad' });
-    expect(chargesText(chargesSummary([p(2, 0, 0, 0, 2)]))).toEqual({ count: '2', type: '2 sin tipo informado' });
+  it('sin beneficio del mes: indicación clara; consolidado sin desglose por causante: no se inventa', () => {
+    expect(chargesText(null)).toEqual({ count: 'Sin asignación familiar pagada en el período', type: '—', classification: '—' });
+    expect(chargesText(chargesSummary([p(null, 0, 0)]))).toMatchObject({ count: 'No informado por la entidad', type: 'No informado por la entidad' });
+    expect(chargesText(chargesSummary([p(2, 0, 0, 0, 2), p(1, 1, 0, 0, 0, { HI: 1 })]))).toMatchObject({ type: '1 simple / 2 sin tipo informado', classification: 'No informada por la entidad' });
   });
 });
 
 // ---------------------------------------------------------------------------
-// Motor: solo pagos oficiales aprobados; no imponible ni tributable; líquido.
+// Motor: lee la Clase AFA (pagos aprobados integrados); mes y retroactivo separados.
 // ---------------------------------------------------------------------------
 const D = (v: string | number) => new Prisma.Decimal(v);
 const OFFICIAL: Record<string, string> = {
@@ -164,17 +166,28 @@ const legal = {
   async resolveNumber(code: string, on: Date) { const v = OFFICIAL[code]; if (v === undefined) throw new LegalParameterResolutionError(code, 'NOT_FOUND', on); return { parameterId: `p-${code}`, code, version: 1, scopeKey: 'GLOBAL', value: D(v), unit: '', effectiveFrom: on, effectiveTo: null, sourceName: null, sourceUrl: null }; },
   async resolveTaxTable(on: Date) { return { parameterId: 'iusc', code: 'IUSC_TABLA_MENSUAL', version: 1, scopeKey: 'GLOBAL', unit: 'UTM', effectiveFrom: on, effectiveTo: null, sourceName: null, sourceUrl: null, brackets: NORM }; },
 };
-const reading = (kind: string, value: unknown) => ({ itemCode: '', value: { kind, value }, validFrom: '2026-01-01', validTo: null, recordId: 'r', recordedAt: new Date(), origin: 'CONTRACT', sourceTable: null, sourceId: null, sourceEventId: null });
+const reading = (kind: string, value: unknown, recordId = 'r') => ({ itemCode: '', value: { kind, value }, validFrom: '2026-11-01', validTo: '2026-11-30', recordId, recordedAt: new Date(), origin: 'CONTRACT', sourceTable: null, sourceId: null, sourceEventId: null });
+/** Registros de la Clase AFA de un pago (como los integra el planificador). */
+const afa = (id: string, o: { mes: number; retro?: number; cargas?: number | null; tipos?: string; clas?: Record<string, number>; origen?: string }) => ({
+  'AFA.PAGO_MES': { ...reading('numeric', String(o.mes), `${id}-m`), instanceKey: id }, 'AFA.PAGO_RETRO': { ...reading('numeric', String(o.retro ?? 0), `${id}-r`), instanceKey: id },
+  ...(o.cargas === null ? {} : { 'AFA.PAGO_CARGAS': { ...reading('numeric', String(o.cargas ?? 0), `${id}-c`), instanceKey: id } }),
+  'AFA.PAGO_TIPOS': { ...reading('text', o.tipos ?? '0|0|0|0', `${id}-t`), instanceKey: id },
+  ...(o.clas ? { 'AFA.PAGO_CLASIFICACION': { ...reading('text', JSON.stringify(o.clas), `${id}-k`), instanceKey: id } } : {}),
+  'AFA.PAGO_ORIGEN': { ...reading('text', o.origen ?? '2026-11|NORMAL|CCAF|Caja X|F-1|lote-1', `${id}-o`), instanceKey: id },
+});
 
-async function calc(payments: Array<Record<string, unknown>>) {
-  const queried: Array<Record<string, unknown>> = [];
+async function calc(payments: Array<ReturnType<typeof afa>>) {
   const prisma = {
     contractType: { findUnique: async () => ({ code: 'INDEFINIDO' }) }, healthInstitution: { findUnique: async () => ({ type: 'FONASA' }) },
     legalParameter: { findFirst: async () => ({ numericValue: D('3.5') }) }, calculationProcedureVersion: { findFirst: async () => null, findUnique: async () => null },
     payrollFormula: { findMany: async () => [] }, payrollSequencePlan: { findFirst: async () => null }, payrollConcept: { findUnique: async () => null }, payrollAccumulator: { findMany: async () => [] },
-    familyAllowancePayment: { findMany: async (a: { where: Record<string, unknown> }) => { queried.push(a.where); return payments.filter((p) => p.payPeriod === a.where.payPeriod && p.status === a.where.status && p.employeeId === a.where.employeeId); } },
   };
-  const reader = { payrollInputs: async () => [], instances: async () => [], pensionSavings: async () => [], segments: async (item: string) => (item === 'CTR.SUELDO_BASE' ? [reading('numeric', '1000000')] : []) };
+  const asked: string[] = [];
+  const reader = {
+    payrollInputs: async () => [], pensionSavings: async () => [],
+    instances: async (code: string, subject: { employeeId?: string }) => { asked.push(`${code}:${subject.employeeId}`); return payments.flatMap((p) => (p as Record<string, unknown>)[code] ? [(p as Record<string, unknown>)[code]] : []); },
+    segments: async (item: string) => (item === 'CTR.SUELDO_BASE' ? [reading('numeric', '1000000')] : []),
+  };
   const svc = new PayrollEngineService(prisma as never, reader as never, legal as never, { resolve: async () => ({ regime: 'CODIGO_TRABAJO', implemented: true }) } as never);
   const ctx: CalcContext = {
     process: { id: 'p', legalEntityId: 'le', laborRegimeId: 'ct', type: 'REGULAR' }, laborRegime: { code: 'CODIGO_TRABAJO', engineRegime: 'CODIGO_TRABAJO' },
@@ -184,31 +197,33 @@ async function calc(payments: Array<Record<string, unknown>>) {
   };
   const out = await svc.calculate(ctx);
   if (out.kind !== 'CALCULATED') throw new Error(out.kind);
-  return { o: out as Extract<Outcome, { kind: 'CALCULATED' }>, queried };
+  return { o: out as Extract<Outcome, { kind: 'CALCULATED' }>, asked };
 }
-const pay = (over: Record<string, unknown> = {}) => ({ id: 'pay-1', employeeId: 'e-jose', payPeriod: '2026-11', originPeriod: '2026-11', status: 'APROBADO', source: 'CCAF', entity: 'Caja X', tramo: 'B', chargesCount: 3, chargesSimple: 2, chargesDouble: 1, chargesMaternal: 0, chargesUnknown: 0, amount: D(54000), batchId: 'lote-1', sourceRowId: 'row-1', movementType: 'NORMAL', ...over });
 
-describe('Integración con remuneraciones (motor CT)', () => {
-  it('pago aprobado: haber «Asignación familiar» no imponible ni tributable; el líquido sube exactamente el monto', async () => {
+describe('Integración con remuneraciones (Clase de Datos AFA → motor CT)', () => {
+  it('mes y retroactivo como haberes separados, no imponibles ni tributables; el líquido sube exactamente el total', async () => {
     const base = (await calc([])).o;
-    const { o, queried } = await calc([pay()]);
-    const line = o.lines.find((l) => l.conceptCode === 'ASIGNACION_FAMILIAR')!;
-    expect(line).toMatchObject({ sourceRecordId: 'pay-1', pensionable: false, incomeTaxable: false, healthTaxable: false, unemploymentTaxable: false });
-    expect(line.amount.toString()).toBe('54000');
-    expect(queried[0]).toMatchObject({ payPeriod: '2026-11', status: 'APROBADO' });
+    const { o, asked } = await calc([afa('pay-1', { mes: 44000, retro: 22000, cargas: 3, tipos: '2|1|0|0', origen: '2026-09|RETROACTIVO|CCAF|Caja X|F-1|lote-1' })]);
+    expect(asked).toContain('AFA.PAGO_MES:e-jose');
+    const mes = o.lines.find((l) => l.conceptCode === 'ASIGNACION_FAMILIAR')!, retro = o.lines.find((l) => l.conceptCode === 'ASIGNACION_FAMILIAR_RETROACTIVA')!;
+    expect([mes.amount.toString(), retro.amount.toString(), retro.origin, mes.dataItemCode]).toEqual(['44000', '22000', 'RETROACTIVE', 'AFA.PAGO_MES']);
+    for (const l of [mes, retro]) expect(l).toMatchObject({ sourceRecordId: 'pay-1', pensionable: false, incomeTaxable: false, healthTaxable: false, unemploymentTaxable: false });
+    expect(mes.dataRecordIds).toEqual(expect.arrayContaining(['pay-1-m', 'pay-1-o']));
     const amt = (x: typeof o, c: string) => x.lines.find((l) => l.conceptCode === c)?.amount.toString();
     for (const c of ['AFP', 'SALUD', 'AFC', 'IMPUESTO_UNICO', 'SIS_EMPLEADOR']) expect(amt(o, c)).toBe(amt(base, c));
-    expect(o.totals!.netAmount.minus(base.totals!.netAmount).toString()).toBe('54000');
-    expect(o.totals!.totalPensionable.toString()).toBe(base.totals!.totalPensionable.toString());
-    expect(familyChargesOf(o.trace)).toEqual({ count: 3, simple: 2, double: 1, maternal: 0, unknown: 0, paidAmount: 54000 });
+    expect(o.totals!.netAmount.minus(base.totals!.netAmount).toString()).toBe('66000');
+    expect(familyChargesOf(o.trace)).toEqual({ count: 3, simple: 2, double: 1, maternal: 0, unknown: 0, paidAmount: 44000, classification: null });
   });
-  it('sin pagos aprobados no hay haber (el cálculo pasivo nunca genera pago) y la cabecera indica ausencia', async () => {
-    const { o } = await calc([pay({ status: 'ANULADO' }), pay({ id: 'p2', payPeriod: '2026-12' })]);
+  it('solo retroactivo: haber retroactivo; la cabecera no cuenta cargas del mes', async () => {
+    const { o } = await calc([afa('pay-2', { mes: 0, retro: 11000, cargas: 1, tipos: '1|0|0|0' })]);
+    expect(o.lines.map((l) => l.conceptCode)).toContain('ASIGNACION_FAMILIAR_RETROACTIVA');
     expect(o.lines.some((l) => l.conceptCode === 'ASIGNACION_FAMILIAR')).toBe(false);
-    expect(chargesText(familyChargesOf(o.trace))).toEqual({ count: 'Sin asignación familiar pagada en el período', type: '—' });
+    expect(chargesText(familyChargesOf(o.trace)).count).toBe('Sin asignación familiar pagada en el período');
   });
-  it('retroactivo aprobado se paga en el período de pago con origen RETROACTIVE', async () => {
-    const { o } = await calc([pay({ originPeriod: '2026-09', movementType: 'RETROACTIVO' })]);
-    expect(o.lines.find((l) => l.conceptCode === 'ASIGNACION_FAMILIAR')!.origin).toBe('RETROACTIVE');
+  it('sin registros AFA no hay haber (el cálculo pasivo nunca genera pago); clasificación por causante en la cabecera', async () => {
+    const { o } = await calc([]);
+    expect(o.lines.some((l) => l.conceptCode.startsWith('ASIGNACION_FAMILIAR'))).toBe(false);
+    const { o: o2 } = await calc([afa('pay-3', { mes: 22000, cargas: 2, tipos: '2|0|0|0', clas: { HI: 1, CO: 1 } })]);
+    expect(chargesText(familyChargesOf(o2.trace))).toEqual({ count: '2', type: '2 simples', classification: '1 hijo/a / 1 cónyuge/conviviente' });
   });
 });

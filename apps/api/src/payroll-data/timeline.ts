@@ -32,7 +32,8 @@ export type DataOrigin =
   | 'SUPPLEMENTAL'
   | 'BIENNIUM'
   | 'MEDICAL_LEAVE'
-  | 'UNION_AFFILIATION';
+  | 'UNION_AFFILIATION'
+  | 'FAMILY_ALLOWANCE';
 
 export interface Provenance {
   origin: DataOrigin;

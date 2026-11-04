@@ -49,8 +49,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   const rec = (v: Record<string, { recordId: string } | undefined>, ...codes: string[]) => codes.map((c) => v[c]?.recordId).filter((x): x is string => !!x);
 
   const antecedentes: PayrollAlgorithm = {
-    code: 'CORE-ANTECEDENTES', version: 3, regimes: CT, dependsOn: [],
-    description: 'Antecedentes desde Clases de Datos: contratos consolidados, imputaciones aprobadas, previsión y salud; asignación familiar oficial aprobada (ASF-01)',
+    code: 'CORE-ANTECEDENTES', version: 4, regimes: CT, dependsOn: [],
+    description: 'Antecedentes desde Clases de Datos: contratos consolidados, imputaciones aprobadas, previsión y salud; asignación familiar oficial aprobada desde la Clase AFA, mes y retroactivo por separado (ASF-02)',
     async run({ ctx, state }) {
       const earningCodes = new Set<string>(['SUELDO_BASE', 'GRATIFICACION']);
       const occurrences: Array<Record<string, string | null>> = [];
@@ -99,27 +99,52 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           }
         }
       }
-      // ASF-01: asignación familiar OFICIAL aprobada para el período de pago (valorización de la CCAF o
-      // determinación directa aprobada). El cálculo GPR pasivo nunca llega aquí: solo pagos aprobados.
-      const payPeriod = `${ctx.period.year}-${String(ctx.period.month).padStart(2, '0')}`;
-      const asf = (deps.prisma as { familyAllowancePayment?: PrismaService['familyAllowancePayment'] }).familyAllowancePayment;
-      const familyPayments = asf && !ctx.simulation ? await asf.findMany({ where: { employeeId: ctx.employeeId, payPeriod, status: 'APROBADO' }, orderBy: { approvedAt: 'asc' } }) : [];
-      for (const p of familyPayments) {
-        earningCodes.add('ASIGNACION_FAMILIAR');
-        state.lines.push({
-          conceptCode: 'ASIGNACION_FAMILIAR', amount: new Dec(p.amount.toString()), contractId: primary.contractId, origin: p.originPeriod < payPeriod ? 'RETROACTIVE' : 'VARIABLE_MOVEMENT', sourceRecordId: p.id,
-          taxable: false, pensionable: false, healthTaxable: false, unemploymentTaxable: false, incomeTaxable: false,
-          dataItemCode: 'ASF.PAGO_OFICIAL', dataRecordIds: [p.id], quantity: p.chargesCount === null ? null : new Dec(p.chargesCount),
-          formula: `Asignación familiar ${p.source === 'IPS_DIRECTO' ? 'determinada por el empleador' : 'informada por la entidad'}${p.entity ? ` (${p.entity})` : ''}: ${p.chargesCount ?? 's/i'} carga(s), período de origen ${p.originPeriod}${p.tramo ? `, tramo ${p.tramo}` : ''} — pago ${p.id}${p.batchId ? `, lote ${p.batchId}` : ''}`,
+      const payPeriodCode = `${ctx.period.year}-${String(ctx.period.month).padStart(2, "0")}`;
+      // ASF-02: asignación familiar OFICIAL aprobada desde la Clase de Datos AFA (integrada por outbox desde
+      // af_pago_autorizado; instancia = pago, vigencia = mes de pago). El cálculo GPR pasivo nunca llega aquí.
+      // El mes y el retroactivo son haberes separados (mismo tratamiento: no imponibles ni tributables).
+      const afRead = async (code: string) => { try { return await deps.reader.instances(code, { employeeId: ctx.employeeId }, ctx.period.start, ctx.period.end, ctx.asOf); } catch { return []; } };
+      const [afMes, afRetro, afCargas, afTipos, afClas, afOrigen] = ctx.simulation ? [[], [], [], [], [], []] : await Promise.all(['AFA.PAGO_MES', 'AFA.PAGO_RETRO', 'AFA.PAGO_CARGAS', 'AFA.PAGO_TIPOS', 'AFA.PAGO_CLASIFICACION', 'AFA.PAGO_ORIGEN'].map(afRead));
+      const byKey = <T extends { instanceKey: string | null }>(xs: T[]) => new Map(xs.map((x) => [x.instanceKey ?? '', x]));
+      const [mCargas, mTipos, mClas, mOrigen, mRetro] = [byKey(afCargas), byKey(afTipos), byKey(afClas), byKey(afOrigen), byKey(afRetro)];
+      const familyPayments: Array<{ id: string; month: number; retro: number; count: number | null; simple: number; double: number; maternal: number; unknown: number; classification: Record<string, number> | null; origin: string[]; records: string[] }> = [];
+      for (const r of afMes) {
+        const id = r.instanceKey ?? r.recordId;
+        const tipos = String(mTipos.get(id)?.value.value ?? '0|0|0|0').split('|').map(Number);
+        const cls = mClas.get(id)?.value.value;
+        familyPayments.push({
+          id, month: Number(r.value.value), retro: Number(mRetro.get(id)?.value.value ?? 0), count: mCargas.has(id) ? Number(mCargas.get(id)!.value.value) : null,
+          simple: tipos[0] ?? 0, double: tipos[1] ?? 0, maternal: tipos[2] ?? 0, unknown: tipos[3] ?? 0, classification: cls ? JSON.parse(String(cls)) as Record<string, number> : null,
+          origin: String(mOrigen.get(id)?.value.value ?? '').split('|'), records: [r, mRetro.get(id), mCargas.get(id), mTipos.get(id), mClas.get(id), mOrigen.get(id)].filter(Boolean).map((x) => x!.recordId),
         });
       }
+      for (const p of familyPayments) {
+        const [originPeriod, movement, source, entity, folio, batchId] = p.origin;
+        const flags = { taxable: false, pensionable: false, healthTaxable: false, unemploymentTaxable: false, incomeTaxable: false };
+        const desc = `${source === 'IPS_DIRECTO' ? 'determinada por el empleador' : 'informada por la entidad'}${entity && entity !== '-' ? ` (${entity})` : ''}${folio && folio !== '-' ? `, folio ${folio}` : ''} — pago ${p.id}${batchId && batchId !== '-' ? `, lote ${batchId}` : ''}`;
+        if (p.month > 0) {
+          earningCodes.add('ASIGNACION_FAMILIAR');
+          state.lines.push({ conceptCode: 'ASIGNACION_FAMILIAR', amount: new Dec(p.month), contractId: primary.contractId, origin: 'VARIABLE_MOVEMENT', sourceRecordId: p.id, ...flags,
+            dataItemCode: 'AFA.PAGO_MES', dataRecordIds: p.records, quantity: p.count === null ? null : new Dec(p.count),
+            formula: `Asignación familiar del mes ${desc}: ${p.count ?? 's/i'} carga(s) con pago` });
+        }
+        if (p.retro > 0) {
+          earningCodes.add('ASIGNACION_FAMILIAR_RETROACTIVA');
+          state.lines.push({ conceptCode: 'ASIGNACION_FAMILIAR_RETROACTIVA', amount: new Dec(p.retro), contractId: primary.contractId, origin: 'RETROACTIVE', sourceRecordId: p.id, ...flags,
+            dataItemCode: 'AFA.PAGO_RETRO', dataRecordIds: p.records,
+            formula: `Asignación familiar retroactiva ${desc}; período de origen ${originPeriod && originPeriod !== payPeriodCode ? originPeriod : 'sin desglose (monto oficial consolidado)'} — movimiento ${movement}` });
+        }
+      }
       if (familyPayments.length) {
+        // Cabecera: solo las cargas del MES generan "N.º de cargas" (los retroactivos no se cuentan dos veces).
+        const monthly = familyPayments.filter((p) => p.month > 0);
         state.rules?.set('CORE-ANTECEDENTES', [{ familyAllowance: {
-          payPeriod, paymentIds: familyPayments.map((p) => p.id), amount: familyPayments.reduce((s, p) => s + Number(p.amount), 0),
-          chargesCount: familyPayments.some((p) => p.chargesCount === null) ? null : familyPayments.reduce((s, p) => s + (p.chargesCount ?? 0), 0),
-          simple: familyPayments.reduce((s, p) => s + p.chargesSimple, 0), double: familyPayments.reduce((s, p) => s + p.chargesDouble, 0),
-          maternal: familyPayments.reduce((s, p) => s + p.chargesMaternal, 0), unknown: familyPayments.reduce((s, p) => s + p.chargesUnknown, 0),
-          payments: familyPayments.map((p) => ({ id: p.id, originPeriod: p.originPeriod, movementType: p.movementType, source: p.source, amount: Number(p.amount), chargesCount: p.chargesCount, batchId: p.batchId, sourceRowId: p.sourceRowId })),
+          payPeriod: payPeriodCode, paymentIds: familyPayments.map((p) => p.id),
+          amount: monthly.reduce((s, p) => s + p.month, 0), retroAmount: familyPayments.reduce((s, p) => s + p.retro, 0),
+          chargesCount: monthly.some((p) => p.count === null) ? null : monthly.reduce((s, p) => s + (p.count ?? 0), 0),
+          simple: monthly.reduce((s, p) => s + p.simple, 0), double: monthly.reduce((s, p) => s + p.double, 0), maternal: monthly.reduce((s, p) => s + p.maternal, 0), unknown: monthly.reduce((s, p) => s + p.unknown, 0),
+          classification: monthly.length && monthly.every((p) => p.classification) ? monthly.reduce<Record<string, number>>((a, p) => { for (const [k, v] of Object.entries(p.classification!)) a[k] = (a[k] ?? 0) + v; return a; }, {}) : null,
+          payments: familyPayments.map((p) => ({ id: p.id, month: p.month, retro: p.retro, chargesCount: p.count, origin: p.origin.join('|'), dataRecordIds: p.records })),
         } }]);
       }
       if (!ref(ctx.employee, 'PRE.AFP')) throw new CalculationDataError('AFP_MISSING', 'Sin afiliación AFP vigente en las Clases de Datos al cierre del período');
@@ -713,7 +738,7 @@ export const CT_CONCEPT_PRODUCER: Record<string, string> = {};
 
 /** Catálogo administrativo de la ruta CT: tipo, conceptos producidos y parámetros legales. */
 const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'parameterCodes' | 'applicability'>> = {
-  'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas', 'ASIGNACION_FAMILIAR'], parameterCodes: [] },
+  'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas', 'ASIGNACION_FAMILIAR', 'ASIGNACION_FAMILIAR_RETROACTIVA'], parameterCodes: [] },
   'CT-01': { kind: 'LEGAL', concepts: ['SUELDO_BASE'], parameterCodes: [] },
   'CT-01L': { kind: 'LEGAL', concepts: ['LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL', 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO'], parameterCodes: [] },
   'CT-02': { kind: 'LEGAL', concepts: ['GRATIFICACION'], parameterCodes: ['GRATIF_ART50_PCT', 'GRATIF_ART50_TOPE_IMM', 'IMM_GENERAL'] },

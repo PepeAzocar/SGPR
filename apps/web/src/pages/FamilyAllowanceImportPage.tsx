@@ -8,11 +8,12 @@ interface Batch { id: string; fileName: string; payPeriod: string; status: strin
 interface Issue { code: string; severity: string; message: string }
 interface Row {
   id: string; rowNumber: number; employeeRun: string | null; employeeName: string | null; employeeId: string | null; chargeRun: string | null; chargeName: string | null; chargeType: string | null; chargesCount: number | null;
-  tramo: string | null; unitAmount: string | null; totalAmount: string | null; originPeriod: string | null; payPeriod: string | null; movementType: string; classification: string; issues: Issue[];
+  tramo: string | null; unitAmount: string | null; totalAmount: string | null; monthAmount: string | null; retroAmount: string | null; folio: string | null; payer: string | null; causanteTypeCode: string | null; valuationType: string | null; originPeriod: string | null; payPeriod: string | null; movementType: string; classification: string; issues: Issue[];
   approvalStatus: string; approvedBy: string | null; approvalReason: string | null; raw: Record<string, unknown>; prepared: Record<string, unknown> | null;
 }
 interface Review { batch: Batch; summary: Record<string, number> & { issues: Record<string, number> }; total: number; page: number; pageSize: number; rows: Row[]; issueLabels: Record<string, string> }
 interface LegalEntity { id: string; name: string }
+interface Ccaf { id: string; legalName: string; tradeName: string | null }
 
 const SEV: Record<string, string> = { RECHAZO: 'error', OBSERVACION: 'hint', INFO: 'hint' };
 
@@ -25,8 +26,9 @@ export function FamilyAllowanceImportPage() {
   const isAdmin = user?.role === 'ADMIN';
   const [templates, setTemplates] = useState<Template[]>([]);
   const [entities, setEntities] = useState<LegalEntity[]>([]);
+  const [ccafs, setCcafs] = useState<Ccaf[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
-  const [up, setUp] = useState({ templateId: '', payPeriod: currentPeriod(), legalEntityId: '', file: null as File | null });
+  const [up, setUp] = useState({ templateId: '', payPeriod: currentPeriod(), legalEntityId: '', ccafId: '', employerRut: '', observations: '', file: null as File | null });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function FamilyAllowanceImportPage() {
     setTemplates(t); setBatches(b);
     setUp((u) => (u.templateId || !t.length ? u : { ...u, templateId: t[0].id }));
   };
-  useEffect(() => { loadBase().catch((e) => setMsg({ ok: false, text: errText(e, 'No se pudo cargar') })); api.get<LegalEntity[]>('/legal-entities').then(setEntities).catch(() => undefined); }, []);
+  useEffect(() => { loadBase().catch((e) => setMsg({ ok: false, text: errText(e, 'No se pudo cargar') })); api.get<LegalEntity[]>('/legal-entities').then(setEntities).catch(() => undefined); api.get<Ccaf[]>('/ccafs').then(setCcafs).catch(() => undefined); }, []);
   const loadReview = async (id = sel) => { if (id) setRev(await api.get<Review>(`/family-allowance/imports/${id}?${qs(f)}`)); };
   useEffect(() => { loadReview().catch((e) => setMsg({ ok: false, text: errText(e, 'No se pudo cargar el lote') })); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [sel, f]);
 
@@ -50,7 +52,7 @@ export function FamilyAllowanceImportPage() {
     if (!up.file) return setMsg({ ok: false, text: 'Seleccione el archivo Excel (.xlsx)' });
     setBusy(true);
     try {
-      const fd = new FormData(); fd.append('file', up.file); fd.append('templateId', up.templateId); fd.append('payPeriod', up.payPeriod); if (up.legalEntityId) fd.append('legalEntityId', up.legalEntityId);
+      const fd = new FormData(); fd.append('file', up.file); fd.append('templateId', up.templateId); fd.append('payPeriod', up.payPeriod); for (const k of ['legalEntityId', 'ccafId', 'employerRut', 'observations'] as const) if (up[k]) fd.append(k, up[k]);
       const r = await upload<{ batchId: string; received: number; VALIDO: number; OBSERVADO: number; RECHAZADO: number; repeatedFileOf: { batchId: string } | null }>('/family-allowance/imports', fd);
       setMsg({ ok: true, text: `Archivo validado: ${r.received} registros — ${r.VALIDO} válidos, ${r.OBSERVADO} observados, ${r.RECHAZADO} rechazados.${r.repeatedFileOf ? ' El mismo archivo ya se había importado: sus registros ya aprobados quedan rechazados por duplicidad.' : ''}` });
       await loadBase(); setSel(r.batchId);
@@ -58,9 +60,19 @@ export function FamilyAllowanceImportPage() {
   };
   const act = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ ok: true, text: ok }); await Promise.all([loadReview(), loadBase()]); } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo completar') }); } };
   const approveValid = () => { if (rev && window.confirm(`¿Aprobar para pago los ${rev.summary.VALIDO - (rev.rows.filter((r) => r.classification === 'VALIDO' && r.approvalStatus !== 'PENDIENTE').length)} registros válidos pendientes? Los observados y rechazados no se incorporan.`)) act(async () => { const r = await api.post<{ approved: number; amount: number; skippedDuplicates: number }>(`/family-allowance/imports/${sel}/approve-valid`); setMsg({ ok: true, text: `Aprobados ${r.approved} registros por ${clp(r.amount)}${r.skippedDuplicates ? `; ${r.skippedDuplicates} omitidos por duplicidad` : ''}` }); }, 'Aprobación registrada'); };
-  const exception = (r: Row) => { const reason = window.prompt(`Justificación para aprobar la excepción de la fila ${r.rowNumber} (${r.issues.filter((i) => i.severity !== 'INFO').map((i) => i.message).join('; ')}):`); if (reason?.trim()) act(() => api.post(`/family-allowance/rows/${r.id}/approve-exception`, { reason }), `Excepción de la fila ${r.rowNumber} aprobada`); };
+  const exception = (r: Row) => {
+    const reason = window.prompt(`Justificación para aprobar la excepción de la fila ${r.rowNumber} (${r.issues.filter((i) => i.severity !== 'INFO').map((i) => i.message).join('; ')}):`);
+    if (!reason?.trim()) return;
+    let payer: string | undefined;
+    if (r.issues.some((i) => i.code === 'DESVINCULADO_RETROACTIVO')) {
+      const p = window.prompt('Excolaborador: ¿quién debe pagar legalmente? Escriba EMPLEADOR (se imputa en su liquidación o finiquito) o ENTIDAD (lo paga la entidad; no se imputa):', '');
+      payer = p?.trim().toUpperCase();
+      if (payer !== 'EMPLEADOR' && payer !== 'ENTIDAD') { setMsg({ ok: false, text: 'Indique EMPLEADOR o ENTIDAD para aprobar el pago de un excolaborador' }); return; }
+    }
+    act(() => api.post(`/family-allowance/rows/${r.id}/approve-exception`, { reason, payer }), `Excepción de la fila ${r.rowNumber} aprobada`);
+  };
   const exclude = (r: Row) => { const reason = window.prompt(`Motivo para excluir la fila ${r.rowNumber}:`); if (reason?.trim()) act(() => api.post(`/family-allowance/rows/${r.id}/exclude`, { reason }), `Fila ${r.rowNumber} excluida`); };
-  const openPrep = (r: Row) => { setPrep(r); setPrepForm({ employeeRun: r.employeeRun ?? '', originPeriod: r.originPeriod ?? '', payPeriod: r.payPeriod ?? '', chargeType: r.chargeType ?? '', chargesCount: r.chargesCount === null ? '' : String(r.chargesCount), movementType: r.movementType, reason: '' }); };
+  const openPrep = (r: Row) => { setPrep(r); setPrepForm({ employeeRun: r.employeeRun ?? '', originPeriod: r.originPeriod ?? '', payPeriod: r.payPeriod ?? '', chargeType: r.valuationType ?? '', chargesCount: r.chargesCount === null ? '' : String(r.chargesCount), movementType: r.movementType, reason: '' }); };
   const savePrep = (e: FormEvent) => {
     e.preventDefault();
     if (!prep) return;
@@ -68,7 +80,7 @@ export function FamilyAllowanceImportPage() {
     if (prepForm.employeeRun !== (prep.employeeRun ?? '')) changed.employeeRun = prepForm.employeeRun;
     if (prepForm.originPeriod !== (prep.originPeriod ?? '')) changed.originPeriod = prepForm.originPeriod;
     if (prepForm.payPeriod !== (prep.payPeriod ?? '')) changed.payPeriod = prepForm.payPeriod;
-    if (prepForm.chargeType && prepForm.chargeType !== (prep.chargeType ?? '')) changed.chargeType = prepForm.chargeType;
+    if (prepForm.chargeType && prepForm.chargeType !== (prep.valuationType ?? '')) changed.valuationType = prepForm.chargeType;
     if (prepForm.chargesCount !== '' && Number(prepForm.chargesCount) !== prep.chargesCount) changed.chargesCount = Number(prepForm.chargesCount);
     if (prepForm.movementType !== prep.movementType) changed.movementType = prepForm.movementType;
     act(() => api.patch(`/family-allowance/rows/${prep.id}`, changed), `Fila ${prep.rowNumber} corregida y revalidada (el archivo original no cambia)`).then(() => setPrep(null));
@@ -85,6 +97,9 @@ export function FamilyAllowanceImportPage() {
         <label>Plantilla del archivo<select value={up.templateId} onChange={(e) => setUp({ ...up, templateId: e.target.value })} required>{templates.filter((t) => t.isActive).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.layout === 'DETALLE' ? 'detalle por carga' : 'consolidado por trabajador'})</option>)}</select></label>
         <label>Período de pago<input type="month" value={up.payPeriod} onChange={(e) => setUp({ ...up, payPeriod: e.target.value })} required /></label>
         <label>Empleador (opcional)<select value={up.legalEntityId} onChange={(e) => setUp({ ...up, legalEntityId: e.target.value })}><option value="">Según contrato del colaborador</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label>Entidad administradora<select value={up.ccafId} onChange={(e) => setUp({ ...up, ccafId: e.target.value })}><option value="">—</option>{ccafs.map((c) => <option key={c.id} value={c.id}>{c.tradeName ?? c.legalName}</option>)}</select></label>
+        <label>RUT del empleador (archivo)<input value={up.employerRut} onChange={(e) => setUp({ ...up, employerRut: e.target.value })} placeholder="opcional" /></label>
+        <label>Observaciones<input value={up.observations} onChange={(e) => setUp({ ...up, observations: e.target.value })} /></label>
         <label>Archivo Excel (.xlsx)<input type="file" accept=".xlsx" onChange={(e) => setUp({ ...up, file: e.target.files?.[0] ?? null })} required /></label>
         <div className="form-actions row-actions"><button type="submit" disabled={busy}>{busy ? 'Validando…' : 'Importar y validar'}</button>{isAdmin && <button type="button" onClick={() => setTpl(tpl ? null : templates[0]?.id ?? 'nuevo')}>Plantillas</button>}</div>
       </form>
@@ -142,7 +157,7 @@ export function FamilyAllowanceImportPage() {
               <label>Período de origen<input type="month" value={prepForm.originPeriod} onChange={(e) => setPrepForm({ ...prepForm, originPeriod: e.target.value })} /></label>
               <label>Período de pago<input type="month" value={prepForm.payPeriod} onChange={(e) => setPrepForm({ ...prepForm, payPeriod: e.target.value })} /></label>
               <label>Movimiento<select value={prepForm.movementType} onChange={(e) => setPrepForm({ ...prepForm, movementType: e.target.value })}><option value="NORMAL">Normal</option><option value="RETROACTIVO">Retroactivo</option><option value="REGULARIZACION">Regularización</option></select></label>
-              {rev.batch.layout === 'DETALLE' ? <label>Tipo de carga<select value={prepForm.chargeType} onChange={(e) => setPrepForm({ ...prepForm, chargeType: e.target.value })}><option value="">—</option><option value="SIMPLE">Simple</option><option value="DOBLE">Doble</option><option value="MATERNAL">Maternal</option></select></label>
+              {rev.batch.layout === 'DETALLE' ? <label>Tipo de carga<select value={prepForm.chargeType} onChange={(e) => setPrepForm({ ...prepForm, chargeType: e.target.value })}><option value="">—</option><option value="SIMPLE">Simple</option><option value="DUPLO">Duplo</option><option value="MATERNAL">Maternal</option></select></label>
                 : <label>N° de cargas<input type="number" min={0} value={prepForm.chargesCount} onChange={(e) => setPrepForm({ ...prepForm, chargesCount: e.target.value })} /></label>}
               <label style={{ gridColumn: '1 / -1' }}>Motivo<input value={prepForm.reason} onChange={(e) => setPrepForm({ ...prepForm, reason: e.target.value })} required /></label>
               <div className="form-actions row-actions"><button type="submit">Guardar y revalidar</button><button type="button" onClick={() => setPrep(null)}>Cancelar</button></div>
@@ -155,11 +170,11 @@ export function FamilyAllowanceImportPage() {
                 <tr key={r.id}>
                   <td>{r.rowNumber}</td>
                   <td>{r.employeeRun}<div className="hint">{r.employeeName}{!r.employeeId && r.employeeRun ? ' · no asociado' : ''}</div></td>
-                  {rev.batch.layout === 'DETALLE' && <td>{r.chargeRun}<div className="hint">{r.chargeName} · {r.chargeType ?? 's/t'}</div></td>}
+                  {rev.batch.layout === 'DETALLE' && <td>{r.chargeRun}<div className="hint">{r.chargeName} · {r.causanteTypeCode ?? 's/c'} · {r.valuationType ?? 's/v'}</div></td>}
                   <td>{r.chargesCount ?? '—'}{r.tramo && <div className="hint">tramo {r.tramo}</div>}</td>
-                  <td>{clp(r.totalAmount)}{r.unitAmount && <div className="hint">unit. {clp(r.unitAmount)}</div>}</td>
+                  <td>{clp(r.totalAmount)}<div className="hint">mes {clp(r.monthAmount)} · retro {clp(r.retroAmount)}{r.unitAmount ? ` · unit. ${clp(r.unitAmount)}` : ''}{r.folio ? ` · folio ${r.folio}` : ''}</div></td>
                   <td>{r.originPeriod ?? '—'} → {r.payPeriod ?? '—'}<div className="hint">{r.movementType.toLowerCase()}</div></td>
-                  <td><span className={`badge ${CLASS_BADGE[r.classification]}`}>{r.classification}</span><div className="hint">{r.approvalStatus}{r.approvalReason ? `: ${r.approvalReason}` : ''}</div></td>
+                  <td><span className={`badge ${CLASS_BADGE[r.classification]}`}>{r.classification}</span><div className="hint">{r.approvalStatus}{r.payer ? ` · pagador ${r.payer}` : ''}{r.approvalReason ? `: ${r.approvalReason}` : ''}</div></td>
                   <td>{r.issues.map((i, k) => <div key={k} className={SEV[i.severity]}>{i.severity === 'INFO' ? 'ⓘ ' : ''}{i.message}</div>)}</td>
                   <td className="row-actions">
                     {r.approvalStatus === 'PENDIENTE' && <button onClick={() => openPrep(r)}>Corregir</button>}
@@ -184,9 +199,11 @@ export function FamilyAllowanceImportPage() {
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  employeeRun: 'RUN del colaborador *', employeeName: 'Nombre del colaborador', chargeRun: 'RUN de la carga', chargeName: 'Nombre de la carga', relationship: 'Parentesco', chargeType: 'Tipo de carga',
-  chargesCount: 'N° de cargas', chargesSimple: 'Cargas simples', chargesDouble: 'Cargas dobles', chargesMaternal: 'Cargas maternales', tramo: 'Tramo', unitAmount: 'Valor unitario', totalAmount: 'Monto a pagar *',
+  employeeRun: 'RUN del colaborador *', employeeName: 'Nombre del colaborador', chargeRun: 'RUN del causante', chargeName: 'Nombre del causante', relationship: 'Parentesco', chargeType: 'Tipo de carga',
+  chargesCount: 'N° de cargas', chargesSimple: 'Cargas simples', chargesDouble: 'Cargas duplas (invalidez)', chargesMaternal: 'Cargas maternales', tramo: 'Tramo', unitAmount: 'Valor unitario', totalAmount: 'Monto total * (o mes/retroactivo)',
   originPeriod: 'Período de origen', payPeriod: 'Período de pago', movementType: 'Tipo de movimiento', entity: 'Entidad administradora',
+  employerRut: 'RUT del empleador', chargesWithoutPay: 'Cargas sin pago', monthAmount: 'Monto asignación del mes', retroAmount: 'Monto retroactivo', folio: 'Folio de la Caja',
+  causanteTypeCode: 'Código tipo de causante', chargeBirthDate: 'Fecha de nacimiento del causante', valuationType: 'Tipo de valorización', chargeValidFrom: 'Vigencia desde', chargeValidTo: 'Vigencia hasta',
 };
 
 /** Plantillas configurables: cada campo se asocia a uno o más nombres de columna del Excel (separados por «;»). */

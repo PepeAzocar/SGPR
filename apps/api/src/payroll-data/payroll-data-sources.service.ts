@@ -251,6 +251,22 @@ export class PayrollDataSourcesService {
         add('SIN.CUOTA_BASE', { kind: 'text', value: `${fee.percentageBase ?? '-'}|${fee.partialMonthRule}|${fee.ufValuationDate}` });
       }
     }
+    // ASF-02: asignación familiar OFICIAL aprobada que paga el empleador (af_pago_autorizado). Instancia = pago;
+    // vigencia = mes de pago. Los pagos que realiza directamente la entidad y los anulados no se integran.
+    const afPayments = await db.familyAllowancePayment.findMany({ where: { employeeId, status: 'APROBADO', payer: 'EMPLEADOR' } });
+    for (const p of afPayments) {
+      const [y, m] = p.payPeriod.split('-').map(Number);
+      const pFrom = `${p.payPeriod}-01`, pTo = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+      const subj: Subject = { ...subject, instanceKey: p.id };
+      const pv = prov('FAMILY_ALLOWANCE', 'af_pago_autorizado', p.id);
+      const add = (code: string, value: DataValue | null) => segs.push(...rowSegment(code, subj, pFrom, pTo, value, pv));
+      add('AFA.PAGO_MES', { kind: 'numeric', value: canonicalNumber(p.monthAmount.toString()) ?? '0' });
+      add('AFA.PAGO_RETRO', { kind: 'numeric', value: canonicalNumber(p.retroAmount.toString()) ?? '0' });
+      add('AFA.PAGO_CARGAS', p.chargesCount === null ? null : { kind: 'numeric', value: String(p.chargesCount) });
+      add('AFA.PAGO_TIPOS', { kind: 'text', value: [p.chargesSimple, p.chargesDouble, p.chargesMaternal, p.chargesUnknown].join('|') });
+      add('AFA.PAGO_CLASIFICACION', p.classification && Object.keys(p.classification as object).length ? { kind: 'text', value: JSON.stringify(p.classification) } : null);
+      add('AFA.PAGO_ORIGEN', { kind: 'text', value: [p.originPeriod, p.movementType, p.source, p.entity ?? '-', p.folio ?? '-', p.batchId ?? '-'].join('|').slice(0, 300) });
+    }
     // CD-001: antecedentes complementarios vigentes (no anulados) del colaborador y de sus contratos.
     const supplemental = await db.hrSupplementalRecord.findMany({ where: { employeeId, status: 'ACTIVE' }, include: { dataItem: true } });
     for (const r of supplemental) {

@@ -1,9 +1,10 @@
 /**
- * ASF-01 — Reglas puras de Asignación Familiar (sin base de datos).
+ * ASF — Reglas puras de Asignación Familiar (sin base de datos).
  *
  * Principios: el pago se basa en la valorización OFICIAL validada y aprobada (CCAF o entidad
  * competente). El cálculo GPR es pasivo (control y conciliación): nunca genera haberes en la
- * modalidad CCAF. No se inventa información familiar que no venga en el archivo.
+ * modalidad CCAF. No se inventa información que no venga en el archivo: ni causantes, ni tipos,
+ * ni distribuciones mensuales de retroactivos consolidados.
  */
 import { checkRut } from '../common/validators/rut.util.js';
 import { excelDate, type ReadCell } from '../common/utils/xlsx-reader.js';
@@ -13,23 +14,29 @@ export type Classification = 'VALIDO' | 'OBSERVADO' | 'RECHAZADO';
 export type Severity = 'RECHAZO' | 'OBSERVACION' | 'INFO';
 export interface Issue { code: string; severity: Severity; message: string }
 
+/** Modelo normalizado de importación (interno de GPR; cada Caja se adapta por plantilla). */
 export const FIELDS = [
-  'employeeRun', 'employeeName', 'chargeRun', 'chargeName', 'relationship', 'chargeType', 'chargesCount', 'chargesSimple', 'chargesDouble', 'chargesMaternal',
-  'tramo', 'unitAmount', 'totalAmount', 'originPeriod', 'payPeriod', 'movementType', 'entity',
+  'employeeRun', 'employeeName', 'employerRut', 'payPeriod', 'originPeriod', 'tramo',
+  'chargesCount', 'chargesSimple', 'chargesDouble', 'chargesMaternal', 'chargesWithoutPay',
+  'unitAmount', 'monthAmount', 'retroAmount', 'totalAmount', 'folio', 'movementType', 'entity',
+  'chargeRun', 'chargeName', 'causanteTypeCode', 'chargeBirthDate', 'relationship', 'chargeType', 'valuationType', 'chargeValidFrom', 'chargeValidTo',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 export type TemplateColumns = Partial<Record<Field, string | string[]>>;
 
 export const ISSUE_LABELS: Record<string, string> = {
   DATO_OBLIGATORIO: 'Dato obligatorio faltante', RUN_INVALIDO: 'RUN inválido (dígito verificador)', COLABORADOR_INEXISTENTE: 'Colaborador inexistente en GPR',
-  IDENTIDAD_NO_COINCIDE: 'Nombre no coincide con GPR', MONTO_INVALIDO: 'Monto inválido', MONTO_INCONSISTENTE: 'Monto inconsistente', CANTIDAD_INCONSISTENTE: 'Cantidad de cargas inconsistente',
-  CANTIDAD_NO_INFORMADA: 'Cantidad de cargas no informada', PERIODO_INVALIDO: 'Período inválido', PERIODO_FUTURO: 'Período de origen posterior al de pago',
-  PERIODO_PAGO_CERRADO: 'Período de pago cerrado', ORIGEN_NO_INFORMADO: 'Período de origen no informado', RETROACTIVO: 'Pago retroactivo',
-  DESVINCULADO_RETROACTIVO: 'Trabajador desvinculado (retroactivo)', SIN_RELACION_LABORAL: 'Sin relación laboral en el período', ORIGEN_FUERA_DE_CONTRATO: 'Período de origen fuera de contrato',
-  CARGA_NO_REGISTRADA: 'Carga no registrada en el grupo familiar', CARGA_SIN_RECONOCIMIENTO: 'Carga sin reconocimiento vigente', TIPO_CARGA_DIFIERE: 'Tipo de carga distinto al registrado',
+  IDENTIDAD_NO_COINCIDE: 'Nombre no coincide con GPR', EMPLEADOR_DISTINTO: 'RUT del empleador distinto al del lote', MONTO_INVALIDO: 'Monto inválido',
+  MONTO_INCONSISTENTE: 'Monto inconsistente', CANTIDAD_INCONSISTENTE: 'Cantidad de cargas inconsistente', CANTIDAD_NO_INFORMADA: 'Cantidad de cargas no informada',
+  PERIODO_INVALIDO: 'Período inválido', PERIODO_FUTURO: 'Período de origen posterior al de pago', PERIODO_PAGO_CERRADO: 'Período de pago cerrado',
+  ORIGEN_NO_INFORMADO: 'Período de origen no informado', RETROACTIVO: 'Pago retroactivo', RETRO_SIN_DESGLOSE: 'Retroactivo consolidado sin desglose por período',
+  RETRO_PERIODO_YA_PAGADO: 'Período de origen con asignación ya aprobada', DESVINCULADO_RETROACTIVO: 'Excolaborador: definir pagador',
+  SIN_RELACION_LABORAL: 'Sin relación laboral en el período', ORIGEN_FUERA_DE_CONTRATO: 'Período de origen fuera de contrato',
+  CARGA_NO_REGISTRADA: 'Causante no registrado en el grupo familiar', CARGA_SIN_RECONOCIMIENTO: 'Causante sin reconocimiento vigente',
+  CARGA_SIN_PAGO_AUTORIZADO: 'Causante sin pago autorizado en GPR', TIPO_CARGA_DIFIERE: 'Tipo de valorización distinto al reconocido',
   CANTIDAD_DIFIERE_GRUPO_FAMILIAR: 'Cantidad distinta a las cargas reconocidas en GPR', SIN_GRUPO_FAMILIAR: 'Sin grupo familiar registrado en GPR',
-  CARGA_DUPLICADA_OTRO_TRABAJADOR: 'Carga informada para más de un trabajador', DUPLICADO_ARCHIVO: 'Duplicado dentro del archivo',
-  DUPLICADO_PAGO_PREVIO: 'Ya pagado o aprobado en una importación anterior', DUPLICADO_IMPORTACION_PREVIA: 'Pendiente en otra importación',
+  CARGA_DUPLICADA_OTRO_TRABAJADOR: 'Causante informado para más de un trabajador', DUPLICADO_ARCHIVO: 'Duplicado dentro del archivo',
+  DUPLICADO_PAGO_PREVIO: 'Ya aprobado en una importación anterior', DUPLICADO_IMPORTACION_PREVIA: 'Pendiente en otra importación',
   LICENCIA_MEDICA_PERIODO: 'Licencia médica todo el período de origen', MONTO_NEGATIVO: 'Regularización negativa',
 };
 
@@ -39,21 +46,23 @@ const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperC
 export function resolveColumns(columns: TemplateColumns, headers: ReadCell[]): { index: Partial<Record<Field, number>>; missing: Field[] } {
   const norm = headers.map((h) => (h === null || h === undefined ? '' : strip(String(h))));
   const index: Partial<Record<Field, number>> = {};
+  const used = new Set<number>();
   for (const f of FIELDS) {
     const names = columns[f];
     if (!names) continue;
     const list = Array.isArray(names) ? names : [names];
-    const i = norm.findIndex((h) => h && list.some((n) => strip(n) === h));
-    if (i >= 0) index[f] = i;
+    const i = norm.findIndex((h, k) => h && !used.has(k) && list.some((n) => strip(n) === h));
+    if (i >= 0) { index[f] = i; used.add(i); }
   }
-  const missing = (['employeeRun', 'totalAmount'] as Field[]).filter((f) => index[f] === undefined);
+  const missing = (['employeeRun'] as Field[]).filter((f) => index[f] === undefined);
+  if (index.totalAmount === undefined && index.monthAmount === undefined && index.retroAmount === undefined) missing.push('totalAmount');
   return { index, missing };
 }
 
 export function parsePeriod(v: ReadCell | undefined): string | null | 'INVALID' {
   if (v === null || v === undefined || v === '') return null;
   if (typeof v === 'number') {
-    if (v > 190001 && v < 210012 && Number.isInteger(v)) { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4)}`; }
+    if (v > 190001 && v < 210012 && Number.isInteger(v)) { const s = String(v); return Number(s.slice(4)) >= 1 && Number(s.slice(4)) <= 12 ? `${s.slice(0, 4)}-${s.slice(4)}` : 'INVALID'; }
     if (v > 20000 && v < 80000) return excelDate(v).slice(0, 7);
     return 'INVALID';
   }
@@ -62,6 +71,17 @@ export function parsePeriod(v: ReadCell | undefined): string | null | 'INVALID' 
   if (m) return Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${m[1]}-${m[2].padStart(2, '0')}` : 'INVALID';
   m = /^(?:\d{1,2}[-/.])?(\d{1,2})[-/.](\d{4})$/.exec(s);
   if (m) return Number(m[1]) >= 1 && Number(m[1]) <= 12 ? `${m[2]}-${m[1].padStart(2, '0')}` : 'INVALID';
+  return 'INVALID';
+}
+
+export function parseDate(v: ReadCell | undefined): string | null | 'INVALID' {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return v > 1 && v < 80000 ? excelDate(v) : 'INVALID';
+  const s = String(v).trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
   return 'INVALID';
 }
 
@@ -75,11 +95,12 @@ export function parseAmount(v: ReadCell | undefined): number | null | 'INVALID' 
 }
 const parseInt0 = (v: ReadCell | undefined) => { const n = parseAmount(v); return n === 'INVALID' ? null : n; };
 
-export function normChargeType(v: ReadCell | undefined): string | null {
+/** Tipo de valorización: SIMPLE | DUPLO (invalidez) | MATERNAL. */
+export function normValuation(v: ReadCell | undefined): string | null {
   if (v === null || v === undefined) return null;
   const s = strip(String(v));
   if (['S', 'SIMPLE', 'NORMAL', 'COMUN'].includes(s)) return 'SIMPLE';
-  if (['D', 'DOBLE', 'INVALIDEZ', 'INVALIDA', 'INVALIDO'].includes(s)) return 'DOBLE';
+  if (['D', 'DUPLO', 'DUPLA', 'DOBLE', 'INVALIDEZ', 'INVALIDA', 'INVALIDO'].includes(s)) return 'DUPLO';
   if (['M', 'MATERNAL', 'MATERNA'].includes(s)) return 'MATERNAL';
   return s || null;
 }
@@ -92,9 +113,12 @@ export function normMovement(v: ReadCell | undefined): string {
 
 export interface ImportedRecord {
   rowNumber: number; raw: Record<string, ReadCell>;
-  employeeRun: string | null; employeeName: string | null; chargeRun: string | null; chargeName: string | null; relationship: string | null; chargeType: string | null;
-  chargesCount: number | null; chargesSimple: number | null; chargesDouble: number | null; chargesMaternal: number | null;
-  tramo: string | null; unitAmount: number | null; totalAmount: number | null; originPeriod: string | null; payPeriod: string | null; movementType: string; entity: string | null;
+  employeeRun: string | null; employeeName: string | null; employerRut: string | null;
+  chargeRun: string | null; chargeName: string | null; causanteTypeCode: string | null; chargeBirthDate: string | null; relationship: string | null;
+  valuationType: string | null; chargeValidFrom: string | null; chargeValidTo: string | null;
+  chargesCount: number | null; chargesSimple: number | null; chargesDouble: number | null; chargesMaternal: number | null; chargesWithoutPay: number | null;
+  tramo: string | null; unitAmount: number | null; monthAmount: number | null; retroAmount: number | null; totalAmount: number | null; folio: string | null;
+  originPeriod: string | null; payPeriod: string | null; movementType: string; entity: string | null;
   parseIssues: Issue[];
 }
 
@@ -112,13 +136,16 @@ export function mapRows(rows: ReadCell[][], headerRow: number, columns: Template
     const issues: Issue[] = [];
     const amount = (f: Field) => { const a = parseAmount(get(f)); if (a === 'INVALID') { issues.push({ code: 'MONTO_INVALIDO', severity: 'RECHAZO', message: `${f}: valor no numérico «${get(f)}»` }); return null; } return a; };
     const period = (f: Field) => { const p = parsePeriod(get(f)); if (p === 'INVALID') { issues.push({ code: 'PERIODO_INVALIDO', severity: 'RECHAZO', message: `${f === 'originPeriod' ? 'Período de origen' : 'Período de pago'} inválido «${get(f)}»` }); return null; } return p; };
+    const date = (f: Field) => { const d = parseDate(get(f)); if (d === 'INVALID') { issues.push({ code: 'DATO_OBLIGATORIO', severity: 'OBSERVACION', message: `${f}: fecha no reconocida «${get(f)}»` }); return null; } return d; };
     const txt = (f: Field) => { const v = get(f); return v === null || v === undefined ? null : String(v).trim() || null; };
     records.push({
       rowNumber: r + 1, raw,
-      employeeRun: txt('employeeRun'), employeeName: txt('employeeName'), chargeRun: txt('chargeRun'), chargeName: txt('chargeName'),
-      relationship: txt('relationship'), chargeType: normChargeType(get('chargeType')),
-      chargesCount: parseInt0(get('chargesCount')), chargesSimple: parseInt0(get('chargesSimple')), chargesDouble: parseInt0(get('chargesDouble')), chargesMaternal: parseInt0(get('chargesMaternal')),
-      tramo: txt('tramo')?.toUpperCase().replace(/^TRAMO\s*/, '') ?? null, unitAmount: amount('unitAmount'), totalAmount: amount('totalAmount'),
+      employeeRun: txt('employeeRun'), employeeName: txt('employeeName'), employerRut: txt('employerRut'),
+      chargeRun: txt('chargeRun'), chargeName: txt('chargeName'), causanteTypeCode: txt('causanteTypeCode')?.toUpperCase().slice(0, 2) ?? null, chargeBirthDate: date('chargeBirthDate'),
+      relationship: txt('relationship'), valuationType: normValuation(get('valuationType') ?? get('chargeType')), chargeValidFrom: date('chargeValidFrom'), chargeValidTo: date('chargeValidTo'),
+      chargesCount: parseInt0(get('chargesCount')), chargesSimple: parseInt0(get('chargesSimple')), chargesDouble: parseInt0(get('chargesDouble')), chargesMaternal: parseInt0(get('chargesMaternal')), chargesWithoutPay: parseInt0(get('chargesWithoutPay')),
+      tramo: txt('tramo')?.toUpperCase().replace(/^TRAMO\s*/, '').slice(0, 1) ?? null,
+      unitAmount: amount('unitAmount'), monthAmount: amount('monthAmount'), retroAmount: amount('retroAmount'), totalAmount: amount('totalAmount'), folio: txt('folio'),
       originPeriod: period('originPeriod'), payPeriod: period('payPeriod'), movementType: normMovement(get('movementType')), entity: txt('entity'),
       parseIssues: issues,
     });
@@ -126,17 +153,26 @@ export function mapRows(rows: ReadCell[][], headerRow: number, columns: Template
   return { records, missing, headers };
 }
 
+export interface RecognitionView { run: string | null; status: string; valuationType: string; rightFrom: string; rightTo: string | null; paymentAuthorized: boolean }
+
 export interface ValidationContext {
   layout: Layout;
   batchPayPeriod: string;
+  /** RUT del empleador del lote (normalizado), si se informó. */
+  employerRut: string | null;
   employeesByRun: Map<string, { id: string; name: string }>;
-  /** Contratos por colaborador: [desde, hasta|null] (AAAA-MM-DD) y estamento. */
+  /** Contratos por colaborador: [desde, hasta|null] (AAAA-MM-DD). */
   contracts: Map<string, Array<{ from: string; to: string | null; staffCategoryId?: string | null }>>;
-  members: Map<string, Array<{ run: string | null; status: string; chargeType: string | null; recognitionFrom: string | null; recognitionTo: string | null }>>;
+  /** Reconocimientos de causantes por colaborador. */
+  recognitions: Map<string, RecognitionView[]>;
+  /** Colaboradores con algún integrante registrado. */
+  withFamily: Set<string>;
   /** dedupKey ya aprobados como pago (no anulados). */
   paidKeys: Set<string>;
   /** dedupKey pendientes en otras importaciones. */
   pendingKeys: Set<string>;
+  /** `${employeeId}|${AAAA-MM}` con asignación ya aprobada para ese período de origen. */
+  paidOrigins: Set<string>;
   /** `${employeeId}|${AAAA-MM}` con licencia médica que cubre el mes completo. */
   fullMonthLeaves: Set<string>;
   /** Períodos de pago con nómina regular cerrada. */
@@ -145,6 +181,8 @@ export interface ValidationContext {
 
 export interface ValidatedRecord extends ImportedRecord {
   employeeId: string | null; runNormalized: string | null; chargeRunNormalized: string | null;
+  /** Desvinculado en el período de pago: el pagador debe definirse al aprobar. */
+  formerEmployee: boolean; retroHasBreakdown: boolean;
   classification: Classification; issues: Issue[]; dedupKey: string | null;
 }
 
@@ -152,20 +190,21 @@ const monthStart = (p: string) => `${p}-01`;
 const monthEnd = (p: string) => new Date(Date.UTC(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0)).toISOString().slice(0, 10);
 const overlaps = (from: string, to: string | null, p: string) => from <= monthEnd(p) && (!to || to >= monthStart(p));
 const nameTokens = (s: string) => new Set(strip(s).split(' ').filter((t) => t.length > 2));
+const normRut = (r: string | null) => { if (!r) return null; const c = checkRut(r); return c.valid ? c.normalized : null; };
 
 /** Valida y clasifica los registros (VÁLIDO / OBSERVADO / RECHAZADO) con sus inconsistencias. */
 export function validateRecords(records: ImportedRecord[], ctx: ValidationContext): ValidatedRecord[] {
   const seen = new Set<string>();
   const chargeOwners = new Map<string, Set<string>>();
   for (const r of records) if (r.chargeRun && r.employeeRun) {
-    const k = `${checkRut(r.chargeRun).valid ? (checkRut(r.chargeRun) as { normalized: string }).normalized : r.chargeRun}|${r.originPeriod ?? r.payPeriod ?? ctx.batchPayPeriod}`;
+    const k = `${normRut(r.chargeRun) ?? r.chargeRun}|${r.originPeriod ?? r.payPeriod ?? ctx.batchPayPeriod}`;
     chargeOwners.set(k, new Set([...(chargeOwners.get(k) ?? []), r.employeeRun]));
   }
   return records.map((r) => {
     const issues: Issue[] = [...r.parseIssues];
     const add = (code: string, severity: Severity, message?: string) => issues.push({ code, severity, message: message ?? ISSUE_LABELS[code] ?? code });
-    let employeeId: string | null = null, runNormalized: string | null = null, chargeRunNormalized: string | null = null;
-    // Identificación del colaborador.
+    let employeeId: string | null = null, runNormalized: string | null = null, chargeRunNormalized: string | null = null, formerEmployee = false;
+    // Identificación del colaborador y del empleador.
     if (!r.employeeRun) add('DATO_OBLIGATORIO', 'RECHAZO', 'RUN del colaborador no informado');
     else {
       const c = checkRut(r.employeeRun);
@@ -183,6 +222,10 @@ export function validateRecords(records: ImportedRecord[], ctx: ValidationContex
         }
       }
     }
+    if (r.employerRut && ctx.employerRut) {
+      const er = normRut(r.employerRut);
+      if (er !== ctx.employerRut) add('EMPLEADOR_DISTINTO', 'RECHAZO', `RUT del empleador ${r.employerRut} distinto al del lote ${ctx.employerRut}`);
+    }
     // Períodos.
     const payPeriod = r.payPeriod ?? ctx.batchPayPeriod;
     let originPeriod = r.originPeriod;
@@ -191,65 +234,84 @@ export function validateRecords(records: ImportedRecord[], ctx: ValidationContex
     if (originPeriod && originPeriod > payPeriod) add('PERIODO_FUTURO', 'RECHAZO', `Período de origen ${originPeriod} posterior al de pago ${payPeriod}`);
     if (originPeriod && originPeriod < payPeriod && movement === 'NORMAL') { movement = 'RETROACTIVO'; add('RETROACTIVO', 'INFO', `Pago retroactivo del período ${originPeriod}`); }
     if (ctx.closedPayPeriods.has(payPeriod)) add('PERIODO_PAGO_CERRADO', 'OBSERVACION', `La nómina regular de ${payPeriod} está cerrada: se incorpora solo mediante corrección o reasignando el período de pago`);
-    // Montos y cantidades.
-    const total = r.totalAmount;
+    // Montos: mes + retroactivo = total (sin inventar distribuciones).
+    let total = r.totalAmount, month = r.monthAmount, retro = r.retroAmount;
+    if (total === null && (month !== null || retro !== null)) total = (month ?? 0) + (retro ?? 0);
     if (total === null && !issues.some((i) => i.code === 'MONTO_INVALIDO')) add('DATO_OBLIGATORIO', 'RECHAZO', 'Monto a pagar no informado');
     else if (total !== null && total < 0) add('MONTO_NEGATIVO', 'RECHAZO', `Monto negativo (${total}): una regularización a descontar se registra como descuento o reintegro, no como haber`);
     else if (total === 0) add('MONTO_INVALIDO', 'RECHAZO', 'Monto a pagar igual a cero');
+    if (total !== null && total > 0) {
+      if (month !== null && retro !== null && month + retro !== total) add('MONTO_INCONSISTENTE', 'RECHAZO', `Monto del mes ${month} + retroactivo ${retro} distinto del total ${total}`);
+      if (month === null && retro === null) { if (movement === 'RETROACTIVO' && originPeriod && originPeriod < payPeriod) { retro = total; month = 0; } else { month = total; retro = 0; } }
+      else { month = month ?? total - (retro ?? 0); retro = retro ?? total - month; }
+      if (month < 0 || retro < 0) add('MONTO_INCONSISTENTE', 'RECHAZO', `Montos del mes (${month}) y retroactivo (${retro}) no cuadran con el total ${total}`);
+    }
+    // Retroactivo: con período de origen anterior = desglosado; dentro del mes de pago = consolidado sin desglose.
+    const retroHasBreakdown = !!originPeriod && originPeriod < payPeriod;
+    if ((retro ?? 0) > 0 && !retroHasBreakdown) add('RETRO_SIN_DESGLOSE', 'OBSERVACION', `Retroactivo de ${retro} sin desglose por período de origen: se conserva el monto oficial y se solicitan antecedentes a la entidad (no se distribuye por meses)`);
+    if ((retro ?? 0) > 0 && retroHasBreakdown && employeeId && ctx.paidOrigins.has(`${employeeId}|${originPeriod}`)) add('RETRO_PERIODO_YA_PAGADO', 'OBSERVACION', `El período de origen ${originPeriod} ya tiene asignación familiar aprobada: verifique que el retroactivo no la duplique`);
+    // Cantidades.
     let count = r.chargesCount;
     const parts = [r.chargesSimple, r.chargesDouble, r.chargesMaternal];
     const hasParts = parts.some((x) => x !== null);
     const partSum = parts.reduce<number>((s, x) => s + (x ?? 0), 0);
     if (ctx.layout === 'CONSOLIDADO') {
-      if (hasParts && count !== null && partSum !== count) add('CANTIDAD_INCONSISTENTE', 'RECHAZO', `Cargas por tipo (${partSum}) no suman el total informado (${count})`);
+      if (hasParts && count !== null && partSum !== count) add('CANTIDAD_INCONSISTENTE', 'RECHAZO', `Cargas por tipo (${partSum}) no suman las cargas con pago informadas (${count})`);
       if (count === null && hasParts) count = partSum;
       if (count === null) add('CANTIDAD_NO_INFORMADA', 'OBSERVACION', 'El archivo no informa la cantidad de cargas: el monto se paga como total y la cabecera no mostrará cantidad');
-      if (r.unitAmount !== null && total !== null && total > 0) {
+      if (r.unitAmount !== null && month !== null && month > 0 && !(retro && retro > 0 && !retroHasBreakdown)) {
         const units = hasParts ? (r.chargesSimple ?? 0) + (r.chargesMaternal ?? 0) + 2 * (r.chargesDouble ?? 0) : count;
-        if (units !== null && Math.abs(r.unitAmount * units - total) > 1) add('MONTO_INCONSISTENTE', 'RECHAZO', `Valor unitario ${r.unitAmount} × ${units} = ${r.unitAmount * units} distinto del total ${total}`);
+        const base = retroHasBreakdown ? (retro ?? 0) : month;
+        if (units !== null && base > 0 && Math.abs(r.unitAmount * units - base) > 1) add('MONTO_INCONSISTENTE', 'RECHAZO', `Valor unitario ${r.unitAmount} × ${units} = ${r.unitAmount * units} distinto del monto ${base}`);
       }
     } else {
       count = 1;
-      if (!r.chargeRun) add('DATO_OBLIGATORIO', 'OBSERVACION', 'RUN de la carga no informado');
+      if (!r.chargeRun) add('DATO_OBLIGATORIO', 'OBSERVACION', 'RUN del causante no informado');
       else {
         const c = checkRut(r.chargeRun);
-        if (!c.valid) add('RUN_INVALIDO', 'RECHAZO', `RUN de la carga ${r.chargeRun}: ${c.reason === 'DV' ? 'dígito verificador inválido' : 'formato inválido'}`);
+        if (!c.valid) add('RUN_INVALIDO', 'RECHAZO', `RUN del causante ${r.chargeRun}: ${c.reason === 'DV' ? 'dígito verificador inválido' : 'formato inválido'}`);
         else chargeRunNormalized = c.normalized;
       }
       if (r.unitAmount !== null && total !== null && total > 0) {
-        const factor = r.chargeType === 'DOBLE' ? 2 : 1;
-        if (Math.abs(r.unitAmount * factor - total) > 1) add('MONTO_INCONSISTENTE', 'RECHAZO', `Valor unitario ${r.unitAmount}${factor === 2 ? ' × 2 (doble)' : ''} distinto del monto ${total}`);
+        const factor = r.valuationType === 'DUPLO' ? 2 : 1;
+        if (Math.abs(r.unitAmount * factor - total) > 1) add('MONTO_INCONSISTENTE', 'RECHAZO', `Valor unitario ${r.unitAmount}${factor === 2 ? ' × 2 (duplo)' : ''} distinto del monto ${total}`);
       }
       const owners = chargeOwners.get(`${chargeRunNormalized ?? r.chargeRun}|${originPeriod}`);
-      if (owners && owners.size > 1) add('CARGA_DUPLICADA_OTRO_TRABAJADOR', 'OBSERVACION', `La carga ${chargeRunNormalized ?? r.chargeRun} se informa para ${owners.size} trabajadores en ${originPeriod}`);
+      if (owners && owners.size > 1) add('CARGA_DUPLICADA_OTRO_TRABAJADOR', 'OBSERVACION', `El causante ${chargeRunNormalized ?? r.chargeRun} se informa para ${owners.size} trabajadores en ${originPeriod}`);
     }
-    // Relación laboral (un desvinculado con origen dentro de su relación NO se rechaza).
+    // Relación laboral. Un excolaborador con origen dentro de su relación NO se rechaza: se observa y se exige pagador.
     if (employeeId && originPeriod) {
       const cs = ctx.contracts.get(employeeId) ?? [];
       const inPay = cs.some((c) => overlaps(c.from, c.to, payPeriod));
       const inOrigin = cs.some((c) => overlaps(c.from, c.to, originPeriod!));
-      if (!inPay && inOrigin) add('DESVINCULADO_RETROACTIVO', 'OBSERVACION', `Sin contrato vigente en ${payPeriod}, pero sí en el período de origen ${originPeriod}: pago retroactivo probablemente legítimo; no se liquida en nómina sin decisión (finiquito o pago fuera de nómina)`);
+      if (!inPay && inOrigin) { formerEmployee = true; add('DESVINCULADO_RETROACTIVO', 'OBSERVACION', `Excolaborador: sin contrato en ${payPeriod}, con relación laboral en ${originPeriod}. Pago probablemente legítimo; antes de imputarlo defina quién debe pagarlo (empleador en liquidación/finiquito o la entidad directamente)`); }
       else if (!inPay && !inOrigin) add('SIN_RELACION_LABORAL', 'RECHAZO', `Sin contrato en el período de origen ${originPeriod} ni en el de pago ${payPeriod}`);
       else if (inPay && !inOrigin) add('ORIGEN_FUERA_DE_CONTRATO', 'OBSERVACION', `El período de origen ${originPeriod} no está cubierto por un contrato del colaborador`);
       if (ctx.fullMonthLeaves.has(`${employeeId}|${originPeriod}`)) add('LICENCIA_MEDICA_PERIODO', 'OBSERVACION', `Licencia médica durante todo ${originPeriod}: verifique que la asignación no se pague también por la entidad pagadora del subsidio`);
     }
-    // Grupo familiar en GPR (contraste; el oficial manda para el pago).
+    // Contraste con los reconocimientos de GPR (el oficial manda para el pago).
     if (employeeId && originPeriod) {
-      const ms = ctx.members.get(employeeId) ?? [];
-      const recognized = ms.filter((m) => (m.status === 'RECONOCIDA' || m.status === 'PAGO_AUTORIZADO') && m.recognitionFrom && overlaps(m.recognitionFrom, m.recognitionTo, originPeriod!));
+      const recs = ctx.recognitions.get(employeeId) ?? [];
+      const vigentes = recs.filter((x) => x.status === 'VIGENTE' && overlaps(x.rightFrom, x.rightTo, originPeriod!));
       if (ctx.layout === 'DETALLE' && chargeRunNormalized) {
-        const m = ms.find((x) => x.run === chargeRunNormalized);
-        if (!m) add('CARGA_NO_REGISTRADA', 'OBSERVACION', `La carga ${chargeRunNormalized} no está registrada en el grupo familiar del colaborador`);
-        else if (!recognized.includes(m)) add('CARGA_SIN_RECONOCIMIENTO', 'OBSERVACION', `La carga ${chargeRunNormalized} no tiene reconocimiento vigente en ${originPeriod} (estado ${m.status})`);
-        else if (r.chargeType && m.chargeType && r.chargeType !== m.chargeType) add('TIPO_CARGA_DIFIERE', 'OBSERVACION', `Tipo informado ${r.chargeType} distinto del registrado ${m.chargeType}`);
+        const mine = recs.filter((x) => x.run === chargeRunNormalized);
+        const v = vigentes.find((x) => x.run === chargeRunNormalized);
+        if (!mine.length && !ctx.withFamily.has(employeeId)) add('CARGA_NO_REGISTRADA', 'OBSERVACION', `El causante ${chargeRunNormalized} no está registrado en el grupo familiar del colaborador`);
+        else if (!mine.length) add('CARGA_NO_REGISTRADA', 'OBSERVACION', `El causante ${chargeRunNormalized} no tiene reconocimiento registrado en GPR`);
+        else if (!v) add('CARGA_SIN_RECONOCIMIENTO', 'OBSERVACION', `El causante ${chargeRunNormalized} no tiene reconocimiento vigente en ${originPeriod}`);
+        else {
+          if (!v.paymentAuthorized) add('CARGA_SIN_PAGO_AUTORIZADO', 'OBSERVACION', `El causante ${chargeRunNormalized} está reconocido sin pago autorizado en GPR`);
+          if (r.valuationType && r.valuationType !== v.valuationType) add('TIPO_CARGA_DIFIERE', 'OBSERVACION', `Valorización informada ${r.valuationType} distinta de la reconocida ${v.valuationType}`);
+        }
       } else if (ctx.layout === 'CONSOLIDADO') {
-        if (!ms.length) add('SIN_GRUPO_FAMILIAR', 'INFO', 'Sin grupo familiar registrado en GPR (se paga según la valorización oficial)');
-        else if (count !== null && recognized.length !== count) add('CANTIDAD_DIFIERE_GRUPO_FAMILIAR', 'OBSERVACION', `El archivo informa ${count} carga(s) y GPR tiene ${recognized.length} reconocida(s) en ${originPeriod}`);
+        const payable = vigentes.filter((x) => x.paymentAuthorized).length;
+        if (!ctx.withFamily.has(employeeId)) add('SIN_GRUPO_FAMILIAR', 'INFO', 'Sin grupo familiar registrado en GPR (se paga según la valorización oficial)');
+        else if (count !== null && payable !== count) add('CANTIDAD_DIFIERE_GRUPO_FAMILIAR', 'OBSERVACION', `El archivo informa ${count} carga(s) con pago y GPR tiene ${payable} reconocida(s) con pago autorizado en ${originPeriod}`);
       }
     }
-    // Duplicidades (dentro del archivo y con importaciones anteriores).
+    // Duplicidades (dentro del archivo y con importaciones anteriores): idempotencia.
     const dedupKey = runNormalized && originPeriod && total !== null
-      ? [runNormalized, ctx.layout === 'DETALLE' ? chargeRunNormalized ?? r.chargeRun ?? '-' : `n${count ?? '-'}`, originPeriod, movement, total].join('|')
+      ? [runNormalized, ctx.layout === 'DETALLE' ? chargeRunNormalized ?? r.chargeRun ?? '-' : `n${count ?? '-'}`, originPeriod, payPeriod, movement, total, r.folio ?? '-'].join('|')
       : null;
     if (dedupKey) {
       if (seen.has(dedupKey)) add('DUPLICADO_ARCHIVO', 'RECHAZO', 'Registro repetido dentro del mismo archivo');
@@ -258,7 +320,7 @@ export function validateRecords(records: ImportedRecord[], ctx: ValidationContex
       seen.add(dedupKey);
     }
     const classification: Classification = issues.some((i) => i.severity === 'RECHAZO') ? 'RECHAZADO' : issues.some((i) => i.severity === 'OBSERVACION') ? 'OBSERVADO' : 'VALIDO';
-    return { ...r, payPeriod, originPeriod, movementType: movement, chargesCount: count, employeeId, runNormalized, chargeRunNormalized, classification, issues, dedupKey };
+    return { ...r, payPeriod, originPeriod, movementType: movement, chargesCount: count, totalAmount: total, monthAmount: month, retroAmount: retro, employeeId, runNormalized, chargeRunNormalized, formerEmployee, retroHasBreakdown, classification, issues, dedupKey };
   });
 }
 
@@ -268,33 +330,43 @@ export function validateRecords(records: ImportedRecord[], ctx: ValidationContex
 export interface Tramos { A: { limit: number; amount: number }; B: { limit: number; amount: number }; C: { limit: number; amount: number } }
 export interface PassiveResult {
   status: 'DETERMINADO' | 'ESTIMADO' | 'NO_DETERMINABLE' | 'SIN_CARGAS_RECONOCIDAS';
-  tramo: 'A' | 'B' | 'C' | 'D' | null; income: number | null; charges: { simple: number; double: number; maternal: number }; amount: number | null; reasons: string[];
+  tramo: 'A' | 'B' | 'C' | 'D' | null; tramoSource: 'ACREDITADO' | 'CALCULADO' | null; income: number | null;
+  charges: { simple: number; double: number; maternal: number }; amount: number | null; reasons: string[];
 }
 
 export function passiveCalculation(input: {
   period: string;
-  members: Array<{ status: string; chargeType: string | null; recognitionFrom: string | null; recognitionTo: string | null }>;
+  /** Reconocimientos del colaborador (solo VIGENTE con pago autorizado generan derecho). */
+  recognitions: Array<{ status: string; valuationType: string; rightFrom: string; rightTo: string | null; paymentAuthorized: boolean }>;
+  /** Tramo acreditado (condición TRAMO vigente en el período), si existe. */
+  tramoCondition?: { tramo: string; averageIncome: number | null } | null;
   /** Promedio de remuneraciones imponibles del semestre de referencia y meses con antecedente. */
   income: { average: number; months: number } | null;
   tramos: Tramos | null;
 }): PassiveResult {
   const reasons: string[] = [];
   const start = monthStart(input.period), end = monthEnd(input.period);
-  const valid = input.members.filter((m) => (m.status === 'RECONOCIDA' || m.status === 'PAGO_AUTORIZADO') && m.recognitionFrom && overlaps(m.recognitionFrom, m.recognitionTo, input.period));
-  const charges = { simple: valid.filter((m) => !m.chargeType || m.chargeType === 'SIMPLE').length, double: valid.filter((m) => m.chargeType === 'DOBLE').length, maternal: valid.filter((m) => m.chargeType === 'MATERNAL').length };
-  if (!valid.length) return { status: 'SIN_CARGAS_RECONOCIDAS', tramo: null, income: input.income?.average ?? null, charges, amount: 0, reasons: ['Sin cargas legalmente reconocidas y vigentes en el período: no se asume derecho'] };
-  if (!input.tramos) return { status: 'NO_DETERMINABLE', tramo: null, income: input.income?.average ?? null, charges, amount: null, reasons: ['Faltan los valores legales vigentes de los tramos de asignación familiar (parámetros ASIG_FAM_TRAMO_*)'] };
-  if (!input.income) return { status: 'NO_DETERMINABLE', tramo: null, income: null, charges, amount: null, reasons: ['Sin remuneraciones del semestre de referencia en GPR para determinar el tramo'] };
-  const t = input.tramos, inc = input.income.average;
-  const tramo = inc <= t.A.limit ? 'A' : inc <= t.B.limit ? 'B' : inc <= t.C.limit ? 'C' : 'D';
+  const valid = input.recognitions.filter((m) => m.status === 'VIGENTE' && m.paymentAuthorized && overlaps(m.rightFrom, m.rightTo, input.period));
+  const charges = { simple: valid.filter((m) => m.valuationType === 'SIMPLE').length, double: valid.filter((m) => m.valuationType === 'DUPLO').length, maternal: valid.filter((m) => m.valuationType === 'MATERNAL').length };
+  const empty = { tramo: null, tramoSource: null, income: input.tramoCondition?.averageIncome ?? input.income?.average ?? null, charges };
+  if (!valid.length) return { status: 'SIN_CARGAS_RECONOCIDAS', ...empty, amount: 0, reasons: ['Sin cargas reconocidas con pago autorizado vigentes en el período: no se asume derecho'] };
+  if (!input.tramos) return { status: 'NO_DETERMINABLE', ...empty, amount: null, reasons: ['Faltan los valores legales vigentes de los tramos de asignación familiar (parámetros ASIG_FAM_TRAMO_*)'] };
+  const t = input.tramos;
+  let tramo: 'A' | 'B' | 'C' | 'D', tramoSource: 'ACREDITADO' | 'CALCULADO', inc: number | null;
+  let status: PassiveResult['status'] = 'DETERMINADO';
+  if (input.tramoCondition && ['A', 'B', 'C', 'D'].includes(input.tramoCondition.tramo)) {
+    tramo = input.tramoCondition.tramo as 'A' | 'B' | 'C' | 'D'; tramoSource = 'ACREDITADO'; inc = input.tramoCondition.averageIncome;
+  } else {
+    if (!input.income) return { status: 'NO_DETERMINABLE', ...empty, amount: null, reasons: ['Sin tramo acreditado ni remuneraciones del semestre de referencia en GPR'] };
+    inc = input.income.average; tramoSource = 'CALCULADO';
+    tramo = inc <= t.A.limit ? 'A' : inc <= t.B.limit ? 'B' : inc <= t.C.limit ? 'C' : 'D';
+    if (input.income.months < 6) { status = 'ESTIMADO'; reasons.push(`Tramo calculado con ${input.income.months} de 6 meses del semestre de referencia (sin tramo acreditado)`); }
+  }
   const unit = tramo === 'D' ? 0 : t[tramo].amount;
   const amount = unit * (charges.simple + charges.maternal + 2 * charges.double);
-  let status: PassiveResult['status'] = 'DETERMINADO';
-  if (input.income.months < 6) { status = 'ESTIMADO'; reasons.push(`Ingreso promedio con ${input.income.months} de 6 meses del semestre de referencia`); }
-  if (valid.some((m) => m.chargeType === null)) { status = 'ESTIMADO'; reasons.push('Cargas sin tipo registrado: se consideran simples'); }
-  if (valid.some((m) => (m.recognitionFrom! > start) || (m.recognitionTo && m.recognitionTo < end))) { status = 'ESTIMADO'; reasons.push('Reconocimiento que comienza o termina dentro del mes'); }
-  if (tramo === 'D') reasons.push('Tramo D: ingreso sobre el límite del tramo C (sin derecho a monto)');
-  return { status, tramo, income: inc, charges, amount, reasons };
+  if (valid.some((m) => m.rightFrom > start || (m.rightTo && m.rightTo < end))) { status = 'ESTIMADO'; reasons.push('Derecho que comienza o termina dentro del mes'); }
+  if (tramo === 'D') reasons.push('Tramo D: sin derecho a monto');
+  return { status, tramo, tramoSource, income: inc, charges, amount, reasons };
 }
 
 /** Semestre de referencia del tramo: enero–junio del año, que rige de julio a junio siguiente. */
@@ -305,29 +377,42 @@ export function referenceSemester(period: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// Cabecera de la liquidación: cargas por las que efectivamente se paga.
+// Cabecera de la liquidación: cargas que generan pago, tipo y clasificación.
 // ---------------------------------------------------------------------------
-export interface HeaderCharges { count: number | null; simple: number; double: number; maternal: number; unknown: number; paidAmount: number }
+export interface HeaderCharges { count: number | null; simple: number; double: number; maternal: number; unknown: number; paidAmount: number; classification?: Record<string, number> | null }
 
-export function chargesSummary(payments: Array<{ chargesCount: number | null; chargesSimple: number; chargesDouble: number; chargesMaternal: number; chargesUnknown: number; amount: number }>): HeaderCharges {
+export const CAUSANTE_LABELS: Record<string, [string, string]> = {
+  CO: ['cónyuge/conviviente', 'cónyuges/convivientes'], HI: ['hijo/a', 'hijos/as'], NI: ['nieto/a', 'nietos/as'], MV: ['madre viuda', 'madres viudas'],
+  AS: ['ascendiente', 'ascendientes'], MC: ['menor a cargo', 'menores a cargo'], ME: ['maternal', 'maternales'],
+};
+
+export function chargesSummary(payments: Array<{ chargesCount: number | null; chargesSimple: number; chargesDouble: number; chargesMaternal: number; chargesUnknown: number; amount: number; classification?: Record<string, number> | null }>): HeaderCharges {
   const s = payments.reduce((a, p) => ({ simple: a.simple + p.chargesSimple, double: a.double + p.chargesDouble, maternal: a.maternal + p.chargesMaternal, unknown: a.unknown + p.chargesUnknown, amount: a.amount + p.amount }), { simple: 0, double: 0, maternal: 0, unknown: 0, amount: 0 });
   const unknownCount = payments.some((p) => p.chargesCount === null);
-  return { count: unknownCount ? null : s.simple + s.double + s.maternal + s.unknown, simple: s.simple, double: s.double, maternal: s.maternal, unknown: s.unknown, paidAmount: s.amount };
+  const cls: Record<string, number> = {};
+  const allClassified = payments.length > 0 && payments.every((p) => p.classification && Object.keys(p.classification).length);
+  if (allClassified) for (const p of payments) for (const [k, v] of Object.entries(p.classification!)) cls[k] = (cls[k] ?? 0) + v;
+  return { count: unknownCount ? null : s.simple + s.double + s.maternal + s.unknown, simple: s.simple, double: s.double, maternal: s.maternal, unknown: s.unknown, paidAmount: s.amount, classification: allClassified ? cls : null };
 }
 
-export function chargesText(h: HeaderCharges | null): { count: string; type: string } {
-  if (!h || h.paidAmount <= 0) return { count: 'Sin asignación familiar pagada en el período', type: '—' };
+export function chargesText(h: HeaderCharges | null): { count: string; type: string; classification: string } {
+  if (!h || h.paidAmount <= 0) return { count: 'Sin asignación familiar pagada en el período', type: '—', classification: '—' };
   const parts = [h.simple && `${h.simple} ${h.simple === 1 ? 'simple' : 'simples'}`, h.double && `${h.double} ${h.double === 1 ? 'doble' : 'dobles'}`, h.maternal && `${h.maternal} ${h.maternal === 1 ? 'maternal' : 'maternales'}`, h.unknown && `${h.unknown} sin tipo informado`].filter(Boolean);
-  return { count: h.count === null ? 'No informado por la entidad' : String(h.count), type: parts.length ? parts.join(' / ') : 'No informado por la entidad' };
+  const cls = h.classification ? Object.entries(h.classification).map(([k, v]) => `${v} ${CAUSANTE_LABELS[k]?.[v === 1 ? 0 : 1] ?? k}`).join(' / ') : null;
+  return { count: h.count === null ? 'No informado por la entidad' : String(h.count), type: parts.length ? parts.join(' / ') : 'No informado por la entidad', classification: cls ?? 'No informada por la entidad' };
 }
 
 /** Desglose por tipo de un registro aprobado (solo lo que informa el archivo). */
-export function paymentBreakdown(r: { layout: Layout; chargeType: string | null; chargesCount: number | null; chargesSimple: number | null; chargesDouble: number | null; chargesMaternal: number | null }) {
+export function paymentBreakdown(r: { layout: Layout; valuationType: string | null; causanteTypeCode?: string | null; chargesCount: number | null; chargesSimple: number | null; chargesDouble: number | null; chargesMaternal: number | null; chargesWithoutPay?: number | null }) {
   if (r.layout === 'DETALLE') {
-    const t = r.chargeType;
-    return { chargesCount: 1, chargesSimple: t === 'SIMPLE' ? 1 : 0, chargesDouble: t === 'DOBLE' ? 1 : 0, chargesMaternal: t === 'MATERNAL' ? 1 : 0, chargesUnknown: t && ['SIMPLE', 'DOBLE', 'MATERNAL'].includes(t) ? 0 : 1 };
+    const t = r.valuationType;
+    return {
+      chargesCount: 1, chargesSimple: t === 'SIMPLE' ? 1 : 0, chargesDouble: t === 'DUPLO' ? 1 : 0, chargesMaternal: t === 'MATERNAL' ? 1 : 0,
+      chargesUnknown: t && ['SIMPLE', 'DUPLO', 'MATERNAL'].includes(t) ? 0 : 1, chargesWithoutPay: 0,
+      classification: r.causanteTypeCode ? { [r.causanteTypeCode]: 1 } : null,
+    };
   }
   const s = r.chargesSimple ?? 0, d = r.chargesDouble ?? 0, m = r.chargesMaternal ?? 0;
   const count = r.chargesCount;
-  return { chargesCount: count, chargesSimple: s, chargesDouble: d, chargesMaternal: m, chargesUnknown: count === null ? 0 : Math.max(0, count - s - d - m) };
+  return { chargesCount: count, chargesSimple: s, chargesDouble: d, chargesMaternal: m, chargesUnknown: count === null ? 0 : Math.max(0, count - s - d - m), chargesWithoutPay: r.chargesWithoutPay ?? 0, classification: null };
 }

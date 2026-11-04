@@ -966,6 +966,8 @@ model Ccaf {
   createdAt            DateTime                       @default(now())
   updatedAt            DateTime                       @updatedAt
   employerAffiliations LegalEntitySocialAffiliation[]
+  familyRecognitions     FamilyChargeRecognition[]
+  familyImportBatches    FamilyAllowanceImportBatch[]
 }
 
 model EmployeeAfp {
@@ -3423,6 +3425,7 @@ enum PayrollDataOrigin {
   BIENNIUM
   MEDICAL_LEAVE
   UNION_AFFILIATION
+  FAMILY_ALLOWANCE
 }
 
 enum PayrollProcessType {
@@ -4809,65 +4812,169 @@ model PayrollSequenceEvent {
 }
 
 // ---------------------------------------------------------------------------
-// ASF — Grupo familiar y Asignación Familiar (Ley 18.020 / DFL 150 de 1981).
+// ASF — Grupo familiar y Asignación Familiar (DFL 150 de 1981; SUSESO Circular 3844 de 2024).
+// Modelo normalizado (ASF-02): gp_* (Gestión de Personas) y af_* (Asignación Familiar).
 // ---------------------------------------------------------------------------
 
-/// Integrante del grupo familiar del colaborador, tenga o no derecho a beneficio. Histórico e
-/// independiente del contrato. Estado: REGISTRADO (solo registrado), RECONOCIDA (carga legalmente
-/// reconocida), PAGO_AUTORIZADO (con pago autorizado por la entidad), EXTINGUIDA.
+/// gp_grupo_familiar — integrante del grupo familiar; independiente del derecho a pago e histórico.
 model FamilyMember {
-  id                  String               @id @default(cuid())
-  employeeId          String
-  run                 String?              @db.VarChar(12)
-  firstNames          String               @db.VarChar(120)
-  lastNames           String               @db.VarChar(120)
-  birthDate           DateTime?            @db.Date
-  sex                 String?              @db.VarChar(1)
-  /// CONYUGE | CONVIVIENTE_CIVIL | HIJO | HIJASTRO | NIETO | BISNIETO | MADRE_VIUDA | ASCENDIENTE | MENOR_A_CARGO | OTRO
-  relationship        String               @db.VarChar(30)
-  /// SIMPLE | DOBLE (invalidez) | MATERNAL
-  chargeType          String?              @db.VarChar(12)
-  status              String               @default("REGISTRADO") @db.VarChar(20)
-  validFrom           DateTime             @db.Date
-  validTo             DateTime?            @db.Date
-  recognitionFrom     DateTime?            @db.Date
-  recognitionTo       DateTime?            @db.Date
-  administeringEntity String?              @db.VarChar(120)
-  recognitionDocument String?              @db.VarChar(200)
-  authorizedAt        DateTime?            @db.Date
-  extinctionReason    String?              @db.VarChar(300)
-  notes               String?              @db.VarChar(500)
-  createdBy           String?              @db.VarChar(150)
-  updatedBy           String?              @db.VarChar(150)
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  changes             FamilyMemberChange[]
+  id               String                    @id(map: "FamilyMember_pkey") @default(cuid())
+  employeeId       String
+  run              String?                   @db.VarChar(12)
+  firstNames       String                    @db.VarChar(100)
+  paternalLastName String                    @db.VarChar(60)
+  maternalLastName String?                   @db.VarChar(60)
+  birthDate        DateTime?                 @db.Date
+  sex              String?                   @db.VarChar(20)
+  /// Código del catálogo PARENTESCO (af_catalogo).
+  relationshipCode String                    @db.VarChar(10)
+  bondFrom         DateTime                  @db.Date
+  bondTo           DateTime?                 @db.Date
+  /// VIGENTE | EXTINGUIDO
+  registryStatus   String                    @default("VIGENTE") @db.VarChar(20)
+  extinctionReason String?                   @db.VarChar(300)
+  observations     String?
+  createdBy        String?                   @db.VarChar(150)
+  updatedBy        String?                   @db.VarChar(150)
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+  changes          FamilyMemberChange[]
+  recognitions     FamilyChargeRecognition[]
+  conditions       FamilyChargeCondition[]
+  documents        FamilyDocument[]
 
-  @@index([employeeId])
-  @@index([run])
+  @@index([employeeId], map: "FamilyMember_employeeId_idx")
+  @@index([run], map: "FamilyMember_run_idx")
+  @@map("gp_grupo_familiar")
 }
 
-/// Historial append-only de altas, modificaciones, extinciones y documentos de un integrante.
+/// gp_grupo_familiar_historial — historial append-only (integrante, reconocimiento, condición, documento, consultas sensibles).
 model FamilyMemberChange {
-  id             String       @id @default(cuid())
+  id             String       @id(map: "FamilyMemberChange_pkey") @default(cuid())
   familyMemberId String
+  /// INTEGRANTE | RECONOCIMIENTO | CONDICION | DOCUMENTO
+  entity         String       @default("INTEGRANTE") @db.VarChar(20)
+  entityId       String?
   action         String       @db.VarChar(20)
   before         Json?
   after          Json?
   reason         String?      @db.VarChar(500)
   changedBy      String?      @db.VarChar(150)
   changedAt      DateTime     @default(now())
-  member         FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Restrict)
+  member         FamilyMember @relation(fields: [familyMemberId], references: [id], onDelete: Restrict, map: "FamilyMemberChange_familyMemberId_fkey")
 
-  @@index([familyMemberId, changedAt])
+  @@index([familyMemberId, changedAt], map: "FamilyMemberChange_familyMemberId_changedAt_idx")
+  @@map("gp_grupo_familiar_historial")
 }
 
-/// Plantilla de importación: correspondencia campo → encabezado de columna del Excel de la entidad.
+/// af_catalogo — catálogos versionados (parentesco, tipo de causante, beneficio, valorización, estado).
+model FamilyAllowanceCatalog {
+  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  catalogType String    @db.VarChar(30)
+  code        String    @db.VarChar(20)
+  name        String    @db.VarChar(200)
+  /// Código SIAGF de SUSESO (null = por verificar).
+  siagfCode   String?   @db.VarChar(10)
+  version     Int       @default(1)
+  validFrom   DateTime  @db.Date
+  validTo     DateTime? @db.Date
+  validated   Boolean   @default(false)
+  legalBasis  String?   @db.VarChar(300)
+  createdBy   String?   @db.VarChar(150)
+  createdAt   DateTime  @default(now())
+
+  @@unique([catalogType, code, version], map: "af_catalogo_type_code_version_key")
+  @@map("af_catalogo")
+}
+
+/// gp_carga_documento — documentos de respaldo (almacenamiento privado).
+model FamilyDocument {
+  id             String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  employeeId     String
+  familyMemberId String?
+  documentType   String                    @db.VarChar(30)
+  originalName   String                    @db.VarChar(255)
+  mimeType       String                    @db.VarChar(60)
+  sizeBytes      Int
+  sha256         String                    @db.Char(64)
+  storageKey     String                    @unique(map: "gp_carga_documento_storageKey_key") @db.VarChar(300)
+  sensitive      Boolean                   @default(false)
+  uploadedBy     String?                   @db.VarChar(150)
+  uploadedAt     DateTime                  @default(now())
+  member         FamilyMember?             @relation(fields: [familyMemberId], references: [id], onDelete: Restrict, map: "gp_carga_documento_member_fkey")
+  recognitions   FamilyChargeRecognition[]
+  conditions     FamilyChargeCondition[]
+
+  @@index([familyMemberId], map: "gp_carga_documento_member_idx")
+  @@map("gp_carga_documento")
+}
+
+/// gp_carga_reconocimiento — reconocimiento legal de la carga y autorización de pago.
+model FamilyChargeRecognition {
+  id                      String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  familyMemberId          String
+  /// CCAF | IPS | OTRA
+  administeringEntityType String          @db.VarChar(10)
+  ccafId                  String?
+  administeringEntityName String?         @db.VarChar(150)
+  causanteTypeCode        String          @db.VarChar(2)
+  benefitType             String          @default("ASIGNACION_FAMILIAR") @db.VarChar(20)
+  /// SIMPLE | DUPLO | MATERNAL
+  valuationType           String          @default("SIMPLE") @db.VarChar(15)
+  resolutionFolio         String?         @db.VarChar(60)
+  resolutionDate          DateTime?       @db.Date
+  rightFrom               DateTime        @db.Date
+  rightTo                 DateTime?       @db.Date
+  /// EN_TRAMITE | VIGENTE | SUSPENDIDA | EXTINGUIDA | RECHAZADA
+  status                  String          @default("EN_TRAMITE") @db.VarChar(20)
+  paymentAuthorized       Boolean         @default(false)
+  paymentFrom             DateTime?       @db.Date
+  documentId              String?
+  notes                   String?
+  createdBy               String?         @db.VarChar(150)
+  updatedBy               String?         @db.VarChar(150)
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  member                  FamilyMember    @relation(fields: [familyMemberId], references: [id], onDelete: Restrict, map: "gp_carga_reconocimiento_member_fkey")
+  ccaf                    Ccaf?           @relation(fields: [ccafId], references: [id], onDelete: Restrict, map: "gp_carga_reconocimiento_ccaf_fkey")
+  document                FamilyDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict, map: "gp_carga_reconocimiento_doc_fkey")
+
+  @@index([familyMemberId], map: "gp_carga_reconocimiento_member_idx")
+  @@map("gp_carga_reconocimiento")
+}
+
+/// gp_carga_condicion — acreditaciones (estudiante, invalidez, vivir a expensas) y tramo del colaborador.
+model FamilyChargeCondition {
+  id             String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  employeeId     String
+  familyMemberId String?
+  /// ESTUDIANTE | INVALIDEZ | VIVIR_A_EXPENSAS | TRAMO
+  kind           String          @db.VarChar(20)
+  validFrom      DateTime        @db.Date
+  validTo        DateTime?       @db.Date
+  tramo          String?         @db.VarChar(1)
+  averageIncome  Decimal?        @db.Decimal(15, 0)
+  source         String?         @db.VarChar(200)
+  documentId     String?
+  sensitive      Boolean         @default(false)
+  /// VIGENTE | ANULADA
+  status         String          @default("VIGENTE") @db.VarChar(12)
+  notes          String?
+  createdBy      String?         @db.VarChar(150)
+  createdAt      DateTime        @default(now())
+  member         FamilyMember?   @relation(fields: [familyMemberId], references: [id], onDelete: Restrict, map: "gp_carga_condicion_member_fkey")
+  document       FamilyDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict, map: "gp_carga_condicion_doc_fkey")
+
+  @@index([employeeId, kind], map: "gp_carga_condicion_employee_idx")
+  @@map("gp_carga_condicion")
+}
+
+/// af_plantilla_importacion — correspondencia campo normalizado → encabezado de columna del Excel.
 model FamilyAllowanceTemplate {
-  id        String                       @id @default(cuid())
-  code      String                       @unique @db.VarChar(40)
+  id        String                       @id(map: "FamilyAllowanceTemplate_pkey") @default(cuid())
+  code      String                       @unique(map: "FamilyAllowanceTemplate_code_key") @db.VarChar(40)
   name      String                       @db.VarChar(150)
-  /// CONSOLIDADO (una fila por trabajador) | DETALLE (una fila por carga)
+  /// CONSOLIDADO (una fila por trabajador) | DETALLE (una fila por causante)
   layout    String                       @db.VarChar(12)
   sheet     Int                          @default(1)
   headerRow Int                          @default(1)
@@ -4877,13 +4984,18 @@ model FamilyAllowanceTemplate {
   createdAt DateTime                     @default(now())
   updatedAt DateTime                     @updatedAt
   batches   FamilyAllowanceImportBatch[]
+
+  @@map("af_plantilla_importacion")
 }
 
-/// Lote de importación: conserva el archivo original (almacenamiento privado + huella SHA-256).
+/// af_importacion_lote — lote: archivo original, hash, entidad, RUT del empleador, usuario, aprobaciones.
 model FamilyAllowanceImportBatch {
-  id            String                     @id @default(cuid())
+  id            String                     @id(map: "FamilyAllowanceImportBatch_pkey") @default(cuid())
   templateId    String
   legalEntityId String?
+  ccafId        String?
+  entityName    String?                    @db.VarChar(150)
+  employerRut   String?                    @db.VarChar(12)
   payPeriod     String                     @db.VarChar(7)
   fileName      String                     @db.VarChar(255)
   fileSha256    String                     @db.VarChar(64)
@@ -4892,106 +5004,179 @@ model FamilyAllowanceImportBatch {
   layout        String                     @db.VarChar(12)
   status        String                     @default("VALIDADO") @db.VarChar(20)
   summary       Json?
+  observations  String?
   createdBy     String?                    @db.VarChar(150)
   createdAt     DateTime                   @default(now())
   approvedBy    String?                    @db.VarChar(150)
   approvedAt    DateTime?
-  template      FamilyAllowanceTemplate    @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  template      FamilyAllowanceTemplate    @relation(fields: [templateId], references: [id], onDelete: Restrict, map: "FamilyAllowanceImportBatch_templateId_fkey")
+  ccaf          Ccaf?                      @relation(fields: [ccafId], references: [id], onDelete: Restrict, map: "af_importacion_lote_ccaf_fkey")
   rows          FamilyAllowanceImportRow[]
+  retros        FamilyAllowanceRetro[]
 
-  @@index([fileSha256])
-  @@index([payPeriod])
+  @@index([fileSha256], map: "FamilyAllowanceImportBatch_fileSha256_idx")
+  @@index([payPeriod], map: "FamilyAllowanceImportBatch_payPeriod_idx")
+  @@map("af_importacion_lote")
 }
 
-/// Registro de la instancia temporal de validación (nunca va directo a remuneraciones).
+/// af_importacion_detalle — instancia temporal de validación (nunca va directo a remuneraciones).
 model FamilyAllowanceImportRow {
-  id             String                     @id @default(cuid())
-  batchId        String
-  rowNumber      Int
+  id                String                     @id(map: "FamilyAllowanceImportRow_pkey") @default(cuid())
+  batchId           String
+  rowNumber         Int
   /// Fila original del Excel (encabezado → valor), inmutable.
-  raw            Json
+  raw               Json
   /// Correcciones de preparación (no alteran el original).
-  prepared       Json?
-  employeeRun    String?                    @db.VarChar(12)
-  employeeName   String?                    @db.VarChar(200)
-  employeeId     String?
-  chargeRun      String?                    @db.VarChar(12)
-  chargeName     String?                    @db.VarChar(200)
-  relationship   String?                    @db.VarChar(30)
-  chargeType     String?                    @db.VarChar(12)
-  chargesCount   Int?
-  chargesSimple  Int?
-  chargesDouble  Int?
-  chargesMaternal Int?
-  tramo          String?                    @db.VarChar(5)
-  unitAmount     Decimal?                   @db.Decimal(14, 0)
-  totalAmount    Decimal?                   @db.Decimal(14, 0)
-  originPeriod   String?                    @db.VarChar(7)
-  payPeriod      String?                    @db.VarChar(7)
+  prepared          Json?
+  employeeRun       String?                    @db.VarChar(12)
+  employeeName      String?                    @db.VarChar(200)
+  employeeId        String?
+  employerRut       String?                    @db.VarChar(12)
+  chargeRun         String?                    @db.VarChar(12)
+  chargeName        String?                    @db.VarChar(200)
+  chargeBirthDate   DateTime?                  @db.Date
+  causanteTypeCode  String?                    @db.VarChar(2)
+  relationship      String?                    @db.VarChar(30)
+  chargeType        String?                    @db.VarChar(12)
+  valuationType     String?                    @db.VarChar(15)
+  chargeValidFrom   DateTime?                  @db.Date
+  chargeValidTo     DateTime?                  @db.Date
+  chargesCount      Int?
+  chargesSimple     Int?
+  chargesDouble     Int?
+  chargesMaternal   Int?
+  chargesWithoutPay Int?
+  tramo             String?                    @db.VarChar(5)
+  unitAmount        Decimal?                   @db.Decimal(15, 0)
+  monthAmount       Decimal?                   @db.Decimal(15, 0)
+  retroAmount       Decimal?                   @db.Decimal(15, 0)
+  totalAmount       Decimal?                   @db.Decimal(15, 0)
+  folio             String?                    @db.VarChar(60)
+  originPeriod      String?                    @db.VarChar(7)
+  payPeriod         String?                    @db.VarChar(7)
   /// NORMAL | RETROACTIVO | REGULARIZACION
-  movementType   String                     @default("NORMAL") @db.VarChar(15)
-  entity         String?                    @db.VarChar(120)
-  /// VALIDO | OBSERVADO | RECHAZADO
-  classification String                     @db.VarChar(10)
-  issues         Json
-  dedupKey       String?                    @db.VarChar(200)
+  movementType      String                     @default("NORMAL") @db.VarChar(15)
+  entity            String?                    @db.VarChar(120)
+  /// VALIDO | OBSERVADO | RECHAZADO (estado_validacion)
+  classification    String                     @db.VarChar(10)
+  issues            Json
+  dedupKey          String?                    @db.VarChar(200)
+  /// EMPLEADOR | ENTIDAD (pagador definido al aprobar, obligatorio para excolaboradores)
+  payer             String?                    @db.VarChar(10)
   /// PENDIENTE | APROBADO | EXCLUIDO
-  approvalStatus String                     @default("PENDIENTE") @db.VarChar(10)
-  approvedBy     String?                    @db.VarChar(150)
-  approvedAt     DateTime?
-  approvalReason String?                    @db.VarChar(500)
-  paymentId      String?                    @unique
-  updatedBy      String?                    @db.VarChar(150)
-  updatedAt      DateTime                   @updatedAt
-  batch          FamilyAllowanceImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  approvalStatus    String                     @default("PENDIENTE") @db.VarChar(10)
+  approvedBy        String?                    @db.VarChar(150)
+  approvedAt        DateTime?
+  approvalReason    String?                    @db.VarChar(500)
+  paymentId         String?                    @unique(map: "FamilyAllowanceImportRow_paymentId_key")
+  updatedBy         String?                    @db.VarChar(150)
+  updatedAt         DateTime                   @updatedAt
+  batch             FamilyAllowanceImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict, map: "FamilyAllowanceImportRow_batchId_fkey")
 
-  @@index([batchId, classification])
-  @@index([dedupKey])
-  @@index([employeeId])
+  @@index([batchId, classification], map: "FamilyAllowanceImportRow_batchId_classification_idx")
+  @@index([dedupKey], map: "FamilyAllowanceImportRow_dedupKey_idx")
+  @@index([employeeId], map: "FamilyAllowanceImportRow_employeeId_idx")
+  @@map("af_importacion_detalle")
 }
 
-/// Asignación familiar oficial aprobada para pago (fuente única de lo que paga el motor).
+/// af_pago_autorizado — asignación oficial aprobada (fuente única de lo que paga el motor, vía Clase AFA).
 model FamilyAllowancePayment {
-  id              String    @id @default(cuid())
-  employeeId      String
-  legalEntityId   String?
-  payPeriod       String    @db.VarChar(7)
-  originPeriod    String    @db.VarChar(7)
-  movementType    String    @db.VarChar(15)
+  id                String                 @id(map: "FamilyAllowancePayment_pkey") @default(cuid())
+  employeeId        String
+  legalEntityId     String?
+  payPeriod         String                 @db.VarChar(7)
+  originPeriod      String                 @db.VarChar(7)
+  movementType      String                 @db.VarChar(15)
   /// CCAF | IPS_DIRECTO | REGULARIZACION
-  source          String    @db.VarChar(15)
-  entity          String?   @db.VarChar(120)
-  tramo           String?   @db.VarChar(5)
+  source            String                 @db.VarChar(15)
+  /// EMPLEADOR (se liquida en remuneraciones) | ENTIDAD (lo paga directamente la entidad; nunca se imputa)
+  payer             String                 @default("EMPLEADOR") @db.VarChar(10)
+  entity            String?                @db.VarChar(120)
+  folio             String?                @db.VarChar(60)
+  tramo             String?                @db.VarChar(5)
   /// null: la entidad no informó la cantidad (no se inventa).
-  chargesCount    Int?
-  chargesSimple   Int       @default(0)
-  chargesDouble   Int       @default(0)
-  chargesMaternal Int       @default(0)
-  chargesUnknown  Int       @default(0)
-  amount          Decimal   @db.Decimal(14, 0)
-  members         Json?
-  sourceRowId     String?   @unique
-  batchId         String?
-  dedupKey        String    @unique @db.VarChar(200)
+  chargesCount      Int?
+  chargesSimple     Int                    @default(0)
+  chargesDouble     Int                    @default(0)
+  chargesMaternal   Int                    @default(0)
+  chargesUnknown    Int                    @default(0)
+  chargesWithoutPay Int                    @default(0)
+  /// Tipo de causante → cantidad (solo si la entidad lo informa).
+  classification    Json?
+  monthAmount       Decimal                @default(0) @db.Decimal(15, 0)
+  retroAmount       Decimal                @default(0) @db.Decimal(15, 0)
+  amount            Decimal                @db.Decimal(15, 0)
+  members           Json?
+  sourceRowId       String?                @unique(map: "FamilyAllowancePayment_sourceRowId_key")
+  batchId           String?
+  dedupKey          String                 @unique(map: "FamilyAllowancePayment_dedupKey_key") @db.VarChar(200)
   /// APROBADO | ANULADO
-  status          String    @default("APROBADO") @db.VarChar(10)
-  approvedBy      String    @db.VarChar(150)
-  approvedAt      DateTime  @default(now())
-  approvalReason  String?   @db.VarChar(500)
-  annulledBy      String?   @db.VarChar(150)
-  annulledAt      DateTime?
-  annulReason     String?   @db.VarChar(500)
+  status            String                 @default("APROBADO") @db.VarChar(10)
+  approvedBy        String                 @db.VarChar(150)
+  approvedAt        DateTime               @default(now())
+  approvalReason    String?                @db.VarChar(500)
+  annulledBy        String?                @db.VarChar(150)
+  annulledAt        DateTime?
+  annulReason       String?                @db.VarChar(500)
+  retros            FamilyAllowanceRetro[]
 
-  @@index([employeeId, payPeriod])
-  @@index([payPeriod, status])
+  @@index([employeeId, payPeriod], map: "FamilyAllowancePayment_employeeId_payPeriod_idx")
+  @@index([payPeriod, status], map: "FamilyAllowancePayment_payPeriod_status_idx")
+  @@map("af_pago_autorizado")
 }
 
-/// Caso de revisión de conciliación (oficial / GPR / aprobado / pagado).
+/// af_pago_retroactivo_detalle — retroactivo con su período de origen; sin desglose = monto oficial conservado.
+model FamilyAllowanceRetro {
+  id                 String                      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  employeeId         String
+  familyMemberId     String?
+  originPeriod       String?                     @db.VarChar(7)
+  payPeriod          String                      @db.VarChar(7)
+  authorizedAmount   Decimal                     @db.Decimal(15, 0)
+  authorizationFolio String?                     @db.VarChar(60)
+  hasBreakdown       Boolean                     @default(true)
+  /// PENDIENTE | PAGO_ENTIDAD | ANULADO (pagado/en liquidación se deriva de la nómina)
+  paymentStatus      String                      @default("PENDIENTE") @db.VarChar(20)
+  payer              String                      @default("EMPLEADOR") @db.VarChar(10)
+  batchId            String?
+  paymentId          String
+  notes              String?
+  createdAt          DateTime                    @default(now())
+  batch              FamilyAllowanceImportBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict, map: "af_retro_batch_fkey")
+  payment            FamilyAllowancePayment      @relation(fields: [paymentId], references: [id], onDelete: Restrict, map: "af_retro_payment_fkey")
+
+  @@index([employeeId, originPeriod], map: "af_retro_employee_origin_idx")
+  @@index([paymentId], map: "af_retro_payment_idx")
+  @@map("af_pago_retroactivo_detalle")
+}
+
+/// af_conciliacion — fotografía por colaborador y período.
+model FamilyAllowanceReconciliation {
+  id               String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  employeeId       String
+  period           String   @db.VarChar(7)
+  /// null: la entidad no informó al colaborador (no se presume $0).
+  informedAmount   Decimal? @db.Decimal(15, 0)
+  gprAmount        Decimal? @db.Decimal(15, 0)
+  gprStatus        String   @db.VarChar(25)
+  approvedAmount   Decimal  @db.Decimal(15, 0)
+  paidAmount       Decimal  @db.Decimal(15, 0)
+  inPayrollAmount  Decimal  @db.Decimal(15, 0)
+  entityPaidAmount Decimal  @default(0) @db.Decimal(15, 0)
+  detail           Json?
+  computedBy       String?  @db.VarChar(150)
+  computedAt       DateTime @default(now())
+
+  @@unique([employeeId, period], map: "af_conciliacion_employee_period_key")
+  @@map("af_conciliacion")
+}
+
+/// af_caso_revision — caso de revisión de conciliación.
 model FamilyAllowanceCase {
-  id             String    @id @default(cuid())
+  id             String    @id(map: "FamilyAllowanceCase_pkey") @default(cuid())
   employeeId     String
   period         String    @db.VarChar(7)
-  /// OFICIAL_VS_GPR | INFORMADO_VS_APROBADO | APROBADO_VS_PAGADO
+  /// OFICIAL_VS_GPR | INFORMADO_VS_APROBADO | APROBADO_VS_PAGADO | NO_INFORMADO | RETRO_SIN_DESGLOSE
   kind           String    @db.VarChar(25)
   officialAmount Decimal   @db.Decimal(14, 0)
   gprAmount      Decimal?  @db.Decimal(14, 0)
@@ -5009,12 +5194,13 @@ model FamilyAllowanceCase {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  @@unique([employeeId, period, kind])
+  @@unique([employeeId, period, kind], map: "FamilyAllowanceCase_employeeId_period_kind_key")
+  @@map("af_caso_revision")
 }
 
-/// Montos compensados o recuperados por el empleador (control económico, separado del trabajador).
+/// af_compensacion — montos compensados o recuperados por el empleador.
 model FamilyAllowanceCompensation {
-  id            String   @id @default(cuid())
+  id            String   @id(map: "FamilyAllowanceCompensation_pkey") @default(cuid())
   legalEntityId String?
   period        String   @db.VarChar(7)
   amount        Decimal  @db.Decimal(14, 0)
@@ -5024,5 +5210,6 @@ model FamilyAllowanceCompensation {
   createdBy     String?  @db.VarChar(150)
   createdAt     DateTime @default(now())
 
-  @@index([period])
+  @@index([period], map: "FamilyAllowanceCompensation_period_idx")
+  @@map("af_compensacion")
 }

@@ -1,73 +1,106 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
-import { CHARGE_TYPES, downloadFile, errText, MEMBER_STATUS, RELATIONSHIPS } from './familyAllowanceShared';
+import { downloadFile, errText, upload } from './familyAllowanceShared';
 
 interface Emp { id: string; rut: string | null; name: string; status: string; members: number }
-interface Member {
-  id: string; run: string | null; firstNames: string; lastNames: string; birthDate: string | null; sex: string | null; relationship: string; chargeType: string | null; status: string;
-  validFrom: string; validTo: string | null; recognitionFrom: string | null; recognitionTo: string | null; administeringEntity: string | null; recognitionDocument: string | null;
-  authorizedAt: string | null; extinctionReason: string | null; notes: string | null;
+interface Recognition {
+  id: string; administeringEntityType: string; ccafId: string | null; administeringEntityName: string | null; ccaf?: { code: string; legalName: string } | null; causanteTypeCode: string; benefitType: string; valuationType: string;
+  resolutionFolio: string | null; resolutionDate: string | null; rightFrom: string; rightTo: string | null; status: string; paymentAuthorized: boolean; paymentFrom: string | null; documentId: string | null;
 }
-interface Change { id: string; action: string; reason: string | null; changedBy: string | null; changedAt: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
+interface Condition { id: string; kind: string; validFrom: string; validTo: string | null; tramo: string | null; averageIncome: string | null; source: string | null; sensitive: boolean; masked?: boolean; notes: string | null }
+interface Doc { id: string; documentType: string; originalName: string; sensitive: boolean; masked?: boolean; uploadedAt: string; sha256: string }
+interface Member {
+  id: string; run: string | null; firstNames: string; paternalLastName: string; maternalLastName: string | null; birthDate: string | null; sex: string | null; relationshipCode: string;
+  bondFrom: string; bondTo: string | null; registryStatus: string; extinctionReason: string | null; observations: string | null; recognitions: Recognition[]; conditions: Condition[]; documents: Doc[];
+}
+interface Change { id: string; entity: string; action: string; reason: string | null; changedBy: string | null; changedAt: string }
+type Catalogs = Record<string, Array<{ code: string; name: string; siagfCode: string | null; validated: boolean }>>;
+interface Ccaf { id: string; code: string; legalName: string; tradeName: string | null }
 
 const d = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
-const empty = { run: '', firstNames: '', lastNames: '', birthDate: '', sex: '', relationship: 'HIJO', chargeType: '', status: 'REGISTRADO', validFrom: '', recognitionFrom: '', recognitionTo: '', administeringEntity: '', recognitionDocument: '', authorizedAt: '', notes: '' };
-type Form = typeof empty;
+const today = () => new Date().toISOString().slice(0, 10);
+const REC_BADGE: Record<string, string> = { VIGENTE: 'active', EN_TRAMITE: 'open', SUSPENDIDA: 'open', EXTINGUIDA: 'inactive', RECHAZADA: 'inactive' };
+const COND: Record<string, string> = { ESTUDIANTE: 'Acreditación estudiantil', INVALIDEZ: 'Acreditación de invalidez', VIVIR_A_EXPENSAS: 'Vive a expensas del beneficiario', TRAMO: 'Tramo de asignación familiar' };
+const DOC_TYPES: Record<string, string> = { RESOLUCION: 'Resolución de reconocimiento', CERTIFICADO_ALUMNO_REGULAR: 'Certificado de alumno regular', CERTIFICADO_INVALIDEZ: 'Certificado de invalidez (reservado)', DECLARACION_EXPENSAS: 'Declaración de vivir a expensas', CERTIFICADO_NACIMIENTO: 'Certificado de nacimiento', ACREDITACION_TRAMO: 'Acreditación de tramo', OTRO: 'Otro' };
+const emptyMember = { run: '', firstNames: '', paternalLastName: '', maternalLastName: '', birthDate: '', sex: '', relationshipCode: 'HIJO', bondFrom: today(), observations: '' };
+const emptyRec = { administeringEntityType: 'CCAF', ccafId: '', administeringEntityName: '', causanteTypeCode: 'HI', benefitType: 'ASIGNACION_FAMILIAR', valuationType: 'SIMPLE', resolutionFolio: '', resolutionDate: '', rightFrom: today(), rightTo: '', status: 'VIGENTE', paymentAuthorized: true, paymentFrom: today(), documentId: '' };
+const emptyCond = { kind: 'ESTUDIANTE', familyMemberId: '', validFrom: today(), validTo: '', tramo: 'A', averageIncome: '', source: '', documentId: '' };
+const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== null && v !== undefined));
 
 /**
- * Gestión de Personas → Grupo Familiar (ASF-01). Integrantes con o sin derecho a beneficio:
- * integrante registrado, carga reconocida y carga con pago autorizado; historial completo.
+ * Gestión de Personas → Grupo Familiar (ASF-02): registro del integrante (independiente del derecho),
+ * reconocimiento legal y autorización de pago, condiciones/acreditaciones y documentos de respaldo.
  */
 export function FamilyGroupPage() {
   const [q, setQ] = useState('');
   const [emps, setEmps] = useState<Emp[]>([]);
   const [emp, setEmp] = useState<Emp | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [form, setForm] = useState<Form | null>(null);
+  const [data, setData] = useState<{ members: Member[]; tramo: Condition[]; canSeeSensitive: boolean } | null>(null);
+  const [cat, setCat] = useState<Catalogs>({});
+  const [ccafs, setCcafs] = useState<Ccaf[]>([]);
+  const [memberForm, setMemberForm] = useState<typeof emptyMember | null>(null);
   const [editing, setEditing] = useState<Member | null>(null);
+  const [recFor, setRecFor] = useState<Member | null>(null);
+  const [recForm, setRecForm] = useState(emptyRec);
+  const [condForm, setCondForm] = useState<typeof emptyCond | null>(null);
   const [history, setHistory] = useState<Record<string, Change[]>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const label = (type: string, code: string) => cat[type]?.find((c) => c.code === code)?.name ?? code;
 
+  useEffect(() => { api.get<Catalogs>('/family-group/catalogs').then(setCat).catch(() => undefined); api.get<Ccaf[]>('/ccafs').then(setCcafs).catch(() => undefined); }, []);
   const search = async (e?: FormEvent) => { e?.preventDefault(); try { setEmps(await api.get<Emp[]>(`/family-group/employees?q=${encodeURIComponent(q)}`)); setMsg(null); } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo buscar') }); } };
-  const load = async (e = emp) => { if (e) setMembers(await api.get<Member[]>(`/family-group/employees/${e.id}/members`)); };
-  useEffect(() => { load().catch(() => undefined); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [emp?.id]);
+  const load = async (e = emp) => { if (e) setData(await api.get(`/family-group/employees/${e.id}/members`)); };
+  useEffect(() => { load().catch((x) => setMsg({ ok: false, text: errText(x, 'No se pudo cargar') })); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [emp?.id]);
+  const act = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); await load(); setMsg({ ok: true, text: ok }); return true; } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo completar') }); return false; } };
 
-  const set = (k: keyof Form, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
-  const body = (f: Form) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== '').map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
-  const save = async (e: FormEvent) => {
+  const saveMember = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form || !emp) return;
-    try {
-      if (editing) {
-        const reason = window.prompt('Motivo de la modificación (queda en el historial):');
-        if (!reason?.trim()) return;
-        const { validFrom: _v, ...rest } = body(form);
-        await api.patch(`/family-group/members/${editing.id}`, { ...rest, reason });
-      } else await api.post(`/family-group/employees/${emp.id}/members`, body(form));
-      setForm(null); setEditing(null); await load(); setMsg({ ok: true, text: editing ? 'Integrante modificado' : 'Integrante registrado' });
-    } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo guardar') }); }
+    if (!memberForm || !emp) return;
+    if (editing) {
+      const reason = window.prompt('Motivo de la modificación (queda en el historial):');
+      if (!reason?.trim()) return;
+      const { bondFrom: _b, ...rest } = memberForm;
+      if (await act(() => api.patch(`/family-group/members/${editing.id}`, { ...clean(rest), reason }), 'Integrante modificado')) { setMemberForm(null); setEditing(null); }
+    } else if (await act(() => api.post(`/family-group/employees/${emp.id}/members`, clean(memberForm)), 'Integrante registrado')) setMemberForm(null);
   };
-  const extinguish = async (m: Member) => {
-    const date = window.prompt(`Fecha de extinción de ${m.firstNames} (AAAA-MM-DD):`, new Date().toISOString().slice(0, 10));
-    if (!date) return;
-    const reason = window.prompt('Motivo de la extinción:');
-    if (!reason?.trim()) return;
-    try { await api.post(`/family-group/members/${m.id}/extinguish`, { date, reason }); await load(); setMsg({ ok: true, text: 'Integrante extinguido (se conserva su historial)' }); } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo extinguir') }); }
+  const saveRec = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!recFor) return;
+    const body = clean({ ...recForm, ccafId: recForm.administeringEntityType === 'CCAF' ? recForm.ccafId : '', paymentFrom: recForm.paymentAuthorized ? recForm.paymentFrom : '' });
+    if (await act(() => api.post(`/family-group/members/${recFor.id}/recognitions`, body), 'Reconocimiento registrado')) setRecFor(null);
+  };
+  const changeRec = (r: Recognition, change: Record<string, unknown>, text: string) => {
+    const reason = window.prompt(`${text}. Motivo (queda en el historial):`);
+    if (reason?.trim()) act(() => api.patch(`/family-group/recognitions/${r.id}`, { ...change, reason }), 'Reconocimiento actualizado');
+  };
+  const saveCond = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!condForm || !emp) return;
+    const body = clean({ ...condForm, tramo: condForm.kind === 'TRAMO' ? condForm.tramo : '', familyMemberId: condForm.kind === 'TRAMO' ? '' : condForm.familyMemberId, averageIncome: condForm.averageIncome ? Number(condForm.averageIncome) : '' });
+    if (await act(() => api.post(`/family-group/employees/${emp.id}/conditions`, body), 'Condición registrada')) setCondForm(null);
+  };
+  const uploadDoc = async (m: Member | null, file: File | null, type: string) => {
+    if (!file || !emp) return;
+    const fd = new FormData(); fd.append('file', file); fd.append('documentType', type); if (m) fd.append('familyMemberId', m.id);
+    await act(() => upload(`/family-group/employees/${emp.id}/documents`, fd), 'Documento incorporado');
+  };
+  const extinguish = (m: Member) => {
+    const date = window.prompt(`Fecha de término del vínculo de ${m.firstNames} (AAAA-MM-DD):`, today()); if (!date) return;
+    const reason = window.prompt('Motivo de la extinción:'); if (!reason?.trim()) return;
+    act(() => api.post(`/family-group/members/${m.id}/extinguish`, { date, reason }), 'Vínculo extinguido (reconocimientos cerrados; se conserva el historial)');
   };
   const toggleHistory = async (m: Member) => {
     if (history[m.id]) { setHistory(({ [m.id]: _, ...r }) => r); return; }
     setHistory({ ...history, [m.id]: await api.get<Change[]>(`/family-group/members/${m.id}/history`) });
   };
-  const edit = (m: Member) => {
-    setEditing(m);
-    setForm({ ...empty, ...Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === null ? '' : typeof v === 'string' && /T00:00:00/.test(v) ? v.slice(0, 10) : String(v)])) } as Form);
-  };
-  const paying = members.filter((m) => m.status === 'PAGO_AUTORIZADO').length;
+  const members = data?.members ?? [];
+  const paying = members.flatMap((m) => m.recognitions).filter((r) => r.status === 'VIGENTE' && r.paymentAuthorized).length;
+  const docOptions = (m?: Member) => (m?.documents ?? []).filter((x) => !x.masked);
 
   return (
     <div>
       <div className="page-header"><h1>Grupo Familiar</h1></div>
-      <p className="hint">Integrantes del grupo familiar de cada colaborador, tengan o no derecho a asignación familiar. El registro es histórico y no depende del contrato. El pago se basa en la valorización oficial de la entidad (Asignación Familiar → Importación Masiva).</p>
+      <p className="hint">El registro del grupo familiar es independiente del derecho a pago y se conserva históricamente. El reconocimiento legal, la autorización de pago y las acreditaciones se registran por separado. El pago se basa en la valorización oficial de la entidad (Asignación Familiar → Importación Masiva).</p>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <form className="contract-filter" onSubmit={search}>
         <label>Colaborador (RUN o nombre)<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="12.345.678-5 o apellido" /></label>
@@ -78,57 +111,110 @@ export function FamilyGroupPage() {
         <table className="table"><thead><tr><th>RUN</th><th>Colaborador</th><th>Integrantes</th><th></th></tr></thead>
           <tbody>{emps.map((e) => <tr key={e.id}><td>{e.rut}</td><td>{e.name}</td><td>{e.members}</td><td><button onClick={() => setEmp(e)}>Abrir</button></td></tr>)}</tbody></table>
       )}
-      {emp && (
+      {emp && data && (
         <div className="card">
           <div className="row-actions" style={{ justifyContent: 'space-between' }}>
             <h2 style={{ margin: 0 }}>{emp.name} <span className="hint">{emp.rut}</span></h2>
             <div className="row-actions">
-              <button onClick={() => { setForm({ ...empty, validFrom: new Date().toISOString().slice(0, 10) }); setEditing(null); }}>Agregar integrante</button>
+              <button onClick={() => { setMemberForm({ ...emptyMember }); setEditing(null); }}>Agregar integrante</button>
+              <button onClick={() => setCondForm({ ...emptyCond, kind: 'TRAMO' })}>Registrar tramo</button>
               <button onClick={() => downloadFile(`/family-allowance/reports/historico?format=xlsx&employeeId=${emp.id}`, 'historico.xlsx')}>Histórico de beneficios</button>
-              <button onClick={() => { setEmp(null); setMembers([]); }}>Volver</button>
+              <button onClick={() => { setEmp(null); setData(null); }}>Volver</button>
             </div>
           </div>
-          <p className="hint">{members.length} integrante(s) registrado(s); {paying} carga(s) con pago autorizado. El total de integrantes no equivale a las cargas pagadas.</p>
-          {form && (
-            <form className="card form-grid" onSubmit={save}>
+          <p className="hint">{members.length} integrante(s) registrado(s); {paying} carga(s) reconocida(s) con pago autorizado. {!data.canSeeSensitive && 'Los antecedentes sensibles (invalidez y documentos reservados) requieren el permiso family_allowance.sensitive.'}</p>
+          {data.tramo.length > 0 && <p className="hint">Tramo acreditado: {data.tramo.map((t) => `${t.tramo} (${d(t.validFrom)} → ${t.validTo ? d(t.validTo) : 'vigente'}${t.averageIncome ? `, ingreso promedio $${Number(t.averageIncome).toLocaleString('es-CL')}` : ''}${t.source ? `, ${t.source}` : ''})`).join(' · ')}</p>}
+
+          {memberForm && (
+            <form className="card form-grid" onSubmit={saveMember}>
               <h3 className="person-section-title" style={{ gridColumn: '1 / -1' }}>{editing ? 'Modificar integrante' : 'Nuevo integrante'}</h3>
-              <label>RUN<input value={form.run} onChange={(e) => set('run', e.target.value)} placeholder="opcional" /></label>
-              <label>Nombres<input value={form.firstNames} onChange={(e) => set('firstNames', e.target.value)} required /></label>
-              <label>Apellidos<input value={form.lastNames} onChange={(e) => set('lastNames', e.target.value)} required /></label>
-              <label>Fecha de nacimiento<input type="date" value={form.birthDate} onChange={(e) => set('birthDate', e.target.value)} /></label>
-              <label>Parentesco<select value={form.relationship} onChange={(e) => set('relationship', e.target.value)}>{Object.entries(RELATIONSHIPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label>Sexo (si es necesario)<select value={form.sex} onChange={(e) => set('sex', e.target.value)}><option value="">—</option><option value="F">F</option><option value="M">M</option></select></label>
-              <label>Estado<select value={form.status} onChange={(e) => set('status', e.target.value)}>{Object.entries(MEMBER_STATUS).filter(([k]) => k !== 'EXTINGUIDA').map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
-              <label>Tipo de carga<select value={form.chargeType} onChange={(e) => set('chargeType', e.target.value)}><option value="">Sin tipo (no es carga)</option>{Object.entries(CHARGE_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              {!editing && <label>Registrado desde<input type="date" value={form.validFrom} onChange={(e) => set('validFrom', e.target.value)} required /></label>}
-              {form.status !== 'REGISTRADO' && <>
-                <label>Reconocida desde<input type="date" value={form.recognitionFrom} onChange={(e) => set('recognitionFrom', e.target.value)} required /></label>
-                <label>Reconocida hasta (vacío = vigente)<input type="date" value={form.recognitionTo} onChange={(e) => set('recognitionTo', e.target.value)} /></label>
-                <label>Entidad administradora<input value={form.administeringEntity} onChange={(e) => set('administeringEntity', e.target.value)} required={form.status === 'PAGO_AUTORIZADO'} /></label>
-                <label>Documento de reconocimiento<input value={form.recognitionDocument} onChange={(e) => set('recognitionDocument', e.target.value)} /></label>
-                <label>Fecha de autorización<input type="date" value={form.authorizedAt} onChange={(e) => set('authorizedAt', e.target.value)} /></label>
-              </>}
-              <label style={{ gridColumn: '1 / -1' }}>Antecedentes<input value={form.notes} onChange={(e) => set('notes', e.target.value)} /></label>
-              <div className="form-actions row-actions"><button type="submit">Guardar</button><button type="button" onClick={() => { setForm(null); setEditing(null); }}>Cancelar</button></div>
+              <label>RUN<input value={memberForm.run} onChange={(e) => setMemberForm({ ...memberForm, run: e.target.value })} placeholder="opcional" /></label>
+              <label>Nombres<input value={memberForm.firstNames} onChange={(e) => setMemberForm({ ...memberForm, firstNames: e.target.value })} maxLength={100} required /></label>
+              <label>Apellido paterno<input value={memberForm.paternalLastName} onChange={(e) => setMemberForm({ ...memberForm, paternalLastName: e.target.value })} maxLength={60} required /></label>
+              <label>Apellido materno<input value={memberForm.maternalLastName} onChange={(e) => setMemberForm({ ...memberForm, maternalLastName: e.target.value })} maxLength={60} /></label>
+              <label>Fecha de nacimiento<input type="date" value={memberForm.birthDate} onChange={(e) => setMemberForm({ ...memberForm, birthDate: e.target.value })} /></label>
+              <label>Parentesco<select value={memberForm.relationshipCode} onChange={(e) => setMemberForm({ ...memberForm, relationshipCode: e.target.value })}>{(cat.PARENTESCO ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+              <label>Sexo (si corresponde)<input value={memberForm.sex} onChange={(e) => setMemberForm({ ...memberForm, sex: e.target.value })} maxLength={20} /></label>
+              {!editing && <label>Inicio del vínculo<input type="date" value={memberForm.bondFrom} onChange={(e) => setMemberForm({ ...memberForm, bondFrom: e.target.value })} required /></label>}
+              <label style={{ gridColumn: '1 / -1' }}>Observaciones<input value={memberForm.observations} onChange={(e) => setMemberForm({ ...memberForm, observations: e.target.value })} /></label>
+              <div className="form-actions row-actions"><button type="submit">Guardar</button><button type="button" onClick={() => { setMemberForm(null); setEditing(null); }}>Cancelar</button></div>
             </form>
           )}
+
+          {recFor && (
+            <form className="card form-grid" onSubmit={saveRec}>
+              <h3 className="person-section-title" style={{ gridColumn: '1 / -1' }}>Reconocimiento legal — {recFor.firstNames} {recFor.paternalLastName}</h3>
+              <label>Entidad administradora<select value={recForm.administeringEntityType} onChange={(e) => setRecForm({ ...recForm, administeringEntityType: e.target.value })}><option value="CCAF">Caja de Compensación</option><option value="IPS">IPS</option><option value="OTRA">Otra</option></select></label>
+              {recForm.administeringEntityType === 'CCAF' ? <label>Caja<select value={recForm.ccafId} onChange={(e) => setRecForm({ ...recForm, ccafId: e.target.value })} required><option value="">Seleccionar…</option>{ccafs.map((c) => <option key={c.id} value={c.id}>{c.tradeName ?? c.legalName}</option>)}</select></label>
+                : <label>Nombre de la entidad<input value={recForm.administeringEntityName} onChange={(e) => setRecForm({ ...recForm, administeringEntityName: e.target.value })} /></label>}
+              <label>Tipo de causante<select value={recForm.causanteTypeCode} onChange={(e) => setRecForm({ ...recForm, causanteTypeCode: e.target.value })}>{(cat.TIPO_CAUSANTE ?? []).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}{c.validated ? '' : ' (código SIAGF por verificar)'}</option>)}</select></label>
+              <label>Beneficio<select value={recForm.benefitType} onChange={(e) => setRecForm({ ...recForm, benefitType: e.target.value })}>{(cat.TIPO_BENEFICIO ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+              <label>Valorización<select value={recForm.valuationType} onChange={(e) => setRecForm({ ...recForm, valuationType: e.target.value })}>{(cat.TIPO_VALORIZACION ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+              <label>Folio de resolución<input value={recForm.resolutionFolio} onChange={(e) => setRecForm({ ...recForm, resolutionFolio: e.target.value })} maxLength={60} /></label>
+              <label>Fecha de resolución<input type="date" value={recForm.resolutionDate} onChange={(e) => setRecForm({ ...recForm, resolutionDate: e.target.value })} /></label>
+              <label>Derecho desde<input type="date" value={recForm.rightFrom} onChange={(e) => setRecForm({ ...recForm, rightFrom: e.target.value })} required /></label>
+              <label>Derecho hasta (vacío = vigente)<input type="date" value={recForm.rightTo} onChange={(e) => setRecForm({ ...recForm, rightTo: e.target.value })} /></label>
+              <label>Estado<select value={recForm.status} onChange={(e) => setRecForm({ ...recForm, status: e.target.value, paymentAuthorized: e.target.value === 'VIGENTE' && recForm.paymentAuthorized })}>{(cat.ESTADO_RECONOCIMIENTO ?? []).filter((c) => !['EXTINGUIDA', 'RECHAZADA'].includes(c.code)).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+              <label className="inline-check"><input type="checkbox" checked={recForm.paymentAuthorized} disabled={recForm.status !== 'VIGENTE'} onChange={(e) => setRecForm({ ...recForm, paymentAuthorized: e.target.checked })} /> Pago autorizado</label>
+              {recForm.paymentAuthorized && <label>Inicio del pago<input type="date" value={recForm.paymentFrom} onChange={(e) => setRecForm({ ...recForm, paymentFrom: e.target.value })} required /></label>}
+              <label>Documento de respaldo<select value={recForm.documentId} onChange={(e) => setRecForm({ ...recForm, documentId: e.target.value })}><option value="">—</option>{docOptions(recFor).map((x) => <option key={x.id} value={x.id}>{DOC_TYPES[x.documentType] ?? x.documentType}: {x.originalName}</option>)}</select></label>
+              <div className="form-actions row-actions"><button type="submit">Registrar reconocimiento</button><button type="button" onClick={() => setRecFor(null)}>Cancelar</button></div>
+            </form>
+          )}
+
+          {condForm && (
+            <form className="card form-grid" onSubmit={saveCond}>
+              <h3 className="person-section-title" style={{ gridColumn: '1 / -1' }}>Condición o acreditación</h3>
+              <label>Tipo<select value={condForm.kind} onChange={(e) => setCondForm({ ...condForm, kind: e.target.value })}>{Object.entries(COND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              {condForm.kind !== 'TRAMO'
+                ? <label>Integrante<select value={condForm.familyMemberId} onChange={(e) => setCondForm({ ...condForm, familyMemberId: e.target.value })} required><option value="">Seleccionar…</option>{members.filter((m) => m.registryStatus === 'VIGENTE').map((m) => <option key={m.id} value={m.id}>{m.firstNames} {m.paternalLastName}</option>)}</select></label>
+                : <><label>Tramo<select value={condForm.tramo} onChange={(e) => setCondForm({ ...condForm, tramo: e.target.value })}>{['A', 'B', 'C', 'D'].map((t) => <option key={t} value={t}>{t}</option>)}</select></label><label>Ingreso promedio considerado<input type="number" min={0} value={condForm.averageIncome} onChange={(e) => setCondForm({ ...condForm, averageIncome: e.target.value })} /></label></>}
+              <label>Vigente desde<input type="date" value={condForm.validFrom} onChange={(e) => setCondForm({ ...condForm, validFrom: e.target.value })} required /></label>
+              <label>Vigente hasta<input type="date" value={condForm.validTo} onChange={(e) => setCondForm({ ...condForm, validTo: e.target.value })} /></label>
+              <label>Fuente documental<input value={condForm.source} onChange={(e) => setCondForm({ ...condForm, source: e.target.value })} maxLength={200} /></label>
+              {condForm.kind === 'INVALIDEZ' && <p className="hint" style={{ gridColumn: '1 / -1' }}>Antecedente sensible: solo lo ven usuarios con permiso y cada consulta queda registrada.</p>}
+              <div className="form-actions row-actions"><button type="submit">Registrar</button><button type="button" onClick={() => setCondForm(null)}>Cancelar</button></div>
+            </form>
+          )}
+
           <table className="table">
-            <thead><tr><th>Integrante</th><th>Parentesco</th><th>Tipo</th><th>Estado</th><th>Reconocimiento</th><th>Entidad / documento</th><th></th></tr></thead>
+            <thead><tr><th>Integrante</th><th>Parentesco / vínculo</th><th>Reconocimientos</th><th>Condiciones</th><th>Documentos</th><th></th></tr></thead>
             <tbody>
-              {members.length === 0 && <tr><td colSpan={7} className="empty">Sin integrantes registrados.</td></tr>}
+              {members.length === 0 && <tr><td colSpan={6} className="empty">Sin integrantes registrados.</td></tr>}
               {members.map((m) => (
                 <tr key={m.id}>
-                  <td><strong>{m.firstNames} {m.lastNames}</strong><div className="hint">{m.run ?? 'sin RUN'} · nac. {d(m.birthDate)}</div>
-                    {history[m.id] && <table className="table nested"><tbody>{history[m.id].map((c) => <tr key={c.id}><td className="hint">{c.changedAt.slice(0, 10)} · {c.action}{c.reason ? ` — ${c.reason}` : ''} ({c.changedBy})</td></tr>)}</tbody></table>}
+                  <td><strong>{m.firstNames} {m.paternalLastName} {m.maternalLastName ?? ''}</strong><div className="hint">{m.run ?? 'sin RUN'} · nac. {d(m.birthDate)}</div>
+                    {m.registryStatus === 'EXTINGUIDO' && <div><span className="badge inactive">Extinguido {d(m.bondTo)}</span> <span className="hint">{m.extinctionReason}</span></div>}
+                    {history[m.id] && <table className="table nested"><tbody>{history[m.id].map((c) => <tr key={c.id}><td className="hint">{c.changedAt.slice(0, 16).replace('T', ' ')} · {c.entity} {c.action}{c.reason ? ` — ${c.reason}` : ''} ({c.changedBy})</td></tr>)}</tbody></table>}
                   </td>
-                  <td>{RELATIONSHIPS[m.relationship] ?? m.relationship}</td>
-                  <td>{m.chargeType ? CHARGE_TYPES[m.chargeType] : '—'}</td>
-                  <td><span className={`badge ${MEMBER_STATUS[m.status]?.badge}`}>{MEMBER_STATUS[m.status]?.label ?? m.status}</span>{m.status === 'EXTINGUIDA' && <div className="hint">{d(m.validTo)}: {m.extinctionReason}</div>}</td>
-                  <td>{m.recognitionFrom ? `${d(m.recognitionFrom)} → ${m.recognitionTo ? d(m.recognitionTo) : 'vigente'}` : '—'}</td>
-                  <td>{m.administeringEntity ?? '—'}<div className="hint">{m.recognitionDocument}</div></td>
+                  <td>{label('PARENTESCO', m.relationshipCode)}<div className="hint">desde {d(m.bondFrom)}{m.bondTo ? ` hasta ${d(m.bondTo)}` : ''}</div></td>
+                  <td>
+                    {m.recognitions.length === 0 && <span className="hint">Sin reconocimiento (integrante registrado)</span>}
+                    {m.recognitions.map((r) => (
+                      <div key={r.id} style={{ marginBottom: 4 }}>
+                        <span className={`badge ${REC_BADGE[r.status]}`}>{label('ESTADO_RECONOCIMIENTO', r.status)}</span> {r.paymentAuthorized ? <span className="badge active">Pago autorizado desde {d(r.paymentFrom)}</span> : <span className="hint">sin pago autorizado</span>}
+                        <div className="hint">{label('TIPO_CAUSANTE', r.causanteTypeCode)} · {label('TIPO_VALORIZACION', r.valuationType)} · {r.ccaf?.legalName ?? r.administeringEntityName ?? r.administeringEntityType} · {d(r.rightFrom)} → {r.rightTo ? d(r.rightTo) : 'vigente'}{r.resolutionFolio ? ` · folio ${r.resolutionFolio}` : ''}</div>
+                        {['VIGENTE', 'EN_TRAMITE', 'SUSPENDIDA'].includes(r.status) && <div className="row-actions">
+                          {r.status !== 'VIGENTE' && <button onClick={() => changeRec(r, { status: 'VIGENTE' }, 'Marcar como vigente')}>Vigente</button>}
+                          {r.status === 'VIGENTE' && !r.paymentAuthorized && <button onClick={() => { const f = window.prompt('Inicio del pago (AAAA-MM-DD):', today()); if (f) changeRec(r, { paymentAuthorized: true, paymentFrom: f }, 'Autorizar pago'); }}>Autorizar pago</button>}
+                          {r.paymentAuthorized && <button onClick={() => changeRec(r, { paymentAuthorized: false }, 'Retirar autorización de pago')}>Retirar pago</button>}
+                          <button onClick={() => { const f = window.prompt('Fin del derecho (AAAA-MM-DD):', today()); if (f) changeRec(r, { status: 'EXTINGUIDA', rightTo: f, paymentAuthorized: false }, 'Extinguir reconocimiento'); }}>Extinguir</button>
+                        </div>}
+                      </div>
+                    ))}
+                  </td>
+                  <td>{m.conditions.length === 0 ? '—' : m.conditions.map((c) => <div key={c.id} className="hint">{COND[c.kind]}{c.masked ? ' (reservado)' : ''}: {d(c.validFrom)} → {c.validTo ? d(c.validTo) : 'vigente'}{c.source ? ` · ${c.source}` : ''}</div>)}</td>
+                  <td>
+                    {m.documents.map((x) => <div key={x.id} className="hint">{x.masked ? 'Documento reservado' : <a href="#" onClick={(e) => { e.preventDefault(); downloadFile(`/family-group/documents/${x.id}`, x.originalName).catch((er) => setMsg({ ok: false, text: errText(er, 'Sin permiso') })); }}>{DOC_TYPES[x.documentType] ?? x.documentType}</a>}</div>)}
+                    {m.registryStatus === 'VIGENTE' && <DocUpload onUpload={(f, t) => uploadDoc(m, f, t)} />}
+                  </td>
                   <td className="row-actions">
-                    {m.status !== 'EXTINGUIDA' && <button onClick={() => edit(m)}>Modificar</button>}
-                    {m.status !== 'EXTINGUIDA' && <button onClick={() => extinguish(m)}>Extinguir</button>}
+                    {m.registryStatus === 'VIGENTE' && <>
+                      <button onClick={() => { setRecFor(m); setRecForm({ ...emptyRec, causanteTypeCode: m.relationshipCode === 'CONYUGE' || m.relationshipCode === 'CONV_CIVIL' ? 'CO' : m.relationshipCode === 'MADRE_VIU' ? 'MV' : m.relationshipCode === 'ASCEND' ? 'AS' : m.relationshipCode === 'MENOR_CARG' ? 'MC' : ['NIETO', 'BISNIETO'].includes(m.relationshipCode) ? 'NI' : 'HI' }); }}>Reconocimiento</button>
+                      <button onClick={() => setCondForm({ ...emptyCond, familyMemberId: m.id })}>Condición</button>
+                      <button onClick={() => { setEditing(m); setMemberForm({ run: m.run ?? '', firstNames: m.firstNames, paternalLastName: m.paternalLastName, maternalLastName: m.maternalLastName ?? '', birthDate: m.birthDate?.slice(0, 10) ?? '', sex: m.sex ?? '', relationshipCode: m.relationshipCode, bondFrom: m.bondFrom.slice(0, 10), observations: m.observations ?? '' }); }}>Modificar</button>
+                      <button onClick={() => extinguish(m)}>Extinguir</button>
+                    </>}
                     <button onClick={() => toggleHistory(m).catch(() => undefined)}>{history[m.id] ? 'Ocultar historial' : 'Historial'}</button>
                   </td>
                 </tr>
@@ -137,6 +223,16 @@ export function FamilyGroupPage() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+function DocUpload({ onUpload }: { onUpload: (f: File, type: string) => void }) {
+  const [type, setType] = useState('RESOLUCION');
+  return (
+    <div className="row-actions">
+      <select value={type} onChange={(e) => setType(e.target.value)} style={{ maxWidth: 140 }}>{Object.entries(DOC_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f, type); e.target.value = ''; }} style={{ maxWidth: 160 }} />
     </div>
   );
 }
