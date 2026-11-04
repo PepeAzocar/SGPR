@@ -22,7 +22,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { DataClassReader } from '../payroll-data/data-class-reader.service.js';
 import { Dec, num, ref, text, type Decimal, type OutLine } from '../payroll-run/calculation-types.js';
 import type { PayrollAlgorithm } from './algorithm.js';
-import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTax, peso, prorate } from './ct-rules.js';
+import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTaxFromTable, monthlyTaxTable, peso, prorate } from './ct-rules.js';
 import { rangeParts, runsOf, splitterAlgorithm } from './splitter.js';
 import { LEGAL_DEDUCTIONS } from './accumulators.js';
 
@@ -530,8 +530,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   };
 
   const ct08: PayrollAlgorithm = {
-    code: 'CT-08', version: 1, regimes: CT, dependsOn: ['CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-07S'],
-    description: 'Impuesto Único: tributable menos cotizaciones obligatorias (AFP y comisión, salud legal, AFC) y APV régimen B con tope mensual',
+    code: 'CT-08', version: 2, regimes: CT, dependsOn: ['CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-07S'],
+    description: 'Impuesto Único: tributable menos cotizaciones obligatorias (AFP y comisión, salud legal, AFC) y APV régimen B con tope mensual; tabla mensual en pesos generada desde la tabla normativa en UTM y la UTM del período',
     async run({ ctx, state, params }) {
       const v = (k: string) => state.values.get(k) ?? ZERO();
       let apvB = v('APV_B');
@@ -542,12 +542,34 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       }
       const base = Dec.max(ZERO(), v('TRIBUTABLE_BRUTO').minus(v('AFP_TRABAJADOR')).minus(v('SALUD_LEGAL')).minus(v('AFC_TRABAJADOR')).minus(apvB));
       state.values.set('BASE_TRIBUTABLE', base);
-      const [utm, table] = await Promise.all([params.required('UTM', ctx.period.start, 'Impuesto Único'), params.taxTable(ctx.period.start)]);
-      const tax = utm && table ? incomeTax(base, utm, table.brackets) : ZERO();
-      const bracket = utm && table ? table.brackets.find((b) => base.dividedBy(utm).greaterThan(b.fromUtm) && (b.toUtm === null || base.dividedBy(utm).lessThanOrEqualTo(b.toUtm))) : null;
+      // Tabla normativa (tramos en UTM, versionada solo por cambios tributarios) + UTM aprobada del mes.
+      const [utm, normative] = await Promise.all([params.requiredDetail('UTM', ctx.period.start, 'Impuesto Único'), params.taxTable(ctx.period.start)]);
+      // Sin UTM o sin tabla: el cálculo queda bloqueado y NO se registra un impuesto $0 por defecto.
+      if (!utm || !normative) {
+        state.notes.push(`Impuesto Único no calculado: falta ${[!utm && 'la UTM aprobada del período', !normative && 'la tabla normativa vigente'].filter(Boolean).join(' y ')} (cálculo bloqueado)`);
+        return;
+      }
+      const table = monthlyTaxTable(utm.value, normative.brackets);
+      const { tax, row } = incomeTaxFromTable(base, table);
+      const clp = (d: Decimal | null) => (d === null ? null : d.toFixed(2));
+      // Antecedentes del período para auditoría y reliquidación: quedan en la traza inmutable de la liquidación.
+      state.rules?.set('CT-08', [{
+        period: `${ctx.period.year}-${String(ctx.period.month).padStart(2, '0')}`,
+        utm: { value: utm.value.toString(), parameterId: utm.parameterId, version: utm.version },
+        normative: {
+          parameterId: normative.parameterId, code: normative.code, version: normative.version,
+          effectiveFrom: normative.effectiveFrom.toISOString().slice(0, 10), effectiveTo: normative.effectiveTo?.toISOString().slice(0, 10) ?? null,
+          sourceName: normative.sourceName, sourceUrl: normative.sourceUrl,
+        },
+        table: table.map((r) => ({ order: r.order, fromUtm: r.fromUtm.toString(), toUtm: r.toUtm?.toString() ?? null, factor: r.factor.toString(), deductionUtm: r.deductionUtm.toString(), fromClp: clp(r.fromClp), toClp: clp(r.toClp), deductionClp: clp(r.deductionClp) })),
+        rounding: 'Límites y rebajas en pesos con 2 decimales (UTM × valor en UTM, mitad hacia arriba); impuesto en pesos enteros (mitad hacia arriba); mínimo $0',
+        base: base.toString(), bracket: row?.order ?? null, factor: row?.factor.toString() ?? null, deductionClp: row ? clp(row.deductionClp) : null, tax: tax.toString(),
+      }]);
       state.lines.push(legal('IMPUESTO_UNICO', tax, null, {
-        base, rate: bracket?.factor ?? null,
-        formula: bracket ? `base tributable × ${bracket.factor.toString()} − ${bracket.deductionUtm.toString()} UTM (tramo ${bracket.fromUtm.toString()}–${bracket.toUtm?.toString() ?? 'más'} UTM)` : 'tabla del Impuesto Único no disponible',
+        base, rate: row?.factor ?? null,
+        formula: row
+          ? `base tributable × ${row.factor.toString()} − ${row.deductionUtm.toString()} UTM (tramo ${row.fromUtm.toString()}–${row.toUtm?.toString() ?? 'más'} UTM; UTM $${utm.value.toFixed(0)}, rebaja $${row.deductionClp.toFixed(2)}; tabla v${normative.version})`
+          : 'tabla del Impuesto Único sin tramos',
       }));
     },
   };

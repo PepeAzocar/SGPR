@@ -1269,6 +1269,15 @@ export interface LegalParameterVersion {
   taxBrackets?: TaxBracketRow[];
 }
 
+/** Tabla mensual del Impuesto Único en pesos, generada con la UTM del mes y la tabla normativa. */
+export interface IuscMonthlyTable {
+  period: string;
+  utm: { value: string; parameterId: string; version: number; sourceName: string | null };
+  normative: { parameterId: string; version: number; effectiveFrom: string; effectiveTo: string | null; sourceName: string | null; sourceUrl: string | null };
+  rounding: string;
+  rows: Array<{ order: number; fromUtm: string; toUtm: string | null; factor: string; deductionUtm: string; fromClp: string; toClp: string | null; deductionClp: string; exempt: boolean }>;
+}
+
 export interface LegalParameterCatalogScope {
   scopeRef: string | null;
   label: string;

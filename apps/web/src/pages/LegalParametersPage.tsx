@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Modal } from '../components/Modal';
 import type {
+  IuscMonthlyTable,
   LegalParameterCatalog,
   LegalParameterCatalogEntry,
   LegalParameterStatus,
@@ -59,9 +60,14 @@ const emptyForm = {
 };
 
 /** Formulario de una nueva versión (borrador) de un parámetro del catálogo. */
-function NewVersionForm({ entry, onSaved, onCancel }: { entry: LegalParameterCatalogEntry; onSaved: () => void; onCancel: () => void }) {
+function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: LegalParameterCatalogEntry; initialBrackets?: TaxBracketRow[]; onSaved: () => void; onCancel: () => void }) {
   const [form, setForm] = useState(emptyForm);
-  const [brackets, setBrackets] = useState<TaxBracketRow[]>(SII_TABLE_TEMPLATE);
+  // Tabla: se precarga con los tramos de la versión normativa vigente (solo se editan los que cambian).
+  const [brackets, setBrackets] = useState<TaxBracketRow[]>(
+    initialBrackets?.length
+      ? initialBrackets.map((b) => ({ fromUtm: String(Number(b.fromUtm)), toUtm: b.toUtm == null ? null : String(Number(b.toUtm)), factor: String(Number(b.factor)), deductionUtm: String(Number(b.deductionUtm)) }))
+      : SII_TABLE_TEMPLATE,
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const isTable = entry.valueType === 'TABLE';
@@ -163,7 +169,12 @@ function NewVersionForm({ entry, onSaved, onCancel }: { entry: LegalParameterCat
       </label>
       {isTable && (
         <div style={{ gridColumn: '1 / -1' }}>
-          <p className="hint">Tramos en UTM: el último tramo no tiene tope. El sistema verifica la continuidad del impuesto en cada límite.</p>
+          <p className="hint">
+            Tramos en UTM: el último tramo no tiene tope. El sistema verifica la continuidad del impuesto en cada límite.
+            Registre una versión nueva <strong>solo cuando cambie la normativa tributaria</strong> (tramos, factores o rebajas):
+            si solo cambia la UTM, apruebe la UTM del mes y la tabla en pesos se genera automáticamente. Deje «Vigente hasta»
+            vacío para una tabla permanente.
+          </p>
           <table className="table">
             <thead>
               <tr><th>Desde (UTM)</th><th>Hasta (UTM)</th><th>Factor</th><th>Rebaja (UTM)</th></tr>
@@ -197,12 +208,104 @@ function NewVersionForm({ entry, onSaved, onCancel }: { entry: LegalParameterCat
   );
 }
 
+const money = (v: string | null) =>
+  v == null ? 'Y MÁS' : '$ ' + Number(v).toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nextCent = (v: string) => (Number(v) + 0.01).toFixed(2);
+
+/** Versión normativa aprobada vigente hoy (o, si no hay, la aprobada más reciente). */
+function currentNormative(versions: LegalParameterVersion[]): LegalParameterVersion | undefined {
+  const today = todayChile();
+  const approved = versions.filter((v) => v.status === 'APPROVED' && !v.isExample);
+  return (
+    approved.find((v) => v.effectiveFrom.slice(0, 10) <= today && (!v.effectiveTo || v.effectiveTo.slice(0, 10) >= today)) ??
+    [...approved].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0]
+  );
+}
+
+/** Tabla normativa vigente (tramos en UTM), independiente de la UTM mensual. */
+function NormativeTable({ versions }: { versions: LegalParameterVersion[] }) {
+  const v = currentNormative(versions);
+  if (!v) return <p className="hint">No hay una tabla normativa aprobada.</p>;
+  return (
+    <div>
+      <p className="hint">
+        Versión v{v.version}, vigente {day(v.effectiveFrom)} → {day(v.effectiveTo)}
+        {v.periodicity === 'MONTHLY' ? ' (versión mensual histórica; las versiones nuevas son normativas, por rango de vigencia)' : ''}. Fuente:{' '}
+        {v.sourceUrl ? <a href={v.sourceUrl} target="_blank" rel="noreferrer">{v.sourceName ?? 'SII'}</a> : (v.sourceName ?? 'sin fuente')}.
+      </p>
+      <table className="table">
+        <thead><tr><th>Tramo</th><th>Desde (UTM)</th><th>Hasta (UTM)</th><th>Factor</th><th>Rebaja (UTM)</th></tr></thead>
+        <tbody>
+          {v.taxBrackets?.map((b, i) => (
+            <tr key={b.id ?? i}>
+              <td>{i + 1}</td>
+              <td>{Number(b.fromUtm)}</td>
+              <td>{b.toUtm == null ? 'y más' : Number(b.toUtm)}</td>
+              <td>{Number(b.factor) === 0 ? 'Exento' : Number(b.factor)}</td>
+              <td>{Number(b.deductionUtm)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Tabla mensual en pesos generada (UTM del mes × tabla normativa), para contrastar con el SII. */
+function MonthlyTable() {
+  const [period, setPeriod] = useState(todayChile().slice(0, 7));
+  const [data, setData] = useState<IuscMonthlyTable | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setError(null);
+    setData(null);
+    api
+      .get<IuscMonthlyTable>('/legal-parameters/iusc/monthly-table?period=' + period)
+      .then(setData)
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo generar la tabla'));
+  }, [period]);
+  return (
+    <div>
+      <label>
+        Período <input type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} />
+      </label>
+      {error && <p className="error">{error}</p>}
+      {data && (
+        <>
+          <p className="hint">
+            UTM {data.period}: {'$'}{Number(data.utm.value).toLocaleString('es-CL')} (v{data.utm.version}) · tabla normativa v{data.normative.version} (
+            {day(data.normative.effectiveFrom)} → {day(data.normative.effectiveTo)}). {data.rounding}. Generada automáticamente, sin digitación.
+            {data.normative.sourceUrl && (
+              <> Contraste con la <a href={data.normative.sourceUrl} target="_blank" rel="noreferrer">publicación del SII</a>.</>
+            )}
+          </p>
+          <table className="table">
+            <thead><tr><th>Renta líquida imponible desde</th><th>Hasta</th><th>Factor</th><th>Cantidad a rebajar</th></tr></thead>
+            <tbody>
+              {data.rows.map((r, i) => (
+                <tr key={r.order}>
+                  <td>{i === 0 ? '-.-' : money(nextCent(r.fromClp))}</td>
+                  <td>{money(r.toClp)}</td>
+                  <td>{r.exempt ? 'Exento' : Number(r.factor).toLocaleString('es-CL', { maximumFractionDigits: 4 })}</td>
+                  <td>{r.exempt ? '-.-' : money(r.deductionClp)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Historial de versiones de un parámetro, con aprobación y anulación. */
 function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalParameterCatalogEntry; canWrite: boolean; onClose: () => void; onChanged: () => void }) {
   const [versions, setVersions] = useState<LegalParameterVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const isTable = entry.valueType === 'TABLE';
+  const [tab, setTab] = useState<'normative' | 'monthly' | 'history'>(isTable ? 'normative' : 'history');
   const scopeLabel = useMemo(() => Object.fromEntries(entry.scopes.map((s) => [`${entry.scope}:${s.scopeRef}`, s.label])), [entry]);
 
   async function load() {
@@ -255,7 +358,16 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
         <p className="hint">Total de control: no se aplica en cálculos; se aplican sus componentes y su suma debe igualarlo (se valida al aprobar).</p>
       )}
       {entry.role === 'DEPRECATED' && <p className="error">Código obsoleto: no admite versiones nuevas.</p>}
-      {canWrite && !adding && entry.role !== 'DEPRECATED' && (
+      {isTable && (
+        <div className="tabs">
+          <button className={tab === 'normative' ? 'active' : ''} onClick={() => setTab('normative')}>Tabla normativa de tramos</button>
+          <button className={tab === 'monthly' ? 'active' : ''} onClick={() => setTab('monthly')}>Valores mensuales generados</button>
+          <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>Historial de versiones y aprobaciones</button>
+        </div>
+      )}
+      {isTable && tab === 'normative' && <NormativeTable versions={versions} />}
+      {isTable && tab === 'monthly' && <MonthlyTable />}
+      {canWrite && !adding && entry.role !== 'DEPRECATED' && tab !== 'monthly' && (
         <div className="row-actions">
           <button onClick={() => setAdding(true)}>Nueva versión</button>
         </div>
@@ -263,6 +375,7 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
       {adding && (
         <NewVersionForm
           entry={entry}
+          initialBrackets={isTable ? currentNormative(versions)?.taxBrackets : undefined}
           onCancel={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
@@ -271,7 +384,7 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
           }}
         />
       )}
-      <table className="table">
+      {tab === 'history' && <table className="table">
         <thead>
           <tr>
             <th>Versión</th>
@@ -347,7 +460,7 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
     </Modal>
   );
 }

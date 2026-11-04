@@ -51,6 +51,50 @@ export function incomeTax(base: Decimal, utm: Decimal, brackets: Array<{ fromUtm
   return tax.greaterThan(0) ? peso(tax) : new D(0);
 }
 
+/** Tramo de la tabla normativa del Impuesto Único (valores en UTM). */
+export interface NormativeTaxBracket { fromUtm: Decimal; toUtm: Decimal | null; factor: Decimal; deductionUtm: Decimal }
+
+/** Fila de la tabla mensual en pesos generada desde la tabla normativa y la UTM del mes. */
+export interface MonthlyTaxRow {
+  order: number;
+  fromUtm: Decimal; toUtm: Decimal | null; factor: Decimal; deductionUtm: Decimal;
+  /** Renta líquida imponible "más de" (límite inferior en pesos, excluido). */
+  fromClp: Decimal;
+  /** Renta líquida imponible "hasta" (incluido); null = "y más". */
+  toClp: Decimal | null;
+  /** Cantidad a rebajar en pesos. */
+  deductionClp: Decimal;
+}
+
+/**
+ * Pesos con dos decimales (mitad hacia arriba), como publica el SII su tabla mensual:
+ * límite = UTM × límite en UTM, rebaja = UTM × rebaja en UTM (p. ej. noviembre 2026,
+ * UTM $72.440: 13,5 UTM = $977.940,00; rebaja del 2.º tramo 0,54 UTM = $39.117,60).
+ */
+const cents = (d: Decimal): Decimal => d.toDecimalPlaces(2, D.ROUND_HALF_UP);
+
+/** Genera la tabla mensual del Impuesto Único en pesos (sin digitación de tramos). */
+export function monthlyTaxTable(utm: Decimal, brackets: NormativeTaxBracket[]): MonthlyTaxRow[] {
+  if (!utm.greaterThan(0)) throw new Error('La UTM del período debe ser mayor que cero');
+  return [...brackets]
+    .sort((a, b) => a.fromUtm.comparedTo(b.fromUtm))
+    .map((b, i) => ({
+      order: i + 1, fromUtm: b.fromUtm, toUtm: b.toUtm, factor: b.factor, deductionUtm: b.deductionUtm,
+      fromClp: cents(b.fromUtm.times(utm)), toClp: b.toUtm === null ? null : cents(b.toUtm.times(utm)), deductionClp: cents(b.deductionUtm.times(utm)),
+    }));
+}
+
+/**
+ * Impuesto Único con la tabla mensual en pesos: tramo con base > desde y ≤ hasta;
+ * impuesto = base × factor − cantidad a rebajar, en pesos enteros (mitad hacia arriba), ≥ 0.
+ */
+export function incomeTaxFromTable(base: Decimal, table: MonthlyTaxRow[]): { tax: Decimal; row: MonthlyTaxRow | null } {
+  if (base.lessThanOrEqualTo(0) || !table.length) return { tax: new D(0), row: table[0] ?? null };
+  const row = table.find((r) => base.greaterThan(r.fromClp) && (r.toClp === null || base.lessThanOrEqualTo(r.toClp))) ?? table[0];
+  const tax = base.times(row.factor).minus(row.deductionClp);
+  return { tax: tax.greaterThan(0) ? peso(tax) : new D(0), row };
+}
+
 /** Años completos entre dos fechas (antigüedad del contrato al día indicado). */
 export function completedYears(from: Day, on: Day): number {
   const [fy, fm, fd] = from.split('-').map(Number);

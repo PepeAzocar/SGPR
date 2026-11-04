@@ -109,8 +109,12 @@ export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
   { code: 'APV_A_BONIFICACION_TOPE_UTM', name: 'APV régimen A — tope anual de la bonificación', category: 'APV', unit: 'UTM', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 2, max: 1000,
     officialSource: 'Superintendencia de Pensiones / SII', legalBasisHint: 'DL 3.500, art. 20 O', description: 'Tope anual de la bonificación fiscal del régimen A.' },
   // --- Impuesto Único ---
-  { code: 'IUSC_TABLA_MENSUAL', name: 'Tabla mensual del Impuesto Único de Segunda Categoría', category: 'IMPUESTO_UNICO', unit: 'UTM', periodicity: 'MONTHLY', valueType: 'TABLE', scope: 'GLOBAL', decimals: 4,
-    officialSource: 'Servicio de Impuestos Internos', legalBasisHint: 'Ley sobre Impuesto a la Renta, art. 43 N°1', description: 'Tramos en UTM con factor y cantidad a rebajar; se versiona por mes.' },
+  // Tabla NORMATIVA (tramos, factores y rebajas en UTM): se versiona solo cuando cambia la ley.
+  // La tabla mensual en pesos no se digita: CT-08 la genera con la UTM aprobada del mes. El código
+  // se conserva por compatibilidad (las versiones mensuales históricas siguen siendo válidas).
+  { code: 'IUSC_TABLA_MENSUAL', name: 'Tabla normativa del Impuesto Único de Segunda Categoría (tramos en UTM)', category: 'IMPUESTO_UNICO', unit: 'UTM', periodicity: 'RANGE', valueType: 'TABLE', scope: 'GLOBAL', decimals: 4,
+    officialSource: 'Servicio de Impuestos Internos', legalBasisHint: 'Ley sobre Impuesto a la Renta, art. 43 N°1',
+    description: 'Tramos en UTM con factor y cantidad a rebajar, con vigencia desde/hasta; nueva versión solo ante un cambio normativo. La tabla mensual en pesos se genera con la UTM aprobada del período.' },
   // --- Gratificación (Código del Trabajo) ---
   pct('GRATIF_ART50_PCT', 'Gratificación art. 50 — porcentaje de lo devengado', 'GRATIFICACION', 'Dirección del Trabajo', 'Código del Trabajo, art. 50', 'Porcentaje de lo devengado en el ejercicio por remuneraciones mensuales.'),
   { code: 'GRATIF_ART50_TOPE_IMM', name: 'Gratificación art. 50 — tope anual en ingresos mínimos', category: 'GRATIFICACION', unit: 'IMM', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 2, max: 100,

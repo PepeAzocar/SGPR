@@ -2,6 +2,8 @@ import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post,
 import { LegalParametersService } from './legal-parameters.service.js';
 import { LegalParameterResolutionError, LegalParameterResolverService } from './legal-parameter-resolver.service.js';
 import { getDefinition } from './catalog.js';
+import { iuscMonthlyTable } from './iusc-monthly-table.js';
+import { LegalParameterRuleError } from './rules.js';
 import {
   AnnulLegalParameterDto,
   ApproveLegalParameterDto,
@@ -43,6 +45,18 @@ export class LegalParametersController {
       return getDefinition(code)?.valueType === 'TABLE' ? await this.resolver.resolveTaxTable(on) : await this.resolver.resolveNumber(code, on, scopeRef);
     } catch (err) {
       if (err instanceof LegalParameterResolutionError) throw new BadRequestException(err.message);
+      throw err;
+    }
+  }
+
+  /** Tabla mensual del Impuesto Único en pesos (generada con la UTM del mes y la tabla normativa). */
+  @Roles('ADMIN', 'RRHH')
+  @Get('iusc/monthly-table')
+  async iuscMonthlyTable(@Query('period') period: string) {
+    try {
+      return await iuscMonthlyTable(this.resolver, period);
+    } catch (err) {
+      if (err instanceof LegalParameterRuleError || err instanceof LegalParameterResolutionError) throw new BadRequestException(err.message);
       throw err;
     }
   }

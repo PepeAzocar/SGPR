@@ -26,6 +26,14 @@ export class EngineParameters {
     return p.value;
   }
 
+  /** Como `required`, pero entrega además la versión usada (para guardarla en la traza). */
+  async requiredDetail(code: string, on: string, purpose: string): Promise<{ value: Decimal; parameterId: string; version: number } | null> {
+    const value = await this.required(code, on, purpose);
+    if (value === null) return null;
+    const p = await this.cache.get(`${code}|${on}|`)!;
+    return { value, parameterId: p.parameterId, version: p.version };
+  }
+
   /** Parámetro obligatorio: si no hay versión aprobada vigente, bloquea el definitivo. */
   async required(code: string, on: string, purpose: string, scopeRef?: string | null): Promise<Decimal | null> {
     try {
@@ -44,7 +52,7 @@ export class EngineParameters {
       return t;
     } catch (err) {
       if (!(err instanceof LegalParameterResolutionError)) throw err;
-      this.block(`Impuesto Único: falta la tabla IUSC_TABLA_MENSUAL vigente al ${on} — ${err.message}`);
+      this.block(`Impuesto Único: falta la tabla normativa IUSC_TABLA_MENSUAL aprobada y vigente al ${on} — ${err.message}`);
       return null;
     }
   }

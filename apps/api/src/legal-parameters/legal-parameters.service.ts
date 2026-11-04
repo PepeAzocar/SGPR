@@ -262,6 +262,50 @@ export class LegalParametersService {
     }
   }
 
+  /**
+   * Tabla normativa del Impuesto Único: una versión nueva solo procede ante un cambio de
+   * tramos, factores o rebajas. Si la versión aprobada por rango que la nueva cerraría
+   * tiene exactamente los mismos tramos, el cambio sería solo de UTM y se rechaza (la UTM
+   * se registra en su propio parámetro mensual).
+   */
+  private async assertNormativeChange(
+    db: Tx,
+    row: { id: string; parameterCode: string; scopeKey: string; effectiveFrom: Date },
+    brackets: Array<{ fromUtm: Prisma.Decimal; toUtm: Prisma.Decimal | null; factor: Prisma.Decimal; deductionUtm: Prisma.Decimal }>,
+  ) {
+    const current = await db.legalParameter.findFirst({
+      where: { id: { not: row.id }, parameterCode: row.parameterCode, scopeKey: row.scopeKey, status: 'APPROVED', periodicity: 'RANGE', effectiveFrom: { lte: row.effectiveFrom }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: row.effectiveFrom } }] },
+      include,
+    });
+    if (!current) return;
+    // Comparación exacta a 4 decimales (precisión de los tramos en la base).
+    const key = (bs: typeof brackets) =>
+      bs.map((x) => [x.fromUtm, x.toUtm, x.factor, x.deductionUtm].map((d) => (d === null ? 'y más' : new Prisma.Decimal(d).toFixed(4))).join('/')).sort().join('|');
+    const same = (x: typeof brackets, y: typeof brackets) => key(x) === key(y);
+    if (same(brackets, current.taxBrackets)) {
+      throw new ConflictException(
+        `Los tramos son idénticos a la tabla normativa vigente v${current.version} (desde ${dayKey(current.effectiveFrom)}): no se crea una versión cuando solo cambia la UTM. Registre y apruebe la UTM del mes; la tabla en pesos se genera automáticamente`,
+      );
+    }
+  }
+
+  /**
+   * Sin cambios retroactivos de la tabla normativa: no puede comenzar en un período cuya
+   * nómina ya fue aprobada o cerrada (esas liquidaciones conservan la tabla que usaron;
+   * una corrección se trata como reliquidación del período).
+   */
+  private async assertNotRetroactive(db: Tx, row: { parameterCode: string; version: number; effectiveFrom: Date }) {
+    const closed = await db.payrollProcess.findFirst({
+      where: { status: { in: ['APPROVED', 'CLOSED'] }, payrollPeriod: { referenceDate: { gte: row.effectiveFrom } } },
+      select: { payrollPeriod: { select: { code: true } } },
+    });
+    if (closed) {
+      throw new ConflictException(
+        `${row.parameterCode} v${row.version} comienza el ${dayKey(row.effectiveFrom)}, pero la nómina del período ${closed.payrollPeriod.code ?? ''} ya está aprobada o cerrada: un cambio de tabla no puede aplicarse retroactivamente`,
+      );
+    }
+  }
+
   async setTaxBrackets(id: string, dto: SetTaxBracketsDto, user: string) {
     const row = await this.findOne(id);
     const def = this.definition(row.parameterCode);
@@ -270,6 +314,7 @@ export class LegalParametersService {
     return guarded(async () => {
       const brackets = validateTaxBrackets(dto.brackets.map((b) => ({ ...b, toUtm: b.toUtm ?? null })));
       return this.prisma.$transaction(async (tx) => {
+        await this.assertNormativeChange(tx, row, brackets);
         await tx.taxBracket.deleteMany({ where: { legalParameterId: id } });
         await tx.taxBracket.createMany({ data: brackets.map((b) => ({ ...b, legalParameterId: id, validFrom: row.effectiveFrom })) });
         return tx.legalParameter.update({ where: { id }, data: { updatedBy: user, normativeStatus: 'UNVERIFIED', verifiedBy: null, verifiedAt: null }, include });
@@ -310,9 +355,15 @@ export class LegalParametersService {
           OR: [{ effectiveTo: null }, { effectiveTo: { gte: row.effectiveFrom } }],
         },
       });
+      if (def.valueType === 'TABLE') {
+        await this.assertNormativeChange(db, row, row.taxBrackets);
+        await this.assertNotRetroactive(db, row);
+      }
       for (const prev of overlapping) {
+        // Se cierra solo una versión registrada por rango: las versiones mensuales históricas
+        // (p. ej. la tabla IUSC antes de ser normativa) conservan su vigencia.
         const closable =
-          def.periodicity === 'RANGE' &&
+          prev.periodicity === 'RANGE' &&
           dayKey(prev.effectiveFrom) < dayKey(row.effectiveFrom) &&
           (row.effectiveTo === null || (prev.effectiveTo !== null && dayKey(prev.effectiveTo) <= dayKey(row.effectiveTo)));
         if (!closable) {
