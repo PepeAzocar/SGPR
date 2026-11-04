@@ -79,6 +79,12 @@ export class AnnulLegalParameterDto {
   @IsString() @MaxLength(500) reason: string;
 }
 
+export class SetValidityEndDto {
+  /** Término de la vigencia (AAAA-MM-DD) o null para dejarla abierta hasta su reemplazo. */
+  @IsOptional() @IsDateString() effectiveTo?: string | null;
+  @IsString() @MaxLength(500) reason: string;
+}
+
 export class LockLegalParametersDto {
   @IsArray() @ArrayMinSize(1) @IsString({ each: true }) ids: string[];
   @IsDateString() through: string;

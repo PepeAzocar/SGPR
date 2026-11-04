@@ -12,6 +12,7 @@ import {
   CreateLegalParameterVersionDto,
   LockLegalParametersDto,
   SetTaxBracketsDto,
+  SetValidityEndDto,
   UpdateLegalParameterDraftDto,
   VerifyLegalParameterDto,
 } from './dto/legal-parameter.dto.js';
@@ -119,6 +120,18 @@ export class LegalParametersController {
   @Post(':id/approve')
   approve(@Param('id') id: string, @Body() dto: ApproveLegalParameterDto, @CurrentUser() user: AuthenticatedUser) {
     return this.service.approve(id, user.email, undefined, dto.loadBatch);
+  }
+
+  @Roles('ADMIN')
+  @Post(':id/validity-end')
+  setValidityEnd(@Param('id') id: string, @Body() dto: SetValidityEndDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.setValidityEnd(id, dto.effectiveTo ?? null, dto.reason, user.email);
+  }
+
+  @Roles('ADMIN', 'RRHH')
+  @Get(':id/changes')
+  changes(@Param('id') id: string) {
+    return this.service.changes(id);
   }
 
   @Roles('ADMIN')

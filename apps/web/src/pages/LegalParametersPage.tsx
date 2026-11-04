@@ -6,6 +6,8 @@ import type {
   IuscMonthlyTable,
   LegalParameterCatalog,
   LegalParameterCatalogEntry,
+  LegalParameterChange,
+  LegalParameterNature,
   LegalParameterStatus,
   LegalParameterVersion,
   TaxBracketRow,
@@ -18,6 +20,7 @@ const STATUS: Record<LegalParameterStatus, { label: string; badge: string }> = {
 };
 
 const PERIODICITY: Record<string, string> = { DAILY: 'Diaria', MONTHLY: 'Mensual', RANGE: 'Por rango' };
+const NATURE_SHORT: Record<LegalParameterNature, string> = { PERIODICO: 'A · Periódico', PROLONGADO: 'B · Vigencia prolongada', ANUAL: 'C · Anual / resolución', GRADUAL: 'D · Gradualidad programada' };
 
 const UNIT: Record<string, string> = { CLP: '$', UF: 'UF', UTM: 'UTM', PCT: '%', IMM: 'IMM', INDICE: 'índice' };
 
@@ -352,6 +355,21 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
       act(() => api.post(`/legal-parameters/${v.id}/ratify`));
     }
   };
+  const [changes, setChanges] = useState<Record<string, LegalParameterChange[]>>({});
+  const toggleChanges = async (v: LegalParameterVersion) => {
+    if (changes[v.id]) { setChanges(({ [v.id]: _, ...rest }) => rest); return; }
+    try { const list = await api.get<LegalParameterChange[]>(`/legal-parameters/${v.id}/changes`); setChanges((c) => ({ ...c, [v.id]: list })); }
+    catch (err) { setError(err instanceof ApiError ? err.message : 'No se pudo cargar la bitácora'); }
+  };
+  const setEnd = (v: LegalParameterVersion) => {
+    const to = window.prompt(`Término de vigencia de ${v.parameterCode} v${v.version} (AAAA-MM-DD). Déjelo vacío para que rija hasta que lo reemplace una nueva versión:`, v.effectiveTo?.slice(0, 10) ?? '');
+    if (to === null) return;
+    const reason = window.prompt('Motivo del cambio (queda en la bitácora):');
+    if (reason?.trim()) act(() => api.post(`/legal-parameters/${v.id}/validity-end`, { effectiveTo: to.trim() || null, reason: reason.trim() }));
+  };
+  const today = todayChile();
+  const phase = (v: LegalParameterVersion) =>
+    v.status !== 'APPROVED' ? null : v.effectiveFrom.slice(0, 10) > today ? 'Futura' : v.effectiveTo && v.effectiveTo.slice(0, 10) < today ? 'Histórica' : 'Vigente';
   const remove = (v: LegalParameterVersion) => {
     if (window.confirm(`¿Eliminar el borrador v${v.version}?`)) act(() => api.delete(`/legal-parameters/${v.id}`));
   };
@@ -360,6 +378,15 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
     <Modal title={entry.name} subtitle={`${entry.code} · ${PERIODICITY[entry.periodicity]} · ${entry.officialSource}`} onClose={onClose}>
       {error && <p className="error">{error}</p>}
       <p className="hint">{entry.description} Referencia: {entry.legalBasisHint}.</p>
+      <p className="hint">
+        Naturaleza: <strong>{NATURE_SHORT[entry.nature]}</strong>.{' '}
+        {entry.nature === 'PERIODICO'
+          ? 'Se registra un valor por cada día o mes.'
+          : entry.nature === 'GRADUAL'
+            ? 'Cada escalón legal es una versión con su inicio; al aprobarla cierra la anterior el día previo.'
+            : 'Se registra una sola vez y rige mientras no se apruebe una nueva vigencia (no requiere fecha de término ni registros mensuales).'}
+        {entry.reviewAfterMonths ? ` Aviso de revisión a los ${entry.reviewAfterMonths} meses.` : ''}
+      </p>
       {entry.role === 'CONTROL_TOTAL' && (
         <p className="hint">Total de control: no se aplica en cálculos; se aplican sus componentes y su suma debe igualarlo (se valida al aprobar).</p>
       )}
@@ -375,7 +402,7 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
       {isTable && tab === 'monthly' && <MonthlyTable />}
       {canWrite && !adding && entry.role !== 'DEPRECATED' && tab !== 'monthly' && (
         <div className="row-actions">
-          <button onClick={() => setAdding(true)}>Nueva versión</button>
+          <button onClick={() => setAdding(true)}>{entry.periodicity === 'RANGE' ? 'Registrar nueva vigencia' : 'Nueva versión'}</button>
         </div>
       )}
       {adding && (
@@ -410,7 +437,20 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
             <tr key={v.id}>
               <td>v{v.version}{v.isExample && <div className="hint">ejemplo</div>}</td>
               {entry.scope !== 'GLOBAL' && <td>{scopeLabel[v.scopeKey] ?? v.scopeKey}</td>}
-              <td>{v.periodicity === 'DAILY' ? day(v.effectiveFrom) : `${day(v.effectiveFrom)} → ${day(v.effectiveTo)}`}</td>
+              <td>
+                {v.periodicity === 'DAILY' ? day(v.effectiveFrom) : `${day(v.effectiveFrom)} → ${day(v.effectiveTo)}`}
+                {phase(v) && <div><span className={`badge ${phase(v) === 'Vigente' ? 'active' : phase(v) === 'Futura' ? 'open' : 'inactive'}`}>{phase(v)}</span></div>}
+                {changes[v.id] && (
+                  <table className="table nested">
+                    <tbody>
+                      {changes[v.id].length === 0 && <tr><td className="hint">Sin cambios registrados.</td></tr>}
+                      {changes[v.id].map((c) => (
+                        <tr key={c.id}><td className="hint">{c.changedAt.slice(0, 10)} · {c.field === 'effectiveTo' ? 'término' : 'estado'}: {c.oldValue} → {c.newValue}{c.reason ? ` — ${c.reason}` : ''}{c.changedBy ? ` (${c.changedBy})` : ''}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </td>
               <td>
                 {entry.valueType === 'TABLE' ? (
                   <button type="button" onClick={() => setExpanded(expanded === v.id ? null : v.id)}>
@@ -459,6 +499,8 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
                   {v.status === 'DRAFT' && !v.isExample && v.normativeStatus !== 'VERIFIED' && <button onClick={() => verify(v)}>Verificar</button>}
                   {v.status === 'DRAFT' && !v.isExample && v.normativeStatus === 'VERIFIED' && <button onClick={() => approve(v)}>Aprobar</button>}
                   {v.status === 'APPROVED' && v.approvalOrigin === 'IMPLEMENTATION_LOAD' && !v.ratifiedAt && <button onClick={() => ratify(v)}>Ratificar</button>}
+                  {v.status === 'APPROVED' && v.periodicity === 'RANGE' && <button onClick={() => setEnd(v)}>Término de vigencia</button>}
+                  <button onClick={() => toggleChanges(v)}>{changes[v.id] ? 'Ocultar bitácora' : 'Bitácora'}</button>
                   {v.status === 'DRAFT' && <button onClick={() => remove(v)}>Eliminar</button>}
                   {v.status !== 'ANNULLED' && !v.lockedAt && <button onClick={() => annul(v)}>Anular</button>}
                 </td>
@@ -482,6 +524,7 @@ export function LegalParametersPage() {
   const [catalog, setCatalog] = useState<LegalParameterCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
+  const [nature, setNature] = useState<'' | LegalParameterNature>('');
   const [selected, setSelected] = useState<LegalParameterCatalogEntry | null>(null);
 
   async function load(date = asOf) {
@@ -493,14 +536,14 @@ export function LegalParametersPage() {
   }, [asOf]);
 
   // Un código obsoleto nunca tendrá valor vigente: no se cuenta ni se muestra como pendiente.
-  const isPending = (p: LegalParameterCatalogEntry) => p.role !== 'DEPRECATED' && p.scopes.some((s) => !s.current);
+  const isPending = (p: LegalParameterCatalogEntry) => p.role !== 'DEPRECATED' && p.scopes.some((s) => !s.current || s.needsUpdate?.some((n) => n.reason !== 'BORRADORES'));
   const pendingCount = catalog?.parameters.filter(isPending).length ?? 0;
   const groups = useMemo(() => {
-    const list = (catalog?.parameters ?? []).filter((p) => !onlyPending || isPending(p));
+    const list = (catalog?.parameters ?? []).filter((p) => (!onlyPending || isPending(p)) && (!nature || p.nature === nature));
     return Object.entries(catalog?.categories ?? {})
       .map(([key, label]) => ({ key, label, items: list.filter((p) => p.category === key) }))
       .filter((g) => g.items.length);
-  }, [catalog, onlyPending]);
+  }, [catalog, onlyPending, nature]);
 
   return (
     <div>
@@ -510,6 +553,8 @@ export function LegalParametersPage() {
       <p className="hint">
         Valores legales y económicos usados por el cálculo de remuneraciones. El cálculo solo utiliza versiones aprobadas,
         con fuente oficial y vigentes en la fecha; los valores de ejemplo, los borradores y los vencidos no se utilizan.
+        Solo los valores periódicos (UF, UTM, IPC) se registran por día o mes: las tasas y topes se registran una vez y
+        rigen hasta que se apruebe una nueva vigencia, que cierra la anterior el día previo.
       </p>
       {error && <p className="error">{error}</p>}
       <div className="contract-filter">
@@ -518,7 +563,14 @@ export function LegalParametersPage() {
           <input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} />
         </label>
         <label className="inline-check">
-          <input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} /> Solo pendientes ({pendingCount})
+          <input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} /> Solo los que requieren actualización ({pendingCount})
+        </label>
+        <label>
+          Naturaleza
+          <select value={nature} onChange={(e) => setNature(e.target.value as '' | LegalParameterNature)}>
+            <option value="">Todas</option>
+            {(Object.keys(NATURE_SHORT) as LegalParameterNature[]).map((k) => <option key={k} value={k}>{NATURE_SHORT[k]}</option>)}
+          </select>
         </label>
       </div>
 
@@ -529,7 +581,7 @@ export function LegalParametersPage() {
             <thead>
               <tr>
                 <th>Parámetro</th>
-                <th>Periodicidad</th>
+                <th>Naturaleza</th>
                 <th>Valor vigente al {day(catalog?.asOf)}</th>
                 <th>Fuente</th>
                 <th>Borradores</th>
@@ -543,7 +595,7 @@ export function LegalParametersPage() {
                     <strong>{p.name}</strong>
                     <div className="hint">{p.code}{p.role === 'CONTROL_TOTAL' ? ' · total de control (no se aplica)' : p.role === 'DEPRECATED' ? ' · obsoleto' : ''}</div>
                   </td>
-                  <td>{PERIODICITY[p.periodicity]}</td>
+                  <td>{NATURE_SHORT[p.nature]}<div className="hint">{PERIODICITY[p.periodicity]}</div></td>
                   <td>
                     {p.scopes.map((s) => (
                       <div key={s.scopeRef ?? 'g'}>
@@ -559,6 +611,13 @@ export function LegalParametersPage() {
                         ) : (
                           <span className="badge open" title={s.failureMessage ?? ''}>Pendiente: {s.failureMessage}</span>
                         )}
+                        {s.future?.map((f) => (
+                          <div key={f.id} className="hint">Futura: {p.valueType === 'TABLE' ? `tabla v${f.version}` : fmtValue(f.numericValue, p.unit)} desde {day(f.effectiveFrom)} (v{f.version})</div>
+                        ))}
+                        {p.periodicity === 'RANGE' && (s.history?.length ?? 0) > 0 && <div className="hint">{s.history.length} versión(es) histórica(s)</div>}
+                        {s.needsUpdate?.filter((n) => n.reason !== 'SIN_VIGENTE').map((n) => (
+                          <div key={n.reason + n.message}><span className={`badge ${n.blocking ? 'inactive' : 'open'}`}>Requiere actualización</span> <span className="hint">{n.message}</span></div>
+                        ))}
                       </div>
                     ))}
                   </td>

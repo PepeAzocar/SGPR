@@ -1287,6 +1287,22 @@ export interface LegalParameterCatalogScope {
   } | null;
   failure: LegalParameterFailure | null;
   failureMessage: string | null;
+  /** Versiones aprobadas ya terminadas (solo parámetros por rango). */
+  history: LegalParameterBrief[];
+  /** Versiones aprobadas que comienzan después de la fecha consultada. */
+  future: LegalParameterBrief[];
+  /** Motivos por los que requiere actualización (vacío = al día, sigue rigiendo). */
+  needsUpdate: Array<{ reason: string; blocking: boolean; message: string }>;
+}
+
+export interface LegalParameterBrief {
+  id: string; version: number; numericValue: string | null; effectiveFrom: string; effectiveTo: string | null; status: LegalParameterStatus; sourceName: string | null; sourceUrl: string | null;
+}
+
+export type LegalParameterNature = "PERIODICO" | "PROLONGADO" | "ANUAL" | "GRADUAL";
+
+export interface LegalParameterChange {
+  id: string; legalParameterId: string; parameterCode: string; version: number; field: string; oldValue: string | null; newValue: string | null; reason: string | null; changedBy: string | null; changedAt: string;
 }
 
 export interface LegalParameterCatalogEntry {
@@ -1304,6 +1320,8 @@ export interface LegalParameterCatalogEntry {
   legalBasisHint: string;
   description: string;
   role?: "RATE" | "CONTROL_TOTAL" | "DEPRECATED";
+  nature: LegalParameterNature;
+  reviewAfterMonths: number | null;
   drafts: number;
   examples: number;
   scopes: LegalParameterCatalogScope[];
@@ -1312,6 +1330,7 @@ export interface LegalParameterCatalogEntry {
 export interface LegalParameterCatalog {
   asOf: string;
   categories: Record<string, string>;
+  natures: Record<LegalParameterNature, string>;
   parameters: LegalParameterCatalogEntry[];
 }
 

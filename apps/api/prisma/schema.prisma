@@ -2386,9 +2386,28 @@ model LegalParameter {
   updatedAt         DateTime                      @updatedAt
   laborRegime       LaborRegime?                  @relation(fields: [laborRegimeId], references: [id])
   taxBrackets       TaxBracket[]
+  changes           LegalParameterChange[]
 
   @@unique([parameterCode, scopeKey, version])
   @@index([parameterCode, scopeKey, effectiveFrom])
+}
+
+/// PARAM-VIG-01: bitácora append-only (trigger) de cambios de vigencia y estado de LegalParameter.
+model LegalParameterChange {
+  id               String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  legalParameterId String
+  parameterCode    String         @db.VarChar(80)
+  scopeKey         String         @db.VarChar(80)
+  version          Int
+  field            String         @db.VarChar(40)
+  oldValue         String?        @db.VarChar(100)
+  newValue         String?        @db.VarChar(100)
+  reason           String?        @db.VarChar(500)
+  changedBy        String?        @db.VarChar(150)
+  changedAt        DateTime       @default(now())
+  legalParameter   LegalParameter @relation(fields: [legalParameterId], references: [id], onDelete: Restrict)
+
+  @@index([legalParameterId, changedAt])
 }
 
 model ApsAdministrativeEntityProfile {

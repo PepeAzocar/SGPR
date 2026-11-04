@@ -161,3 +161,99 @@ export function structureMismatches(total: ValuedPeriod, components: Record<stri
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Vigencias prolongadas: estado por parámetro y ámbito, y registro sin duplicados.
+// ---------------------------------------------------------------------------
+
+export interface StatusVersion extends VersionCandidate {
+  version: number;
+  numericValue: Decimal | null;
+}
+
+export type UpdateReason = 'SIN_VIGENTE' | 'VENCE' | 'BRECHA' | 'REVISION_ANUAL' | 'PERIODO_PENDIENTE' | 'BORRADORES';
+
+export interface UpdateNeed { reason: UpdateReason; blocking: boolean; message: string }
+
+const addDays = (day: string, n: number) => dayKey(new Date(utcDay(day).getTime() + n * 86400000));
+const monthsBetween = (from: string, to: string) => {
+  const [fy, fm, fd] = from.split('-').map(Number);
+  const [ty, tm, td] = to.split('-').map(Number);
+  return (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
+};
+const lastDayOfMonth = (day: string) => dayKey(new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)));
+
+/**
+ * Estado de vigencia de un parámetro en una fecha: versión vigente, historial, versiones
+ * futuras ya aprobadas y motivos por los que requiere actualización. Un valor de vigencia
+ * prolongada sin término sigue rigiendo indefinidamente: no requiere actualización mensual.
+ */
+export function validityStatus<T extends StatusVersion>(
+  def: { periodicity: 'DAILY' | 'MONTHLY' | 'RANGE'; nature: string; reviewAfterMonths: number | null },
+  versions: T[],
+  on: Date,
+  warnDays = 60,
+): { current: T | null; history: T[]; future: T[]; drafts: T[]; needsUpdate: UpdateNeed[] } {
+  const day = dayKey(on);
+  const approved = versions.filter((v) => v.status === 'APPROVED' && !v.isExample).sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime());
+  const sel = selectApproved(versions, on, def.periodicity);
+  const current = 'version' in sel ? sel.version : null;
+  const history = approved.filter((v) => v.effectiveTo && dayKey(v.effectiveTo) < day);
+  const future = approved.filter((v) => dayKey(v.effectiveFrom) > day);
+  const drafts = versions.filter((v) => v.status === 'DRAFT' && !v.isExample);
+  const needs: UpdateNeed[] = [];
+  if (!current) {
+    needs.push({ reason: 'SIN_VIGENTE', blocking: true, message: 'sin versión aprobada vigente: el cálculo definitivo queda bloqueado' });
+  } else if (def.periodicity === 'RANGE') {
+    if (current.effectiveTo) {
+      const next = addDays(dayKey(current.effectiveTo), 1);
+      const successor = approved.find((v) => dayKey(v.effectiveFrom) === next);
+      if (!successor && dayKey(current.effectiveTo) <= addDays(day, warnDays)) {
+        needs.push({ reason: 'VENCE', blocking: false, message: `la versión v${current.version} termina el ${dayKey(current.effectiveTo)} sin versión siguiente aprobada${def.nature === 'GRADUAL' ? ' (registre el escalón siguiente)' : ' (si la norma no cambió, deje la vigencia abierta)'}` });
+      }
+    }
+    if (def.nature === 'ANUAL' && def.reviewAfterMonths && !future.length && monthsBetween(dayKey(current.effectiveFrom), day) >= def.reviewAfterMonths) {
+      needs.push({ reason: 'REVISION_ANUAL', blocking: false, message: `vigente desde ${dayKey(current.effectiveFrom)}: revise el reajuste anual (sigue rigiendo hasta aprobar el nuevo valor)` });
+    }
+  }
+  // Brechas entre versiones aprobadas por rango (días sin valor entre una y la siguiente).
+  if (def.periodicity === 'RANGE') {
+    for (let i = 1; i < approved.length; i++) {
+      const prev = approved[i - 1];
+      if (prev.effectiveTo && addDays(dayKey(prev.effectiveTo), 1) < dayKey(approved[i].effectiveFrom) && dayKey(approved[i].effectiveFrom) > day) {
+        needs.push({ reason: 'BRECHA', blocking: false, message: `sin valor entre ${addDays(dayKey(prev.effectiveTo), 1)} y ${addDays(dayKey(approved[i].effectiveFrom), -1)}` });
+      }
+    }
+  }
+  // UF: los topes del mes usan la UF del último día del período.
+  if (def.periodicity === 'DAILY') {
+    const eom = lastDayOfMonth(day);
+    if (!approved.some((v) => dayKey(v.effectiveFrom) === eom)) needs.push({ reason: 'PERIODO_PENDIENTE', blocking: false, message: `falta el valor aprobado al ${eom} (último día del período, usado en los topes imponibles)` });
+  }
+  if (drafts.length) needs.push({ reason: 'BORRADORES', blocking: false, message: `${drafts.length} borrador(es) pendiente(s) de verificación y aprobación` });
+  return { current, history, future, drafts, needsUpdate: needs };
+}
+
+/**
+ * Registro sin duplicados (vigencia prolongada): un valor idéntico al de la versión aprobada que
+ * ya rige en la fecha, o que la continúa sin interrupción, no crea otra versión: la vigente sigue
+ * aplicándose (o se extiende su término).
+ */
+export function assertNotDuplicate(
+  periodicity: 'DAILY' | 'MONTHLY' | 'RANGE',
+  approved: Array<StatusVersion>,
+  value: Decimal | null,
+  from: Date,
+) {
+  if (periodicity !== 'RANGE' || value === null) return;
+  const day = dayKey(from);
+  const live = approved.filter((v) => v.status === 'APPROVED' && !v.isExample && v.numericValue !== null);
+  const covering = live.find((v) => dayKey(v.effectiveFrom) <= day && (!v.effectiveTo || dayKey(v.effectiveTo) >= day));
+  if (covering && covering.numericValue!.equals(value)) {
+    throw new LegalParameterRuleError(`El valor ${value.toString()} ya está vigente en la versión v${covering.version} desde ${dayKey(covering.effectiveFrom)}${covering.effectiveTo ? ` hasta ${dayKey(covering.effectiveTo)}` : ' (vigencia abierta)'}: no se registra de nuevo`);
+  }
+  const previous = live.find((v) => v.effectiveTo && addDays(dayKey(v.effectiveTo), 1) === day);
+  if (previous && previous.numericValue!.equals(value)) {
+    throw new LegalParameterRuleError(`El valor ${value.toString()} es el mismo de la versión v${previous.version}, que termina el día anterior: extienda su vigencia en lugar de duplicarla`);
+  }
+}

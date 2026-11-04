@@ -10,6 +10,24 @@ export type LegalParameterUnit = 'CLP' | 'UF' | 'UTM' | 'PCT' | 'IMM' | 'INDICE'
 export type LegalParameterValueType = 'NUMBER' | 'TABLE';
 export type LegalParameterScope = 'GLOBAL' | 'AFP' | 'LEGAL_ENTITY';
 export type Periodicity = 'DAILY' | 'MONTHLY' | 'RANGE';
+/**
+ * Naturaleza de la vigencia (cómo cambia legalmente el valor):
+ *  PERIODICO   A. valor por día o mes (UF, UTM, IPC): se registra cada período.
+ *  PROLONGADO  B. tasa o regla que rige hasta que una norma la cambie (SIS, AFP, AFC, salud, Ley 16.744,
+ *              tabla normativa del IUSC): se registra UNA vez, vigencia abierta.
+ *  ANUAL       C. valor reajustado anualmente o por resolución (topes imponibles, IMM): vigencia abierta,
+ *              con aviso de revisión anual; nunca vence por sí solo.
+ *  GRADUAL     D. valor con escalones legales programados (Ley 21.735): cada escalón es una versión
+ *              futura que cierra la anterior al aprobarse.
+ */
+export type ParameterNature = 'PERIODICO' | 'PROLONGADO' | 'ANUAL' | 'GRADUAL';
+
+export const NATURE_LABELS: Record<ParameterNature, string> = {
+  PERIODICO: 'Periódico (diario o mensual)',
+  PROLONGADO: 'Vigencia prolongada (hasta cambio normativo)',
+  ANUAL: 'Anual o sujeto a resolución',
+  GRADUAL: 'Gradualidad programada',
+};
 
 export interface LegalParameterDefinition {
   code: string;
@@ -41,6 +59,10 @@ export interface LegalParameterDefinition {
    * DEPRECATED: código obsoleto; no admite versiones nuevas ni se usa en cálculos.
    */
   role?: 'RATE' | 'CONTROL_TOTAL' | 'DEPRECATED';
+  /** Naturaleza de la vigencia (se deriva si no se indica: DAILY/MONTHLY = PERIODICO; RANGE = PROLONGADO). */
+  nature?: ParameterNature;
+  /** ANUAL: meses desde el inicio de la versión vigente tras los cuales se avisa revisar el reajuste. */
+  reviewAfterMonths?: number;
 }
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -151,6 +173,32 @@ export const EMPLOYER_PENSION_STRUCTURE: ReadonlyArray<{ from: string; total: st
 /** Componentes vigentes en la fecha (YYYY-MM-DD) o null si la estructura no está modelada. */
 export function employerPensionStructureOn(day: string) {
   return [...EMPLOYER_PENSION_STRUCTURE].reverse().find((s) => s.from <= day) ?? null;
+}
+
+/**
+ * Clasificación de vigencia por código (lo no listado se deriva de la periodicidad). Los ANUALES
+ * avisan revisión a los 12 meses del inicio de la versión vigente, sin vencer: siguen rigiendo
+ * hasta que se apruebe la versión que los reemplaza.
+ */
+const NATURE_BY_CODE: Record<string, { nature: ParameterNature; reviewAfterMonths?: number }> = {
+  TOPE_IMPONIBLE_AFP_SALUD_UF: { nature: 'ANUAL', reviewAfterMonths: 12 },
+  TOPE_IMPONIBLE_AFC_UF: { nature: 'ANUAL', reviewAfterMonths: 12 },
+  IMM_GENERAL: { nature: 'ANUAL', reviewAfterMonths: 12 },
+  IMM_MENORES_MAYORES: { nature: 'ANUAL', reviewAfterMonths: 12 },
+  IMM_NO_REMUNERACIONAL: { nature: 'ANUAL', reviewAfterMonths: 12 },
+  APV_TOPE_ANUAL_UF: { nature: 'ANUAL', reviewAfterMonths: 12 },
+  APORTE_EMPLEADOR_21735_TOTAL_PCT: { nature: 'GRADUAL' },
+  APORTE_EMPLEADOR_21735_CCI_PCT: { nature: 'GRADUAL' },
+  APORTE_EMPLEADOR_21735_CEV_PCT: { nature: 'GRADUAL' },
+  APORTE_EMPLEADOR_21735_CRP_PCT: { nature: 'GRADUAL' },
+  APORTE_EMPLEADOR_21735_SIS_CEV_PCT: { nature: 'GRADUAL' },
+};
+
+/** Naturaleza de la vigencia de un parámetro (A periódico, B prolongado, C anual, D gradual). */
+export function natureOf(def: LegalParameterDefinition): { nature: ParameterNature; reviewAfterMonths: number | null } {
+  const o = NATURE_BY_CODE[def.code];
+  const nature = def.nature ?? o?.nature ?? (def.periodicity === 'RANGE' ? 'PROLONGADO' : 'PERIODICO');
+  return { nature, reviewAfterMonths: def.reviewAfterMonths ?? o?.reviewAfterMonths ?? null };
 }
 
 const BY_CODE = new Map(LEGAL_PARAMETER_CATALOG.map((d) => [d.code, d]));

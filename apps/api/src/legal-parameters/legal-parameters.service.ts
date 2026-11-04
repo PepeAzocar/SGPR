@@ -4,8 +4,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { toDay } from '../common/effective-dating/effective-dating.js';
 import { todayDay } from '../contracts/agreement-validity.js';
-import { CATEGORY_LABELS, EMPLOYER_PENSION_STRUCTURE, getDefinition, LEGAL_PARAMETER_CATALOG, scopeKeyFor, type LegalParameterDefinition } from './catalog.js';
-import { dayKey, FAILURE_MESSAGES, LegalParameterRuleError, normalizeValidity, parseNumericValue, selectApproved, structureMismatches, validateTaxBrackets } from './rules.js';
+import { CATEGORY_LABELS, EMPLOYER_PENSION_STRUCTURE, getDefinition, LEGAL_PARAMETER_CATALOG, NATURE_LABELS, natureOf, scopeKeyFor, type LegalParameterDefinition } from './catalog.js';
+import { assertNotDuplicate, dayKey, FAILURE_MESSAGES, LegalParameterRuleError, normalizeValidity, parseNumericValue, selectApproved, structureMismatches, validateTaxBrackets, validityStatus } from './rules.js';
 import {
   CreateDailySeriesDto,
   CreateLegalParameterVersionDto,
@@ -35,6 +35,12 @@ function sourceData(dto: LegalParameterSourceDto) {
     sourcePublishedAt: dto.sourcePublishedAt ? toDay(dto.sourcePublishedAt) : undefined,
     verificationNotes: dto.verificationNotes,
   };
+}
+
+/** Motivo del próximo cambio registrado por la bitácora (trigger) dentro de la transacción. */
+async function reason(db: Tx, text: string) {
+  if (typeof (db as { $queryRaw?: unknown }).$queryRaw !== 'function') return; // bases en memoria de las pruebas
+  await db.$queryRaw`SELECT set_config('gpr.legal_parameter_reason', ${text.slice(0, 500)}, true)`;
 }
 
 /** Traduce errores de reglas a 400 y errores de base a HTTP. */
@@ -94,19 +100,31 @@ export class LegalParametersService {
         : def.scope === 'LEGAL_ENTITY'
           ? entities.map((e) => ({ scopeRef: e.id, label: e.name }))
           : [{ scopeRef: null as string | null, label: 'General' }];
+    const brief = (v: (typeof versions)[number]) => ({
+      id: v.id, version: v.version, numericValue: v.numericValue, effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo, status: v.status, sourceName: v.sourceName, sourceUrl: v.sourceUrl,
+    });
     return {
       asOf: dayKey(on),
       categories: CATEGORY_LABELS,
+      natures: NATURE_LABELS,
       parameters: LEGAL_PARAMETER_CATALOG.map((def) => {
         const own = versions.filter((v) => v.parameterCode === def.code);
+        const nature = natureOf(def);
         return {
           ...def,
+          ...nature,
           drafts: own.filter((v) => v.status === 'DRAFT' && !v.isExample).length,
           examples: own.filter((v) => v.isExample).length,
           scopes: scopes(def).map((s) => {
-            const result = selectApproved(own.filter((v) => v.scopeKey === scopeKeyFor(def, s.scopeRef)), on, def.periodicity);
+            const mine = own.filter((v) => v.scopeKey === scopeKeyFor(def, s.scopeRef));
+            const result = selectApproved(mine, on, def.periodicity);
+            // Diarios y mensuales: su historial es la serie misma (no se lista en el resumen).
+            const st = def.role === 'DEPRECATED' ? null : validityStatus({ periodicity: def.periodicity, ...nature }, mine, on);
             return {
               ...s,
+              history: def.periodicity === 'RANGE' && st ? st.history.map(brief) : [],
+              future: st ? st.future.map(brief) : [],
+              needsUpdate: def.role === 'DEPRECATED' ? [] : st?.needsUpdate ?? [],
               current: 'version' in result
                 ? {
                     id: result.version.id, version: result.version.version, numericValue: result.version.numericValue,
@@ -152,6 +170,11 @@ export class LegalParametersService {
       const validity = normalizeValidity(def, toDay(dto.effectiveFrom), dto.effectiveTo ? toDay(dto.effectiveTo) : null);
       const numericValue = def.valueType === 'NUMBER' ? parseNumericValue(def, dto.numericValue!) : null;
       const scopeKey = scopeKeyFor(def, dto.scopeRef);
+      // Vigencia prolongada: un valor que ya rige (o que continúa la versión anterior) no se duplica.
+      if (!dto.isExample) {
+        const approved = await this.prisma.legalParameter.findMany({ where: { parameterCode: def.code, scopeKey, status: 'APPROVED', isExample: false } });
+        assertNotDuplicate(def.periodicity, approved, numericValue, validity.from);
+      }
       return this.prisma.$transaction(async (tx) =>
         tx.legalParameter.create({
           data: {
@@ -342,7 +365,7 @@ export class LegalParametersService {
    * inicio de la nueva), se cierra el día anterior: así se "actualiza" un valor sin
    * editar lo aprobado. Cualquier otro traslape se rechaza.
    */
-  async approve(id: string, user: string, tx?: Tx, loadBatch?: string) {
+  async approve(id: string, user: string, tx?: Tx, loadBatch?: string, deferStructure = false) {
     const run = async (db: Tx) => {
       const row = await db.legalParameter.findUnique({ where: { id }, include });
       if (!row) throw new NotFoundException('Versión de parámetro no encontrada');
@@ -385,9 +408,12 @@ export class LegalParametersService {
             `La vigencia se traslapa con la versión aprobada v${prev.version} (${dayKey(prev.effectiveFrom)} → ${prev.effectiveTo ? dayKey(prev.effectiveTo) : 'abierta'})`,
           );
         }
+        await reason(db, `Cierre automático por aprobación de ${row.parameterCode} v${row.version} desde ${dayKey(row.effectiveFrom)}`);
         await db.legalParameter.update({ where: { id: prev.id }, data: { effectiveTo: new Date(row.effectiveFrom.getTime() - DAY_MS), updatedBy: user } });
       }
-      await this.assertEmployerStructure(db, row);
+      // En bloque (p. ej. SIS y CEV que cambian juntos) la consistencia se valida al final del lote.
+      if (!deferStructure) await this.assertEmployerStructure(db, row);
+      await reason(db, `Aprobación ${loadBatch ? `en carga ${loadBatch}` : 'en el mantenedor'}`);
       return db.legalParameter.update({
         where: { id },
         data: {
@@ -404,10 +430,48 @@ export class LegalParametersService {
   approveMany(ids: string[], user: string, loadBatch?: string) {
     return guarded(() =>
       this.prisma.$transaction(async (tx) => {
-        for (const id of ids) await this.approve(id, user, tx, loadBatch);
+        const rows = [];
+        for (const id of ids) rows.push(await this.approve(id, user, tx, loadBatch, true));
+        // Componentes que cambian juntos (SIS + CEV = 2,5 %): la suma se verifica con el lote completo.
+        for (const row of rows) await this.assertEmployerStructure(tx, row);
         return { approved: ids.length };
       }, { timeout: 60000 }),
     );
+  }
+
+  /**
+   * Corrige el término de una versión aprobada por rango (p. ej. retirar un término artificial
+   * para que la tasa rija hasta su reemplazo, o fijarlo cuando la norma lo establece). El valor,
+   * el inicio y la fuente no cambian; el cambio queda en la bitácora con su motivo. No puede
+   * traslaparse con otra versión aprobada ni terminar antes de lo usado en un cálculo definitivo.
+   */
+  async setValidityEnd(id: string, effectiveTo: string | null, why: string, user: string) {
+    if (!why?.trim()) throw new BadRequestException('Indique el motivo del cambio de vigencia');
+    return guarded(() =>
+      this.prisma.$transaction(async (db) => {
+        const row = await db.legalParameter.findUnique({ where: { id } });
+        if (!row) throw new NotFoundException('Versión de parámetro no encontrada');
+        if (row.status !== 'APPROVED') throw new ConflictException('Solo se ajusta el término de una versión aprobada; un borrador se edita');
+        if (row.periodicity !== 'RANGE') throw new ConflictException('Los valores diarios o mensuales cubren su propio día o mes: su vigencia no se modifica');
+        const to = effectiveTo ? toDay(effectiveTo) : null;
+        if (to && dayKey(to) < dayKey(row.effectiveFrom)) throw new BadRequestException('El término no puede ser anterior al inicio');
+        if (to && row.lockedThrough && dayKey(to) < dayKey(row.lockedThrough)) throw new ConflictException(`La versión se usó en cálculos definitivos hasta el ${dayKey(row.lockedThrough)}: el término no puede quedar antes`);
+        const clash = await db.legalParameter.findFirst({
+          where: { id: { not: id }, parameterCode: row.parameterCode, scopeKey: row.scopeKey, status: 'APPROVED', effectiveFrom: { gt: row.effectiveFrom, ...(to ? { lte: to } : {}) } },
+          orderBy: { effectiveFrom: 'asc' },
+        });
+        if (clash) throw new ConflictException(`La vigencia se traslaparía con la versión aprobada v${clash.version} desde ${dayKey(clash.effectiveFrom)}`);
+        await reason(db, why.trim());
+        const updated = await db.legalParameter.update({ where: { id }, data: { effectiveTo: to, updatedBy: user }, include });
+        await this.assertEmployerStructure(db, updated);
+        return updated;
+      }),
+    );
+  }
+
+  /** Historial de modificaciones de una versión (bitácora append-only). */
+  changes(id: string) {
+    return this.prisma.legalParameterChange.findMany({ where: { legalParameterId: id }, orderBy: { changedAt: 'asc' } });
   }
 
   /**
@@ -423,14 +487,14 @@ export class LegalParametersService {
     return guarded(() => this.prisma.legalParameter.update({ where: { id }, data: { ratifiedBy: user, ratifiedAt: new Date() }, include }));
   }
 
-  async annul(id: string, reason: string, user: string) {
+  async annul(id: string, why: string, user: string) {
     const row = await this.findOne(id);
     if (row.status === 'ANNULLED') throw new ConflictException('La versión ya está anulada');
     if (row.lockedAt) throw new ConflictException('La versión fue utilizada en un cálculo definitivo y no puede anularse');
     return guarded(() =>
       this.prisma.legalParameter.update({
         where: { id },
-        data: { status: 'ANNULLED', annulledBy: user, annulledAt: new Date(), annulReason: reason, updatedBy: user },
+        data: { status: 'ANNULLED', annulledBy: user, annulledAt: new Date(), annulReason: why, updatedBy: user },
         include,
       }),
     );
