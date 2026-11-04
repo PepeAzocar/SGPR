@@ -365,3 +365,46 @@ describe('Aprobación de una nueva vigencia', () => {
     await expect(s.svc.setValidityEnd('SIS_TASA_PCT-1', null, ' ', 'admin')).rejects.toThrow(/motivo/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Alta simple: valor + vigencia desde; fuente del catálogo; aprobado en un paso.
+// ---------------------------------------------------------------------------
+function simpleStore() {
+  const s = store();
+  const db = (s.svc as unknown as { prisma: Record<string, Record<string, unknown>> }).prisma;
+  db.legalParameter.create = async ({ data }: { data: Record<string, unknown> }) => { const r = { id: `new-${s.rows.length + 1}`, normativeStatus: 'UNVERIFIED', lockedThrough: null, laborRegimeId: null, ...data } as Mem; s.rows.push(r); return { ...r, taxBrackets: [] }; };
+  db.legalParameter.delete = async ({ where }: { where: { id: string } }) => { const i = s.rows.findIndex((r) => r.id === where.id); return s.rows.splice(i, 1)[0]; };
+  db.taxBracket = { deleteMany: async () => ({ count: 0 }) };
+  const first = db.legalParameter.findFirst as (a: { where: Record<string, unknown>; orderBy?: unknown }) => Promise<Mem | null>;
+  db.legalParameter.findFirst = async (a: { where: Record<string, unknown>; orderBy?: { version?: string } }) =>
+    a.orderBy?.version ? [...s.rows].filter((r) => matches(r, a.where)).sort((x, y) => Number(y.version) - Number(x.version))[0] ?? null : first(a);
+  s.rows.push({ id: 'mut-1', parameterCode: 'MUTUAL_COTIZACION_BASICA_PCT', scopeKey: 'GLOBAL', laborRegimeId: null, version: 1, status: 'APPROVED', periodicity: 'RANGE', isExample: false, normativeStatus: 'VERIFIED', numericValue: D('0.9'), effectiveFrom: day('2026-01-01'), effectiveTo: null, sourceName: 'DT', sourceUrl: 'https://x', lockedThrough: null });
+  return s;
+}
+
+describe('Alta simple de un parámetro fijo', () => {
+  it('solo valor y fecha: queda aprobado, con fuente del catálogo, y cierra el valor anterior el día previo', async () => {
+    const s = simpleStore();
+    const out = await s.svc.registerAndApprove({ parameterCode: 'MUTUAL_COTIZACION_BASICA_PCT', numericValue: '0.93', effectiveFrom: '2027-01-01' } as never, 'admin');
+    expect(out).toMatchObject({ status: 'APPROVED', effectiveTo: null, normativeStatus: 'VERIFIED', sourceName: 'Dirección del Trabajo / SUSESO', sourceDocument: 'Ley 16.744' });
+    expect(s.rows.find((r) => r.id === 'mut-1')!.effectiveTo).toEqual(day('2026-12-31'));
+  });
+  it('el mismo valor ya vigente se rechaza y no deja borrador', async () => {
+    const s = simpleStore();
+    await expect(s.svc.registerAndApprove({ parameterCode: 'MUTUAL_COTIZACION_BASICA_PCT', numericValue: '0.9', effectiveFrom: '2027-01-01' } as never, 'admin')).rejects.toThrow(/ya está vigente/);
+    expect(s.rows.filter((r) => r.parameterCode === 'MUTUAL_COTIZACION_BASICA_PCT')).toHaveLength(1);
+  });
+  it('si la aprobación falla (SIS sin su CEV), no queda borrador', async () => {
+    const s = simpleStore();
+    await expect(s.svc.registerAndApprove({ parameterCode: 'SIS_TASA_PCT', numericValue: '1.62', effectiveFrom: '2027-04-01' } as never, 'admin')).rejects.toThrow(/inconsistente/);
+    expect(s.rows.some((r) => r.status === 'DRAFT')).toBe(false);
+  });
+  it('un término 31-12-9999 se guarda como vigencia abierta; un borrador antiguo sin fuente se verifica con la del catálogo', async () => {
+    const s = simpleStore();
+    const d = await s.svc.createVersion({ parameterCode: 'MUTUAL_COTIZACION_BASICA_PCT', numericValue: '0.95', effectiveFrom: '2028-01-01', effectiveTo: '9999-12-31' } as never, 'admin');
+    expect(d.effectiveTo).toBeNull();
+    s.rows.push({ id: 'old', parameterCode: 'MUTUAL_COTIZACION_BASICA_PCT', scopeKey: 'GLOBAL', laborRegimeId: null, version: 9, status: 'DRAFT', periodicity: 'RANGE', isExample: false, normativeStatus: 'UNVERIFIED', numericValue: D('0'), effectiveFrom: day('2029-01-01'), effectiveTo: day('9999-12-31'), sourceName: null, sourceUrl: null, sourceDocument: null, lockedThrough: null });
+    const v = await s.svc.verify('old', 'admin');
+    expect(v).toMatchObject({ normativeStatus: 'VERIFIED', effectiveTo: null, sourceName: 'Dirección del Trabajo / SUSESO' });
+  });
+});

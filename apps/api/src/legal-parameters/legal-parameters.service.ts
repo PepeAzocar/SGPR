@@ -18,12 +18,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const include = { taxBrackets: { orderBy: { fromUtm: 'asc' as const } } };
 type Tx = Prisma.TransactionClient;
 
-/** UF y UTM: si no se informa fuente, se usa la oficial del catálogo para el año de la vigencia. */
-function withAutoSource<T extends LegalParameterSourceDto>(def: LegalParameterDefinition, dto: T, day: string): T {
-  if (!def.autoSource || dto.sourceName || dto.sourceUrl || dto.sourceDocument) return dto;
+/**
+ * Fuente asignada automáticamente desde el catálogo (no se digita): UF y UTM con la página
+ * del SII del año; el resto con el organismo oficial y la norma de referencia del parámetro.
+ */
+export function catalogSource(def: LegalParameterDefinition, day: string): { sourceName: string; sourceUrl?: string; sourceDocument?: string } {
   const year = day.slice(0, 4);
-  return { ...dto, sourceName: def.autoSource.name.replace('{year}', year), sourceUrl: def.autoSource.url.replace('{year}', year) };
+  if (def.autoSource) return { sourceName: def.autoSource.name.replace('{year}', year), sourceUrl: def.autoSource.url.replace('{year}', year) };
+  return { sourceName: def.officialSource.slice(0, 150), sourceDocument: def.legalBasisHint.slice(0, 300) };
 }
+
+/** Si no se informa fuente, se usa la del catálogo para la vigencia. */
+function withAutoSource<T extends LegalParameterSourceDto>(def: LegalParameterDefinition, dto: T, day: string): T {
+  if (dto.sourceName || dto.sourceUrl || dto.sourceDocument) return dto;
+  return { ...dto, ...catalogSource(def, day) };
+}
+
+/** Un término lejano (p. ej. 31-12-9999) es una vigencia abierta: se guarda sin término. */
+const OPEN_END_FROM = '9000-01-01';
+const openEnd = (to: Date | null) => (to && dayKey(to) >= OPEN_END_FROM ? null : to);
 
 function sourceData(dto: LegalParameterSourceDto) {
   return {
@@ -167,7 +180,7 @@ export class LegalParametersService {
     if (def.valueType === 'NUMBER' && dto.numericValue === undefined) throw new BadRequestException(`Debe informar el valor de ${def.code}`);
     if (def.valueType === 'TABLE' && dto.numericValue !== undefined) throw new BadRequestException(`${def.code} se registra como tramos, no como valor único`);
     return guarded(async () => {
-      const validity = normalizeValidity(def, toDay(dto.effectiveFrom), dto.effectiveTo ? toDay(dto.effectiveTo) : null);
+      const validity = normalizeValidity(def, toDay(dto.effectiveFrom), openEnd(dto.effectiveTo ? toDay(dto.effectiveTo) : null));
       const numericValue = def.valueType === 'NUMBER' ? parseNumericValue(def, dto.numericValue!) : null;
       const scopeKey = scopeKeyFor(def, dto.scopeRef);
       // Vigencia prolongada: un valor que ya rige (o que continúa la versión anterior) no se duplica.
@@ -187,6 +200,24 @@ export class LegalParametersService {
         }),
       );
     });
+  }
+
+  /**
+   * Alta simple de un valor (un solo paso): valor + vigencia desde (+ ámbito). La fuente se toma
+   * del catálogo, se registra la verificación por quien lo ingresa y se aprueba; la versión
+   * anterior abierta se cierra el día previo. Si la aprobación falla, no queda borrador.
+   */
+  async registerAndApprove(dto: CreateLegalParameterVersionDto, user: string) {
+    const def = this.definition(dto.parameterCode);
+    if (def.valueType === 'TABLE') throw new BadRequestException(`${def.code} es una tabla: registre sus tramos en un borrador`);
+    const draft = await this.createVersion({ ...dto, isExample: false }, user);
+    try {
+      await this.verify(draft.id, user, { notes: 'Ingresado y confirmado por el usuario en el alta simple' });
+      return await this.approve(draft.id, user);
+    } catch (err) {
+      await this.removeDraft(draft.id).catch(() => undefined);
+      throw err;
+    }
   }
 
   async createDailySeries(dto: CreateDailySeriesDto, user: string) {
@@ -223,7 +254,7 @@ export class LegalParametersService {
       const validity = normalizeValidity(
         def,
         dto.effectiveFrom ? toDay(dto.effectiveFrom) : row.effectiveFrom,
-        dto.effectiveTo === undefined ? row.effectiveTo : dto.effectiveTo === null ? null : toDay(dto.effectiveTo),
+        openEnd(dto.effectiveTo === undefined ? row.effectiveTo : dto.effectiveTo === null ? null : toDay(dto.effectiveTo)),
       );
       return this.prisma.legalParameter.update({
         where: { id },
@@ -248,12 +279,9 @@ export class LegalParametersService {
     if (!row) throw new NotFoundException('Versión de parámetro no encontrada');
     if (row.status !== 'DRAFT') throw new ConflictException('Solo un borrador puede registrar verificación normativa');
     if (row.isExample) throw new BadRequestException('Un valor de ejemplo no puede verificarse');
-    // Borradores de UF/UTM registrados sin fuente: se completa la oficial del catálogo.
-    const auto = getDefinition(row.parameterCode)?.autoSource;
-    if (auto && !row.sourceName && !row.sourceUrl && !row.sourceDocument) {
-      const year = dayKey(row.effectiveFrom).slice(0, 4);
-      Object.assign(row, { sourceName: auto.name.replace('{year}', year), sourceUrl: auto.url.replace('{year}', year) });
-    }
+    // Borradores registrados sin fuente: se completa la del catálogo (no se pide digitarla).
+    const def = getDefinition(row.parameterCode);
+    if (def && !row.sourceName && !row.sourceUrl && !row.sourceDocument) Object.assign(row, catalogSource(def, dayKey(row.effectiveFrom)));
     if (!row.sourceName || (!row.sourceUrl && !row.sourceDocument)) {
       throw new BadRequestException('Para verificar registre primero la fuente oficial (nombre y URL o documento)');
     }
@@ -261,7 +289,9 @@ export class LegalParametersService {
       this.prisma.legalParameter.update({
         where: { id },
         data: {
-          sourceName: row.sourceName, sourceUrl: row.sourceUrl,
+          sourceName: row.sourceName, sourceUrl: row.sourceUrl, sourceDocument: row.sourceDocument,
+          // Borrador antiguo con término lejano (31-12-9999): queda como vigencia abierta.
+          ...(row.periodicity === 'RANGE' && openEnd(row.effectiveTo) === null && row.effectiveTo ? { effectiveTo: null } : {}),
           normativeStatus: 'VERIFIED',
           verifiedBy: opts.loadBatch ? (opts.verifierLabel ?? user) : user,
           verifiedAt: new Date(),

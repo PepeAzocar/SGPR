@@ -28,7 +28,8 @@ function todayChile(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
 }
 
-const day = (v?: string | null) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : 'abierta');
+// Sin término, o con un término lejano (31-12-9999), la vigencia es abierta.
+const day = (v?: string | null) => (v && v.slice(0, 4) < '9000' ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : 'abierta');
 
 function fmtValue(value: string | null | undefined, unit: string): string {
   if (value == null) return '—';
@@ -48,21 +49,10 @@ const SII_TABLE_TEMPLATE: TaxBracketRow[] = [
   { fromUtm: '310', toUtm: null, factor: '', deductionUtm: '' },
 ];
 
-const emptyForm = {
-  scopeRef: '',
-  numericValue: '',
-  effectiveFrom: '',
-  effectiveTo: '',
-  legalReference: '',
-  articleNumber: '',
-  sourceName: '',
-  sourceUrl: '',
-  sourceDocument: '',
-  sourcePublishedAt: '',
-  verificationNotes: '',
-};
+// Alta simple: solo lo necesario. La fuente oficial la asigna el sistema desde el catálogo.
+const emptyForm = { scopeRef: '', numericValue: '', effectiveFrom: '' };
 
-/** Formulario de una nueva versión (borrador) de un parámetro del catálogo. */
+/** Alta simple de un valor: ámbito (si corresponde), valor y fecha desde. */
 function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: LegalParameterCatalogEntry; initialBrackets?: TaxBracketRow[]; onSaved: () => void; onCancel: () => void }) {
   const [form, setForm] = useState(emptyForm);
   // Tabla: se precarga con los tramos de la versión normativa vigente (solo se editan los que cambian).
@@ -82,24 +72,18 @@ function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: 
     setSaving(true);
     const opt = (v: string) => (v.trim() ? v.trim() : undefined);
     try {
-      const created = await api.post<LegalParameterVersion>('/legal-parameters', {
-        parameterCode: entry.code,
-        scopeRef: opt(form.scopeRef),
-        numericValue: isTable ? undefined : form.numericValue.trim(),
-        effectiveFrom: form.effectiveFrom,
-        effectiveTo: entry.periodicity === 'RANGE' ? opt(form.effectiveTo) : undefined,
-        legalReference: opt(form.legalReference),
-        articleNumber: opt(form.articleNumber),
-        sourceName: opt(form.sourceName),
-        sourceUrl: opt(form.sourceUrl),
-        sourceDocument: opt(form.sourceDocument),
-        sourcePublishedAt: opt(form.sourcePublishedAt),
-        verificationNotes: opt(form.verificationNotes),
-      });
-      if (isTable) await api.put(`/legal-parameters/${created.id}/tax-brackets`, { brackets });
+      const body = { parameterCode: entry.code, scopeRef: opt(form.scopeRef), numericValue: isTable ? undefined : form.numericValue.trim().replace(',', '.'), effectiveFrom: form.effectiveFrom };
+      if (isTable) {
+        // Tabla normativa: borrador con sus tramos (se verifica y aprueba desde el historial).
+        const created = await api.post<LegalParameterVersion>('/legal-parameters', body);
+        await api.put(`/legal-parameters/${created.id}/tax-brackets`, { brackets });
+      } else {
+        // Valor único: se registra y queda aprobado en un solo paso.
+        await api.post('/legal-parameters/register', body);
+      }
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo registrar la versión');
+      setError(err instanceof ApiError ? err.message : 'No se pudo registrar el valor');
     } finally {
       setSaving(false);
     }
@@ -107,10 +91,11 @@ function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: 
 
   return (
     <form className="card form-grid" onSubmit={submit}>
-      <h3 className="person-section-title">Nueva versión — {entry.name}</h3>
+      <h3 className="person-section-title">Nuevo valor — {entry.name}</h3>
       <p className="hint" style={{ gridColumn: '1 / -1' }}>
-        La versión se registra en borrador. Para aprobarla debe tener fuente oficial ({entry.officialSource}). Una versión
-        aprobada no se edita: los cambios se registran como una nueva versión.
+        {entry.periodicity === 'RANGE'
+          ? 'Rige desde la fecha indicada y hasta que registre un valor distinto (no necesita fecha de término). El valor anterior se cierra solo el día previo.'
+          : entry.periodicity === 'DAILY' ? 'Valor del día indicado.' : 'Valor del mes indicado (día 1).'}
       </p>
       {error && <p className="error" style={{ gridColumn: '1 / -1' }}>{error}</p>}
       {entry.scope !== 'GLOBAL' && (
@@ -128,7 +113,7 @@ function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: 
       )}
       {!isTable && (
         <label>
-          Valor ({UNIT[entry.unit] ?? entry.unit}, hasta {entry.decimals} decimales, con punto)
+          Valor ({UNIT[entry.unit] ?? entry.unit})
           <input value={form.numericValue} onChange={(e) => set('numericValue', e.target.value)} inputMode="decimal" required />
         </label>
       )}
@@ -136,55 +121,9 @@ function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: 
         {entry.periodicity === 'DAILY' ? 'Fecha' : entry.periodicity === 'MONTHLY' ? 'Mes (día 1)' : 'Vigente desde'}
         <input type="date" value={form.effectiveFrom} onChange={(e) => set('effectiveFrom', e.target.value)} required />
       </label>
-      {entry.periodicity === 'RANGE' && (
-        <label>
-          Vigente hasta (vacío = abierta)
-          <input type="date" value={form.effectiveTo} onChange={(e) => set('effectiveTo', e.target.value)} />
-        </label>
-      )}
-      {entry.autoSource && (
-        <p className="hint" style={{ gridColumn: '1 / -1' }}>
-          Fuente asignada automáticamente: {entry.autoSource.name.replace('{year}', (form.effectiveFrom || todayChile()).slice(0, 4))}.
-        </p>
-      )}
-      {!entry.autoSource && <>
-      <label>
-        Referencia normativa
-        <input value={form.legalReference} onChange={(e) => set('legalReference', e.target.value)} placeholder={entry.legalBasisHint} maxLength={200} />
-      </label>
-      <label>
-        Artículo
-        <input value={form.articleNumber} onChange={(e) => set('articleNumber', e.target.value)} maxLength={20} />
-      </label>
-      <label>
-        Fuente oficial (organismo / publicación)
-        <input value={form.sourceName} onChange={(e) => set('sourceName', e.target.value)} maxLength={150} />
-      </label>
-      <label>
-        URL de la fuente
-        <input type="url" value={form.sourceUrl} onChange={(e) => set('sourceUrl', e.target.value)} maxLength={500} placeholder="https://" />
-      </label>
-      <label>
-        Documento (resolución, oficio, ley)
-        <input value={form.sourceDocument} onChange={(e) => set('sourceDocument', e.target.value)} maxLength={300} />
-      </label>
-      <label>
-        Fecha de publicación
-        <input type="date" value={form.sourcePublishedAt} onChange={(e) => set('sourcePublishedAt', e.target.value)} />
-      </label>
-      <label style={{ gridColumn: '1 / -1' }}>
-        Notas de verificación
-        <textarea value={form.verificationNotes} onChange={(e) => set('verificationNotes', e.target.value)} maxLength={1000} rows={2} />
-      </label>
-      </>}
       {isTable && (
         <div style={{ gridColumn: '1 / -1' }}>
-          <p className="hint">
-            Tramos en UTM: el último tramo no tiene tope. El sistema verifica la continuidad del impuesto en cada límite.
-            Registre una versión nueva <strong>solo cuando cambie la normativa tributaria</strong> (tramos, factores o rebajas):
-            si solo cambia la UTM, apruebe la UTM del mes y la tabla en pesos se genera automáticamente. Deje «Vigente hasta»
-            vacío para una tabla permanente.
-          </p>
+          <p className="hint">Solo cuando cambie la ley (tramos, factores o rebajas). La tabla en pesos se genera sola con la UTM del mes.</p>
           <table className="table">
             <thead>
               <tr><th>Desde (UTM)</th><th>Hasta (UTM)</th><th>Factor</th><th>Rebaja (UTM)</th></tr>
@@ -211,7 +150,7 @@ function NewVersionForm({ entry, initialBrackets, onSaved, onCancel }: { entry: 
         </div>
       )}
       <div className="form-actions row-actions">
-        <button type="submit" disabled={saving}>{saving ? 'Guardando...' : 'Registrar borrador'}</button>
+        <button type="submit" disabled={saving}>{saving ? 'Guardando...' : isTable ? 'Registrar tabla' : 'Guardar'}</button>
         <button type="button" onClick={onCancel}>Cancelar</button>
       </div>
     </form>
@@ -402,7 +341,7 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
       {isTable && tab === 'monthly' && <MonthlyTable />}
       {canWrite && !adding && entry.role !== 'DEPRECATED' && tab !== 'monthly' && (
         <div className="row-actions">
-          <button onClick={() => setAdding(true)}>{entry.periodicity === 'RANGE' ? 'Registrar nueva vigencia' : 'Nueva versión'}</button>
+          <button onClick={() => setAdding(true)}>Nuevo valor</button>
         </div>
       )}
       {adding && (

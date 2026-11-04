@@ -80,6 +80,13 @@ export class LegalParametersController {
     return this.service.createVersion(dto, user.email);
   }
 
+  /** Alta simple: valor + vigencia desde (+ ámbito); fuente del catálogo; queda aprobado. */
+  @Roles('ADMIN')
+  @Post('register')
+  register(@Body() dto: CreateLegalParameterVersionDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.registerAndApprove(dto, user.email);
+  }
+
   @Roles('ADMIN')
   @Post('daily-series')
   createDailySeries(@Body() dto: CreateDailySeriesDto, @CurrentUser() user: AuthenticatedUser) {
