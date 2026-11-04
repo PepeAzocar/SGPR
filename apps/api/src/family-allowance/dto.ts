@@ -133,6 +133,8 @@ export class ExceptionDto {
   @IsString() @MaxLength(500) reason: string;
   /** Obligatorio para excolaboradores: EMPLEADOR (se liquida) o ENTIDAD (lo paga la entidad; no se imputa). */
   @IsOptional() @IsIn(['EMPLEADOR', 'ENTIDAD']) payer?: 'EMPLEADOR' | 'ENTIDAD';
+  /** Respaldo de la autorización (obligatorio para imputar a un excolaborador o regularizar un período ya pagado). */
+  @IsOptional() @IsString() @MaxLength(200) authorizationRef?: string;
 }
 
 export class PeriodQuery {

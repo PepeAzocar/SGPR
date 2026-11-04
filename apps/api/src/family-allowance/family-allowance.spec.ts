@@ -6,7 +6,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import { workbook } from '../common/utils/xlsx.js';
 import { readSheet } from '../common/utils/xlsx-reader.js';
 import { computeVerifierDigit } from '../common/validators/rut.util.js';
-import { chargesSummary, chargesText, mapRows, passiveCalculation, paymentBreakdown, referenceSemester, validateRecords, type RecognitionView, type ValidationContext } from './rules.js';
+import { causanteError, chargesSummary, chargesText, mapRows, passiveCalculation, paymentBreakdown, referenceSemester, tramoPeriodFor, validateRecords, type CausanteRule, type RecognitionView, type ValidationContext } from './rules.js';
+import { equivalentPermissions } from '../common/guards/roles.guard.js';
 import { familyChargesOf } from '../payroll-results/payroll-results.service.js';
 import { PayrollEngineService } from '../payroll-engine/payroll-engine.service.js';
 import { LegalParameterResolutionError } from '../legal-parameters/legal-parameter-resolver.service.js';
@@ -225,5 +226,81 @@ describe('Integración con remuneraciones (Clase de Datos AFA → motor CT)', ()
     expect(o.lines.some((l) => l.conceptCode.startsWith('ASIGNACION_FAMILIAR'))).toBe(false);
     const { o: o2 } = await calc([afa('pay-3', { mes: 22000, cargas: 2, tipos: '2|0|0|0', clas: { HI: 1, CO: 1 } })]);
     expect(chargesText(familyChargesOf(o2.trace))).toEqual({ count: '2', type: '2 simples', classification: '1 hijo/a / 1 cónyuge/conviviente' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ASF-03: tramos oficiales SUSESO 2026, períodos 202602/202603, causantes SIAGF y retroactivos.
+// Valores oficiales: https://www.suseso.gob.cl/606/w3-article-498133.html (Ley 21.830, desde 01-05-2026).
+// ---------------------------------------------------------------------------
+describe('ASF-03 — tramos oficiales 2026 (cálculo pasivo de control)', () => {
+  const T2026 = { A: { limit: 649039, amount: 22601 }, B: { limit: 947990, amount: 13870 }, C: { limit: 1478539, amount: 4382 } };
+  const rec = (valuationType: string) => ({ status: 'VIGENTE', valuationType, rightFrom: '2025-01-01', rightTo: null, paymentAuthorized: true });
+  const at = (income: number, vals = ['SIMPLE']) => passiveCalculation({ period: '2026-11', recognitions: vals.map(rec), income: { average: income, months: 6 }, tramos: T2026 });
+  it('límites exactos: A hasta $649.039; B desde $649.040; C desde $947.991; D desde $1.478.540 ($0)', () => {
+    expect([at(649039), at(649040), at(947990), at(947991), at(1478539), at(1478540)].map((r) => [r.tramo, r.amount])).toEqual([['A', 22601], ['B', 13870], ['B', 13870], ['C', 4382], ['C', 4382], ['D', 0]]);
+  });
+  it('duplo = 2 × simple en cada tramo ($45.202 / $27.740 / $8.764)', () => {
+    expect([at(500000, ['DUPLO']), at(800000, ['DUPLO']), at(1000000, ['DUPLO'])].map((r) => r.amount)).toEqual([45202, 27740, 8764]);
+    expect(at(500000, ['SIMPLE', 'SIMPLE', 'DUPLO']).amount).toBe(22601 * 4);
+  });
+  it('carga sin pago autorizado no genera derecho; acreditación faltante deja el resultado ESTIMADO', () => {
+    expect(passiveCalculation({ period: '2026-11', recognitions: [{ ...rec('SIMPLE'), paymentAuthorized: false }], income: { average: 500000, months: 6 }, tramos: T2026 }).status).toBe('SIN_CARGAS_RECONOCIDAS');
+    expect(passiveCalculation({ period: '2026-11', recognitions: [{ ...rec('SIMPLE'), missingAccreditation: 'ESTUDIANTE' }], income: { average: 500000, months: 6 }, tramos: T2026 })).toMatchObject({ status: 'ESTIMADO', amount: 22601 });
+  });
+  it('identificación SUSESO y semestre de ingresos: 202602 (may–jun 2026) usa ene–jun 2025; 202603 (jul 2026) usa ene–jun 2026', () => {
+    const periods = [
+      { code: '202601', validFrom: '2026-01-01', validTo: '2026-04-30', attributes: { semester: ['2025-01', '2025-06'] as [string, string] } },
+      { code: '202602', validFrom: '2026-05-01', validTo: '2026-06-30', attributes: { semester: ['2025-01', '2025-06'] as [string, string] } },
+      { code: '202603', validFrom: '2026-07-01', validTo: null, attributes: { semester: ['2026-01', '2026-06'] as [string, string] } },
+    ];
+    expect(tramoPeriodFor('2026-05', periods)).toEqual({ code: '202602', semester: ['2025-01', '2025-02', '2025-03', '2025-04', '2025-05', '2025-06'] });
+    expect(tramoPeriodFor('2026-11', periods).code).toBe('202603');
+    expect(tramoPeriodFor('2026-11', periods).semester[0]).toBe('2026-01');
+    expect(tramoPeriodFor('2020-03', periods)).toMatchObject({ code: null });
+  });
+});
+
+describe('ASF-03 — causantes SIAGF (parentesco ≠ condición legal de causante)', () => {
+  const r = (code: string, attributes: CausanteRule['attributes'], validFrom = '1900-01-01', validTo: string | null = null): CausanteRule => ({ code, name: code, validFrom, validTo, attributes });
+  const base = { valuationType: 'SIMPLE', benefitType: 'ASIGNACION_FAMILIAR', rightFrom: '2026-03-01', birthDate: null };
+  it('el conviviente civil no es causante; el hijo del otro conviviente sí (código 29)', () => {
+    expect(causanteError({ ...base, relationshipCode: 'CONV_CIVIL', causanteTypeCode: '12' }, r('12', { relationships: ['CONYUGE'] }))).toMatch(/conviviente civil no es causante/);
+    expect(causanteError({ ...base, relationshipCode: 'HIJO_CONV', causanteTypeCode: '29' }, r('29', { relationships: ['HIJO_CONV'], valuation: 'SIMPLE', maxAge: 18 }))).toBeNull();
+  });
+  it('códigos históricos incompatibles: cónyuge 01/03 solo hasta el 09-03-2022; desde el 10-03-2022 se usa 12', () => {
+    expect(causanteError({ ...base, relationshipCode: 'CONYUGE', causanteTypeCode: '01' }, r('01', { relationships: ['CONYUGE'] }, '1900-01-01', '2022-03-09'))).toMatch(/histórico/);
+    expect(causanteError({ ...base, relationshipCode: 'CONYUGE', causanteTypeCode: '12' }, r('12', { relationships: ['CONYUGE'] }, '2022-03-10'))).toBeNull();
+  });
+  it('parentesco, valorización y edad deben corresponder al código', () => {
+    expect(causanteError({ ...base, relationshipCode: 'NIETO', causanteTypeCode: '04' }, r('04', { relationships: ['HIJO', 'HIJASTRO'] }))).toMatch(/no corresponde al parentesco/);
+    expect(causanteError({ ...base, relationshipCode: 'HIJO', causanteTypeCode: '05' }, r('05', { relationships: ['HIJO'], valuation: 'DUPLO' }))).toMatch(/se valoriza como DUPLO/);
+    expect(causanteError({ ...base, relationshipCode: 'HIJO', causanteTypeCode: '04', birthDate: '2005-01-01' }, r('04', { relationships: ['HIJO'], valuation: 'SIMPLE', maxAge: 18 }))).toMatch(/más de 18 años/);
+    expect(causanteError({ ...base, relationshipCode: 'HIJO', causanteTypeCode: '99' }, null)).toMatch(/no existe/);
+  });
+});
+
+describe('ASF-03 — retroactivos y extrabajadores', () => {
+  it('pago anterior del mismo período: OBSERVADO para conciliar (diferencia legítima), no rechazado; idéntico sí se rechaza', () => {
+    const [d] = recs([C({ run: ANA, total: 5000, origin: '2026-09', folio: 'REG-1', mov: 'Regularización' })], ctx({ paidOrigins: new Set(['e-ana|2026-09']) }));
+    expect(d.classification).toBe('OBSERVADO');
+    expect(codes(d)).toContain('RETRO_PERIODO_YA_PAGADO');
+    const [same] = recs([C({ run: ANA, total: 5000, origin: '2026-09', folio: 'REG-1', mov: 'Regularización' })], ctx({ paidKeys: new Set([d.dedupKey!]) }));
+    expect(same.classification).toBe('RECHAZADO');
+  });
+  it('retroactivo de más de 5 años: OBSERVADO (no se adeudan asignaciones devengadas antes de 5 años)', () => {
+    const c = ctx({ contracts: new Map([['e-ana', [{ from: '2015-01-01', to: null }]]]) });
+    const [old] = recs([C({ run: ANA, total: 11000, origin: '2021-09', folio: 'R-OLD' })], c);
+    expect(codes(old)).toContain('RETRO_MAS_5_ANIOS');
+    const [ok] = recs([C({ run: ANA, total: 11000, origin: '2021-12', folio: 'R-OK' })], c);
+    expect(codes(ok)).not.toContain('RETRO_MAS_5_ANIOS');
+  });
+});
+
+describe('Permisos: Grupo Familiar y Asignación Familiar pertenecen a Gestión de Personas', () => {
+  it('consulta con people.view, registro con people.manage', () => {
+    expect(equivalentPermissions('family-group', 'GET', ['ADMIN', 'RRHH'] as never)).toEqual([['people.view']]);
+    expect(equivalentPermissions('family-group', 'POST', ['ADMIN', 'RRHH'] as never)).toEqual([['people.manage']]);
+    expect(equivalentPermissions('family-allowance', 'POST', ['ADMIN', 'RRHH'] as never)).toEqual([['people.manage']]);
   });
 });

@@ -9,7 +9,7 @@ import { workbook, type Cell } from '../common/utils/xlsx.js';
 import { checkRut } from '../common/validators/rut.util.js';
 import { openFile, saveFile } from '../medical-leaves/private-storage.js';
 import {
-  FIELDS, ISSUE_LABELS, mapRows, passiveCalculation, paymentBreakdown, referenceSemester, validateRecords,
+  FIELDS, ISSUE_LABELS, mapRows, passiveCalculation, paymentBreakdown, tramoPeriodFor, validateRecords,
   type ImportedRecord, type Layout, type TemplateColumns, type Tramos, type ValidationContext,
 } from './rules.js';
 import type { CaseUpdateDto, CompensationDto, DirectPaymentDto, ImportDto, PeriodQuery, PrepareRowDto, RowQuery, TemplateDto } from './dto.js';
@@ -221,7 +221,7 @@ export class FamilyAllowanceService {
     return a?.status === 'AFILIADA' ? 'CCAF' : 'IPS_DIRECTO';
   }
 
-  private async createPayment(tx: Tx, row: RowWithBatch, user: string, reason: string | null, payer: 'EMPLEADOR' | 'ENTIDAD') {
+  private async createPayment(tx: Tx, row: RowWithBatch, user: string, reason: string | null, payer: 'EMPLEADOR' | 'ENTIDAD', authorizationRef: string | null = null) {
     if (!row.employeeId || !row.originPeriod || !row.payPeriod || row.totalAmount === null || !row.dedupKey) throw new BadRequestException(`Fila ${row.rowNumber}: faltan datos para aprobar`);
     const existing = await tx.familyAllowancePayment.findUnique({ where: { dedupKey: row.dedupKey } });
     if (existing && existing.status === 'APROBADO') return null;
@@ -239,16 +239,26 @@ export class FamilyAllowanceService {
         chargesCount: b.chargesCount, chargesSimple: b.chargesSimple, chargesDouble: b.chargesDouble, chargesMaternal: b.chargesMaternal, chargesUnknown: b.chargesUnknown, chargesWithoutPay: b.chargesWithoutPay,
         classification: (b.classification ?? Prisma.JsonNull) as Prisma.InputJsonValue, monthAmount: month, retroAmount: retro, amount: row.totalAmount,
         members: layout === 'DETALLE' ? [{ run: row.chargeRun, name: row.chargeName, causanteTypeCode: row.causanteTypeCode, valuationType: row.valuationType, memberId: member?.id ?? null }] : Prisma.JsonNull,
-        sourceRowId: row.id, batchId: row.batchId, dedupKey: existing ? `${row.dedupKey}#${row.id}` : row.dedupKey, approvedBy: user, approvalReason: reason,
+        sourceRowId: row.id, batchId: row.batchId, dedupKey: existing ? `${row.dedupKey}#${row.id}` : row.dedupKey, approvedBy: user, approvalReason: reason, authorizationRef,
       },
     });
     if (retro > 0) {
       const hasBreakdown = row.originPeriod < row.payPeriod;
+      // Monto original ya aprobado para el mismo período de origen: el retroactivo es un ajuste que se concilia.
+      const prior = hasBreakdown ? await tx.familyAllowancePayment.aggregate({ where: { employeeId: row.employeeId, originPeriod: row.originPeriod, status: 'APROBADO', id: { not: pay.id } }, _sum: { amount: true } }) : null;
+      const original = n(prior?._sum.amount);
       await tx.familyAllowanceRetro.create({ data: {
         employeeId: row.employeeId, familyMemberId: member?.id ?? null, originPeriod: hasBreakdown ? row.originPeriod : null, payPeriod: row.payPeriod, authorizedAmount: retro,
+        originalAmount: original, adjustmentAmount: retro, isDifference: original > 0, authorizationRef,
         authorizationFolio: row.folio, hasBreakdown, payer, paymentStatus: payer === 'ENTIDAD' ? 'PAGO_ENTIDAD' : 'PENDIENTE', batchId: row.batchId, paymentId: pay.id,
-        notes: hasBreakdown ? null : 'Retroactivo consolidado sin desglose por período: se conserva el monto oficial; solicitar antecedentes a la entidad',
+        notes: !hasBreakdown ? 'Retroactivo consolidado sin desglose por período: se conserva el monto oficial; solicitar antecedentes a la entidad'
+          : original > 0 ? `Diferencia retroactiva: original ${original} + ajuste ${retro} = ${original + retro} para ${row.originPeriod}` : null,
       } });
+      if (original > 0) {
+        const key = { employeeId_period_kind: { employeeId: row.employeeId, period: row.originPeriod, kind: 'DIFERENCIA_RETROACTIVA' } };
+        const data = { officialAmount: original + retro, approvedAmount: original + retro, paidAmount: original, difference: retro, probableCause: `Regularización autorizada (${authorizationRef ?? row.folio ?? 's/r'}) sobre un período ya pagado: original ${original}, ajuste ${retro}` };
+        await tx.familyAllowanceCase.upsert({ where: key, create: { employeeId: row.employeeId, period: row.originPeriod, kind: 'DIFERENCIA_RETROACTIVA', ...data }, update: data });
+      }
     }
     await tx.familyAllowanceImportRow.update({ where: { id: row.id }, data: { approvalStatus: 'APROBADO', approvedBy: user, approvedAt: new Date(), approvalReason: reason, paymentId: pay.id, payer } });
     // Solo lo que paga el empleador llega a remuneraciones (Clase AFA).
@@ -277,7 +287,7 @@ export class FamilyAllowanceService {
    * Aprobación individual de una excepción OBSERVADA, con motivo. Para un excolaborador el pagador es
    * obligatorio: EMPLEADOR (se imputa en su liquidación o finiquito) o ENTIDAD (la paga la entidad; no se imputa).
    */
-  async approveException(rowId: string, reason: string, user: string, payer?: 'EMPLEADOR' | 'ENTIDAD') {
+  async approveException(rowId: string, reason: string, user: string, payer?: 'EMPLEADOR' | 'ENTIDAD', authorizationRef?: string) {
     if (!reason?.trim()) throw new BadRequestException('La aprobación de una excepción requiere el motivo');
     const row = await this.prisma.familyAllowanceImportRow.findUnique({ where: { id: rowId }, include: { batch: true } });
     if (!row) throw new NotFoundException('Registro no encontrado');
@@ -285,8 +295,13 @@ export class FamilyAllowanceService {
     if (row.classification === 'RECHAZADO') throw new ConflictException('Un registro RECHAZADO no se aprueba: corrija su preparación (si corresponde) o exclúyalo');
     const former = (row.issues as Array<{ code: string }>).some((i) => i.code === 'DESVINCULADO_RETROACTIVO');
     if (former && !payer) throw new BadRequestException('Excolaborador: indique quién debe pagar legalmente el beneficio (EMPLEADOR en liquidación/finiquito o ENTIDAD directamente) antes de aprobar');
+    const ref = authorizationRef?.trim() || null;
+    // Imputar a un excolaborador o regularizar un período ya pagado exige el respaldo de la autorización.
+    if (former && payer === 'EMPLEADOR' && !ref) throw new BadRequestException('Excolaborador: para imputar el pago en su liquidación o finiquito registre el respaldo (folio, resolución o documento de la entidad que autoriza que pague el empleador)');
+    const difference = (row.issues as Array<{ code: string }>).some((i) => i.code === 'RETRO_PERIODO_YA_PAGADO');
+    if (difference && !ref) throw new BadRequestException('Diferencia retroactiva sobre un período ya pagado: registre el respaldo de la regularización autorizada (folio o resolución)');
     return this.prisma.$transaction(async (tx) => {
-      const p = await this.createPayment(tx, row, user, `Excepción aprobada: ${reason.trim()}${former ? ` · pagador ${payer}` : ''}`, payer ?? 'EMPLEADOR');
+      const p = await this.createPayment(tx, row, user, `Excepción aprobada: ${reason.trim()}${former ? ` · pagador ${payer}` : ''}`, payer ?? 'EMPLEADOR', ref);
       if (!p) throw new ConflictException('El mismo beneficio ya está aprobado para pago (duplicado)');
       return p;
     });
@@ -354,9 +369,13 @@ export class FamilyAllowanceService {
     if (!period) throw new BadRequestException('Indique el período (AAAA-MM)');
     const pop = await this.population(period, q);
     const ids = [...pop.keys()];
-    const semester = referenceSemester(period);
+    // Semestre de ingresos según el período de tramo SUSESO vigente (p. ej. 202602: ene–jun 2025; 202603: ene–jun 2026).
+    const periodRows = await this.prisma.familyAllowanceCatalog.findMany({ where: { catalogType: 'PERIODO_TRAMO' } });
+    const tp = tramoPeriodFor(period, periodRows.map((p) => ({ code: p.code, validFrom: dk(p.validFrom)!, validTo: dk(p.validTo), attributes: p.attributes as { semester?: [string, string] } | null })));
+    const semester = tp.semester;
+    const causantes = new Map((await this.prisma.familyAllowanceCatalog.findMany({ where: { catalogType: 'TIPO_CAUSANTE' } })).map((c) => [c.code, (c.attributes ?? {}) as { requires?: string }]));
     const [members, tramoConds, results, tramos] = await Promise.all([
-      this.prisma.familyMember.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, recognitions: { select: { status: true, valuationType: true, rightFrom: true, rightTo: true, paymentAuthorized: true } } } }),
+      this.prisma.familyMember.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, id: true, recognitions: { select: { status: true, valuationType: true, rightFrom: true, rightTo: true, paymentAuthorized: true, causanteTypeCode: true } }, conditions: { where: { status: 'VIGENTE', validFrom: { lte: monthEnd(period) }, OR: [{ validTo: null }, { validTo: { gte: monthStart(period) } }] }, select: { kind: true } } } }),
       this.prisma.familyChargeCondition.findMany({ where: { employeeId: { in: ids }, kind: 'TRAMO', status: 'VIGENTE', validFrom: { lte: monthEnd(period) }, OR: [{ validTo: null }, { validTo: { gte: monthStart(period) } }] }, orderBy: { validFrom: 'desc' } }),
       this.prisma.payrollResult.findMany({ where: { employeeId: { in: ids }, isCurrent: true, resultType: 'REGULAR', payrollPeriod: { code: { in: semester } } }, select: { employeeId: true, totalPensionable: true, payrollPeriod: { select: { code: true } } } }),
       this.tramos(period),
@@ -371,11 +390,14 @@ export class FamilyAllowanceService {
       const tc = tramoConds.find((x) => x.employeeId === id);
       const res = passiveCalculation({
         period, income, tramos,
-        recognitions: members.filter((m) => m.employeeId === id).flatMap((m) => m.recognitions.map((r) => ({ status: r.status, valuationType: r.valuationType, rightFrom: dk(r.rightFrom)!, rightTo: dk(r.rightTo), paymentAuthorized: r.paymentAuthorized }))),
+        recognitions: members.filter((m) => m.employeeId === id).flatMap((m) => m.recognitions.map((r) => {
+          const req = causantes.get(r.causanteTypeCode)?.requires;
+          return { status: r.status, valuationType: r.valuationType, rightFrom: dk(r.rightFrom)!, rightTo: dk(r.rightTo), paymentAuthorized: r.paymentAuthorized, missingAccreditation: req && !m.conditions.some((c) => c.kind === req) ? req : null };
+        })),
         tramoCondition: tc ? { tramo: tc.tramo!, averageIncome: tc.averageIncome === null ? null : n(tc.averageIncome) } : null,
       });
       const mode = modes.get(c.legalEntityId)!;
-      return { employeeId: id, run: c.employee.rut, name: nameOf(c.employee), legalEntityId: c.legalEntityId, mode, informativeOnly: mode === 'CCAF', ...res };
+      return { employeeId: id, run: c.employee.rut, name: nameOf(c.employee), legalEntityId: c.legalEntityId, mode, informativeOnly: mode === 'CCAF', tramoPeriod: tp.code, incomeSemester: [semester[0], semester.at(-1)], ...res };
     });
   }
 

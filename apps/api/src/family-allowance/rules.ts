@@ -30,7 +30,7 @@ export const ISSUE_LABELS: Record<string, string> = {
   MONTO_INCONSISTENTE: 'Monto inconsistente', CANTIDAD_INCONSISTENTE: 'Cantidad de cargas inconsistente', CANTIDAD_NO_INFORMADA: 'Cantidad de cargas no informada',
   PERIODO_INVALIDO: 'Período inválido', PERIODO_FUTURO: 'Período de origen posterior al de pago', PERIODO_PAGO_CERRADO: 'Período de pago cerrado',
   ORIGEN_NO_INFORMADO: 'Período de origen no informado', RETROACTIVO: 'Pago retroactivo', RETRO_SIN_DESGLOSE: 'Retroactivo consolidado sin desglose por período',
-  RETRO_PERIODO_YA_PAGADO: 'Período de origen con asignación ya aprobada', DESVINCULADO_RETROACTIVO: 'Excolaborador: definir pagador',
+  RETRO_PERIODO_YA_PAGADO: 'Diferencia retroactiva sobre período ya pagado (se concilia)', RETRO_MAS_5_ANIOS: 'Retroactivo de más de 5 años', DESVINCULADO_RETROACTIVO: 'Excolaborador: definir pagador',
   SIN_RELACION_LABORAL: 'Sin relación laboral en el período', ORIGEN_FUERA_DE_CONTRATO: 'Período de origen fuera de contrato',
   CARGA_NO_REGISTRADA: 'Causante no registrado en el grupo familiar', CARGA_SIN_RECONOCIMIENTO: 'Causante sin reconocimiento vigente',
   CARGA_SIN_PAGO_AUTORIZADO: 'Causante sin pago autorizado en GPR', TIPO_CARGA_DIFIERE: 'Tipo de valorización distinto al reconocido',
@@ -242,14 +242,19 @@ export function validateRecords(records: ImportedRecord[], ctx: ValidationContex
     else if (total === 0) add('MONTO_INVALIDO', 'RECHAZO', 'Monto a pagar igual a cero');
     if (total !== null && total > 0) {
       if (month !== null && retro !== null && month + retro !== total) add('MONTO_INCONSISTENTE', 'RECHAZO', `Monto del mes ${month} + retroactivo ${retro} distinto del total ${total}`);
-      if (month === null && retro === null) { if (movement === 'RETROACTIVO' && originPeriod && originPeriod < payPeriod) { retro = total; month = 0; } else { month = total; retro = 0; } }
+      if (month === null && retro === null) { if ((movement === 'RETROACTIVO' || movement === 'REGULARIZACION') && originPeriod && originPeriod < payPeriod) { retro = total; month = 0; } else { month = total; retro = 0; } }
       else { month = month ?? total - (retro ?? 0); retro = retro ?? total - month; }
       if (month < 0 || retro < 0) add('MONTO_INCONSISTENTE', 'RECHAZO', `Montos del mes (${month}) y retroactivo (${retro}) no cuadran con el total ${total}`);
     }
     // Retroactivo: con período de origen anterior = desglosado; dentro del mes de pago = consolidado sin desglose.
     const retroHasBreakdown = !!originPeriod && originPeriod < payPeriod;
     if ((retro ?? 0) > 0 && !retroHasBreakdown) add('RETRO_SIN_DESGLOSE', 'OBSERVACION', `Retroactivo de ${retro} sin desglose por período de origen: se conserva el monto oficial y se solicitan antecedentes a la entidad (no se distribuye por meses)`);
-    if ((retro ?? 0) > 0 && retroHasBreakdown && employeeId && ctx.paidOrigins.has(`${employeeId}|${originPeriod}`)) add('RETRO_PERIODO_YA_PAGADO', 'OBSERVACION', `El período de origen ${originPeriod} ya tiene asignación familiar aprobada: verifique que el retroactivo no la duplique`);
+    // Un pago anterior del mismo período NO es por sí solo un duplicado: puede ser una diferencia retroactiva
+    // legítima. Se observa para conciliar (monto original vs. ajuste) y aprobar con su respaldo; solo la fila
+    // idéntica (misma clave: monto, folio y período) se rechaza como duplicado.
+    if ((retro ?? 0) > 0 && retroHasBreakdown && employeeId && ctx.paidOrigins.has(`${employeeId}|${originPeriod}`)) add('RETRO_PERIODO_YA_PAGADO', 'OBSERVACION', `El período de origen ${originPeriod} ya tiene asignación aprobada: se concilia como diferencia retroactiva (monto original vs. ajuste) y requiere el respaldo de la autorización`);
+    // Dictámenes SUSESO: el derecho no prescribe, pero no se adeudan asignaciones devengadas antes de 5 años.
+    if (originPeriod && monthsBetween(originPeriod, payPeriod) > 60) add('RETRO_MAS_5_ANIOS', 'OBSERVACION', `El período de origen ${originPeriod} tiene más de 5 años respecto del pago ${payPeriod}: según SUSESO no se adeudan asignaciones devengadas antes de ese plazo; verifique la autorización de la entidad`);
     // Cantidades.
     let count = r.chargesCount;
     const parts = [r.chargesSimple, r.chargesDouble, r.chargesMaternal];
@@ -337,7 +342,7 @@ export interface PassiveResult {
 export function passiveCalculation(input: {
   period: string;
   /** Reconocimientos del colaborador (solo VIGENTE con pago autorizado generan derecho). */
-  recognitions: Array<{ status: string; valuationType: string; rightFrom: string; rightTo: string | null; paymentAuthorized: boolean }>;
+  recognitions: Array<{ status: string; valuationType: string; rightFrom: string; rightTo: string | null; paymentAuthorized: boolean; missingAccreditation?: string | null }>;
   /** Tramo acreditado (condición TRAMO vigente en el período), si existe. */
   tramoCondition?: { tramo: string; averageIncome: number | null } | null;
   /** Promedio de remuneraciones imponibles del semestre de referencia y meses con antecedente. */
@@ -365,6 +370,7 @@ export function passiveCalculation(input: {
   const unit = tramo === 'D' ? 0 : t[tramo].amount;
   const amount = unit * (charges.simple + charges.maternal + 2 * charges.double);
   if (valid.some((m) => m.rightFrom > start || (m.rightTo && m.rightTo < end))) { status = 'ESTIMADO'; reasons.push('Derecho que comienza o termina dentro del mes'); }
+  for (const m of valid.filter((x) => x.missingAccreditation)) { status = 'ESTIMADO'; reasons.push(`Causante sin acreditación vigente de ${m.missingAccreditation!.toLowerCase()} en el período`); }
   if (tramo === 'D') reasons.push('Tramo D: sin derecho a monto');
   return { status, tramo, tramoSource, income: inc, charges, amount, reasons };
 }
@@ -416,3 +422,48 @@ export function paymentBreakdown(r: { layout: Layout; valuationType: string | nu
   const count = r.chargesCount;
   return { chargesCount: count, chargesSimple: s, chargesDouble: d, chargesMaternal: m, chargesUnknown: count === null ? 0 : Math.max(0, count - s - d - m), chargesWithoutPay: r.chargesWithoutPay ?? 0, classification: null };
 }
+
+// ---------------------------------------------------------------------------
+// ASF-03: reglas normativas (Circular SUSESO 3844, Anexo N°1; tabla de tramos SUSESO; dictámenes).
+// ---------------------------------------------------------------------------
+export interface CausanteRule { code: string; name: string; validFrom: string; validTo: string | null; attributes: { relationships?: string[]; valuation?: string; benefit?: string; requires?: string; maxAge?: number; minAge?: number } | null }
+
+/** Edad cumplida a una fecha (AAAA-MM-DD). */
+export function ageAt(birth: string, on: string): number {
+  const [by, bm, bd] = birth.split('-').map(Number), [y, m, d] = on.split('-').map(Number);
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+}
+
+/**
+ * Valida un reconocimiento contra el tipo de causante SIAGF: parentesco admitido (el parentesco
+ * familiar no es la condición legal de causante), valorización y edad. Devuelve el error o null.
+ */
+export function causanteError(input: { relationshipCode: string; causanteTypeCode: string; valuationType: string; benefitType: string; rightFrom: string; birthDate: string | null }, rule: CausanteRule | null): string | null {
+  if (input.relationshipCode === 'CONV_CIVIL') return 'El conviviente civil no es causante de asignación familiar (Circular SUSESO 3844, Anexo N°1: solo el hijo del otro conviviente civil, códigos 29, 30, 31 y 36). Registre al hijo con parentesco «Hijo del otro conviviente civil»';
+  if (!rule) return `El tipo de causante ${input.causanteTypeCode} no existe en el catálogo SIAGF vigente al ${input.rightFrom}`;
+  if (rule.validTo && input.rightFrom > rule.validTo) return `El código ${rule.code} (${rule.name}) es histórico hasta el ${rule.validTo}; use el código vigente`;
+  if (input.rightFrom < rule.validFrom) return `El código ${rule.code} (${rule.name}) rige desde el ${rule.validFrom}`;
+  const a = rule.attributes ?? {};
+  if (a.relationships && !a.relationships.includes(input.relationshipCode)) return `El tipo de causante ${rule.code} (${rule.name}) no corresponde al parentesco ${input.relationshipCode}`;
+  if (a.valuation && a.valuation !== input.valuationType) return `El tipo de causante ${rule.code} se valoriza como ${a.valuation} (no ${input.valuationType})`;
+  if (a.benefit && a.benefit !== input.benefitType) return `El tipo de causante ${rule.code} corresponde al beneficio ${a.benefit}`;
+  if (input.birthDate && a.maxAge !== undefined && ageAt(input.birthDate, input.rightFrom) > a.maxAge) return `El causante tiene más de ${a.maxAge} años al ${input.rightFrom}: corresponde otro tipo de causante (estudiante o inválido)`;
+  if (input.birthDate && a.minAge !== undefined && ageAt(input.birthDate, input.rightFrom) < a.minAge) return `El causante no cumple ${a.minAge} años al ${input.rightFrom}`;
+  return null;
+}
+
+/** Período de tramo SUSESO vigente en el mes y su semestre de ingresos (o la regla general ene–jun). */
+export function tramoPeriodFor(period: string, periods: Array<{ code: string; validFrom: string; validTo: string | null; attributes: { semester?: [string, string] } | null }>): { code: string | null; semester: string[] } {
+  const day = `${period}-15`;
+  const p = periods.find((x) => x.validFrom <= day && (!x.validTo || x.validTo >= day));
+  if (p?.attributes?.semester) {
+    const [from, to] = p.attributes.semester;
+    const out: string[] = [];
+    for (let y = +from.slice(0, 4), m = +from.slice(5, 7); `${y}-${String(m).padStart(2, '0')}` <= to; m === 12 ? (y++, (m = 1)) : m++) out.push(`${y}-${String(m).padStart(2, '0')}`);
+    return { code: p.code, semester: out };
+  }
+  return { code: null, semester: referenceSemester(period) };
+}
+
+/** Meses entre dos períodos AAAA-MM (b − a). */
+export const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));

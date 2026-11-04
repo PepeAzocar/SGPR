@@ -26,6 +26,9 @@ const AREA_BY_CONTROLLER: Record<string, Area> = {
   'aps-bienniums': 'people',
   'aps-employee-training-years': 'people',
   'aps-training-activities': 'people',
+  // ASF: Grupo Familiar y Asignación Familiar son de Gestión de Personas (consulta people.view, registro people.manage).
+  'family-group': 'people',
+  'family-allowance': 'people',
   'payroll-concepts': 'payroll',
   'payroll-inputs': 'payroll',
   'payroll-periods': 'payroll',

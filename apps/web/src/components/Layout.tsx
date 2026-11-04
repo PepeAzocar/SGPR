@@ -81,7 +81,8 @@ const menuTree: NavNode[] = [
     link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
     link('/leaves', 'Ausencias'),
     link('/hr-supplemental', 'Antecedentes complementarios'),
-    link('/family-group', 'Grupo Familiar', PEOPLE_ADMIN),
+    // Ingreso operativo (como Contratos): visible con Gestión de Personas; registrar exige people.manage (API).
+    link('/family-group', 'Grupo Familiar'),
     group('Asignación Familiar', [
       link('/family-allowance/import', 'Importación Masiva', PEOPLE_ADMIN),
       link('/family-allowance/control', 'Conciliación y Control', PEOPLE_ADMIN),

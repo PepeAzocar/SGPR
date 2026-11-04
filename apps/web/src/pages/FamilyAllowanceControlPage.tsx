@@ -6,7 +6,7 @@ import { clp, currentPeriod, downloadFile, errText, qs } from './familyAllowance
 interface Opt { id: string; name: string }
 interface Rec { employeeId: string; run: string | null; name: string; official: number | null; informed: boolean; entityPaid: number; gpr: number | null; gprStatus: string; gprTramo: string | null; officialCharges: number; gprCharges: number | null; approved: number; paid: number; inPayroll: number; pending: number; diffOfficialGpr: number | null; diffOfficialApproved: number; diffApprovedPaid: number; mode: string | null }
 interface Case { id: string; employeeId: string; period: string; kind: string; officialAmount: string; gprAmount: string | null; approvedAmount: string; paidAmount: string; difference: string; probableCause: string; responsible: string | null; status: string; resolution: string | null; closedAt: string | null }
-interface Passive { employeeId: string; run: string | null; name: string; mode: string; informativeOnly: boolean; status: string; tramo: string | null; income: number | null; charges: { simple: number; double: number; maternal: number }; amount: number | null; reasons: string[] }
+interface Passive { employeeId: string; run: string | null; name: string; mode: string; informativeOnly: boolean; tramoPeriod: string | null; incomeSemester: string[]; tramoSource: string | null; status: string; tramo: string | null; income: number | null; charges: { simple: number; double: number; maternal: number }; amount: number | null; reasons: string[] }
 interface Econ { period: string; informed: number; approved: number; monthly: number; retroactive: number; entityPaid: number; paid: number; inPayroll: number; pending: number; regularizations: number; openCases: number; openDifferences: number; compensated: number; toRecover: number }
 
 const REPORTS: Record<string, string> = {
@@ -14,7 +14,7 @@ const REPORTS: Record<string, string> = {
   retroactivos: 'Pagos retroactivos (con y sin desglose)', importaciones: 'Importaciones por lote', 'observados-rechazados': 'Registros observados y rechazados', diferencias: 'Diferencias entre Caja y GPR', casos: 'Casos pendientes de resolución',
   pagos: 'Asignaciones pagadas y pendientes', conciliacion: 'Conciliación de pagos', compensaciones: 'Conciliación de pagos y compensaciones (empleador)',
 };
-const KIND: Record<string, string> = { OFICIAL_VS_GPR: 'Entidad vs. GPR', INFORMADO_VS_APROBADO: 'Informado vs. aprobado', APROBADO_VS_PAGADO: 'Aprobado vs. pagado', NO_INFORMADO: 'No informado por la entidad', RETRO_SIN_DESGLOSE: 'Retroactivo sin desglose' };
+const KIND: Record<string, string> = { OFICIAL_VS_GPR: 'Entidad vs. GPR', INFORMADO_VS_APROBADO: 'Informado vs. aprobado', APROBADO_VS_PAGADO: 'Aprobado vs. pagado', NO_INFORMADO: 'No informado por la entidad', RETRO_SIN_DESGLOSE: 'Retroactivo sin desglose', DIFERENCIA_RETROACTIVA: 'Diferencia retroactiva (original + ajuste)' };
 const GPR_STATUS: Record<string, string> = { DETERMINADO: 'Determinado', ESTIMADO: 'Estimado', NO_DETERMINABLE: 'No determinable', SIN_CARGAS_RECONOCIDAS: 'Sin cargas reconocidas', SIN_CONTRATO_EN_PERIODO: 'Sin contrato en el período' };
 
 /**
@@ -137,7 +137,7 @@ export function FamilyAllowanceControlPage() {
                 <td>{p.name}<div className="hint">{p.run}</div></td>
                 <td>{p.mode === 'CCAF' ? 'CCAF (solo control)' : 'Determinación directa'}</td>
                 <td>{p.charges.simple + p.charges.double + p.charges.maternal}<div className="hint">{p.charges.simple} simples / {p.charges.double} dobles / {p.charges.maternal} maternales</div></td>
-                <td>{p.income === null ? '—' : clp(p.income)}</td><td>{p.tramo ?? '—'}</td><td>{p.amount === null ? '—' : clp(p.amount)}</td>
+                <td>{p.income === null ? '—' : clp(p.income)}<div className="hint">semestre {p.incomeSemester?.join(' a ')}</div></td><td>{p.tramo ?? '—'}<div className="hint">{p.tramoPeriod ? `período SUSESO ${p.tramoPeriod}` : ''}{p.tramoSource === 'ACREDITADO' ? ' · acreditado' : p.tramoSource === 'CALCULADO' ? ' · calculado' : ''}</div></td><td>{p.amount === null ? '—' : clp(p.amount)}</td>
                 <td>{GPR_STATUS[p.status] ?? p.status}{p.reasons.map((r) => <div key={r} className="hint">{r}</div>)}</td>
               </tr>
             ))}

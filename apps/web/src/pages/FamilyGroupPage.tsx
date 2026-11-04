@@ -14,7 +14,8 @@ interface Member {
   bondFrom: string; bondTo: string | null; registryStatus: string; extinctionReason: string | null; observations: string | null; recognitions: Recognition[]; conditions: Condition[]; documents: Doc[];
 }
 interface Change { id: string; entity: string; action: string; reason: string | null; changedBy: string | null; changedAt: string }
-type Catalogs = Record<string, Array<{ code: string; name: string; siagfCode: string | null; validated: boolean }>>;
+type CatalogItem = { code: string; name: string; siagfCode: string | null; validated: boolean; legalBasis?: string | null; attributes?: { relationships?: string[]; valuation?: string; benefit?: string; requires?: string } | null };
+type Catalogs = Record<string, CatalogItem[]>;
 interface Ccaf { id: string; code: string; legalName: string; tradeName: string | null }
 
 const d = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
@@ -23,7 +24,7 @@ const REC_BADGE: Record<string, string> = { VIGENTE: 'active', EN_TRAMITE: 'open
 const COND: Record<string, string> = { ESTUDIANTE: 'Acreditación estudiantil', INVALIDEZ: 'Acreditación de invalidez', VIVIR_A_EXPENSAS: 'Vive a expensas del beneficiario', TRAMO: 'Tramo de asignación familiar' };
 const DOC_TYPES: Record<string, string> = { RESOLUCION: 'Resolución de reconocimiento', CERTIFICADO_ALUMNO_REGULAR: 'Certificado de alumno regular', CERTIFICADO_INVALIDEZ: 'Certificado de invalidez (reservado)', DECLARACION_EXPENSAS: 'Declaración de vivir a expensas', CERTIFICADO_NACIMIENTO: 'Certificado de nacimiento', ACREDITACION_TRAMO: 'Acreditación de tramo', OTRO: 'Otro' };
 const emptyMember = { run: '', firstNames: '', paternalLastName: '', maternalLastName: '', birthDate: '', sex: '', relationshipCode: 'HIJO', bondFrom: today(), observations: '' };
-const emptyRec = { administeringEntityType: 'CCAF', ccafId: '', administeringEntityName: '', causanteTypeCode: 'HI', benefitType: 'ASIGNACION_FAMILIAR', valuationType: 'SIMPLE', resolutionFolio: '', resolutionDate: '', rightFrom: today(), rightTo: '', status: 'VIGENTE', paymentAuthorized: true, paymentFrom: today(), documentId: '' };
+const emptyRec = { administeringEntityType: 'CCAF', ccafId: '', administeringEntityName: '', causanteTypeCode: '', benefitType: 'ASIGNACION_FAMILIAR', valuationType: 'SIMPLE', resolutionFolio: '', resolutionDate: '', rightFrom: today(), rightTo: '', status: 'VIGENTE', paymentAuthorized: true, paymentFrom: today(), documentId: '' };
 const emptyCond = { kind: 'ESTUDIANTE', familyMemberId: '', validFrom: today(), validTo: '', tramo: 'A', averageIncome: '', source: '', documentId: '' };
 const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== null && v !== undefined));
 
@@ -46,6 +47,9 @@ export function FamilyGroupPage() {
   const [history, setHistory] = useState<Record<string, Change[]>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const label = (type: string, code: string) => cat[type]?.find((c) => c.code === code)?.name ?? code;
+  // Tipos de causante SIAGF admitidos para el parentesco (parentesco ≠ condición legal de causante).
+  const causantesFor = (rel: string) => (cat.TIPO_CAUSANTE ?? []).filter((c) => c.attributes?.relationships?.includes(rel));
+  const recDefaults = (rel: string) => { const c = causantesFor(rel)[0]; return { causanteTypeCode: c?.code ?? '', valuationType: c?.attributes?.valuation ?? 'SIMPLE', benefitType: c?.attributes?.benefit ?? 'ASIGNACION_FAMILIAR' }; };
 
   useEffect(() => { api.get<Catalogs>('/family-group/catalogs').then(setCat).catch(() => undefined); api.get<Ccaf[]>('/ccafs').then(setCcafs).catch(() => undefined); }, []);
   const search = async (e?: FormEvent) => { e?.preventDefault(); try { setEmps(await api.get<Emp[]>(`/family-group/employees?q=${encodeURIComponent(q)}`)); setMsg(null); } catch (x) { setMsg({ ok: false, text: errText(x, 'No se pudo buscar') }); } };
@@ -147,7 +151,8 @@ export function FamilyGroupPage() {
               <label>Entidad administradora<select value={recForm.administeringEntityType} onChange={(e) => setRecForm({ ...recForm, administeringEntityType: e.target.value })}><option value="CCAF">Caja de Compensación</option><option value="IPS">IPS</option><option value="OTRA">Otra</option></select></label>
               {recForm.administeringEntityType === 'CCAF' ? <label>Caja<select value={recForm.ccafId} onChange={(e) => setRecForm({ ...recForm, ccafId: e.target.value })} required><option value="">Seleccionar…</option>{ccafs.map((c) => <option key={c.id} value={c.id}>{c.tradeName ?? c.legalName}</option>)}</select></label>
                 : <label>Nombre de la entidad<input value={recForm.administeringEntityName} onChange={(e) => setRecForm({ ...recForm, administeringEntityName: e.target.value })} /></label>}
-              <label>Tipo de causante<select value={recForm.causanteTypeCode} onChange={(e) => setRecForm({ ...recForm, causanteTypeCode: e.target.value })}>{(cat.TIPO_CAUSANTE ?? []).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}{c.validated ? '' : ' (código SIAGF por verificar)'}</option>)}</select></label>
+              <label>Tipo de causante (SIAGF)<select value={recForm.causanteTypeCode} onChange={(e) => { const c = causantesFor(recFor.relationshipCode).find((x) => x.code === e.target.value); setRecForm({ ...recForm, causanteTypeCode: e.target.value, valuationType: c?.attributes?.valuation ?? recForm.valuationType, benefitType: c?.attributes?.benefit ?? recForm.benefitType }); }} required>{causantesFor(recFor.relationshipCode).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}{c.attributes?.requires ? ` (requiere acreditación de ${c.attributes.requires.toLowerCase()})` : ''}</option>)}</select></label>
+              {causantesFor(recFor.relationshipCode).length === 0 && <p className="error" style={{ gridColumn: '1 / -1' }}>{recFor.relationshipCode === 'CONV_CIVIL' ? 'El conviviente civil no es causante de asignación familiar (Circular SUSESO 3844). Puede registrarse al hijo del otro conviviente civil.' : 'Este parentesco no tiene tipos de causante en el catálogo SIAGF.'}</p>}
               <label>Beneficio<select value={recForm.benefitType} onChange={(e) => setRecForm({ ...recForm, benefitType: e.target.value })}>{(cat.TIPO_BENEFICIO ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
               <label>Valorización<select value={recForm.valuationType} onChange={(e) => setRecForm({ ...recForm, valuationType: e.target.value })}>{(cat.TIPO_VALORIZACION ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
               <label>Folio de resolución<input value={recForm.resolutionFolio} onChange={(e) => setRecForm({ ...recForm, resolutionFolio: e.target.value })} maxLength={60} /></label>
@@ -210,7 +215,7 @@ export function FamilyGroupPage() {
                   </td>
                   <td className="row-actions">
                     {m.registryStatus === 'VIGENTE' && <>
-                      <button onClick={() => { setRecFor(m); setRecForm({ ...emptyRec, causanteTypeCode: m.relationshipCode === 'CONYUGE' || m.relationshipCode === 'CONV_CIVIL' ? 'CO' : m.relationshipCode === 'MADRE_VIU' ? 'MV' : m.relationshipCode === 'ASCEND' ? 'AS' : m.relationshipCode === 'MENOR_CARG' ? 'MC' : ['NIETO', 'BISNIETO'].includes(m.relationshipCode) ? 'NI' : 'HI' }); }}>Reconocimiento</button>
+                      <button onClick={() => { setRecFor(m); setRecForm({ ...emptyRec, ...recDefaults(m.relationshipCode) }); }}>Reconocimiento</button>
                       <button onClick={() => setCondForm({ ...emptyCond, familyMemberId: m.id })}>Condición</button>
                       <button onClick={() => { setEditing(m); setMemberForm({ run: m.run ?? '', firstNames: m.firstNames, paternalLastName: m.paternalLastName, maternalLastName: m.maternalLastName ?? '', birthDate: m.birthDate?.slice(0, 10) ?? '', sex: m.sex ?? '', relationshipCode: m.relationshipCode, bondFrom: m.bondFrom.slice(0, 10), observations: m.observations ?? '' }); }}>Modificar</button>
                       <button onClick={() => extinguish(m)}>Extinguir</button>

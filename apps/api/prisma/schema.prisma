@@ -4880,6 +4880,8 @@ model FamilyAllowanceCatalog {
   validTo     DateTime? @db.Date
   validated   Boolean   @default(false)
   legalBasis  String?   @db.VarChar(300)
+  /// Reglas del código (p. ej. parentescos admitidos, valorización, acreditación exigida; semestre de ingresos de un período de tramo).
+  attributes  Json?
   createdBy   String?   @db.VarChar(150)
   createdAt   DateTime  @default(now())
 
@@ -5115,6 +5117,8 @@ model FamilyAllowancePayment {
   approvedBy        String                 @db.VarChar(150)
   approvedAt        DateTime               @default(now())
   approvalReason    String?                @db.VarChar(500)
+  /// Respaldo de la autorización (obligatorio al imputar el pago de un excolaborador).
+  authorizationRef  String?                @db.VarChar(200)
   annulledBy        String?                @db.VarChar(150)
   annulledAt        DateTime?
   annulReason       String?                @db.VarChar(500)
@@ -5140,6 +5144,14 @@ model FamilyAllowanceRetro {
   payer              String                      @default("EMPLEADOR") @db.VarChar(10)
   batchId            String?
   paymentId          String
+  /// Monto ya aprobado antes para el mismo colaborador y período de origen (0 si no había).
+  originalAmount     Decimal                     @default(0) @db.Decimal(15, 0)
+  /// Ajuste autorizado por esta regularización (diferencia retroactiva).
+  adjustmentAmount   Decimal                     @db.Decimal(15, 0)
+  /// Folio, resolución o documento que respalda la autorización.
+  authorizationRef   String?                     @db.VarChar(200)
+  /// Diferencia retroactiva sobre un período ya pagado (se concilia, no se rechaza).
+  isDifference       Boolean                     @default(false)
   notes              String?
   createdAt          DateTime                    @default(now())
   batch              FamilyAllowanceImportBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict, map: "af_retro_batch_fkey")

@@ -116,7 +116,7 @@ export class FamilyAllowanceController {
   prepare(@Param('id') id: string, @Body() dto: PrepareRowDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.prepareRow(id, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Post('rows/:id/approve-exception')
-  approveException(@Param('id') id: string, @Body() dto: ExceptionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveException(id, dto.reason, approver(u), dto.payer); }
+  approveException(@Param('id') id: string, @Body() dto: ExceptionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.approveException(id, dto.reason, approver(u), dto.payer, dto.authorizationRef); }
 
   @Roles('ADMIN', 'RRHH') @Post('rows/:id/exclude')
   exclude(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.excludeRow(id, dto.reason, u.email); }

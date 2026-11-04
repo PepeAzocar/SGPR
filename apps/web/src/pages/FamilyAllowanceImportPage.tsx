@@ -69,7 +69,12 @@ export function FamilyAllowanceImportPage() {
       payer = p?.trim().toUpperCase();
       if (payer !== 'EMPLEADOR' && payer !== 'ENTIDAD') { setMsg({ ok: false, text: 'Indique EMPLEADOR o ENTIDAD para aprobar el pago de un excolaborador' }); return; }
     }
-    act(() => api.post(`/family-allowance/rows/${r.id}/approve-exception`, { reason, payer }), `Excepción de la fila ${r.rowNumber} aprobada`);
+    let authorizationRef: string | undefined;
+    if (payer === 'EMPLEADOR' || r.issues.some((i) => i.code === 'RETRO_PERIODO_YA_PAGADO')) {
+      authorizationRef = window.prompt('Respaldo de la autorización (folio, resolución o documento de la entidad):', r.folio ?? '')?.trim() || undefined;
+      if (!authorizationRef) { setMsg({ ok: false, text: 'Registre el respaldo de la autorización para aprobar esta excepción' }); return; }
+    }
+    act(() => api.post(`/family-allowance/rows/${r.id}/approve-exception`, { reason, payer, authorizationRef }), `Excepción de la fila ${r.rowNumber} aprobada`);
   };
   const exclude = (r: Row) => { const reason = window.prompt(`Motivo para excluir la fila ${r.rowNumber}:`); if (reason?.trim()) act(() => api.post(`/family-allowance/rows/${r.id}/exclude`, { reason }), `Fila ${r.rowNumber} excluida`); };
   const openPrep = (r: Row) => { setPrep(r); setPrepForm({ employeeRun: r.employeeRun ?? '', originPeriod: r.originPeriod ?? '', payPeriod: r.payPeriod ?? '', chargeType: r.valuationType ?? '', chargesCount: r.chargesCount === null ? '' : String(r.chargesCount), movementType: r.movementType, reason: '' }); };

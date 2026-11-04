@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { checkRut } from '../common/validators/rut.util.js';
 import { openFile, saveFile, validateFile } from '../medical-leaves/private-storage.js';
+import { causanteError, type CausanteRule } from './rules.js';
 import type { ConditionDto, DocumentDto, ExtinguishDto, FamilyMemberDto, RecognitionDto, UpdateFamilyMemberDto, UpdateRecognitionDto } from './dto.js';
 
 const day = (s?: string | null) => (s ? new Date(`${s}T00:00:00.000Z`) : null);
@@ -34,8 +35,8 @@ export class FamilyGroupService {
     const rows = await this.prisma.familyAllowanceCatalog.findMany({ where: { validFrom: { lte: at }, OR: [{ validTo: null }, { validTo: { gte: at } }] }, orderBy: [{ catalogType: 'asc' }, { code: 'asc' }, { version: 'desc' }] });
     const latest = new Map<string, (typeof rows)[number]>();
     for (const r of rows) if (!latest.has(`${r.catalogType}|${r.code}`)) latest.set(`${r.catalogType}|${r.code}`, r);
-    const out: Record<string, Array<{ code: string; name: string; siagfCode: string | null; validated: boolean; version: number }>> = {};
-    for (const r of latest.values()) (out[r.catalogType] ??= []).push({ code: r.code, name: r.name, siagfCode: r.siagfCode, validated: r.validated, version: r.version });
+    const out: Record<string, Array<{ code: string; name: string; siagfCode: string | null; validated: boolean; version: number; attributes: unknown; legalBasis: string | null }>> = {};
+    for (const r of latest.values()) (out[r.catalogType] ??= []).push({ code: r.code, name: r.name, siagfCode: r.siagfCode, validated: r.validated, version: r.version, attributes: r.attributes, legalBasis: r.legalBasis });
     return out;
   }
 
@@ -155,7 +156,11 @@ export class FamilyGroupService {
     if (!m) throw new NotFoundException('Integrante no encontrado');
     if (m.registryStatus === 'EXTINGUIDO') throw new ConflictException('El integrante está extinguido');
     const from = day(dto.rightFrom)!;
-    await this.assertCatalog('TIPO_CAUSANTE', dto.causanteTypeCode, from);
+    // Condición legal de causante (código SIAGF) ≠ parentesco: se valida la relación, la valorización y la edad.
+    const rule = await this.prisma.familyAllowanceCatalog.findFirst({ where: { catalogType: 'TIPO_CAUSANTE', code: dto.causanteTypeCode }, orderBy: { version: 'desc' } });
+    const err = causanteError({ relationshipCode: m.relationshipCode, causanteTypeCode: dto.causanteTypeCode, valuationType: dto.valuationType ?? 'SIMPLE', benefitType: dto.benefitType ?? 'ASIGNACION_FAMILIAR', rightFrom: dto.rightFrom, birthDate: dk(m.birthDate) },
+      rule ? { code: rule.code, name: rule.name, validFrom: dk(rule.validFrom)!, validTo: dk(rule.validTo), attributes: rule.attributes as CausanteRule['attributes'] } : null);
+    if (err) throw new BadRequestException(err);
     await this.assertCatalog('TIPO_BENEFICIO', dto.benefitType ?? 'ASIGNACION_FAMILIAR', from);
     await this.assertCatalog('TIPO_VALORIZACION', dto.valuationType ?? 'SIMPLE', from);
     if (dto.administeringEntityType === 'CCAF' && !dto.ccafId) throw new BadRequestException('Indique la Caja de Compensación administradora');
