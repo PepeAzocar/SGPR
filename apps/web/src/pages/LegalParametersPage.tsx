@@ -335,11 +335,10 @@ function HistoryModal({ entry, canWrite, onClose, onChanged }: { entry: LegalPar
     if (reason?.trim()) act(() => api.post(`/legal-parameters/${v.id}/annul`, { reason: reason.trim() }));
   };
   const verify = (v: LegalParameterVersion) => {
-    const notes = window.prompt(
-      `Verificación normativa de ${v.parameterCode} v${v.version}: confirme que el valor y la vigencia coinciden con la fuente oficial registrada.\nNotas (opcional):`,
-      v.verificationNotes ?? '',
-    );
-    if (notes !== null) act(() => api.post(`/legal-parameters/${v.id}/verify`, { notes: notes.trim() || undefined }));
+    // Sin cuadro de notas: basta confirmar; el sistema registra quién verificó y cuándo.
+    if (window.confirm(`¿Confirma que el valor y la vigencia de ${v.parameterCode} v${v.version} coinciden con la fuente oficial registrada?`)) {
+      act(() => api.post(`/legal-parameters/${v.id}/verify`, {}));
+    }
   };
   const ratify = (v: LegalParameterVersion) => {
     if (window.confirm(`¿Ratificar como acto administrativo propio la aprobación de ${v.parameterCode} v${v.version} hecha en la carga de implementación (${v.loadBatch})?`)) {
