@@ -4,6 +4,8 @@ import { api, ApiError } from '../api/client';
 import { downloadEmployeePdf } from '../lib/employeePdf';
 import { EmployeePhotoCapture } from '../components/EmployeePhotoCapture';
 import { PersonRelatedAccess } from '../components/PersonRelatedAccess';
+import { EmployeeFileTab } from '../components/EmployeeFileTab';
+import { useCan } from '../lib/documentFiles';
 import { formatRutDisplay } from '../lib/effectiveRecords';
 import type {
   AfpEntity,
@@ -20,10 +22,11 @@ function employeeInitials(employee: Employee): string {
   return (first + last).toUpperCase() || '?';
 }
 
-type Tab = 'datos' | 'afp' | 'salud' | 'ahorro' | 'posicion';
+type Tab = 'datos' | 'afp' | 'salud' | 'ahorro' | 'posicion' | 'expediente';
 
 export function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const can = useCan();
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('datos');
@@ -78,6 +81,11 @@ export function EmployeeDetailPage() {
             <button className={tab === 'posicion' ? 'active' : ''} onClick={() => setTab('posicion')}>
               Posiciones
             </button>
+            {can('documents.view') && (
+              <button className={tab === 'expediente' ? 'active' : ''} onClick={() => setTab('expediente')}>
+                Expediente Digital
+              </button>
+            )}
           </div>
         </div>
         {id && (
@@ -95,6 +103,7 @@ export function EmployeeDetailPage() {
       {tab === 'salud' && id && <HealthTab employeeId={id} employee={employee} onChange={load} />}
       {tab === 'ahorro' && id && <PensionSavingsTab employeeId={id} employee={employee} onChange={load} />}
       {tab === 'posicion' && <PositionsTab employee={employee} />}
+      {tab === 'expediente' && id && <EmployeeFileTab employeeId={id} />}
     </div>
   );
 }

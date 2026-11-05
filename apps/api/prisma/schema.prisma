@@ -24,6 +24,13 @@ model User {
 
 model LegalEntity {
   id                             String                          @id @default(cuid())
+  documentCategories             DocumentCategory[]
+  documents                      EmployeeDocument[]
+  documentDeliveries             DocumentDelivery[]
+  documentConsents               ElectronicDocumentConsent[]
+  signatureProviders             SignatureProviderConfig[]
+  signatureCircuits              SignatureCircuit[]
+  signatureRequests              SignatureRequest[]
   unionRemittances               UnionRemittance[]
   unionAffiliations              UnionAffiliation[]
   unionEntities                  UnionOrganizationEntity[]
@@ -420,6 +427,12 @@ model Nationality {
 
 model Employee {
   id                               String                            @id @default(cuid())
+  documentFile                     EmployeeDocumentFile?
+  documents                        EmployeeDocument[]
+  documentDeliveries               DocumentDelivery[]
+  documentConsents                 ElectronicDocumentConsent[]
+  signatureRequests                SignatureRequest[]
+  signatureParticipations          SignatureParticipant[]
   unionAffiliations                UnionAffiliation[]
   responsibleOrgUnits              Department[]                      @relation("OrgUnitResponsible")
   rut                              String?                           @unique @db.VarChar(12)
@@ -567,6 +580,9 @@ model EmployeePhone {
 
 model LaborRegime {
   id                     String                       @id @default(cuid())
+  documentCategories     DocumentCategory[]
+  documents              EmployeeDocument[]
+  signatureCircuits      SignatureCircuit[]
   unionAffiliations      UnionAffiliation[]
   unionEligibilityRules  UnionEligibilityRule[]
   unionRegimes           UnionOrganizationRegime[]
@@ -966,8 +982,8 @@ model Ccaf {
   createdAt            DateTime                       @default(now())
   updatedAt            DateTime                       @updatedAt
   employerAffiliations LegalEntitySocialAffiliation[]
-  familyRecognitions     FamilyChargeRecognition[]
-  familyImportBatches    FamilyAllowanceImportBatch[]
+  familyRecognitions   FamilyChargeRecognition[]
+  familyImportBatches  FamilyAllowanceImportBatch[]
 }
 
 model EmployeeAfp {
@@ -2079,6 +2095,7 @@ model ContractTemplate {
 
 model ContractTemplateVersion {
   id                 String                @id @default(cuid())
+  employeeDocuments  EmployeeDocument[]
   templateId         String
   versionNumber      Int
   content            String
@@ -5224,4 +5241,404 @@ model FamilyAllowanceCompensation {
 
   @@index([period], map: "FamilyAllowanceCompensation_period_idx")
   @@map("af_compensacion")
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// GPR-GD — Gestión Documental (Expediente Digital del Colaborador)
+// Repositorio genérico: la clase funcional del documento es abierta (documentKind), no un enum de
+// tres tipos. Contratos, anexos y liquidaciones son solo el alcance inicial de integración.
+// Integridad: SHA-256 por versión, versiones inmutables, auditoría append-only y anulación lógica
+// (triggers en la migración 20261121090000_gd_fe_documental_firma).
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+
+/// GPR-GD: categoría documental configurable por empresa y régimen jurídico (NULL = todas).
+model DocumentCategory {
+  id               String             @id @default(cuid())
+  code             String             @db.VarChar(60)
+  name             String             @db.VarChar(150)
+  description      String?            @db.VarChar(500)
+  /// Clase funcional abierta: CONTRATO, ANEXO, LIQUIDACION_REGULAR, LIQUIDACION_CORRECCION, CERTIFICADO, OTRO…
+  documentKind     String             @db.VarChar(40)
+  legalEntityId    String?
+  laborRegimeId    String?
+  /// Documento oficial: no admite edición silenciosa ni eliminación física (solo anulación con motivo).
+  isOfficial       Boolean            @default(false)
+  /// NO_REQUIERE | OPCIONAL | OBLIGATORIA
+  signaturePolicy  String             @default("NO_REQUIERE") @db.VarChar(15)
+  deliveryRequired Boolean            @default(false)
+  allowUpload      Boolean            @default(true)
+  sensitive        Boolean            @default(false)
+  retentionYears   Int?
+  active           Boolean            @default(true)
+  createdBy        String?            @db.VarChar(150)
+  updatedBy        String?            @db.VarChar(150)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  legalEntity      LegalEntity?       @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegime      LaborRegime?       @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  documents        EmployeeDocument[]
+  circuits         SignatureCircuit[]
+
+  @@index([documentKind])
+  @@map("gd_categoria")
+}
+
+/// GPR-GD: Expediente Digital del Colaborador (uno por persona; los documentos llevan su empresa).
+model EmployeeDocumentFile {
+  id         String             @id @default(cuid())
+  employeeId String             @unique
+  createdBy  String?            @db.VarChar(150)
+  createdAt  DateTime           @default(now())
+  employee   Employee           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  documents  EmployeeDocument[]
+
+  @@map("gd_expediente")
+}
+
+/// GPR-GD: documento del expediente. El estado del documento es independiente de su entrega
+/// (DocumentDelivery) y de su firma (SignatureRequest).
+model EmployeeDocument {
+  id                   String                    @id @default(cuid())
+  number               String                    @unique @db.VarChar(30)
+  fileId               String
+  employeeId           String
+  legalEntityId        String
+  laborRegimeId        String?
+  categoryId           String
+  title                String                    @db.VarChar(250)
+  description          String?                   @db.VarChar(500)
+  /// MANUAL | PLANTILLA | CONTRATO | ANEXO | LIQUIDACION
+  sourceType           String                    @db.VarChar(20)
+  /// Registro de origen (GeneratedDocument, PayrollResult…): evita duplicados al sincronizar.
+  sourceId             String?                   @db.VarChar(191)
+  contractId           String?                   @db.VarChar(191)
+  payrollResultId      String?                   @db.VarChar(191)
+  /// Liquidaciones: período AAAA-MM, tipo de proceso (REGULAR | CORRECTION) y N.º de corrección.
+  periodKey            String?                   @db.VarChar(7)
+  processType          String?                   @db.VarChar(12)
+  correctionNumber     Int?
+  templateVersionId    String?
+  /// BORRADOR | VIGENTE | ANULADO (VENCIDO se deriva de validTo)
+  status               String                    @default("VIGENTE") @db.VarChar(12)
+  isOfficial           Boolean                   @default(false)
+  /// Copia de simulación (proveedor MOCK): aislada de los documentos oficiales.
+  isSimulation         Boolean                   @default(false)
+  simulationOfId       String?
+  validFrom            DateTime?                 @db.Date
+  validTo              DateTime?                 @db.Date
+  responsibleEmail     String?                   @db.VarChar(150)
+  currentVersionNumber Int                       @default(0)
+  createdBy            String?                   @db.VarChar(150)
+  createdAt            DateTime                  @default(now())
+  updatedBy            String?                   @db.VarChar(150)
+  updatedAt            DateTime                  @updatedAt
+  annulledAt           DateTime?
+  annulledBy           String?                   @db.VarChar(150)
+  annulReason          String?                   @db.VarChar(500)
+  file                 EmployeeDocumentFile      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  employee             Employee                  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  legalEntity          LegalEntity               @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegime          LaborRegime?              @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  category             DocumentCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  templateVersion      ContractTemplateVersion?  @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  simulationOf         EmployeeDocument?         @relation("DocumentSimulation", fields: [simulationOfId], references: [id], onDelete: Restrict)
+  simulations          EmployeeDocument[]        @relation("DocumentSimulation")
+  versions             EmployeeDocumentVersion[]
+  deliveries           DocumentDelivery[]
+  signatureRequests    SignatureRequest[]
+
+  @@index([employeeId])
+  @@index([legalEntityId])
+  @@index([categoryId])
+  @@index([sourceType, sourceId])
+  @@map("gd_documento")
+}
+
+/// GPR-GD: versión inalterable (archivo + SHA-256). Nunca se modifica ni se elimina.
+model EmployeeDocumentVersion {
+  id                String             @id @default(cuid())
+  documentId        String
+  versionNumber     Int
+  storageKey        String             @unique @db.VarChar(300)
+  sha256            String             @db.Char(64)
+  mimeType          String             @db.VarChar(60)
+  sizeBytes         Int
+  originalName      String             @db.VarChar(255)
+  /// CARGA | GENERADO | SINCRONIZADO | FIRMADO_PROVEEDOR | SIMULACION
+  origin            String             @db.VarChar(20)
+  changeReason      String?            @db.VarChar(500)
+  createdBy         String?            @db.VarChar(150)
+  createdAt         DateTime           @default(now())
+  document          EmployeeDocument   @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  deliveries        DocumentDelivery[]
+  signatureRequests SignatureRequest[] @relation("SignatureRequestVersion")
+  signedRequests    SignatureRequest[] @relation("SignatureRequestSignedVersion")
+
+  @@unique([documentId, versionNumber])
+  @@map("gd_version")
+}
+
+/// GPR-GD: trazabilidad append-only (creación, modificación, consulta, descarga, anulación…).
+model EmployeeDocumentAudit {
+  id            String   @id @default(cuid())
+  documentId    String?  @db.VarChar(191)
+  versionId     String?  @db.VarChar(191)
+  employeeId    String?  @db.VarChar(191)
+  legalEntityId String?  @db.VarChar(191)
+  action        String   @db.VarChar(40)
+  performedBy   String?  @db.VarChar(150)
+  performedAt   DateTime @default(now())
+  detail        Json?
+
+  @@index([documentId])
+  @@index([employeeId])
+  @@map("gd_auditoria")
+}
+
+/// GPR-GD: entrega de una versión (emisión → entrega → recepción), independiente de la firma.
+model DocumentDelivery {
+  id              String                     @id @default(cuid())
+  documentId      String
+  versionId       String
+  employeeId      String
+  legalEntityId   String
+  /// EMITIDO | ENTREGADO | RECIBIDO | ANULADO
+  status          String                     @db.VarChar(12)
+  /// ELECTRONICO | PRESENCIAL | CORREO_POSTAL | OTRO
+  channel         String?                    @db.VarChar(20)
+  consentId       String?
+  issuedAt        DateTime                   @default(now())
+  issuedBy        String?                    @db.VarChar(150)
+  deliveredAt     DateTime?
+  deliveredBy     String?                    @db.VarChar(150)
+  receivedAt      DateTime?
+  receiptEvidence String?                    @db.VarChar(500)
+  isSimulation    Boolean                    @default(false)
+  annulledAt      DateTime?
+  annulledBy      String?                    @db.VarChar(150)
+  annulReason     String?                    @db.VarChar(500)
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  document        EmployeeDocument           @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  version         EmployeeDocumentVersion    @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  employee        Employee                   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  legalEntity     LegalEntity                @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  consent         ElectronicDocumentConsent? @relation(fields: [consentId], references: [id], onDelete: Restrict)
+
+  @@index([documentId])
+  @@map("gd_entrega")
+}
+
+/// GPR-GD/FE: consentimiento para documentación laboral electrónica y canal alternativo.
+model ElectronicDocumentConsent {
+  id                 String             @id @default(cuid())
+  employeeId         String
+  legalEntityId      String
+  /// OTORGADO | RECHAZADO | REVOCADO
+  status             String             @db.VarChar(10)
+  email              String?            @db.VarChar(150)
+  /// Canal cuando no hay consentimiento vigente: PRESENCIAL | CORREO_POSTAL | OTRO
+  alternativeChannel String?            @db.VarChar(20)
+  evidence           String             @db.VarChar(500)
+  grantedAt          DateTime           @default(now())
+  revokedAt          DateTime?
+  revokeReason       String?            @db.VarChar(500)
+  recordedBy         String?            @db.VarChar(150)
+  createdAt          DateTime           @default(now())
+  employee           Employee           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  legalEntity        LegalEntity        @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  deliveries         DocumentDelivery[]
+
+  @@index([employeeId, legalEntityId])
+  @@map("gd_consentimiento")
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// GPR-FE — Firma Electrónica (desacoplada de proveedores; integrada con GPR-GD)
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+
+/// GPR-FE: proveedor y modalidad por empresa. Las credenciales NO se guardan: solo una referencia
+/// (credentialRef) a un secreto del entorno. Integraciones reales desactivadas hasta su validación.
+model SignatureProviderConfig {
+  id               String             @id @default(cuid())
+  legalEntityId    String
+  providerCode     String             @db.VarChar(40)
+  /// FES (firma electrónica simple) | FEA (firma electrónica avanzada) — Ley 19.799
+  signatureMode    String             @db.VarChar(5)
+  /// SIMULACION | PRODUCCION
+  environment      String             @db.VarChar(12)
+  /// CONFIGURADO | PENDIENTE_VALIDACION | VALIDADO | DESACTIVADO
+  status           String             @default("CONFIGURADO") @db.VarChar(22)
+  enabled          Boolean            @default(false)
+  credentialRef    String?            @db.VarChar(100)
+  webhookSecretRef String?            @db.VarChar(100)
+  settings         Json?
+  validatedAt      DateTime?
+  validatedBy      String?            @db.VarChar(150)
+  notes            String?            @db.VarChar(500)
+  createdBy        String?            @db.VarChar(150)
+  createdAt        DateTime           @default(now())
+  updatedBy        String?            @db.VarChar(150)
+  updatedAt        DateTime           @updatedAt
+  legalEntity      LegalEntity        @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  requests         SignatureRequest[]
+
+  @@index([legalEntityId])
+  @@map("fe_proveedor")
+}
+
+/// GPR-FE: circuito de firma por empresa, categoría documental y régimen (NULL = todos).
+model SignatureCircuit {
+  id                String                 @id @default(cuid())
+  code              String                 @db.VarChar(60)
+  name              String                 @db.VarChar(150)
+  legalEntityId     String?
+  laborRegimeId     String?
+  categoryId        String?
+  documentKind      String?                @db.VarChar(40)
+  /// SECUENCIAL | PARALELO
+  mode              String                 @db.VarChar(12)
+  requiresApproval  Boolean                @default(true)
+  /// Liquidaciones: la firma es opcional y no condiciona el pago.
+  signatureOptional Boolean                @default(false)
+  expiresInDays     Int                    @default(15)
+  active            Boolean                @default(true)
+  createdBy         String?                @db.VarChar(150)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  legalEntity       LegalEntity?           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegime       LaborRegime?           @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  category          DocumentCategory?      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  steps             SignatureCircuitStep[]
+  requests          SignatureRequest[]
+
+  @@map("fe_circuito")
+}
+
+model SignatureCircuitStep {
+  id        String           @id @default(cuid())
+  circuitId String
+  stepOrder Int
+  /// COLABORADOR | REPRESENTANTE_LEGAL | RRHH | OTRO
+  role      String           @db.VarChar(30)
+  /// FIRMAR | VISAR
+  action    String           @default("FIRMAR") @db.VarChar(10)
+  required  Boolean          @default(true)
+  circuit   SignatureCircuit @relation(fields: [circuitId], references: [id], onDelete: Restrict)
+
+  @@unique([circuitId, stepOrder, role])
+  @@map("fe_circuito_paso")
+}
+
+/// GPR-FE: solicitud de firma sobre UNA versión inalterable (versionId + versionSha256).
+/// Su estado es independiente del estado del documento y de su entrega.
+model SignatureRequest {
+  id                   String                   @id @default(cuid())
+  number               String                   @unique @db.VarChar(30)
+  documentId           String
+  versionId            String
+  versionSha256        String                   @db.Char(64)
+  legalEntityId        String
+  employeeId           String
+  circuitId            String?
+  providerConfigId     String?
+  providerCode         String?                  @db.VarChar(40)
+  signatureMode        String?                  @db.VarChar(5)
+  mode                 String                   @db.VarChar(12)
+  /// BORRADOR | PENDIENTE_APROBACION | APROBADA | EN_FIRMA | COMPLETADA | RECHAZADA | VENCIDA | ANULADA | ERROR
+  status               String                   @db.VarChar(22)
+  isSimulation         Boolean                  @default(false)
+  signatureOptional    Boolean                  @default(false)
+  expiresAt            DateTime?
+  idempotencyKey       String?                  @unique @db.VarChar(120)
+  externalId           String?                  @db.VarChar(150)
+  requestedBy          String?                  @db.VarChar(150)
+  requestedAt          DateTime                 @default(now())
+  approvedBy           String?                  @db.VarChar(150)
+  approvedAt           DateTime?
+  approvalNote         String?                  @db.VarChar(500)
+  sentAt               DateTime?
+  completedAt          DateTime?
+  cancelledAt          DateTime?
+  cancelledBy          String?                  @db.VarChar(150)
+  cancelReason         String?                  @db.VarChar(500)
+  errorMessage         String?                  @db.VarChar(500)
+  signedArtifactKey    String?                  @db.VarChar(300)
+  signedArtifactSha256 String?                  @db.Char(64)
+  signedVersionId      String?
+  updatedAt            DateTime                 @updatedAt
+  document             EmployeeDocument         @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  version              EmployeeDocumentVersion  @relation("SignatureRequestVersion", fields: [versionId], references: [id], onDelete: Restrict)
+  signedVersion        EmployeeDocumentVersion? @relation("SignatureRequestSignedVersion", fields: [signedVersionId], references: [id], onDelete: Restrict)
+  legalEntity          LegalEntity              @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  employee             Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  circuit              SignatureCircuit?        @relation(fields: [circuitId], references: [id], onDelete: Restrict)
+  providerConfig       SignatureProviderConfig? @relation(fields: [providerConfigId], references: [id], onDelete: Restrict)
+  participants         SignatureParticipant[]
+  events               SignatureEvent[]
+
+  @@index([documentId])
+  @@index([legalEntityId, status])
+  @@map("fe_solicitud")
+}
+
+model SignatureParticipant {
+  id              String           @id @default(cuid())
+  requestId       String
+  stepOrder       Int
+  role            String           @db.VarChar(30)
+  action          String           @default("FIRMAR") @db.VarChar(10)
+  required        Boolean          @default(true)
+  employeeId      String?
+  fullName        String           @db.VarChar(200)
+  rut             String?          @db.VarChar(12)
+  email           String?          @db.VarChar(150)
+  /// PENDIENTE | HABILITADO | FIRMADO | RECHAZADO | VENCIDO | ANULADO
+  status          String           @default("PENDIENTE") @db.VarChar(12)
+  enabledAt       DateTime?
+  actedAt         DateTime?
+  rejectionReason String?          @db.VarChar(500)
+  evidence        Json?
+  request         SignatureRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  employee        Employee?        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([requestId])
+  @@map("fe_firmante")
+}
+
+/// GPR-FE: evento encadenado (hash = SHA-256(prevHash|...)): evidencia técnica verificable.
+model SignatureEvent {
+  id            String           @id @default(cuid())
+  requestId     String
+  participantId String?          @db.VarChar(191)
+  seq           Int
+  eventType     String           @db.VarChar(40)
+  occurredAt    DateTime         @default(now())
+  actor         String?          @db.VarChar(150)
+  /// INTERNO | PROVEEDOR | SIMULACION
+  source        String           @db.VarChar(12)
+  detail        Json?
+  prevHash      String           @db.Char(64)
+  hash          String           @db.Char(64)
+  request       SignatureRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, seq])
+  @@map("fe_evento")
+}
+
+/// GPR-FE: evento recibido de un proveedor (webhook): validación de firma y prevención de duplicados.
+model SignatureInboundEvent {
+  id              String   @id @default(cuid())
+  providerCode    String   @db.VarChar(40)
+  externalEventId String   @db.VarChar(150)
+  requestId       String?  @db.VarChar(191)
+  receivedAt      DateTime @default(now())
+  signatureValid  Boolean
+  payloadSha256   String   @db.Char(64)
+  /// PROCESADO | DUPLICADO | RECHAZADO | ERROR
+  status          String   @db.VarChar(12)
+  error           String?  @db.VarChar(500)
+
+  @@unique([providerCode, externalEventId])
+  @@map("fe_evento_externo")
 }

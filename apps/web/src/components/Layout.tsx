@@ -48,9 +48,9 @@ function group(label: string, children: NavNode[], permission?: string, icon?: s
 
 const PEOPLE_ADMIN = { adminOnly: true, manage: 'people.manage' };
 
-// Módulos en preparación (maqueta): grupo desplegable con sus opciones; visibilidad heredada de Gestión de Personas (people.view).
+// GPR-GD / GPR-FE: grupo desplegable con sus opciones; visible con el permiso de consulta del módulo.
 function moduleGroup(section: ModuleSection): NavGroupNode {
-  return group(section.label, section.options.map((option) => link(option.path, option.label)), undefined, section.icon);
+  return group(section.label, section.options.map((option) => link(option.path, option.label, { permission: section.permission })), section.permission, section.icon);
 }
 const PAYROLL_ADMIN = { adminOnly: true, manage: 'payroll.manage' };
 

@@ -4,7 +4,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // rawBody: GPR-FE valida la firma HMAC de los eventos de proveedores sobre el cuerpo crudo.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   // El límite por defecto de Express (~100kb) es insuficiente para la foto del
   // colaborador (data URL en base64) que envía EmployeePhotoCapture en el

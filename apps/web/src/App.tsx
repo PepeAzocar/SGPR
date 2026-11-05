@@ -62,8 +62,9 @@ import { EmployeePortalPage } from "./pages/EmployeePortalPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { WorkRequestsPage } from "./pages/WorkRequestsPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
-import { DOCUMENT_MODULES } from "./navigation/documentModules";
+import { DocumentManagementPage } from "./pages/DocumentManagementPage";
+import { ElectronicSignaturePage } from "./pages/ElectronicSignaturePage";
+import { DOCUMENT_MODULES, ELECTRONIC_SIGNATURE } from "./navigation/documentModules";
 
 export default function App() {
   return (
@@ -261,15 +262,17 @@ export default function App() {
             <Route path="/payslip-lookup" element={<PayslipLookupPage />} />
             <Route path="/security/roles" element={<SecurityPage mode="roles" />} />
             <Route path="/security/users" element={<SecurityPage mode="users" />} />
-            {/* Gestor Documental y Firma Electrónica: maqueta navegable (solo «En desarrollo...»), mismo acceso que Ficha Persona. */}
+            {/* GPR-GD Gestión Documental y GPR-FE Firma Electrónica: cada opción abre su vista; acceso por permiso RBAC del módulo. */}
             {DOCUMENT_MODULES.flatMap((section) =>
               section.options.map((option) => (
                 <Route
                   key={option.path}
                   path={option.path}
                   element={
-                    <RequireRole roles={["ADMIN", "RRHH"]} permission="people.view">
-                      <ModulePlaceholderPage section={section.label} title={option.label} />
+                    <RequireRole roles={["ADMIN"]} permission={section.permission}>
+                      {section === ELECTRONIC_SIGNATURE
+                        ? <ElectronicSignaturePage view={option.view} />
+                        : <DocumentManagementPage view={option.view} />}
                     </RequireRole>
                   }
                 />

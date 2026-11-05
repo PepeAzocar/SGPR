@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
 /**
@@ -52,3 +52,12 @@ export function openFile(key: string) {
   if (!existsSync(path)) throw new NotFoundException('El archivo del documento no está disponible en el almacenamiento');
   return createReadStream(path);
 }
+
+/** GPR-GD: contenido completo de un archivo almacenado (para verificar su SHA-256 antes de entregarlo). */
+export function readStoredFile(key: string): Buffer {
+  const path = pathOf(key);
+  if (!existsSync(path)) throw new NotFoundException('El archivo del documento no está disponible en el almacenamiento');
+  return readFileSync(path);
+}
+
+export const sha256Of = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex');

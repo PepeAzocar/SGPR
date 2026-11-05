@@ -1,46 +1,46 @@
 /**
- * Opciones de los futuros módulos Gestor Documental y Firma Electrónica (dentro de Gestión de Personas).
- * MAQUETA: cada opción solo tiene ruta y página «En desarrollo...»; no hay lógica, APIs ni datos.
+ * Gestión de Personas → Gestión Documental (GPR-GD) y Firma Electrónica (GPR-FE).
  * Única fuente de rutas y etiquetas: la usan el menú (`components/Layout.tsx`) y el enrutador (`App.tsx`).
+ * (Antes eran una maqueta «En desarrollo…»; ahora cada opción abre su vista real.)
  */
 export interface ModuleOption {
   path: string;
   label: string;
+  /** Vista que abre la página del módulo. */
+  view: string;
 }
 
 export interface ModuleSection {
   label: string;
   icon: string;
+  /** Permiso RBAC de consulta del módulo (el menú y la ruta lo exigen; ADMIN siempre accede). */
+  permission: string;
   options: ModuleOption[];
 }
 
 export const DOCUMENT_MANAGEMENT: ModuleSection = {
-  label: 'Gestor Documental',
+  label: 'Gestión Documental',
   icon: 'folder',
+  permission: 'documents.view',
   options: [
-    { path: '/document-management/documents', label: 'Documentos' },
-    { path: '/document-management/document-types', label: 'Tipos Documentales' },
-    { path: '/document-management/templates', label: 'Plantillas de Documentos' },
-    { path: '/document-management/classification', label: 'Clasificación Documental' },
-    { path: '/document-management/search', label: 'Búsqueda y Consulta' },
-    { path: '/document-management/employee-file', label: 'Expediente Laboral' },
-    { path: '/document-management/retention', label: 'Conservación y Retención' },
-    { path: '/document-management/audit', label: 'Auditoría Documental' },
+    { path: '/document-management/employee-files', label: 'Expedientes Digitales', view: 'files' },
+    { path: '/document-management/documents', label: 'Documentos y plantillas', view: 'documents' },
+    { path: '/document-management/categories', label: 'Categorías documentales', view: 'categories' },
+    { path: '/document-management/pending', label: 'Documentos pendientes', view: 'pending' },
+    { path: '/document-management/history', label: 'Historial documental', view: 'history' },
   ],
 };
 
 export const ELECTRONIC_SIGNATURE: ModuleSection = {
   label: 'Firma Electrónica',
   icon: 'signature',
+  permission: 'signature.view',
   options: [
-    { path: '/electronic-signature/requests', label: 'Solicitudes de Firma' },
-    { path: '/electronic-signature/flows', label: 'Flujos de Firma' },
-    { path: '/electronic-signature/signers', label: 'Gestión de Firmantes' },
-    { path: '/electronic-signature/pending', label: 'Documentos Pendientes' },
-    { path: '/electronic-signature/signed', label: 'Documentos Firmados' },
-    { path: '/electronic-signature/evidence', label: 'Evidencias de Firma' },
-    { path: '/electronic-signature/history', label: 'Historial de Firmas' },
-    { path: '/electronic-signature/settings', label: 'Configuración de Firma' },
+    { path: '/electronic-signature/requests', label: 'Solicitudes de firma', view: 'solicitudes' },
+    { path: '/electronic-signature/in-progress', label: 'Documentos en firma', view: 'en_firma' },
+    { path: '/electronic-signature/completed', label: 'Firmas completadas', view: 'completadas' },
+    { path: '/electronic-signature/rejected', label: 'Rechazos y vencimientos', view: 'rechazos' },
+    { path: '/electronic-signature/providers', label: 'Configuración de proveedores', view: 'providers' },
   ],
 };
 
