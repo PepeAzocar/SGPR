@@ -37,7 +37,34 @@ export interface NewDocument {
   validTo?: string | Date | null;
   responsibleEmail?: string | null;
 }
-export interface NewVersion { buffer: Buffer; mimeType: string; originalName: string; origin: string; changeReason?: string | null }
+/** Identificación documental que se estampa en los PDF generados por GPR (se conoce al asignar número/versión). */
+export interface DocumentIdent { number: string; versionNumber: number; isSimulation: boolean }
+/**
+ * Contenido de una versión: un archivo ya existente (buffer) o un PDF que GPR genera y que debe llevar
+ * la identificación documental (render, invocado con el número y la versión ya asignados).
+ */
+/**
+ * Naturaleza de una versión. Un comprobante de firma simulada es la versión que una solicitud SIMULADA
+ * registró como resultado (signedVersionId; solo ocurrió antes de separar los artefactos de firma). No se
+ * distingue por el origen: en una copia de simulación todas las versiones tienen origen SIMULACION,
+ * incluida la v1, que es la copia del documento.
+ */
+export function versionNature(v: { origin: string; signedRequests?: Array<{ number: string; isSimulation: boolean }> }) {
+  const sim = v.signedRequests?.find((r) => r.isSimulation);
+  if (sim) return { isDocumentVersion: false, nature: 'COMPROBANTE_FIRMA_SIMULADA', notice: `Comprobante de firma SIMULADA (${sim.number}): no es el contrato ni un documento firmado; sin validez jurídica` };
+  if (v.origin === 'FIRMADO_PROVEEDOR') return { isDocumentVersion: true, nature: 'DOCUMENTO_FIRMADO', notice: null };
+  return { isDocumentVersion: true, nature: 'DOCUMENTO', notice: null };
+}
+
+/** Filtro Prisma: versiones que NO son comprobantes de una firma simulada. */
+export const DOCUMENTAL_VERSION = { signedRequests: { none: { isSimulation: true } } } as const;
+
+export interface NewVersion { buffer?: Buffer; render?: (ident: DocumentIdent) => Buffer; mimeType: string; originalName: string; origin: string; changeReason?: string | null }
+
+/** Encabezado de identificación de los PDF definitivos generados por GPR. */
+export function identHeader(ident: DocumentIdent, sourceRef?: string | null): string {
+  return `${ident.isSimulation ? 'SIMULACION · ' : ''}Documento ${ident.number} · version ${ident.versionNumber}${sourceRef ? ` · origen ${sourceRef}` : ''} · verificable en GPR (SHA-256 registrado de esta version)`;
+}
 
 const day = (v: string | Date | null | undefined) => (v ? new Date(typeof v === 'string' ? `${v.slice(0, 10)}T00:00:00Z` : v) : null);
 const today = () => dayOfDate(new Date());
@@ -154,15 +181,17 @@ export class DocumentManagementService {
         validFrom: day(data.validFrom), validTo: day(data.validTo), responsibleEmail: data.responsibleEmail ?? null, currentVersionNumber: 1, createdBy: by, updatedBy: by,
       },
     });
-    const v = await this.insertVersion(tx, doc.id, 1, version, by, data.isSimulation ? 'gd-simulacion' : 'gd');
+    const v = await this.insertVersion(tx, doc.id, 1, version, by, data.isSimulation ? 'gd-simulacion' : 'gd', { number: doc.number, versionNumber: 1, isSimulation: doc.isSimulation });
     await this.audit(tx, { documentId: doc.id, versionId: v.id, employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, action: 'CREACION', by, detail: { numero: doc.number, origen: doc.sourceType, sourceId: doc.sourceId, sha256: v.sha256, simulacion: doc.isSimulation } });
     return { document: doc, version: v };
   }
 
-  private async insertVersion(tx: Tx, documentId: string, versionNumber: number, v: NewVersion, by: string | null, area: string) {
-    const storageKey = saveFile(area, v.buffer);
+  private async insertVersion(tx: Tx, documentId: string, versionNumber: number, v: NewVersion, by: string | null, area: string, ident: DocumentIdent) {
+    const buffer = v.render ? v.render(ident) : v.buffer;
+    if (!buffer) throw new BadRequestException('Versión sin contenido');
+    const storageKey = saveFile(area, buffer);
     return tx.employeeDocumentVersion.create({
-      data: { documentId, versionNumber, storageKey, sha256: sha256Of(v.buffer), mimeType: v.mimeType, sizeBytes: v.buffer.length, originalName: v.originalName, origin: v.origin, changeReason: v.changeReason ?? null, createdBy: by },
+      data: { documentId, versionNumber, storageKey, sha256: sha256Of(buffer), mimeType: v.mimeType, sizeBytes: buffer.length, originalName: v.originalName, origin: v.origin, changeReason: v.changeReason ?? null, createdBy: by },
     });
   }
 
@@ -174,7 +203,7 @@ export class DocumentManagementService {
     const active = await tx.signatureRequest.count({ where: { documentId, status: { in: ['BORRADOR', 'PENDIENTE_APROBACION', 'APROBADA', 'EN_FIRMA'] } } });
     if (active && !fromSignature) throw new ConflictException('El documento tiene una solicitud de firma en curso: no admite nuevas versiones hasta que concluya o se anule');
     const n = doc.currentVersionNumber + 1;
-    const v = await this.insertVersion(tx, documentId, n, version, by, doc.isSimulation ? 'gd-simulacion' : 'gd');
+    const v = await this.insertVersion(tx, documentId, n, version, by, doc.isSimulation ? 'gd-simulacion' : 'gd', { number: doc.number, versionNumber: n, isSimulation: doc.isSimulation });
     await this.withReason(tx, `Nueva versión ${n}: ${reason}`, by);
     await tx.employeeDocument.update({ where: { id: documentId }, data: { currentVersionNumber: n, updatedBy: by } });
     await this.audit(tx, { documentId, versionId: v.id, employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, action: 'NUEVA_VERSION', by, detail: { version: n, sha256: v.sha256, origen: version.origin, motivo: reason } });
@@ -222,11 +251,11 @@ export class DocumentManagementService {
       where: { templateId: matrix.templateId, status: 'PUBLISHED', AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: documentDate } }] }, { OR: [{ validTo: null }, { validTo: { gte: documentDate } }] }] },
       orderBy: { versionNumber: 'desc' },
     });
-    const pdf = buildPdf({ title: dto.title, lines: htmlToText(rendered.content).split('\n'), footer: `Matriz ${matrix.code} · plantilla ${matrix.template.code} v${version.versionNumber}` });
+    const render = (ident: DocumentIdent) => buildPdf({ title: dto.title, header: identHeader(ident, `plantilla ${matrix.template.code} v${version.versionNumber}`), lines: htmlToText(rendered.content).split('\n'), footer: `Matriz ${matrix.code} · plantilla ${matrix.template.code} v${version.versionNumber}` });
     const { document } = await this.prisma.$transaction((tx) => this.createWithVersion(tx, {
       employeeId, legalEntityId: contract.legalEntityId, laborRegimeId: contract.laborRegimeId, categoryId: category.id, title: dto.title, sourceType: 'PLANTILLA',
       contractId: contract.id, templateVersionId: version.id, status: 'BORRADOR', isOfficial: category.isOfficial, validFrom: dto.validFrom, validTo: dto.validTo, responsibleEmail: dto.responsibleEmail ?? user.email,
-    }, { buffer: pdf, mimeType: 'application/pdf', originalName: `${safeFileName(dto.title)}.pdf`, origin: 'GENERADO' }, user.email));
+    }, { render, mimeType: 'application/pdf', originalName: `${safeFileName(dto.title)}.pdf`, origin: 'GENERADO' }, user.email));
     return this.get(document.id, user, false);
   }
 
@@ -250,14 +279,28 @@ export class DocumentManagementService {
       legalEntity: { select: { id: true, code: true, name: true } },
       laborRegime: { select: { code: true, name: true } },
       employee: { select: { id: true, rut: true, firstName: true, lastName: true } },
-      versions: { orderBy: { versionNumber: 'desc' as const }, select: { id: true, versionNumber: true, sha256: true, mimeType: true, sizeBytes: true, originalName: true, origin: true, changeReason: true, createdBy: true, createdAt: true } },
+      versions: { orderBy: { versionNumber: 'desc' as const }, select: { id: true, versionNumber: true, sha256: true, mimeType: true, sizeBytes: true, originalName: true, origin: true, changeReason: true, createdBy: true, createdAt: true, signedRequests: { select: { number: true, isSimulation: true } } } },
       deliveries: { orderBy: { createdAt: 'desc' as const }, select: { id: true, versionId: true, status: true, channel: true, issuedAt: true, deliveredAt: true, receivedAt: true, isSimulation: true } },
       signatureRequests: { orderBy: { requestedAt: 'desc' as const }, select: { id: true, number: true, status: true, versionId: true, isSimulation: true, signatureOptional: true, completedAt: true } },
     } satisfies Prisma.EmployeeDocumentInclude;
   }
 
-  private present<T extends { status: string; validTo: Date | null; isSimulation: boolean }>(d: T) {
-    return { ...d, effectiveStatus: effectiveStatus(d, today()), ...(d.isSimulation ? { simulationNotice: 'SIMULACIÓN: sin validez jurídica; no es un documento oficial ni firmado' } : {}) };
+  private present<T extends { status: string; validTo: Date | null; isSimulation: boolean; currentVersionNumber?: number; versions?: Array<{ versionNumber: number; origin: string; signedRequests?: Array<{ number: string; isSimulation: boolean }> }> }>(d: T) {
+    const versions = d.versions?.map((v) => ({ ...v, ...versionNature(v) }));
+    const documental = versions?.filter((v) => v.isDocumentVersion).map((v) => v.versionNumber);
+    return {
+      ...d, effectiveStatus: effectiveStatus(d, today()), ...(d.isSimulation ? { simulationNotice: 'SIMULACIÓN: sin validez jurídica; no es un documento oficial ni firmado' } : {}),
+      ...(versions ? { versions, documentVersionNumber: documental?.length ? Math.max(...documental) : d.currentVersionNumber } : {}),
+    };
+  }
+
+  /**
+   * Última versión DOCUMENTAL (excluye comprobantes de firma simulada registrados como versión antes de
+   * separar los artefactos de firma). null si el documento no tiene versiones documentales.
+   */
+  async documentalVersionNumber(documentId: string): Promise<number | null> {
+    const v = await this.prisma.employeeDocumentVersion.findFirst({ where: { documentId, ...DOCUMENTAL_VERSION }, orderBy: { versionNumber: 'desc' }, select: { versionNumber: true } });
+    return v?.versionNumber ?? null;
   }
 
   private async load(id: string, user: AuthenticatedUser | null) {
@@ -339,7 +382,8 @@ export class DocumentManagementService {
   /** Descarga con verificación de integridad: si el archivo no coincide con su SHA-256, no se entrega. */
   async download(id: string, versionNumber: number | undefined, user: AuthenticatedUser | null) {
     const doc = await this.load(id, user);
-    const n = versionNumber ?? doc.currentVersionNumber;
+    // Sin versión explícita se entrega el documento (última versión documental), nunca un comprobante simulado.
+    const n = versionNumber ?? (await this.documentalVersionNumber(id)) ?? doc.currentVersionNumber;
     const v = await this.prisma.employeeDocumentVersion.findUnique({ where: { documentId_versionNumber: { documentId: id, versionNumber: n } } });
     if (!v) throw new NotFoundException(`El documento no tiene la versión ${n}`);
     const buffer = readStoredFile(v.storageKey);
@@ -349,7 +393,8 @@ export class DocumentManagementService {
       throw new ConflictException('Integridad comprometida: el archivo almacenado no coincide con su huella SHA-256 registrada. No se entrega.');
     }
     await this.audit(this.prisma, { documentId: id, versionId: v.id, employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, action: 'DESCARGA', user, detail: { version: n, sha256: v.sha256 } });
-    const prefix = doc.isSimulation ? 'SIMULACION_' : '';
+    const isReceipt = (await this.prisma.signatureRequest.count({ where: { signedVersionId: v.id, isSimulation: true } })) > 0;
+    const prefix = isReceipt ? 'COMPROBANTE_SIMULACION_SIN_VALIDEZ_' : doc.isSimulation ? 'SIMULACION_' : '';
     return { buffer, mimeType: v.mimeType, fileName: `${prefix}${doc.number}_v${n}_${safeFileName(v.originalName)}`, sha256: v.sha256, simulation: doc.isSimulation };
   }
 

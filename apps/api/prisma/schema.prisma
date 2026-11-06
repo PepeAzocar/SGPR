@@ -20,6 +20,13 @@ model User {
   accessRoles         UserAccessRole[]
   requestReviewAudits RequestReviewAudit[]
   legalEntityScopes   UserLegalEntityScope[]
+  /// SEG-USR: datos administrativos (nulos en cuentas anteriores a la administración de usuarios).
+  fullName            String?                @db.VarChar(150)
+  userType            UserType?
+  createdBy           String?                @db.VarChar(150)
+  updatedBy           String?                @db.VarChar(150)
+  deactivatedAt       DateTime?
+  deactivatedBy       String?                @db.VarChar(150)
 }
 
 model LegalEntity {
@@ -439,7 +446,7 @@ model Employee {
   firstName                        String
   lastName                         String
   secondLastName                   String?
-  birthDate                        DateTime?
+  birthDate                        DateTime?                         @db.Date
   /// Sexo registral (el consignado en el documento de identidad). La identidad de género no se modela aquí.
   gender                           Gender                            @default(UNSPECIFIED)
   maritalStatus                    MaritalStatus?
@@ -3323,6 +3330,27 @@ model AccessRolePermission {
   @@id([roleId, permissionId])
 }
 
+/// SEG-USR: clasificación administrativa del usuario.
+enum UserType {
+  COLABORADOR
+  OPERADOR
+}
+
+/// SEG-USR: auditoría append-only de la administración de usuarios (trigger seg_auditoria_inmutable).
+model SecurityAuditLog {
+  id            String   @id @default(cuid())
+  action        String   @db.VarChar(40)
+  targetUserId  String?
+  targetEmail   String?  @db.VarChar(255)
+  performedById String?
+  performedBy   String   @db.VarChar(255)
+  detail        Json?
+  createdAt     DateTime @default(now())
+
+  @@index([targetUserId, createdAt])
+  @@index([action, createdAt])
+}
+
 enum UserRole {
   ADMIN
   RRHH
@@ -5373,6 +5401,7 @@ model EmployeeDocumentVersion {
   deliveries        DocumentDelivery[]
   signatureRequests SignatureRequest[] @relation("SignatureRequestVersion")
   signedRequests    SignatureRequest[] @relation("SignatureRequestSignedVersion")
+  signatureArtifacts SignatureArtifact[]
 
   @@unique([documentId, versionNumber])
   @@map("gd_version")
@@ -5576,10 +5605,33 @@ model SignatureRequest {
   providerConfig       SignatureProviderConfig? @relation(fields: [providerConfigId], references: [id], onDelete: Restrict)
   participants         SignatureParticipant[]
   events               SignatureEvent[]
+  artifacts            SignatureArtifact[]
 
   @@index([documentId])
   @@index([legalEntityId, status])
   @@map("fe_solicitud")
+}
+
+/// GPR-FE: artefactos de la solicitud (append-only). COMPROBANTE_SIMULACION (MOCK, sin validez, nunca
+/// versión del documento) o DOCUMENTO_FIRMADO (proveedor real; referencia la versión resultante).
+model SignatureArtifact {
+  id           String                   @id @default(cuid())
+  requestId    String
+  kind         String                   @db.VarChar(30)
+  versionId    String?
+  storageKey   String                   @db.VarChar(300)
+  sha256       String                   @db.Char(64)
+  mimeType     String                   @db.VarChar(100)
+  sizeBytes    Int
+  fileName     String                   @db.VarChar(255)
+  isSimulation Boolean
+  createdBy    String?                  @db.VarChar(150)
+  createdAt    DateTime                 @default(now())
+  request      SignatureRequest         @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  version      EmployeeDocumentVersion? @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, kind])
+  @@map("fe_artefacto")
 }
 
 model SignatureParticipant {
@@ -5641,4 +5693,427 @@ model SignatureInboundEvent {
 
   @@unique([providerCode, externalEventId])
   @@map("fe_evento_externo")
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// GPR — Portal del Colaborador (migración 20261124090000_portal_colaborador). Sin relaciones Prisma:
+// las claves foráneas, exclusiones y triggers de inmutabilidad viven en la base de datos.
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+
+model PortalCredential {
+  userId              String    @id
+  failedCount         Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  passwordChangedAt   DateTime?
+  mfaSecretEnc        String?
+  mfaPendingSecretEnc String?
+  mfaEnabledAt        DateTime?
+  mfaLastStep         BigInt?
+  updatedAt           DateTime  @default(now())
+
+  @@map("portal_credencial")
+}
+
+model PortalSession {
+  id            String    @id
+  userId        String
+  tokenHash     String    @unique @db.Char(64)
+  csrfHash      String    @db.Char(64)
+  mfaPending    Boolean   @default(false)
+  mfaAttempts   Int       @default(0)
+  createdAt     DateTime  @default(now())
+  lastSeenAt    DateTime  @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  revokedReason String?   @db.VarChar(60)
+  ip            String?   @db.VarChar(64)
+  userAgent     String?   @db.VarChar(300)
+
+  @@map("portal_sesion")
+}
+
+model PortalToken {
+  id            String    @id
+  userId        String
+  purpose       String    @db.VarChar(20)
+  tokenHash     String    @unique @db.Char(64)
+  expiresAt     DateTime
+  usedAt        DateTime?
+  invalidatedAt DateTime?
+  createdAt     DateTime  @default(now())
+  ip            String?   @db.VarChar(64)
+
+  @@map("portal_token")
+}
+
+model PortalAttempt {
+  id        String   @id
+  userId    String?
+  emailHash String   @db.Char(64)
+  ip        String?  @db.VarChar(64)
+  kind      String   @db.VarChar(20)
+  result    String   @db.VarChar(30)
+  createdAt DateTime @default(now())
+
+  @@map("portal_intento")
+}
+
+model PortalAudit {
+  id            BigInt   @id @default(autoincrement())
+  occurredAt    DateTime
+  actorUserId   String?
+  actorEmail    String?  @db.VarChar(255)
+  channel       String   @db.VarChar(10)
+  employeeId    String?
+  legalEntityId String?
+  eventType     String   @db.VarChar(60)
+  entity        String?  @db.VarChar(40)
+  entityId      String?
+  before        Json?
+  after         Json?
+  documentId    String?
+  result        String   @db.VarChar(10)
+  detail        Json?
+  prevHash      String?  @db.Char(64)
+  hash          String   @unique @db.Char(64)
+
+  @@map("col_auditoria")
+}
+
+model PortalNotification {
+  id          String    @id
+  userId      String
+  employeeId  String?
+  kind        String    @db.VarChar(40)
+  title       String    @db.VarChar(150)
+  body        String    @db.VarChar(500)
+  link        String?   @db.VarChar(200)
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+  emailStatus String    @default("NO_APLICA") @db.VarChar(20)
+
+  @@map("col_notificacion")
+}
+
+model PortalMail {
+  id        String   @id
+  toAddress String   @db.VarChar(255)
+  subject   String   @db.VarChar(200)
+  purpose   String   @db.VarChar(40)
+  status    String   @db.VarChar(20)
+  channel   String?  @db.VarChar(20)
+  createdAt DateTime @default(now())
+  error     String?  @db.VarChar(300)
+
+  @@map("col_correo")
+}
+
+model LegalNorm {
+  id            String    @id
+  code          String    @db.VarChar(60)
+  version       Int
+  name          String    @db.VarChar(200)
+  numericValue  Decimal?  @db.Decimal(12, 4)
+  unit          String?   @db.VarChar(30)
+  article       String    @db.VarChar(80)
+  sourceName    String    @db.VarChar(200)
+  sourceUrl     String?   @db.VarChar(300)
+  effectiveFrom DateTime  @db.Date
+  effectiveTo   DateTime? @db.Date
+  status        String    @db.VarChar(15)
+  notes         String?   @db.VarChar(800)
+  createdBy     String?   @db.VarChar(150)
+  createdAt     DateTime  @default(now())
+
+  @@unique([code, version])
+  @@map("nl_norma")
+}
+
+model CalendarHoliday {
+  id         String   @id
+  date       DateTime @db.Date
+  name       String   @db.VarChar(150)
+  scope      String   @default("NACIONAL") @db.VarChar(10)
+  regionCode String?  @db.VarChar(10)
+  legalBasis String   @db.VarChar(200)
+  origin     String   @db.VarChar(25)
+  active     Boolean  @default(true)
+  createdBy  String?  @db.VarChar(150)
+  createdAt  DateTime @default(now())
+
+  @@map("cal_feriado")
+}
+
+model CalendarYear {
+  year        Int       @id
+  status      String    @db.VarChar(15)
+  validatedBy String?   @db.VarChar(150)
+  validatedAt DateTime?
+  notes       String?   @db.VarChar(500)
+
+  @@map("cal_anio")
+}
+
+model AbsenceType {
+  code                String    @id @db.VarChar(30)
+  name                String    @db.VarChar(120)
+  description         String?   @db.VarChar(500)
+  legalBasis          String    @db.VarChar(300)
+  balanceKind         String    @db.VarChar(25)
+  countingRule        String    @db.VarChar(15)
+  requiresApproval    Boolean   @default(true)
+  payrollImpact       String    @db.VarChar(15)
+  settlementTreatment String    @db.VarChar(20)
+  portalRequestable   Boolean   @default(false)
+  effectiveFrom       DateTime  @db.Date
+  effectiveTo         DateTime? @db.Date
+  active              Boolean   @default(true)
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @default(now())
+
+  @@map("aus_tipo")
+}
+
+model VacationCompanyConfig {
+  legalEntityId  String   @id
+  extremeZone    Boolean  @default(false)
+  art74Applies   Boolean  @default(false)
+  advanceAllowed Boolean  @default(true)
+  minNoticeDays  Int      @default(0)
+  updatedBy      String?  @db.VarChar(150)
+  updatedAt      DateTime @default(now())
+
+  @@map("vac_config_empresa")
+}
+
+model AbsenceCircuit {
+  id            String   @id
+  legalEntityId String?
+  typeCode      String?  @db.VarChar(30)
+  name          String   @db.VarChar(150)
+  active        Boolean  @default(true)
+  createdBy     String?  @db.VarChar(150)
+  createdAt     DateTime @default(now())
+
+  @@map("aus_circuito")
+}
+
+model AbsenceCircuitStep {
+  id             String  @id
+  circuitId      String
+  stepOrder      Int
+  approverType   String  @db.VarChar(20)
+  permissionCode String? @db.VarChar(80)
+  skipIfMissing  Boolean @default(false)
+  label          String  @db.VarChar(100)
+
+  @@unique([circuitId, stepOrder])
+  @@map("aus_circuito_paso")
+}
+
+model VacationProposal {
+  id            String    @id
+  kind          String    @db.VarChar(30)
+  employeeId    String?
+  legalEntityId String
+  payload       Json
+  reason        String    @db.VarChar(500)
+  documentId    String?
+  status        String    @default("PROPUESTA") @db.VarChar(12)
+  proposedBy    String    @db.VarChar(150)
+  proposedAt    DateTime  @default(now())
+  decidedBy     String?   @db.VarChar(150)
+  decidedAt     DateTime?
+  decisionNote  String?   @db.VarChar(500)
+
+  @@map("vac_propuesta")
+}
+
+model VacationMovement {
+  id            String   @id
+  employeeId    String
+  legalEntityId String
+  balanceKind   String   @db.VarChar(20)
+  kind          String   @db.VarChar(30)
+  days          Decimal  @db.Decimal(7, 2)
+  effectiveDate DateTime @db.Date
+  reason        String   @db.VarChar(500)
+  proposalId    String   @unique
+  documentId    String?
+  createdBy     String   @db.VarChar(150)
+  approvedBy    String   @db.VarChar(150)
+  createdAt     DateTime @default(now())
+
+  @@map("vac_movimiento")
+}
+
+model VacationRecognition {
+  id            String   @id
+  employeeId    String
+  legalEntityId String
+  previousYears Decimal  @db.Decimal(5, 2)
+  documentId    String
+  proposalId    String   @unique
+  createdBy     String   @db.VarChar(150)
+  approvedBy    String   @db.VarChar(150)
+  createdAt     DateTime @default(now())
+
+  @@map("vac_reconocimiento")
+}
+
+model AbsenceRequest {
+  id                     String    @id
+  number                 String    @unique @db.VarChar(20)
+  employeeId             String
+  legalEntityId          String
+  contractId             String
+  typeCode               String    @db.VarChar(30)
+  startDate              DateTime  @db.Date
+  endDate                DateTime  @db.Date
+  businessDays           Decimal   @db.Decimal(6, 2)
+  calendarDays           Int
+  balanceBefore          Decimal?  @db.Decimal(7, 2)
+  balanceAfter           Decimal?  @db.Decimal(7, 2)
+  requiresSplitAgreement Boolean   @default(false)
+  status                 String    @db.VarChar(12)
+  circuitId              String
+  currentStep            Int?
+  comment                String?   @db.VarChar(500)
+  channel                String    @db.VarChar(10)
+  requestedByUserId      String?
+  requestedByEmail       String    @db.VarChar(255)
+  calendarSnapshot       Json
+  imputation             Json?
+  documentId             String?
+  resolutionDocumentId   String?
+  idempotencyKey         String?   @unique @db.VarChar(80)
+  createdAt              DateTime  @default(now())
+  resolvedAt             DateTime?
+  updatedAt              DateTime  @default(now())
+
+  @@map("aus_solicitud")
+}
+
+model AbsenceRequestStep {
+  id              String   @id
+  requestId       String
+  stepOrder       Int?
+  stepLabel       String?  @db.VarChar(100)
+  action          String   @db.VarChar(15)
+  comment         String?  @db.VarChar(1000)
+  actorUserId     String?
+  actorEmail      String   @db.VarChar(255)
+  actorEmployeeId String?
+  channel         String   @db.VarChar(10)
+  createdAt       DateTime @default(now())
+
+  @@map("aus_solicitud_paso")
+}
+
+model CompensatoryPact {
+  id                String    @id
+  employeeId        String
+  legalEntityId     String
+  contractId        String
+  agreedAt          DateTime  @db.Date
+  validFrom         DateTime  @db.Date
+  validTo           DateTime? @db.Date
+  documentId        String
+  status            String    @default("VIGENTE") @db.VarChar(10)
+  createdBy         String    @db.VarChar(150)
+  createdAt         DateTime  @default(now())
+  terminatedAt      DateTime?
+  terminatedBy      String?   @db.VarChar(150)
+  terminationReason String?   @db.VarChar(500)
+
+  @@map("dc_pacto")
+}
+
+model CompensatoryCredit {
+  id              String    @id
+  employeeId      String
+  legalEntityId   String
+  contractId      String
+  pactId          String
+  workRequestId   String    @unique
+  workDate        DateTime  @db.Date
+  overtimeMinutes Int
+  restMinutes     Int
+  dailyMinutes    Int
+  annualityStart  DateTime  @db.Date
+  expiresAt       DateTime? @db.Date
+  normVersions    Json
+  createdBy       String    @db.VarChar(150)
+  createdAt       DateTime  @default(now())
+
+  @@map("dc_credito")
+}
+
+model CertificateType {
+  code            String   @id @db.VarChar(20)
+  name            String   @db.VarChar(150)
+  description     String?  @db.VarChar(500)
+  generator       String   @db.VarChar(20)
+  titleText       String   @db.VarChar(150)
+  purposeText     String?  @db.VarChar(500)
+  signaturePolicy String   @default("NO_REQUIERE") @db.VarChar(15)
+  portalVisible   Boolean  @default(true)
+  active          Boolean  @default(true)
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now())
+
+  @@map("cert_tipo")
+}
+
+model IssuedCertificate {
+  id               String    @id
+  number           String    @unique @db.VarChar(20)
+  typeCode         String    @db.VarChar(20)
+  typeVersion      Int
+  employeeId       String
+  legalEntityId    String
+  issuedAt         DateTime
+  issuedByUserId   String?
+  issuedByEmail    String    @db.VarChar(255)
+  channel          String    @db.VarChar(10)
+  params           Json
+  documentId       String
+  versionId        String
+  sha256           String    @db.Char(64)
+  verificationCode String    @unique @db.VarChar(24)
+  status           String    @db.VarChar(10)
+  annulledAt       DateTime?
+  annulledBy       String?   @db.VarChar(150)
+  annulReason      String?   @db.VarChar(500)
+
+  @@map("cert_emitido")
+}
+
+model VacationValuation {
+  id              String   @id
+  employeeId      String
+  legalEntityId   String
+  terminationDate DateTime @db.Date
+  kind            String   @db.VarChar(12)
+  result          Json
+  sha256          String   @db.Char(64)
+  createdBy       String   @db.VarChar(150)
+  createdAt       DateTime @default(now())
+
+  @@map("vac_valorizacion")
+}
+
+model PortalAuditorRun {
+  id            String   @id
+  ranAt         DateTime @default(now())
+  ranBy         String   @db.VarChar(150)
+  legalEntityId String?
+  findingsCount Int
+  findings      Json
+  sha256        String   @db.Char(64)
+
+  @@map("col_auditor_ejecucion")
 }

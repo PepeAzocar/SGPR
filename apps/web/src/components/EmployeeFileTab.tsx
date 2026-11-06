@@ -3,7 +3,7 @@ import { api, ApiError } from '../api/client';
 import { downloadFile, fmtDate, fmtDateTime, label, postForm, shortHash, useCan } from '../lib/documentFiles';
 
 /** Expediente Digital del Colaborador (GPR-GD). Pestaña de la Ficha Persona y vista «Expedientes Digitales». */
-export interface DocVersion { id: string; versionNumber: number; sha256: string; originalName: string; origin: string; changeReason: string | null; createdBy: string | null; createdAt: string; sizeBytes: number }
+export interface DocVersion { id: string; versionNumber: number; sha256: string; originalName: string; origin: string; changeReason: string | null; createdBy: string | null; createdAt: string; sizeBytes: number; isDocumentVersion?: boolean; notice?: string | null }
 export interface DocRow {
   id: string; number: string; title: string; status: string; effectiveStatus: string; isOfficial: boolean; isSimulation: boolean; sourceType: string;
   periodKey: string | null; processType: string | null; correctionNumber: number | null; validFrom: string | null; validTo: string | null; currentVersionNumber: number;
@@ -188,7 +188,7 @@ function DocLine({ d, open, onToggle, can, run, ask, onNewVersion }: {
         <strong>Versiones</strong>
         <table className="table"><thead><tr><th>Versión</th><th>Origen</th><th>Archivo</th><th>SHA-256</th><th>Registrada</th><th>Motivo</th><th /></tr></thead>
           <tbody>{d.versions.map((v) => (
-            <tr key={v.id}><td>v{v.versionNumber}</td><td>{v.origin}</td><td>{v.originalName}</td><td title={v.sha256}><code>{shortHash(v.sha256)}</code></td><td>{fmtDateTime(v.createdAt)} {v.createdBy ?? ''}</td><td>{v.changeReason ?? '—'}</td>
+            <tr key={v.id}><td>v{v.versionNumber}</td><td>{v.origin}{v.isDocumentVersion === false && <><br /><span className="badge open" title={v.notice ?? ''}>Comprobante simulado · no es el documento</span></>}</td><td>{v.originalName}</td><td title={v.sha256}><code>{shortHash(v.sha256)}</code></td><td>{fmtDateTime(v.createdAt)} {v.createdBy ?? ''}</td><td>{v.changeReason ?? '—'}</td>
               <td>{can('documents.download') && <button className="btn btn-sm" onClick={() => void downloadFile(`/document-management/documents/${d.id}/download?version=${v.versionNumber}`, v.originalName).catch((e) => alert(e.message))}>Descargar</button>}</td></tr>
           ))}</tbody></table>
         {d.deliveries.length > 0 && (<>

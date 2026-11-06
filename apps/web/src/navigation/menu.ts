@@ -1,0 +1,195 @@
+import type { AuthUser } from '../auth/AuthContext';
+import { landingPath } from '../auth/landing';
+import { DOCUMENT_MANAGEMENT, ELECTRONIC_SIGNATURE, type ModuleSection } from './documentModules';
+
+/** Árbol del menú lateral y reglas de visibilidad (módulo puro, sin React: probado en menu.test.ts). */
+export interface NavLinkNode {
+  type: 'link';
+  to: string;
+  label: string;
+  end?: boolean;
+  adminOnly?: boolean;
+  permission?: string;
+  /** Solo quien tiene explícitamente el permiso (sin compatibilidad legada). */
+  strict?: boolean;
+  /** Opciones de administración: ADMIN o el permiso RBAC de gestión del área. */
+  manage?: string;
+  /** Opción aún sin funcionalidad: se muestra deshabilitada, sin inventar pantallas. */
+  pending?: boolean;
+  /** Inicio administrativo: solo para quien aterriza en el dashboard. */
+  dashboard?: boolean;
+  icon?: string;
+}
+
+export interface NavGroupNode {
+  type: 'group';
+  label: string;
+  children: NavNode[];
+  permission?: string;
+  icon?: string;
+}
+
+export type NavNode = NavLinkNode | NavGroupNode;
+
+function link(to: string, label: string, opts?: Partial<Omit<NavLinkNode, 'type' | 'to' | 'label'>>): NavLinkNode {
+  return { type: 'link', to, label, ...opts };
+}
+
+function pending(label: string): NavLinkNode {
+  return { type: 'link', to: '', label, pending: true };
+}
+
+function group(label: string, children: NavNode[], permission?: string, icon?: string): NavGroupNode {
+  return { type: 'group', label, children, permission, icon };
+}
+
+const PEOPLE_ADMIN = { adminOnly: true, manage: 'people.manage' };
+
+// GPR-GD / GPR-FE: grupo desplegable con sus opciones; visible con el permiso de consulta del módulo.
+function moduleGroup(section: ModuleSection): NavGroupNode {
+  return group(section.label, section.options.map((option) => link(option.path, option.label, { permission: option.permission ?? section.permission })), section.permission, section.icon);
+}
+const PAYROLL_ADMIN = { adminOnly: true, manage: 'payroll.manage' };
+
+// Menú principal en cuatro bloques (Gestión de Personas, Nómina, Utilidades, Seguridad).
+export const menuTree: NavNode[] = [
+  link('/', 'Inicio', { end: true, dashboard: true, icon: 'home' }),
+  link('/portal', 'Portal del Colaborador', { icon: 'portal' }),
+  link('/team-requests', 'Solicitudes de mi equipo', { permission: 'requests.team.review', strict: true, icon: 'team' }),
+  // Portal del Colaborador (gestión interna): feriados, descansos compensatorios, certificados y Agente Auditor.
+  link('/vacations/admin', 'Feriados, descansos y certificados', { permission: 'vacations.view', strict: true, icon: 'team' }),
+  group('Gestión de Personas', [
+    group('Estructura Organizacional', [
+      link('/org-designer', 'Diseñador Organizacional'),
+      link('/org-structure', 'Mantenedor de Unidades'),
+      link('/cargos', 'Mantenedor de Cargos', PEOPLE_ADMIN),
+      link('/cost-centers', 'Mantenedor de Centros de Costos', PAYROLL_ADMIN),
+      link('/salary-bands', 'Mantenedor de Bandas Salariales'),
+      link('/professions', 'Mantenedor de Profesiones y Especialidades'),
+    ]),
+    link('/positions', 'Posiciones'),
+    pending('Perfil del Colaborador'),
+    link('/employees', 'Ficha Persona'),
+    link('/contracts', 'Contratos'),
+    link('/movements', 'Registro de eventos'),
+    pending('Monitor de réplica'),
+    group('Licencias Médicas', [
+      link('/medical-leaves', 'Registro de licencias', { permission: 'medical_leaves.view', end: true }),
+      link('/medical-leaves/economic-control', 'Control Económico y Reembolsos', { permission: 'medical_leaves.economic.view' }),
+    ], 'medical_leaves.view'),
+    link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
+    link('/leaves', 'Ausencias'),
+    link('/hr-supplemental', 'Antecedentes complementarios'),
+    // Ingreso operativo (como Contratos): visible con Gestión de Personas; registrar exige people.manage (API).
+    link('/family-group', 'Grupo Familiar'),
+    group('Asignación Familiar', [
+      link('/family-allowance/import', 'Importación Masiva', PEOPLE_ADMIN),
+      link('/family-allowance/control', 'Conciliación y Control', PEOPLE_ADMIN),
+    ]),
+    link('/work-requests?tipo=OVERTIME', 'Reg. Hrs. Extras'),
+    link('/aps-training-years', 'Registro de Capacitación'),
+    link('/biennium-control', 'Control de Bienios'),
+    link('/unions', 'Sindicatos & Gremios'),
+    moduleGroup(DOCUMENT_MANAGEMENT),
+    moduleGroup(ELECTRONIC_SIGNATURE),
+    // Registro bancario: se accede desde Ficha Persona → Información asociada.
+    // La ruta /bank-accounts se conserva para no romper enlaces existentes.
+  ], 'people.view', 'people'),
+  group('Nómina', [
+    link('/concept-master', 'Maestro de conceptos de nómina', PAYROLL_ADMIN),
+    link('/target-groups', 'Grupos Objetivo', PAYROLL_ADMIN),
+    link('/accumulators', 'Acumuladores', PAYROLL_ADMIN),
+    link('/payroll-simulator', 'Simulador de cálculo', PAYROLL_ADMIN),
+    link('/payroll-trace', 'Trazabilidad del cálculo', PAYROLL_ADMIN),
+    link('/concept-creation', 'Definición técnica de haberes', PAYROLL_ADMIN),
+    link('/biennium-factors', 'Factores de bienios', PAYROLL_ADMIN),
+    link('/earnings-imputation', 'Ingreso de Haberes', PAYROLL_ADMIN),
+    link('/deductions-imputation', 'Ingreso de Dctos', PAYROLL_ADMIN),
+    link('/payroll-calendar', 'Calendario de nómina'),
+    link('/payroll-processes', 'Procesos de nómina'),
+    link('/integration-inbox', 'Bandeja de integración'),
+    link('/data-classes', 'Clases de Datos'),
+    link('/payroll-periods', 'Control de Nómina'),
+    link('/calculation-process', 'Proceso de cálculo', PAYROLL_ADMIN),
+    link('/payslip-lookup', 'Recibos de liquidación'),
+    link('/previred-file', 'Arch. Previred', PAYROLL_ADMIN),
+    pending('Centralización Contable'),
+  ], 'payroll.view', 'payroll'),
+  group('Utilidades', [
+    group('Define compañía', [
+      link('/legal-entities', 'Entidades legales', PEOPLE_ADMIN),
+      link('/business-units', 'Unidades de negocio', PEOPLE_ADMIN),
+      link('/divisions', 'Divisiones', PEOPLE_ADMIN),
+      link('/departments', 'Departamentos'),
+      link('/position-catalogs', 'Catálogos de posiciones'),
+    ]),
+    group('Parámetros del sistema', [
+      link('/catalogs', 'Catálogos'),
+      link('/legal-parameters', 'Parámetros legales'),
+      link('/geo-catalogs', 'Catálogos geográficos'),
+      link('/union-organizations', 'Sindicatos y Gremios'),
+    ]),
+    link('/payroll-formulas', 'Def. Proc. Cálculo'),
+    link('/contract-documents', 'Matrices de contrato'),
+    link('/aps-catalogs', 'Cursos e Institución'),
+  ], 'utilities.view', 'tools'),
+  group('Seguridad', [
+    link('/security/roles', 'Define Roles y perfiles', { permission: 'security.view' }),
+    link('/security/users', 'Definición y control de usuarios', { permission: 'security.view' }),
+  ], 'security.view', 'shield'),
+];
+
+function hasPermission(user: AuthUser | null | undefined, permission?: string): boolean {
+  if (!permission) return true;
+  if (user?.role === 'ADMIN') return true; // compatibilidad transitoria
+  // Mientras un usuario no tenga roles RBAC, conserva el comportamiento histórico.
+  if (!user?.accessRoles?.length) return true;
+  return user.permissions?.includes(permission) ?? false;
+}
+
+/** Permiso RBAC efectivamente concedido (sin la compatibilidad legada de usuarios sin roles). */
+function grants(user: AuthUser | null | undefined, permission?: string): boolean {
+  if (!permission) return false;
+  return user?.role === 'ADMIN' || (user?.permissions ?? []).includes(permission);
+}
+
+/**
+ * gated: el usuario no tiene el permiso del grupo contenedor (p. ej. un aprobador de firmas sin
+ * people.view). Dentro de un grupo así solo se muestran las opciones con permiso propio que el
+ * usuario tiene explícitamente (Firma Electrónica, Gestión Documental): no se exponen las demás.
+ */
+export function isVisible(node: NavNode, user?: AuthUser | null, gated = false): boolean {
+  if (node.type === 'link') {
+    if (gated) return !node.pending && !node.dashboard && grants(user, node.permission) && !(node.adminOnly && user?.role !== 'ADMIN' && !grants(user, node.manage));
+    if (node.pending) return true;
+    if (node.dashboard) return landingPath(user) === '/';
+    if (node.strict) return !!node.permission && (user?.permissions ?? []).includes(node.permission);
+    if (node.adminOnly && user?.role !== 'ADMIN' && !(node.manage && (user?.permissions ?? []).includes(node.manage))) return false;
+    return hasPermission(user, node.permission);
+  }
+  const childGated = childGating(node, user, gated);
+  if (childGated === null) return false;
+  return node.children.some((child) => child.type === 'group' ? isVisible(child, user, childGated) : !child.pending && isVisible(child, user, childGated));
+}
+
+/** null: grupo oculto; true/false: si sus hijos se evalúan en modo restringido. */
+export function childGating(node: NavGroupNode, user: AuthUser | null | undefined, gated: boolean): boolean | null {
+  const legacyEmployee = user?.role === 'EMPLOYEE' && !user?.accessRoles?.length && ['Gestión de Personas', 'Nómina', 'Utilidades', 'Seguridad'].includes(node.label);
+  const own = !legacyEmployee && (gated ? grants(user, node.permission) : hasPermission(user, node.permission));
+  if (own) return false;
+  // Sin acceso al grupo: se recorre solo para encontrar módulos con permiso propio (nunca para usuarios legados sin roles).
+  if (legacyEmployee || !user?.accessRoles?.length) return null;
+  return true;
+}
+
+
+/** Etiquetas visibles del menú para un usuario (rutas de las opciones navegables). */
+export function visibleLinks(user: AuthUser | null | undefined, nodes: NavNode[] = menuTree, gated = false): string[] {
+  const out: string[] = [];
+  for (const node of nodes) {
+    if (!isVisible(node, user, gated)) continue;
+    if (node.type === 'link') { if (!node.pending) out.push(node.to); continue; }
+    out.push(...visibleLinks(user, node.children, childGating(node, user, gated) ?? true));
+  }
+  return out;
+}

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
-import { readStoredFile, sha256Of } from '../medical-leaves/private-storage.js';
+import { readStoredFile, saveFile, sha256Of } from '../medical-leaves/private-storage.js';
 import { formatRut } from '../common/validators/rut.util.js';
 import { DocumentManagementService } from '../document-management/document-management.service.js';
 import { DocumentDeliveryService } from '../document-management/document-delivery.service.js';
@@ -74,9 +74,12 @@ export class ElectronicSignatureService {
     await this.gd.assertScope(user, doc.legalEntityId);
     if (doc.status !== 'VIGENTE') throw new BadRequestException('Solo se firman documentos vigentes (un borrador debe publicarse primero; un anulado no se firma)');
     if (doc.category.signaturePolicy === 'NO_REQUIERE') throw new BadRequestException(`La categoría ${doc.category.name} no contempla firma`);
-    const versionNumber = dto.versionNumber ?? doc.currentVersionNumber;
+    // Se firma la última versión DOCUMENTAL: un comprobante de firma simulada (versiones SIMULACION
+    // anteriores a la separación de artefactos) nunca es el documento a firmar.
+    const versionNumber = dto.versionNumber ?? (await this.gd.documentalVersionNumber(doc.id)) ?? doc.currentVersionNumber;
     const version = await this.prisma.employeeDocumentVersion.findUnique({ where: { documentId_versionNumber: { documentId: doc.id, versionNumber } } });
     if (!version) throw new NotFoundException(`El documento no tiene la versión ${versionNumber}`);
+    if (await this.prisma.signatureRequest.count({ where: { signedVersionId: version.id, isSimulation: true } })) throw new BadRequestException(`La versión ${versionNumber} es un comprobante de firma simulada, no el documento: no se solicita firma sobre ella`);
     if (sha256Of(readStoredFile(version.storageKey)) !== version.sha256) throw new ConflictException('Integridad comprometida: la versión no coincide con su SHA-256; no se solicita firma');
 
     const circuits = await this.prisma.signatureCircuit.findMany({ where: { active: true }, include: { steps: { orderBy: { stepOrder: 'asc' } } } });
@@ -259,10 +262,25 @@ export class ElectronicSignatureService {
     const snapshot = this.snapshot(r);
     const signed = await provider.retrieveSignedDocument(ctx, r.externalId ?? r.number, snapshot);
     const evidence = await provider.getEvidence(ctx, r.externalId ?? r.number, snapshot);
+    const by = actor ?? 'firma-electronica';
     await this.prisma.$transaction(async (tx) => {
-      const v = await this.gd.addVersion(tx, r.documentId, { buffer: signed.content, mimeType: signed.mimeType, originalName: signed.fileName, origin: r.isSimulation ? 'SIMULACION' : 'FIRMADO_PROVEEDOR', changeReason: `Resultado de la solicitud ${r.number}` }, `Documento firmado (${r.number})${r.isSimulation ? ' — SIMULACIÓN sin validez' : ''}`, actor ?? 'firma-electronica', true);
+      if (r.isSimulation) {
+        // SIMULACIÓN: el comprobante del MOCK es evidencia de la solicitud (artefacto), NO una versión del
+        // documento. El documento contractual y sus versiones quedan intactos.
+        const storageKey = saveFile('fe-simulacion', signed.content);
+        const sha = sha256Of(signed.content);
+        const a = await tx.signatureArtifact.create({ data: { requestId: id, kind: 'COMPROBANTE_SIMULACION', storageKey, sha256: sha, mimeType: signed.mimeType, sizeBytes: signed.content.length, fileName: signed.fileName, isSimulation: true, createdBy: by } });
+        await tx.signatureRequest.update({ where: { id }, data: { status: 'COMPLETADA', completedAt: new Date(), signedArtifactKey: storageKey, signedArtifactSha256: sha } });
+        await this.event(tx, id, 'SOLICITUD_COMPLETADA', source, actor, { comprobanteSimulacion: { artefacto: a.id, sha256: sha, archivo: signed.fileName }, documentoSinCambios: true, versionOrigen: r.version.versionNumber, versionOrigenSha256: r.versionSha256, evidenciaProveedor: evidence, simulacion: true, validezJuridica: 'NINGUNA' });
+        await this.gd.audit(tx, { documentId: r.documentId, versionId: r.versionId, employeeId: r.employeeId, legalEntityId: r.legalEntityId, action: 'COMPROBANTE_SIMULACION', by, detail: { solicitud: r.number, sha256Comprobante: sha, nota: 'Comprobante MOCK sin validez jurídica; no se agrega como versión del documento' } });
+        return;
+      }
+      // Proveedor real: el documento firmado es el resultado documental (nueva versión) y queda además
+      // referenciado como artefacto de la solicitud.
+      const v = await this.gd.addVersion(tx, r.documentId, { buffer: signed.content, mimeType: signed.mimeType, originalName: signed.fileName, origin: 'FIRMADO_PROVEEDOR', changeReason: `Resultado de la solicitud ${r.number}` }, `Documento firmado (${r.number})`, by, true);
+      await tx.signatureArtifact.create({ data: { requestId: id, kind: 'DOCUMENTO_FIRMADO', versionId: v.id, storageKey: v.storageKey, sha256: v.sha256, mimeType: v.mimeType, sizeBytes: v.sizeBytes, fileName: signed.fileName, isSimulation: false, createdBy: by } });
       await tx.signatureRequest.update({ where: { id }, data: { status: 'COMPLETADA', completedAt: new Date(), signedVersionId: v.id, signedArtifactKey: v.storageKey, signedArtifactSha256: v.sha256 } });
-      await this.event(tx, id, 'SOLICITUD_COMPLETADA', source, actor, { versionFirmada: v.versionNumber, sha256Firmado: v.sha256, versionOrigenSha256: r.versionSha256, evidenciaProveedor: evidence, simulacion: r.isSimulation });
+      await this.event(tx, id, 'SOLICITUD_COMPLETADA', source, actor, { versionFirmada: v.versionNumber, sha256Firmado: v.sha256, versionOrigenSha256: r.versionSha256, evidenciaProveedor: evidence, simulacion: false });
     });
   }
 
@@ -368,7 +386,8 @@ export class ElectronicSignatureService {
     return {
       document: { select: { id: true, number: true, title: true, status: true, isSimulation: true, isOfficial: true, category: { select: { code: true, name: true, documentKind: true } } } },
       version: { select: { versionNumber: true, sha256: true } },
-      signedVersion: { select: { versionNumber: true, sha256: true } },
+      signedVersion: { select: { versionNumber: true, sha256: true, origin: true } },
+      artifacts: { select: { id: true, kind: true, sha256: true, fileName: true, mimeType: true, sizeBytes: true, isSimulation: true, versionId: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
       employee: { select: { id: true, rut: true, firstName: true, lastName: true } },
       legalEntity: { select: { code: true, name: true } },
       circuit: { select: { code: true, name: true, mode: true } },
@@ -382,6 +401,8 @@ export class ElectronicSignatureService {
       ...(r.isSimulation ? { simulationNotice: 'SIMULACIÓN: firma sin validez jurídica; no constituye un documento firmado' } : {}),
       // Solo una solicitud oficial COMPLETADA acredita un documento firmado en GPR.
       countsAsSigned: !r.isSimulation && r.status === 'COMPLETADA',
+      // Resultado documental: solo existe con proveedor real. En simulación, el resultado es un comprobante.
+      documentalResult: r.isSimulation ? 'NINGUNO (simulación: solo comprobante sin validez jurídica)' : r.status === 'COMPLETADA' ? 'DOCUMENTO_FIRMADO' : 'PENDIENTE',
     };
   }
 
@@ -420,8 +441,12 @@ export class ElectronicSignatureService {
     const versionOk = version.sha256 === r.versionSha256 && sha256Of(readStoredFile(version.storageKey)) === r.versionSha256;
     let signedOk: boolean | null = null;
     if (r.signedVersionId) {
+      // Resultado registrado como versión (proveedor real, o simulaciones anteriores a la separación de artefactos).
       const sv = await this.prisma.employeeDocumentVersion.findUniqueOrThrow({ where: { id: r.signedVersionId } });
       signedOk = sv.sha256 === r.signedArtifactSha256 && sha256Of(readStoredFile(sv.storageKey)) === sv.sha256;
+    } else if (r.signedArtifactKey) {
+      const a = await this.prisma.signatureArtifact.findFirst({ where: { requestId: id, storageKey: r.signedArtifactKey } });
+      try { signedOk = !!a && a.sha256 === r.signedArtifactSha256 && sha256Of(readStoredFile(a.storageKey)) === a.sha256; } catch { signedOk = false; }
     }
     const ok = chain.ok && versionOk && signedOk !== false;
     return {
@@ -429,6 +454,17 @@ export class ElectronicSignatureService {
       checks: { cadenaEventos: chain, versionFirmadaInalterada: versionOk, documentoResultanteIntegro: signedOk },
       validezJuridica: r.isSimulation ? 'NINGUNA (simulación)' : r.status === 'COMPLETADA' ? `Según el proveedor ${r.providerCode} y la modalidad ${r.signatureMode}` : 'No firmado',
     };
+  }
+
+  /** Descarga de un artefacto de la solicitud (comprobante simulado o documento firmado), con verificación SHA-256. */
+  async artifact(id: string, artifactId: string, user: AuthenticatedUser | null) {
+    const r = await this.loadRequest(id, user);
+    const a = await this.prisma.signatureArtifact.findFirst({ where: { id: artifactId, requestId: id } });
+    if (!a) throw new NotFoundException('Artefacto no encontrado');
+    const buffer = readStoredFile(a.storageKey);
+    if (sha256Of(buffer) !== a.sha256) throw new ConflictException('Integridad comprometida: el artefacto no coincide con su SHA-256 registrado. No se entrega.');
+    await this.prisma.$transaction((tx) => this.event(tx, id, 'ARTEFACTO_DESCARGADO', 'INTERNO', user?.email ?? null, { artefacto: a.id, tipo: a.kind, sha256: a.sha256 }));
+    return { buffer, mimeType: a.mimeType, fileName: `${a.isSimulation ? 'SIMULACION_SIN_VALIDEZ_' : ''}${r.number}_${safeFileName(a.fileName)}`, sha256: a.sha256, simulation: a.isSimulation };
   }
 
   async evidence(id: string, user: AuthenticatedUser | null) {

@@ -1274,6 +1274,25 @@ a.kpi-card:hover {
     display: block;
   }
 
+  /* Identificación documental en documentos emitidos impresos (número, plantilla/versión, hash). */
+  .doc-ident-header {
+    border-bottom: 1px solid #999;
+    margin-bottom: 0.6rem;
+    padding-bottom: 0.3rem;
+    font-size: 8pt;
+    word-break: break-all;
+  }
+
+  .doc-ident-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    font-size: 7pt;
+    color: #444;
+    text-align: center;
+  }
+
   .card,
   .table {
     border: 1px solid #999;

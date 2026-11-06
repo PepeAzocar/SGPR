@@ -1,0 +1,69 @@
+# GPR — Portal del Colaborador: proxy inverso público (EJEMPLO, no aplicado a producción).
+# Publica SOLO el sitio del portal y las rutas /api/portal/* y /api/public/*. La API administrativa,
+# la base de datos y el panel interno NO quedan expuestos en este dominio.
+#
+# Reemplazar portal.ejemplo.cl por el dominio autorizado. Certificado TLS: Let's Encrypt (certbot) u otro.
+
+limit_req_zone $binary_remote_addr zone=portal_auth:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=portal_api:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=portal_verify:10m rate=30r/m;
+
+server {
+    listen 80;
+    server_name portal.ejemplo.cl;
+    return 301 https://$host$request_uri;          # HTTPS obligatorio
+}
+
+server {
+    listen 443 ssl http2;
+    server_name portal.ejemplo.cl;
+
+    ssl_certificate     /etc/letsencrypt/live/portal.ejemplo.cl/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/portal.ejemplo.cl/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+
+    client_max_body_size 1m;
+    server_tokens off;
+
+    # Sitio estático del portal (build de apps/web). Solo /colaborador y /verificar tienen uso público.
+    root /var/www/gpr-portal;
+    location = / { return 302 /colaborador; }
+    location /colaborador { try_files $uri /index.html; }
+    location /verificar   { try_files $uri /index.html; }
+    location /assets/     { expires 7d; add_header Cache-Control "public, immutable"; }
+
+    # Autenticación del portal: limitación estricta adicional a la del servidor.
+    location /api/portal/auth/ {
+        limit_req zone=portal_auth burst=5 nodelay;
+        proxy_pass http://127.0.0.1:3000;
+        include /etc/nginx/snippets/gpr-proxy.conf;
+    }
+    location /api/portal/ {
+        limit_req zone=portal_api burst=40 nodelay;
+        proxy_pass http://127.0.0.1:3000;
+        include /etc/nginx/snippets/gpr-proxy.conf;
+    }
+    location /api/public/certificates/ {
+        limit_req zone=portal_verify burst=10 nodelay;
+        proxy_pass http://127.0.0.1:3000;
+        include /etc/nginx/snippets/gpr-proxy.conf;
+    }
+
+    # Todo lo demás de la API (administración interna) queda cerrado en el dominio público.
+    location /api/ { return 404; }
+}
+
+# /etc/nginx/snippets/gpr-proxy.conf
+#   proxy_set_header Host $host;
+#   proxy_set_header X-Forwarded-For $remote_addr;
+#   proxy_set_header X-Forwarded-Proto https;
+#   proxy_http_version 1.1;
+#   proxy_read_timeout 60s;

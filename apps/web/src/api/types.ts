@@ -260,6 +260,8 @@ export interface Employee {
   lastName: string;
   secondLastName?: string | null;
   socialName?: string | null;
+  /** Fecha sin hora (columna DATE): la API la entrega como 'AAAA-MM-DDT00:00:00.000Z'; usar solo el día. */
+  birthDate?: string | null;
   nationality?: string | null;
   birthCountry?: string | null;
   birthRegion?: string | null;

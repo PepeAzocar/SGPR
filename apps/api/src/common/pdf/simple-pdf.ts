@@ -22,6 +22,8 @@ export interface PdfInput {
   footer?: string;
   /** Marca de agua diagonal en todas las páginas (p. ej. simulaciones sin validez). */
   watermark?: string;
+  /** Identificación documental en el encabezado de cada página (número, versión, trazabilidad). */
+  header?: string;
 }
 
 const PAGE_W = 612;
@@ -106,6 +108,7 @@ export function buildPdf(input: PdfInput): Buffer {
   const fontBold = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const kids: number[] = [];
   const footer = input.footer ? toWinAnsi(input.footer) : '';
+  const header = input.header ? toWinAnsi(input.header) : '';
   const watermark = input.watermark ? toWinAnsi(input.watermark) : '';
 
   pages.forEach((placed, index) => {
@@ -119,6 +122,9 @@ export function buildPdf(input: PdfInput): Buffer {
       stream += `BT /${p.bold ? 'F2' : 'F1'} ${p.size} Tf ${x.toFixed(2)} ${p.y.toFixed(2)} Td (${escapePdf(p.text)}) Tj ET\n`;
     }
     const pageLabel = `Pagina ${index + 1} de ${pages.length}`;
+    if (header) stream += `BT /F2 8 Tf ${MARGIN} ${PAGE_H - MARGIN + 22} Td (${escapePdf(header)}) Tj ET
+0.6 w ${MARGIN} ${PAGE_H - MARGIN + 16} m ${PAGE_W - MARGIN} ${PAGE_H - MARGIN + 16} l S
+`;
     if (footer) stream += `BT /F1 8 Tf ${MARGIN} ${MARGIN - 16} Td (${escapePdf(footer)}) Tj ET\n`;
     stream += `BT /F1 8 Tf ${PAGE_W - MARGIN - pageLabel.length * 4} ${MARGIN - 16} Td (${escapePdf(pageLabel)}) Tj ET\n`;
     const content = add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}endstream`);

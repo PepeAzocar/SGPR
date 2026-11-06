@@ -79,6 +79,7 @@ import { EmployeePhonesModule } from './employee-phones/employee-phones.module.j
 import { ContractAnnexesModule } from './contract-annexes/contract-annexes.module.js';
 import { DocumentManagementModule } from './document-management/document-management.module.js';
 import { ElectronicSignatureModule } from './electronic-signature/electronic-signature.module.js';
+import { PortalModule } from './portal/portal.module.js';
 
 @Module({
   imports: [
@@ -157,6 +158,7 @@ import { ElectronicSignatureModule } from './electronic-signature/electronic-sig
     // GPR-GD (Gestión Documental) y GPR-FE (Firma Electrónica).
     DocumentManagementModule,
     ElectronicSignatureModule,
+    PortalModule,
   ],
   controllers: [AppController],
   providers: [

@@ -8,6 +8,8 @@ export interface ModuleOption {
   label: string;
   /** Vista que abre la página del módulo. */
   view: string;
+  /** Permiso propio de la opción (si es más exigente que el de consulta del módulo). */
+  permission?: string;
 }
 
 export interface ModuleSection {
@@ -40,7 +42,7 @@ export const ELECTRONIC_SIGNATURE: ModuleSection = {
     { path: '/electronic-signature/in-progress', label: 'Documentos en firma', view: 'en_firma' },
     { path: '/electronic-signature/completed', label: 'Firmas completadas', view: 'completadas' },
     { path: '/electronic-signature/rejected', label: 'Rechazos y vencimientos', view: 'rechazos' },
-    { path: '/electronic-signature/providers', label: 'Configuración de proveedores', view: 'providers' },
+    { path: '/electronic-signature/providers', label: 'Configuración de proveedores', view: 'providers', permission: 'signature.config' },
   ],
 };
 

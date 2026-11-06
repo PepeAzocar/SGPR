@@ -19,6 +19,14 @@ export function GeneratedDocumentPreviewPage() {
   if (error) return <p className="error">{error}</p>;
   if (!doc) return <p>Cargando...</p>;
 
+  // Identificación documental impresa (no altera el contenido almacenado ni su hash: se agrega al imprimir).
+  const tv = doc.templateVersion;
+  const ident = [
+    `Documento ${doc.documentNumber}`,
+    `Plantilla ${doc.matrixCodeSnapshot}${tv?.versionNumber ? ` v${tv.versionNumber}` : ''}`,
+    `Emitido ${new Date(doc.generatedAt).toLocaleDateString('es-CL')}`,
+    doc.status === 'CANCELLED' ? 'ANULADO' : null,
+  ].filter(Boolean).join(' · ');
   return (
     <div>
       <div className="page-header no-print">
@@ -32,7 +40,14 @@ export function GeneratedDocumentPreviewPage() {
         Hash SHA-256: <code>{doc.contentHash}</code> · Generado el {new Date(doc.generatedAt).toLocaleString('es-CL')}
         {doc.generatedBy ? ` por ${doc.generatedBy}` : ''}
       </p>
+      <div className="print-only doc-ident-header">
+        <strong>{ident}</strong>
+        <div>SHA-256 del contenido: {doc.contentHash}</div>
+      </div>
       <div className="document-preview" dangerouslySetInnerHTML={{ __html: doc.content }} />
+      <div className="print-only doc-ident-footer">
+        {doc.documentNumber} · SHA-256 {doc.contentHash.slice(0, 16)}… · verificable en GPR (Contratos → documento emitido)
+      </div>
     </div>
   );
 }

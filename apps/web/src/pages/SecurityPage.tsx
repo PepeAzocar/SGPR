@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
+import { SecurityUsersAdmin } from './SecurityUsersAdmin';
 
 type Role = { id:string; code:string; name:string; description:string|null; isActive:boolean; permissions:string[] };
 type Permission = { id:string; code:string; name:string; module:string; description:string|null };
@@ -8,6 +9,10 @@ type User = { id:string; email:string; legacyRole:string; isActive:boolean; empl
 function unique(values:string[]) { return [...new Set(values)].sort(); }
 
 export function SecurityPage({ mode }: { mode:'roles'|'users' }) {
+  return mode==='users' ? <SecurityUsersAdmin /> : <SecurityRolesPage mode={mode} />;
+}
+
+function SecurityRolesPage({ mode }: { mode:'roles'|'users' }) {
   const [roles,setRoles]=useState<Role[]>([]);
   const [permissions,setPermissions]=useState<Permission[]>([]);
   const [users,setUsers]=useState<User[]>([]);

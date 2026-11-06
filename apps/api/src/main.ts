@@ -4,6 +4,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 
 async function bootstrap() {
+  // Secreto de las sesiones administrativas: nunca el valor por defecto ni uno corto.
+  const secret = process.env.JWT_SECRET ?? '';
+  if (!secret || secret === 'change-me-in-production' || secret.length < 32) {
+    if (process.env.NODE_ENV === 'production') throw new Error('JWT_SECRET ausente, por defecto o demasiado corto: configure un secreto aleatorio de al menos 32 caracteres');
+    console.warn('[seguridad] JWT_SECRET ausente, por defecto o débil: configure un secreto aleatorio antes de operar con datos reales');
+  }
   // rawBody: GPR-FE valida la firma HMAC de los eventos de proveedores sobre el cuerpo crudo.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
@@ -13,7 +19,20 @@ async function bootstrap() {
   // ya comprimida viaja como JSON normal en el body del PATCH.
   app.useBodyParser('json', { limit: '8mb' });
 
-  app.enableCors({ origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173' });
+  // credentials: el Portal del Colaborador usa una cookie de sesión HttpOnly (la API administrativa
+  // sigue usando Authorization: Bearer). El origen permitido es explícito (nunca '*').
+  app.enableCors({ origin: (process.env.CORS_ORIGIN ?? 'http://localhost:5173').split(',').map((o) => o.trim()), credentials: true });
+  // Detrás de un proxy inverso con TLS (deploy/portal): IP real del cliente para la limitación de solicitudes.
+  if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
+  app.disable('x-powered-by');
+  app.use((req: { path: string; secure: boolean }, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    if (req.path.startsWith('/api/portal') || req.path.startsWith('/api/public')) res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({

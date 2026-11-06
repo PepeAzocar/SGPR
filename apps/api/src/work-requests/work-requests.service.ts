@@ -27,6 +27,9 @@ export class WorkRequestsService {
     const request=await this.one(id) as any;
     if(request.status!=='APPROVED') throw new BadRequestException('Sólo una solicitud aprobada por RR.HH. puede pasar a Nómina');
     if(request.payrollInputId) throw new BadRequestException('La solicitud ya fue transferida a Nómina');
+    // Portal del Colaborador: una hora extraordinaria compensada con descanso no se paga además (doble compensación).
+    const compensated=await this.prisma.$queryRaw<Array<{id:string}>>`SELECT id FROM "dc_credito" WHERE "workRequestId"=${id} LIMIT 1`;
+    if(compensated.length) throw new BadRequestException('Las horas fueron compensadas con descanso (pacto del art. 32): no se traspasan a Nómina');
     const hr=await this.prisma.$queryRaw<Array<{decision:string}>>`SELECT decision FROM "WorkRequestReviewAudit" WHERE "workRequestId"=${id} AND stage='HR' ORDER BY "createdAt" DESC LIMIT 1`;
     if(!hr.length || hr[0].decision!=='APPROVED') throw new BadRequestException('La solicitud no tiene aprobación final de RR.HH.');
     const [period,concept,contracts]=await Promise.all([

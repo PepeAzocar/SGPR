@@ -4,9 +4,12 @@ import {
   IsEnum,
   IsOptional,
   IsString,
+  MaxDate,
   MaxLength,
+  MinDate,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
+import { toDateOnly } from '../../common/utils/date-only.js';
 import { EmployeeStatus, Gender, MaritalStatus } from '../../generated/prisma/enums.js';
 
 export class CreateEmployeeDto {
@@ -44,10 +47,14 @@ export class CreateEmployeeDto {
   @MaxLength(150)
   socialName?: string;
 
+  // Fecha sin hora: se toma el día 'AAAA-MM-DD' tal como lo informó el operador (00:00 UTC, columna DATE),
+  // sin conversión de zona horaria. null la borra explícitamente; si no se envía, se conserva la almacenada.
   @IsOptional()
-  @IsDate()
-  @Type(() => Date)
-  birthDate?: Date;
+  @Transform(({ value }) => toDateOnly(value))
+  @IsDate({ message: 'Fecha de nacimiento inválida (formato AAAA-MM-DD)' })
+  @MinDate(new Date('1900-01-01T00:00:00.000Z'), { message: 'La fecha de nacimiento no puede ser anterior a 1900' })
+  @MaxDate(() => new Date(), { message: 'La fecha de nacimiento no puede ser futura' })
+  birthDate?: Date | null;
 
   @IsOptional()
   @IsEnum(Gender)

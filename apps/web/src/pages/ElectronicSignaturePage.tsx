@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { ELECTRONIC_SIGNATURE } from '../navigation/documentModules';
-import { fmtDateTime, label, shortHash, useCan } from '../lib/documentFiles';
+import { downloadFile, fmtDateTime, label, shortHash, useCan } from '../lib/documentFiles';
 
 /** Gestión de Personas → Firma Electrónica (GPR-FE). */
 interface Participant { id: string; stepOrder: number; role: string; fullName: string; status: string; actedAt: string | null; rejectionReason: string | null }
@@ -30,7 +30,8 @@ function RequestsView({ view }: { view: string }) {
   const [sims, setSims] = useState(false);
   const [rows, setRows] = useState<Req[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const [evidence, setEvidence] = useState<{ events: Array<{ seq: number; eventType: string; occurredAt: string; actor: string | null; source: string; hash: string }>; verification: { ok: boolean; validezJuridica: string } } | null>(null);
+  type Artifact = { id: string; kind: string; sha256: string; fileName: string; isSimulation: boolean; createdAt: string };
+  const [evidence, setEvidence] = useState<{ request: { id: string; number: string; isSimulation: boolean; documentalResult?: string; artifacts?: Artifact[]; signedVersion?: { versionNumber: number; origin?: string } | null }; events: Array<{ seq: number; eventType: string; occurredAt: string; actor: string | null; source: string; hash: string }>; verification: { ok: boolean; validezJuridica: string } } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = async () => {
     try { setRows(await api.get<Req[]>(`/electronic-signature/requests?view=${view}${sims ? '&simulations=true' : ''}`)); } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'No se pudo cargar' }); }
@@ -88,6 +89,16 @@ function RequestsView({ view }: { view: string }) {
                   <tbody>{r.participants.map((p) => <tr key={p.id}><td>{p.stepOrder}</td><td>{p.role}</td><td>{p.fullName}</td><td>{label(p.status)}</td><td>{fmtDateTime(p.actedAt)}</td><td>{p.rejectionReason ?? '—'}</td></tr>)}</tbody></table>
                 {evidence && (<>
                   <div className={`alert ${evidence.verification.ok ? 'alert-success' : 'alert-error'}`}>Verificación técnica: {evidence.verification.ok ? 'cadena de eventos íntegra y versión inalterada' : 'INCONSISTENCIA DETECTADA'} · Validez jurídica: {evidence.verification.validezJuridica}</div>
+                  <p><strong>Resultado documental:</strong> {evidence.request.documentalResult ?? '—'}
+                    {evidence.request.signedVersion?.origin === 'SIMULACION' && <> · <span className="badge open">Registro anterior: el comprobante simulado quedó como v{evidence.request.signedVersion.versionNumber} del expediente; no es el contrato</span></>}</p>
+                  {!!evidence.request.artifacts?.length && (
+                    <table className="table"><thead><tr><th>Evidencia / comprobante</th><th>Archivo</th><th>SHA-256</th><th>Fecha</th><th></th></tr></thead>
+                      <tbody>{evidence.request.artifacts.map((a) => <tr key={a.id}>
+                        <td>{a.kind === 'COMPROBANTE_SIMULACION' ? <><strong>Comprobante de firma SIMULADA</strong> <span className="badge open">sin validez jurídica · no es el contrato</span></> : 'Documento firmado por el proveedor'}</td>
+                        <td>{a.fileName}</td><td title={a.sha256}><code>{shortHash(a.sha256)}</code></td><td>{fmtDateTime(a.createdAt)}</td>
+                        <td><button className="btn btn-sm" onClick={() => void downloadFile(`/electronic-signature/requests/${evidence.request.id}/artifacts/${a.id}`, a.fileName).catch((e) => alert(e.message))}>Descargar</button></td>
+                      </tr>)}</tbody></table>
+                  )}
                   <table className="table"><thead><tr><th>#</th><th>Evento</th><th>Fecha</th><th>Actor</th><th>Origen</th><th>Hash</th></tr></thead>
                     <tbody>{evidence.events.map((e) => <tr key={e.seq}><td>{e.seq}</td><td>{e.eventType}</td><td>{fmtDateTime(e.occurredAt)}</td><td>{e.actor ?? '—'}</td><td>{e.source}</td><td><code>{shortHash(e.hash)}</code></td></tr>)}</tbody></table>
                 </>)}

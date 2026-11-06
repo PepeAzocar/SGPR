@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { buildPdf, htmlToText } from '../common/pdf/simple-pdf.js';
 import { formatRut } from '../common/validators/rut.util.js';
-import { DocumentManagementService } from './document-management.service.js';
+import { DocumentManagementService, identHeader, type DocumentIdent } from './document-management.service.js';
 import { payrollTitle, periodKey, resolveCategory, safeFileName, SOURCE_KINDS } from './rules.js';
 
 const clp = (v: unknown) => `$ ${Number(v ?? 0).toLocaleString('es-CL', { maximumFractionDigits: 0 })}`;
@@ -44,14 +44,14 @@ export class DocumentSourcesService {
         const category = pick(kind, g.contract.legalEntityId, g.contract.laborRegimeId);
         if (!category) { report.sinCategoria.push(`${kind} (${g.documentNumber})`); return null; }
         const title = `${isAnnex ? 'Anexo de contrato' : g.documentType === 'CONTRATO' ? 'Contrato de trabajo' : category.name} ${g.documentNumber}`;
-        const pdf = buildPdf({ title, lines: htmlToText(g.content).split('\n'), footer: `Origen GPR ${g.documentNumber} · huella de contenido ${g.contentHash.slice(0, 16)}…` });
+        const render = (ident: DocumentIdent) => buildPdf({ title, header: identHeader(ident, g.documentNumber), lines: htmlToText(g.content).split('\n'), footer: `Origen GPR ${g.documentNumber} · SHA-256 del contenido de origen ${g.contentHash}` });
         return {
           data: {
             employeeId: g.employeeId, legalEntityId: g.contract.legalEntityId, laborRegimeId: g.contract.laborRegimeId, categoryId: category.id, title,
             sourceType, sourceId: g.id, contractId: g.contract.id, templateVersionId: g.templateVersionId, status: g.status === 'CANCELLED' ? 'BORRADOR' : 'VIGENTE',
             isOfficial: category.isOfficial, validFrom: g.effectiveDate, responsibleEmail: g.generatedBy,
           },
-          version: { buffer: pdf, mimeType: 'application/pdf', originalName: `${safeFileName(title)}.pdf`, origin: 'SINCRONIZADO' },
+          version: { render, mimeType: 'application/pdf', originalName: `${safeFileName(title)}.pdf`, origin: 'SINCRONIZADO' },
           skipIfCancelled: g.status === 'CANCELLED',
         };
       });
@@ -80,13 +80,13 @@ export class DocumentSourcesService {
         const category = pick(docKind, le, regime);
         if (!category) { report.sinCategoria.push(`${docKind} (${key})`); return null; }
         const title = payrollTitle(kind, key, correction);
-        const pdf = this.payslipPdf(title, r);
+        const render = (ident: DocumentIdent) => this.payslipPdf(title, r, ident);
         return {
           data: {
             employeeId: r.employeeId, legalEntityId: le, laborRegimeId: regime, categoryId: category.id, title, sourceType: 'LIQUIDACION', sourceId: r.id,
             contractId: r.contractId, payrollResultId: r.id, periodKey: key, processType: kind, correctionNumber: correction, status: 'VIGENTE', isOfficial: category.isOfficial,
           },
-          version: { buffer: pdf, mimeType: 'application/pdf', originalName: `${safeFileName(title)}.pdf`, origin: 'SINCRONIZADO' },
+          version: { render, mimeType: 'application/pdf', originalName: `${safeFileName(title)}.pdf`, origin: 'SINCRONIZADO' },
           // Emisión: la liquidación queda emitida (publicada en el expediente); entrega y recepción se registran aparte.
           issueDelivery: true,
         };
@@ -138,7 +138,7 @@ export class DocumentSourcesService {
     contract: { contractNumber: string; legalEntity: { name: string; legalName: string | null; rut: string | null } };
     employee: { rut: string | null; firstName: string; lastName: string; secondLastName: string | null };
     details: Array<{ conceptName: string; conceptType: string; amount: unknown }>;
-  }) {
+  }, ident: DocumentIdent) {
     const le = r.contract.legalEntity;
     const lines: Parameters<typeof buildPdf>[0]['lines'] = [
       { text: `Empleador: ${le.legalName ?? le.name}${le.rut ? ` · RUT ${formatRut(le.rut)}` : ''}` },
@@ -152,6 +152,6 @@ export class DocumentSourcesService {
       { text: `Total descuentos: ${clp(r.totalDeductions)}`, bold: true },
       { text: `LÍQUIDO A PAGAR: ${clp(r.netAmount)}`, bold: true, size: 12, gap: 12 },
     ];
-    return buildPdf({ title, lines, footer: `Liquidación definitiva GPR ${r.id} · calculada el ${r.calculationDate.toISOString().slice(0, 10)}` });
+    return buildPdf({ title, header: identHeader(ident, `liquidacion ${r.id}`), lines, footer: `Liquidación definitiva GPR ${r.id} · calculada el ${r.calculationDate.toISOString().slice(0, 10)}` });
   }
 }

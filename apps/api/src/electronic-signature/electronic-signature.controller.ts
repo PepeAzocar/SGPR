@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, BadRequestException, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, BadRequestException, Get, HttpCode, Param, Patch, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { Permissions } from '../common/decorators/permissions.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
@@ -49,6 +49,13 @@ export class ElectronicSignatureController {
 
   @Get('requests/:id/verify') @Permissions('signature.evidence')
   verify(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) { return this.fe.verify(id, user); }
+
+  @Get('requests/:id/artifacts/:artifactId') @Permissions('signature.evidence')
+  async artifact(@Param('id') id: string, @Param('artifactId') artifactId: string, @CurrentUser() user: AuthenticatedUser, @Res({ passthrough: true }) res: Response) {
+    const file = await this.fe.artifact(id, artifactId, user);
+    res.set({ 'Content-Type': file.mimeType, 'Content-Disposition': `attachment; filename="${file.fileName}"`, 'X-Document-SHA256': file.sha256, ...(file.simulation ? { 'X-Document-Simulation': 'true' } : {}) });
+    return new StreamableFile(file.buffer);
+  }
 
   @Get('requests/:id/evidence') @Permissions('signature.evidence')
   evidence(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) { return this.fe.evidence(id, user); }

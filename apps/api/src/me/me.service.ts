@@ -8,6 +8,13 @@ const payslipInclude = { employee: true, contract: true, payrollRun: true, payro
 export class MeService {
   constructor(private prisma: PrismaService) {}
 
+  async companies(user: { userId: string; role: string }) {
+    const scoped = user.role === 'ADMIN' ? [] : await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
+    const ids = scoped.map((s) => s.legalEntityId);
+    const rows = await this.prisma.legalEntity.findMany({ where: ids.length ? { id: { in: ids } } : {}, select: { id: true, code: true, name: true, status: true }, orderBy: { name: 'asc' } });
+    return rows.map((r) => ({ ...r, restricted: ids.length > 0 }));
+  }
+
   private requireEmployee(employeeId: string | null): string {
     if (!employeeId) throw new NotFoundException('El usuario no está asociado a un colaborador');
     return employeeId;
@@ -43,6 +50,9 @@ export class MeService {
 
   createRequest(employeeId: string | null, dto: CreateMyLeaveDto) {
     const id = this.requireEmployee(employeeId);
+    // Las vacaciones se solicitan en el Portal del Colaborador, con control de saldo, circuito de
+    // autorización y comprobante documental; esta vía antigua no valida saldo y se cierra para ellas.
+    if (dto.type === 'VACATION') throw new BadRequestException('Las vacaciones se solicitan en el Portal del Colaborador (Mis vacaciones), con control de saldo y comprobante');
     const start = new Date(dto.startDate);
     const end = new Date(dto.endDate);
     if (end < start) throw new BadRequestException('La fecha de término no puede ser anterior a la fecha de inicio');

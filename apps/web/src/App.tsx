@@ -65,6 +65,11 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { DocumentManagementPage } from "./pages/DocumentManagementPage";
 import { ElectronicSignaturePage } from "./pages/ElectronicSignaturePage";
 import { DOCUMENT_MODULES, ELECTRONIC_SIGNATURE } from "./navigation/documentModules";
+import { useParams } from "react-router-dom";
+import { PortalApp, VerifyCertificatePage } from "./colaborador/PortalApp";
+import { VacationsAdminPage } from "./pages/VacationsAdminPage";
+
+function VerifyRoute() { const { code = "" } = useParams(); return <VerifyCertificatePage code={code} />; }
 
 export default function App() {
   return (
@@ -72,6 +77,9 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          {/* Portal del Colaborador: sesión propia por cookie, separada del panel administrativo. */}
+          <Route path="/colaborador/*" element={<PortalApp />} />
+          <Route path="/verificar/:code" element={<VerifyRoute />} />
           <Route
             element={
               <RequireAuth>
@@ -96,6 +104,7 @@ export default function App() {
               }
             />
             <Route path="/portal" element={<EmployeePortalPage />} />
+            <Route path="/vacations/admin" element={<RequireRole roles={["ADMIN"]} permission="vacations.view"><VacationsAdminPage /></RequireRole>} />
             <Route path="/employees/:id" element={<EmployeeDetailPage />} />
             <Route path="/movements" element={<EmployeeMovementsPage />} />
             <Route
@@ -269,7 +278,7 @@ export default function App() {
                   key={option.path}
                   path={option.path}
                   element={
-                    <RequireRole roles={["ADMIN"]} permission={section.permission}>
+                    <RequireRole roles={["ADMIN"]} permission={option.permission ?? section.permission}>
                       {section === ELECTRONIC_SIGNATURE
                         ? <ElectronicSignaturePage view={option.view} />
                         : <DocumentManagementPage view={option.view} />}

@@ -32,7 +32,8 @@ function employeeToForm(emp: Employee): typeof emptyForm {
     lastName: emp.lastName,
     secondLastName: emp.secondLastName ?? '',
     socialName: emp.socialName ?? '',
-    birthDate: '',
+    // Solo el día (sin new Date(): evita desplazamientos por zona horaria).
+    birthDate: emp.birthDate ? emp.birthDate.slice(0, 10) : '',
     nationality: emp.nationality ?? '',
     birthCountry: emp.birthCountry ?? '',
     birthRegion: emp.birthRegion ?? '',
@@ -114,7 +115,8 @@ export function EmployeesPage() {
       lastName: form.lastName,
       secondLastName: form.secondLastName || undefined,
       socialName: form.socialName || undefined,
-      birthDate: form.birthDate || undefined,
+      // Vacío: en edición se borra solo si el operador quitó una fecha existente; si no, se conserva.
+      birthDate: form.birthDate || (editingId && employees.find((x) => x.id === editingId)?.birthDate ? null : undefined),
       nationality: form.nationality || undefined,
       birthCountry: form.birthCountry || undefined,
       birthRegion: form.birthRegion || undefined,
@@ -228,7 +230,7 @@ export function EmployeesPage() {
           </label>
           <label>
             Fecha de nacimiento
-            <input type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
+            <input type="date" min="1900-01-01" max={new Date().toLocaleDateString("en-CA")} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
           </label>
           <label>
             Nacionalidad

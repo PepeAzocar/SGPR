@@ -8,6 +8,14 @@ import { CreateMyLeaveDto } from './dto/create-my-leave.dto.js';
 export class MeController {
   constructor(private service: MeService) {}
 
+  /**
+   * Empresas que el usuario puede seleccionar en el encabezado: las de su alcance (UserLegalEntityScope);
+   * sin alcance registrado (o ADMIN), todas, igual que el alcance de GPR-GD/FE. No exige people.view
+   * y no amplía permisos: solo identifica empresas, el acceso a datos lo valida cada módulo.
+   */
+  @Get('companies')
+  companies(@CurrentUser() user: AuthenticatedUser) { return this.service.companies(user); }
+
   @Get('profile')
   profile(@CurrentUser() user: AuthenticatedUser) { return this.service.profile(user.employeeId); }
 

@@ -1,165 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, type AuthUser } from '../auth/AuthContext';
-import { landingPath } from '../auth/landing';
 import { api } from '../api/client';
 import { Icon } from './Icon';
-import { DOCUMENT_MANAGEMENT, ELECTRONIC_SIGNATURE, type ModuleSection } from '../navigation/documentModules';
-
-interface NavLinkNode {
-  type: 'link';
-  to: string;
-  label: string;
-  end?: boolean;
-  adminOnly?: boolean;
-  permission?: string;
-  /** Solo quien tiene explícitamente el permiso (sin compatibilidad legada). */
-  strict?: boolean;
-  /** Opciones de administración: ADMIN o el permiso RBAC de gestión del área. */
-  manage?: string;
-  /** Opción aún sin funcionalidad: se muestra deshabilitada, sin inventar pantallas. */
-  pending?: boolean;
-  /** Inicio administrativo: solo para quien aterriza en el dashboard. */
-  dashboard?: boolean;
-  icon?: string;
-}
-
-interface NavGroupNode {
-  type: 'group';
-  label: string;
-  children: NavNode[];
-  permission?: string;
-  icon?: string;
-}
-
-type NavNode = NavLinkNode | NavGroupNode;
-
-function link(to: string, label: string, opts?: Partial<Omit<NavLinkNode, 'type' | 'to' | 'label'>>): NavLinkNode {
-  return { type: 'link', to, label, ...opts };
-}
-
-function pending(label: string): NavLinkNode {
-  return { type: 'link', to: '', label, pending: true };
-}
-
-function group(label: string, children: NavNode[], permission?: string, icon?: string): NavGroupNode {
-  return { type: 'group', label, children, permission, icon };
-}
-
-const PEOPLE_ADMIN = { adminOnly: true, manage: 'people.manage' };
-
-// GPR-GD / GPR-FE: grupo desplegable con sus opciones; visible con el permiso de consulta del módulo.
-function moduleGroup(section: ModuleSection): NavGroupNode {
-  return group(section.label, section.options.map((option) => link(option.path, option.label, { permission: section.permission })), section.permission, section.icon);
-}
-const PAYROLL_ADMIN = { adminOnly: true, manage: 'payroll.manage' };
-
-// Menú principal en cuatro bloques (Gestión de Personas, Nómina, Utilidades, Seguridad).
-const menuTree: NavNode[] = [
-  link('/', 'Inicio', { end: true, dashboard: true, icon: 'home' }),
-  link('/portal', 'Portal del Colaborador', { icon: 'portal' }),
-  link('/team-requests', 'Solicitudes de mi equipo', { permission: 'requests.team.review', strict: true, icon: 'team' }),
-  group('Gestión de Personas', [
-    group('Estructura Organizacional', [
-      link('/org-designer', 'Diseñador Organizacional'),
-      link('/org-structure', 'Mantenedor de Unidades'),
-      link('/cargos', 'Mantenedor de Cargos', PEOPLE_ADMIN),
-      link('/cost-centers', 'Mantenedor de Centros de Costos', PAYROLL_ADMIN),
-      link('/salary-bands', 'Mantenedor de Bandas Salariales'),
-      link('/professions', 'Mantenedor de Profesiones y Especialidades'),
-    ]),
-    link('/positions', 'Posiciones'),
-    pending('Perfil del Colaborador'),
-    link('/employees', 'Ficha Persona'),
-    link('/contracts', 'Contratos'),
-    link('/movements', 'Registro de eventos'),
-    pending('Monitor de réplica'),
-    group('Licencias Médicas', [
-      link('/medical-leaves', 'Registro de licencias', { permission: 'medical_leaves.view', end: true }),
-      link('/medical-leaves/economic-control', 'Control Económico y Reembolsos', { permission: 'medical_leaves.economic.view' }),
-    ], 'medical_leaves.view'),
-    link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
-    link('/leaves', 'Ausencias'),
-    link('/hr-supplemental', 'Antecedentes complementarios'),
-    // Ingreso operativo (como Contratos): visible con Gestión de Personas; registrar exige people.manage (API).
-    link('/family-group', 'Grupo Familiar'),
-    group('Asignación Familiar', [
-      link('/family-allowance/import', 'Importación Masiva', PEOPLE_ADMIN),
-      link('/family-allowance/control', 'Conciliación y Control', PEOPLE_ADMIN),
-    ]),
-    link('/work-requests?tipo=OVERTIME', 'Reg. Hrs. Extras'),
-    link('/aps-training-years', 'Registro de Capacitación'),
-    link('/biennium-control', 'Control de Bienios'),
-    link('/unions', 'Sindicatos & Gremios'),
-    moduleGroup(DOCUMENT_MANAGEMENT),
-    moduleGroup(ELECTRONIC_SIGNATURE),
-    // Registro bancario: se accede desde Ficha Persona → Información asociada.
-    // La ruta /bank-accounts se conserva para no romper enlaces existentes.
-  ], 'people.view', 'people'),
-  group('Nómina', [
-    link('/concept-master', 'Maestro de conceptos de nómina', PAYROLL_ADMIN),
-    link('/target-groups', 'Grupos Objetivo', PAYROLL_ADMIN),
-    link('/accumulators', 'Acumuladores', PAYROLL_ADMIN),
-    link('/payroll-simulator', 'Simulador de cálculo', PAYROLL_ADMIN),
-    link('/payroll-trace', 'Trazabilidad del cálculo', PAYROLL_ADMIN),
-    link('/concept-creation', 'Definición técnica de haberes', PAYROLL_ADMIN),
-    link('/biennium-factors', 'Factores de bienios', PAYROLL_ADMIN),
-    link('/earnings-imputation', 'Ingreso de Haberes', PAYROLL_ADMIN),
-    link('/deductions-imputation', 'Ingreso de Dctos', PAYROLL_ADMIN),
-    link('/payroll-calendar', 'Calendario de nómina'),
-    link('/payroll-processes', 'Procesos de nómina'),
-    link('/integration-inbox', 'Bandeja de integración'),
-    link('/data-classes', 'Clases de Datos'),
-    link('/payroll-periods', 'Control de Nómina'),
-    link('/calculation-process', 'Proceso de cálculo', PAYROLL_ADMIN),
-    link('/payslip-lookup', 'Recibos de liquidación'),
-    link('/previred-file', 'Arch. Previred', PAYROLL_ADMIN),
-    pending('Centralización Contable'),
-  ], 'payroll.view', 'payroll'),
-  group('Utilidades', [
-    group('Define compañía', [
-      link('/legal-entities', 'Entidades legales', PEOPLE_ADMIN),
-      link('/business-units', 'Unidades de negocio', PEOPLE_ADMIN),
-      link('/divisions', 'Divisiones', PEOPLE_ADMIN),
-      link('/departments', 'Departamentos'),
-      link('/position-catalogs', 'Catálogos de posiciones'),
-    ]),
-    group('Parámetros del sistema', [
-      link('/catalogs', 'Catálogos'),
-      link('/legal-parameters', 'Parámetros legales'),
-      link('/geo-catalogs', 'Catálogos geográficos'),
-      link('/union-organizations', 'Sindicatos y Gremios'),
-    ]),
-    link('/payroll-formulas', 'Def. Proc. Cálculo'),
-    link('/contract-documents', 'Matrices de contrato'),
-    link('/aps-catalogs', 'Cursos e Institución'),
-  ], 'utilities.view', 'tools'),
-  group('Seguridad', [
-    link('/security/roles', 'Define Roles y perfiles', { permission: 'security.view' }),
-    link('/security/users', 'Definición y control de usuarios', { permission: 'security.view' }),
-  ], 'security.view', 'shield'),
-];
-
-function hasPermission(user: AuthUser | null | undefined, permission?: string): boolean {
-  if (!permission) return true;
-  if (user?.role === 'ADMIN') return true; // compatibilidad transitoria
-  // Mientras un usuario no tenga roles RBAC, conserva el comportamiento histórico.
-  if (!user?.accessRoles?.length) return true;
-  return user.permissions?.includes(permission) ?? false;
-}
-
-function isVisible(node: NavNode, user?: AuthUser | null): boolean {
-  if (node.type === 'link') {
-    if (node.pending) return true;
-    if (node.dashboard) return landingPath(user) === '/';
-    if (node.strict) return !!node.permission && (user?.permissions ?? []).includes(node.permission);
-    if (node.adminOnly && user?.role !== 'ADMIN' && !(node.manage && (user?.permissions ?? []).includes(node.manage))) return false;
-    return hasPermission(user, node.permission);
-  }
-  if (!hasPermission(user, node.permission)) return false;
-  if (user?.role === 'EMPLOYEE' && !user?.accessRoles?.length && ['Gestión de Personas', 'Nómina', 'Utilidades', 'Seguridad'].includes(node.label)) return false;
-  return node.children.some((child) => child.type === 'group' ? isVisible(child, user) : !child.pending && isVisible(child, user));
-}
+import { childGating, isVisible, menuTree, type NavNode } from '../navigation/menu';
 
 function linkIsActive(to: string, pathname: string, search: string, end?: boolean): boolean {
   const [path, query] = to.split('?');
@@ -179,9 +23,10 @@ function findLabel(nodes: NavNode[], pathname: string, search: string): string |
   return null;
 }
 
-function NavTree({ nodes, user, depth, openGroups, onToggle }: {
+function NavTree({ nodes, user, depth, openGroups, onToggle, gated = false }: {
   nodes: NavNode[];
   user?: AuthUser | null;
+  gated?: boolean;
   depth: number;
   openGroups: Record<string, boolean>;
   onToggle: (label: string) => void;
@@ -190,7 +35,7 @@ function NavTree({ nodes, user, depth, openGroups, onToggle }: {
   return (
     <>
       {nodes.map((node) => {
-        if (!isVisible(node, user)) return null;
+        if (!isVisible(node, user, gated)) return null;
         if (node.type === 'link') {
           if (node.pending) {
             return (
@@ -217,7 +62,7 @@ function NavTree({ nodes, user, depth, openGroups, onToggle }: {
             </button>
             {isOpen && (
               <div className="nav-group-children">
-                <NavTree nodes={node.children} user={user} depth={depth + 1} openGroups={openGroups} onToggle={onToggle} />
+                <NavTree nodes={node.children} user={user} gated={childGating(node, user, gated) ?? true} depth={depth + 1} openGroups={openGroups} onToggle={onToggle} />
               </div>
             )}
           </div>
@@ -260,10 +105,22 @@ export function Layout() {
   const seesPeople = user?.role === 'ADMIN' || user?.role === 'RRHH' || permissions.includes('people.view');
   const reviewsTeam = permissions.includes('requests.team.review');
 
+  // Empresas autorizadas del usuario (todas las cuentas, no solo quien tiene people.view). Una empresa
+  // guardada en el navegador que ya no está autorizada se descarta: se selecciona la primera autorizada.
   useEffect(() => {
-    if (!seesPeople) return;
-    api.get<Company[]>('/legal-entities').then(setCompanies).catch(() => setCompanies([]));
-  }, [seesPeople]);
+    if (!user) return;
+    api.get<Company[]>('/me/companies')
+      .then((rows) => {
+        setCompanies(rows);
+        setCompany((current) => {
+          if (rows.some((c) => c.id === current)) return current;
+          const next = rows[0]?.id ?? '';
+          try { if (next) localStorage.setItem('gpr_company', next); else localStorage.removeItem('gpr_company'); } catch { /* preferencia opcional */ }
+          return next;
+        });
+      })
+      .catch(() => setCompanies([]));
+  }, [user]);
 
   useEffect(() => {
     type Pend = { status: string; managerDecision?: string | null };

@@ -127,6 +127,7 @@ function PersonalDataTab({ employee }: { employee: Employee }) {
     ['Nombre social', employee.socialName ?? '-'],
     ['Sexo registral', label(options?.sexes, employee.gender)],
     ['Estado civil', label(options?.maritalStatuses, employee.maritalStatus)],
+    ['Fecha de nacimiento', employee.birthDate ? employee.birthDate.slice(0, 10).split('-').reverse().join('-') : '-'],
     ['País de nacimiento', employee.birthCountry ?? '-'],
     ['Región de nacimiento', employee.birthRegion ?? '-'],
     ['Comuna de nacimiento', employee.birthCommune ?? '-'],
