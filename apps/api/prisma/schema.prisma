@@ -6231,3 +6231,16 @@ model RoleIncompatibility {
 
   @@map("seg_rol_incompatible")
 }
+
+/// SEG-CRIT: códigos de recuperación MFA de un solo uso (hash bcrypt; nunca en claro).
+model MfaRecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String    @db.VarChar(100)
+  createdAt DateTime  @default(now())
+  usedAt    DateTime?
+  usedIp    String?   @db.VarChar(64)
+  revokedAt DateTime?
+
+  @@map("seg_codigo_recuperacion_mfa")
+}

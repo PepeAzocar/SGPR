@@ -1,3 +1,4 @@
+import { EmployerScoped, PROCESS } from '../common/security/employer-scope.js';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { PayrollFormulasService } from './payroll-formulas.service.js';
 import { CreatePayrollFormulaDto } from './dto/create-payroll-formula.dto.js';
@@ -28,6 +29,7 @@ export class PayrollFormulasController {
   ) {}
 
   /** Fase 14: simula la versión (sin escribir liquidaciones) y registra la simulación. */
+  @EmployerScoped(PROCESS('processId', 'body'))
   @Post(':id/simulate')
   simulate(@Param('id') id: string, @Body() dto: SimulateDto, @CurrentUser() user: AuthenticatedUser) {
     return this.simulation.simulate(id, dto, user?.email ?? null);

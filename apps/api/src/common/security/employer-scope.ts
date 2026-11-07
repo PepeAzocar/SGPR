@@ -5,12 +5,15 @@ import { Observable } from 'rxjs';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
- * SEG-CIERRE: alcance por empleador en Nómina. Un usuario con empresas asignadas
- * (UserLegalEntityScope) solo consulta y opera procesos, cálculos, correcciones, aprobaciones,
- * cierres, pagos, liquidaciones y novedades de esas empresas; sin empresas asignadas no tiene
- * restricción (compatibilidad con las cuentas existentes). Aplica también al rol ADMIN.
+ * SEG-CIERRE / SEG-CRIT: alcance por empleador en Nómina (estricto). Un usuario solo consulta y opera
+ * procesos, cálculos, correcciones, aprobaciones, cierres, pagos, liquidaciones, novedades, integración y
+ * simulaciones de las empresas asignadas (UserLegalEntityScope). SIN empresas asignadas NO hay acceso.
+ * El acceso a todas las empresas exige el permiso explícito payroll.scope.global (rol PAYROLL_GLOBAL_SCOPE,
+ * restringido y auditado); el rol ADMIN legado no lo tiene implícitamente.
  */
-interface ScopeUser { userId?: string }
+interface ScopeUser { userId?: string; permissions?: string[] }
+export const GLOBAL_SCOPE = 'payroll.scope.global';
+const NO_SCOPE = 'Su cuenta no tiene empresas asignadas para la nómina: solicite al administrador de seguridad que las asigne';
 interface Ctx { user?: ScopeUser; scope?: Promise<string[] | null> }
 const als = new AsyncLocalStorage<Ctx>();
 
@@ -19,9 +22,10 @@ export class EmployerScopeService {
   constructor(private readonly prisma: PrismaService) {}
 
   async scopeOf(user: ScopeUser | null | undefined): Promise<string[] | null> {
-    if (!user?.userId) return null;
+    if (!user?.userId) return null; // procesos internos (programador, scripts locales)
+    if ((user.permissions ?? []).includes(GLOBAL_SCOPE)) return null;
     const rows = await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
-    return rows.length ? rows.map((r) => r.legalEntityId) : null;
+    return rows.map((r) => r.legalEntityId);
   }
 
   /** Alcance del usuario de la solicitud en curso (null = sin restricción o proceso interno). */
@@ -42,9 +46,23 @@ export class EmployerScopeService {
     const s = await this.current();
     if (!s) return;
     for (const id of legalEntityIds) {
-      if (id === null) { if (requireAllForNull) throw new ForbiddenException('La configuración común afecta a todas las empresas: requiere acceso sin restricción de empresa'); continue; }
-      if (!s.includes(id)) throw new ForbiddenException('No tiene acceso a la nómina de esta empresa');
+      if (id === null) { if (requireAllForNull) throw new ForbiddenException(`La configuración común afecta a todas las empresas: requiere el privilegio explícito ${GLOBAL_SCOPE}`); continue; }
+      if (!s.includes(id)) throw new ForbiddenException(s.length ? 'No tiene acceso a la nómina de esta empresa' : NO_SCOPE);
     }
+  }
+
+  /** Operaciones que afectan a todas las empresas (procesar la cola de integración, configuración común). */
+  async assertGlobal(label: string) {
+    const s = await this.current();
+    if (s) throw new ForbiddenException(`${label} afecta a todas las empresas: requiere el privilegio explícito ${GLOBAL_SCOPE}`);
+  }
+
+  /** Colaboradores con algún contrato en las empresas del alcance (null = todos). */
+  async employeeIds(): Promise<string[] | null> {
+    const s = await this.current();
+    if (!s) return null;
+    const rows = await this.prisma.contract.findMany({ where: { legalEntityId: { in: s } }, select: { employeeId: true }, distinct: ['employeeId'] });
+    return rows.map((r) => r.employeeId);
   }
 }
 
@@ -93,8 +111,8 @@ export class EmployerScopeGuard implements CanActivate {
         values = rows.map((r) => r[field] ?? null);
       }
       for (const v of values) {
-        if (v === null) { if (s.common) throw new ForbiddenException('La configuración común afecta a todas las empresas: requiere acceso sin restricción de empresa'); continue; }
-        if (!allowed.includes(v)) throw new ForbiddenException('No tiene acceso a la nómina de esta empresa');
+        if (v === null) { if (s.common) throw new ForbiddenException(`La configuración común afecta a todas las empresas: requiere el privilegio explícito ${GLOBAL_SCOPE}`); continue; }
+        if (!allowed.includes(v)) throw new ForbiddenException(allowed.length ? 'No tiene acceso a la nómina de esta empresa' : NO_SCOPE);
       }
     }
     return true;

@@ -15,13 +15,15 @@ interface LoginResponse {
   user: AuthUser;
 }
 /** SEG-CIERRE: el primer factor puede exigir verificar o enrolar el segundo factor. */
+/** SEG-CRIT: códigos de recuperación (se muestran una sola vez) y códigos restantes tras usar uno. */
+export type MfaExtras = { recoveryCodes?: string[]; recoveryCodesRemaining?: number };
 export type LoginStep = { done: true } | { done: false; kind: 'verify' | 'enroll'; mfaToken: string };
 type LoginResult = LoginResponse | { mfaRequired?: boolean; mfaEnrollmentRequired?: boolean; mfaToken: string };
 
 interface AuthContextValue {
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<LoginStep>;
-  completeMfa: (path: 'verify' | 'enroll/confirm', mfaToken: string, code: string) => Promise<void>;
+  completeMfa: (path: 'verify' | 'enroll/confirm', mfaToken: string, code: string, recoveryCode?: string) => Promise<MfaExtras>;
   logout: () => void;
 }
 
@@ -47,8 +49,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { done: false, kind: res.mfaRequired ? 'verify' : 'enroll', mfaToken: res.mfaToken };
   }
 
-  async function completeMfa(path: 'verify' | 'enroll/confirm', mfaToken: string, code: string) {
-    store(await api.post<LoginResponse>(`/auth/mfa/${path}`, { mfaToken, code }));
+  async function completeMfa(path: 'verify' | 'enroll/confirm', mfaToken: string, code: string, recoveryCode?: string): Promise<MfaExtras> {
+    const res = await api.post<LoginResponse & MfaExtras>(`/auth/mfa/${path}`, recoveryCode ? { mfaToken, recoveryCode } : { mfaToken, code });
+    store(res);
+    return { recoveryCodes: res.recoveryCodes, recoveryCodesRemaining: res.recoveryCodesRemaining };
   }
 
   function logout() {

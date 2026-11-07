@@ -25,6 +25,22 @@ export class RateLimiter {
     for (const [k, v] of this.hits) if (!v.some((t) => t > now - this.windowMs)) this.hits.delete(k);
   }
 
+  /** SEG-CRIT: ¿ya alcanzó el límite en la ventana? (no registra) */
+  blocked(key: string, now = Date.now()) {
+    const list = (this.hits.get(key) ?? []).filter((t) => t > now - this.windowMs);
+    this.hits.set(key, list);
+    return list.length >= this.limit;
+  }
+
+  /** SEG-CRIT: registra un evento (p. ej., un intento fallido); devuelve true si con él se alcanzó el límite. */
+  record(key: string, now = Date.now()) {
+    const list = (this.hits.get(key) ?? []).filter((t) => t > now - this.windowMs);
+    list.push(now);
+    this.hits.set(key, list);
+    if (this.hits.size > 50_000) this.sweep(now);
+    return list.length === this.limit;
+  }
+
   reset() { this.hits.clear(); }
 }
 

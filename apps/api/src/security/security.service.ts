@@ -1,3 +1,5 @@
+import { GLOBAL_SCOPE } from '../common/security/employer-scope.js';
+const GLOBAL_ROLE = 'PAYROLL_GLOBAL_SCOPE';
 import { RoleIncompatibilityService } from './role-incompatibility.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
@@ -58,6 +60,23 @@ export class SecurityService {
   /** SEG-ID: nadie modifica los privilegios de su propia persona (ninguna de sus cuentas): lo hace otro administrador. */
   private async assertNotOwnPrivileges(actor: AuthenticatedUser, target: { userId?: string; email?: string; employeeId?: string | null; rut?: string | null }, what: string) {
     await this.identity.assertNotSelf({ userId: actor.userId, email: actor.email, employeeId: actor.employeeId }, target, `${what} de su propia persona (cualquiera de sus cuentas) los realiza otro administrador`);
+  }
+
+  /**
+   * SEG-CRIT: el alcance global de nómina (payroll.scope.global) es restringido: solo cuentas OPERADOR con
+   * RUN registrado, y solo mediante el rol PAYROLL_GLOBAL_SCOPE (no se incrusta en otros roles).
+   */
+  private async assertGlobalScopeEligible(target: { personRut: string | null; userType: string | null }, roleIds: string[]) {
+    if (!roleIds.length) return;
+    const global = await this.prisma.accessRolePermission.count({ where: { roleId: { in: roleIds }, permission: { code: GLOBAL_SCOPE } } });
+    if (global && (target.userType !== 'OPERADOR' || !target.personRut)) {
+      throw new BadRequestException('El alcance global de nómina solo se otorga a cuentas de operador con RUN registrado');
+    }
+  }
+
+  private async auditGlobal(tx: Tx, user: { id: string; email: string }, before: string[], after: string[], actor: AuthenticatedUser) {
+    const had = before.includes(GLOBAL_ROLE), has = after.includes(GLOBAL_ROLE);
+    if (had !== has) await this.audit(tx, has ? 'ALCANCE_GLOBAL_OTORGADO' : 'ALCANCE_GLOBAL_REVOCADO', user, actor, { rol: GLOBAL_ROLE, permiso: GLOBAL_SCOPE });
   }
 
   /** Asignar roles a la propia persona solo puede quitar (nunca agregar) privilegios. */
@@ -129,6 +148,7 @@ export class SecurityService {
     if (dto.employeeId) await this.validEmployeeLink(dto.employeeId, legalEntityIds);
     const personRut = await this.personRutFor(dto.personRut, dto.employeeId, dto.userType, true);
     await this.assertNotOwnPrivileges(actor, { employeeId: dto.employeeId ?? null, rut: personRut }, 'La creación de cuentas');
+    await this.assertGlobalScopeEligible({ personRut, userType: dto.userType }, roles.map((r) => r.id));
     if (dto.isActive ?? true) await this.incompat.assertCompatible({ employeeId: dto.employeeId ?? null, rut: personRut }, { roleCodes: roles.map((r) => r.code) });
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const isActive = dto.isActive ?? true;
@@ -147,6 +167,7 @@ export class SecurityService {
           fullName: user.fullName, userType: user.userType, isActive, legalEntityIds, legacyRole: 'EMPLOYEE', employeeId: user.employeeId, personRut,
         });
         if (roles.length) await this.audit(tx, SECURITY_AUDIT.ROLES, user, actor, { antes: [], despues: roles.map((r) => r.code).sort() });
+        await this.auditGlobal(tx, user, [], roles.map((r) => r.code), actor);
         return this.userView(tx, user.id);
       });
     } catch (err) {
@@ -169,6 +190,7 @@ export class SecurityService {
     const scopeOrLink = legalEntityIds !== undefined || (dto.employeeId !== undefined && dto.employeeId !== user.employeeId) || (dto.userType !== undefined && dto.userType !== user.userType) || (dto.personRut !== undefined && dto.personRut !== user.personRut);
     if (scopeOrLink) await this.assertNotOwnPrivileges(actor, { userId, email: user.email, employeeId: user.employeeId }, 'Los cambios de empresas, vínculo o identidad');
     if (roles) await this.assertNoSelfElevation(actor, user, roles.map((r) => r.id));
+    if (roles) await this.assertGlobalScopeEligible({ personRut: user.personRut, userType: dto.userType ?? user.userType }, roles.map((r) => r.id));
     if (dto.personRut && user.personRut && dto.personRut !== user.personRut) throw new BadRequestException('La identidad (RUN) de una cuenta no se modifica; cree otra cuenta');
     const nextEmployee = dto.employeeId !== undefined ? dto.employeeId : user.employeeId;
     if (user.isActive && (roles || dto.employeeId !== undefined || dto.personRut !== undefined)) {
@@ -242,6 +264,7 @@ export class SecurityService {
     const permissions = uniqueCodes.length ? await this.prisma.$queryRaw<Array<{id:string;code:string}>>`
       SELECT id,code FROM "AccessPermission" WHERE code = ANY(${uniqueCodes}::text[])` : [];
     if (permissions.length !== uniqueCodes.length) throw new BadRequestException('Uno o más permisos no existen');
+    if (uniqueCodes.includes(GLOBAL_SCOPE) && role[0].code !== GLOBAL_ROLE) throw new BadRequestException(`El permiso ${GLOBAL_SCOPE} solo se otorga mediante el rol ${GLOBAL_ROLE}`);
     if (actor) {
       const current = await this.prisma.$queryRaw<Array<{ code: string }>>`SELECT p.code FROM "AccessRolePermission" rp JOIN "AccessPermission" p ON p.id=rp."permissionId" WHERE rp."roleId"=${roleId}`;
       if (permissions.some((p) => !current.some((c) => c.code === p.code))) {
@@ -272,6 +295,7 @@ export class SecurityService {
     const roles = await this.validRoles(roleCodes);
     if (userId === actor.userId) await this.assertKeepsOwnManage(roles.map((r) => r.id), actor);
     await this.assertNoSelfElevation(actor, user, roles.map((r) => r.id));
+    await this.assertGlobalScopeEligible(user, roles.map((r) => r.id));
     if (user.isActive) await this.incompat.assertCompatible({ userId, email: user.email, employeeId: user.employeeId }, { userId, roleCodes: roles.map((r) => r.code), legacyAdmin: user.role === 'ADMIN' });
     await this.prisma.$transaction((tx) => this.replaceRoles(tx, user, roles, actor));
     return { userId, roles: roles.map(r => r.code) };
@@ -299,6 +323,7 @@ export class SecurityService {
     return this.prisma.$transaction(async (tx) => {
       await tx.portalCredential.upsert({ where: { userId }, update: { mfaSecretEnc: null, mfaPendingSecretEnc: null, mfaEnabledAt: null, mfaLastStep: null, failedCount: 0, lockedUntil: null, updatedAt: new Date() }, create: { userId } });
       await tx.portalSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'MFA_RESTABLECIDO' } });
+      await tx.mfaRecoveryCode.updateMany({ where: { userId, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.audit(tx, 'MFA_RESTABLECIDO', user, actor, { motivo: reason.trim() });
       return this.userView(tx, userId);
     });
@@ -335,6 +360,7 @@ export class SecurityService {
     const kept = new Set(before);
     for (const role of roles.filter((r) => !kept.has(r.code))) await tx.userAccessRole.create({ data: { userId: user.id, roleId: role.id } });
     await this.audit(tx, SECURITY_AUDIT.ROLES, user, actor, { antes: before, despues: after });
+    await this.auditGlobal(tx, user, before, after, actor);
   }
 
   /** Un operador no puede quitarse a sí mismo security.manage (evita perder la administración). */

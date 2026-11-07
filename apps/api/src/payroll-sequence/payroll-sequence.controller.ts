@@ -1,3 +1,4 @@
+import { EmployerScopeService, EmployerScoped, PROCESS } from '../common/security/employer-scope.js';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
@@ -14,7 +15,10 @@ import { ActivatePlanDto, ComparePlanDto, CreatePlanDto, EffectiveQuery, InsertS
 @Roles('ADMIN', 'RRHH')
 @Controller('payroll-sequence')
 export class PayrollSequenceController {
-  constructor(private readonly service: PayrollSequenceService) {}
+  constructor(private readonly service: PayrollSequenceService, private readonly scope: EmployerScopeService) {}
+
+  /** SEG-CRIT: la secuencia es común a todas las empresas del régimen: modificarla exige alcance global. */
+  private global(label: string) { return this.scope.assertGlobal(label); }
 
   @Get('catalog')
   catalog(@Query('regime') regime?: string) { return this.service.catalog(regime); }
@@ -32,26 +36,27 @@ export class PayrollSequenceController {
   simulate(@Param('id') id: string) { return this.service.simulate(id); }
 
   /** SEQ-002: simulación previa del cálculo y comparación de resultados (no graba liquidaciones). */
+  @EmployerScoped(PROCESS('processId', 'body'))
   @Post('plans/:id/compare')
   compare(@Param('id') id: string, @Body() dto: ComparePlanDto, @CurrentUser() user: AuthenticatedUser) { return this.service.compare(id, dto, user); }
 
   @Post('plans')
-  create(@Body() dto: CreatePlanDto, @CurrentUser() user: AuthenticatedUser) { return this.service.create(dto, user); }
+  async create(@Body() dto: CreatePlanDto, @CurrentUser() user: AuthenticatedUser) { await this.global('Crear un plan de secuencia'); return this.service.create(dto, user); }
 
   @Post('plans/:id/steps')
-  insert(@Param('id') id: string, @Body() dto: InsertStepDto, @CurrentUser() user: AuthenticatedUser) { return this.service.insert(id, dto, user); }
+  async insert(@Param('id') id: string, @Body() dto: InsertStepDto, @CurrentUser() user: AuthenticatedUser) { await this.global('Modificar la secuencia'); return this.service.insert(id, dto, user); }
 
   @Patch('plans/:id/steps/:code')
-  move(@Param('id') id: string, @Param('code') code: string, @Body() dto: MoveStepDto, @CurrentUser() user: AuthenticatedUser) { return this.service.move(id, code, dto, user); }
+  async move(@Param('id') id: string, @Param('code') code: string, @Body() dto: MoveStepDto, @CurrentUser() user: AuthenticatedUser) { await this.global('Modificar la secuencia'); return this.service.move(id, code, dto, user); }
 
   @Delete('plans/:id/steps/:code')
-  remove(@Param('id') id: string, @Param('code') code: string, @CurrentUser() user: AuthenticatedUser) { return this.service.remove(id, code, user); }
+  async remove(@Param('id') id: string, @Param('code') code: string, @CurrentUser() user: AuthenticatedUser) { await this.global('Modificar la secuencia'); return this.service.remove(id, code, user); }
 
   @Roles('ADMIN')
   @Post('plans/:id/activate')
-  activate(@Param('id') id: string, @Body() dto: ActivatePlanDto, @CurrentUser() user: AuthenticatedUser) { return this.service.activate(id, dto, user); }
+  async activate(@Param('id') id: string, @Body() dto: ActivatePlanDto, @CurrentUser() user: AuthenticatedUser) { await this.global('Activar la secuencia'); return this.service.activate(id, dto, user); }
 
   @Roles('ADMIN')
   @Post('plans/:id/discard')
-  discard(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() user: AuthenticatedUser) { return this.service.discard(id, dto.reason, user); }
+  async discard(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() user: AuthenticatedUser) { await this.global('Descartar la secuencia'); return this.service.discard(id, dto.reason, user); }
 }

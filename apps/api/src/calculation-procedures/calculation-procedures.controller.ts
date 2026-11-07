@@ -1,3 +1,4 @@
+import { EmployerScoped, PROCESS } from '../common/security/employer-scope.js';
 import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsDate, IsIn, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
@@ -84,6 +85,7 @@ export class CalculationProceduresController {
   @Post('versions/:id/submit-approval')
   submitForApproval(@Param('id') id: string) { return this.service.submitForApproval(id); }
 
+  @EmployerScoped(PROCESS('processId', 'body'))
   @Post('versions/:id/simulate')
   simulate(@Param('id') id: string, @Body() dto: SimulateProcedureDto, @CurrentUser() user: AuthenticatedUser) { return this.service.simulate(id, dto, user?.email ?? null); }
 

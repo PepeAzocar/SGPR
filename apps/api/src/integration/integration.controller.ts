@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { IsArray, IsBoolean, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator.js';
@@ -39,17 +41,40 @@ export class IntegrationController {
     private readonly prisma: PrismaService,
     private readonly processor: IntegrationProcessorService,
     private readonly manual: IntegrationManualService,
+    private readonly scope: EmployerScopeService,
   ) {}
+
+  /** SEG-CRIT: eventos visibles = de colaboradores con contrato en las empresas del alcance o de esas empresas. */
+  private async eventWhere() {
+    const [entities, employees] = await Promise.all([this.scope.current(), this.scope.employeeIds()]);
+    if (!entities) return {};
+    return { OR: [{ aggregateType: 'EMPLOYEE', aggregateId: { in: employees ?? [] } }, { aggregateType: 'LEGAL_ENTITY', aggregateId: { in: entities } }] };
+  }
+  private async assertEvent(ev: { aggregateType: string; aggregateId: string }) {
+    const [entities, employees] = await Promise.all([this.scope.current(), this.scope.employeeIds()]);
+    if (!entities) return;
+    const ok = ev.aggregateType === 'LEGAL_ENTITY' ? entities.includes(ev.aggregateId) : (employees ?? []).includes(ev.aggregateId);
+    if (!ok) throw new ForbiddenException('No tiene acceso a la integración de esta empresa');
+  }
+  private async assertTargets(dto: ManualIntegrationDto) {
+    const [entities, employees] = await Promise.all([this.scope.current(), this.scope.employeeIds()]);
+    if (!entities) return;
+    const targets = await this.manual.resolve(dto);
+    const outside = targets.filter((t) => (t.type === 'LEGAL_ENTITY' ? !entities.includes(t.id) : !(employees ?? []).includes(t.id)));
+    if (outside.length || !targets.length && !entities.length) throw new ForbiddenException('La selección incluye colaboradores o empresas fuera de su alcance');
+  }
 
   /** Estado del servicio y conteos por estado. */
   @Roles('ADMIN', 'RRHH')
   @Get('summary')
   async summary() {
+    const ew = await this.eventWhere();
+    const xw = await this.exceptionWhere();
     const [byStatus, openExceptions, retroPending, oldestPending] = await Promise.all([
-      this.prisma.integrationEvent.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.integrationException.count({ where: { status: 'OPEN' } }),
-      this.prisma.integrationRetroactivity.count({ where: { status: 'PENDING_CORRECTION' } }),
-      this.prisma.integrationEvent.findFirst({ where: { status: { in: ['PENDING', 'HELD', 'RETRY'] } }, orderBy: { sequence: 'asc' }, select: { occurredAt: true } }),
+      this.prisma.integrationEvent.groupBy({ by: ['status'], where: ew as never, _count: { _all: true } }),
+      this.prisma.integrationException.count({ where: { status: 'OPEN', ...xw } }),
+      this.prisma.integrationRetroactivity.count({ where: { status: 'PENDING_CORRECTION', ...(await this.scope.where('legalEntityId').then((w) => ('legalEntityId' in w ? { process: w } : {}))) } }),
+      this.prisma.integrationEvent.findFirst({ where: { status: { in: ['PENDING', 'HELD', 'RETRY'] }, ...ew } as never, orderBy: { sequence: 'asc' }, select: { occurredAt: true } }),
     ]);
     return {
       processor: this.processor.status(),
@@ -65,7 +90,7 @@ export class IntegrationController {
   @Get('events')
   async events(@Query('tray') tray?: string, @Query('employeeId') employeeId?: string, @Query('limit') limit?: string) {
     const rows = await this.prisma.integrationEvent.findMany({
-      where: { ...(tray && TRAYS[tray] ? { status: TRAYS[tray] } : {}), ...(employeeId ? { aggregateId: employeeId } : {}) },
+      where: { ...(tray && TRAYS[tray] ? { status: TRAYS[tray] } : {}), ...(employeeId ? { aggregateId: employeeId } : {}), ...(await this.eventWhere()) } as never,
       orderBy: { sequence: 'desc' },
       take: Math.min(Number(limit) || 200, 1000),
     });
@@ -78,6 +103,7 @@ export class IntegrationController {
   async event(@Param('id') id: string) {
     const ev = await this.prisma.integrationEvent.findUnique({ where: { id } });
     if (!ev) throw new NotFoundException('Evento de integración no encontrado');
+    await this.assertEvent(ev);
     const runs = await this.prisma.integrationRun.findMany({ where: { eventIds: { has: id } }, orderBy: { finishedAt: 'asc' } });
     // Trazabilidad individual: registros de Clases de Datos originados por ESTE cambio de
     // origen (su evento del colaborador o su registro fuente), incluidos los ya superados.
@@ -100,7 +126,7 @@ export class IntegrationController {
   @Get('exceptions')
   async exceptions(@Query('status') status?: string) {
     const rows = await this.prisma.integrationException.findMany({
-      where: status === 'RESOLVED' ? { status: 'RESOLVED' } : status === 'ALL' ? {} : { status: 'OPEN' },
+      where: { ...(status === 'RESOLVED' ? { status: 'RESOLVED' as const } : status === 'ALL' ? {} : { status: 'OPEN' as const }), ...(await this.exceptionWhere()) },
       orderBy: [{ status: 'asc' }, { firstSeenAt: 'asc' }],
     });
     const names = await this.names(rows.map((r) => r.employeeId ?? r.legalEntityId ?? ''));
@@ -110,7 +136,9 @@ export class IntegrationController {
   @Roles('ADMIN', 'RRHH')
   @Get('retroactive')
   async retroactive() {
+    const allowed = await this.scope.current();
     const rows = await this.prisma.integrationRetroactivity.findMany({
+      where: allowed ? { process: { legalEntityId: { in: allowed } } } : {},
       orderBy: { createdAt: 'desc' },
       take: 500,
       include: { process: { select: { id: true, status: true, legalEntityId: true, laborRegimeId: true, payrollPeriod: { select: { year: true, month: true } } } } },
@@ -122,7 +150,8 @@ export class IntegrationController {
   /** INT-001: reevalúa ahora las incidencias abiertas contra el origen. */
   @Roles('ADMIN')
   @Post('exceptions/recheck')
-  recheck() {
+  async recheck() {
+    await this.scope.assertGlobal('Reevaluar todas las incidencias');
     return this.processor.recheckExceptions();
   }
 
@@ -132,7 +161,8 @@ export class IntegrationController {
    */
   @Roles('ADMIN')
   @Post('manual')
-  manualIntegration(@Body() dto: ManualIntegrationDto, @CurrentUser() user: AuthenticatedUser) {
+  async manualIntegration(@Body() dto: ManualIntegrationDto, @CurrentUser() user: AuthenticatedUser) {
+    await this.assertTargets(dto);
     return this.manual.run(dto, user?.email ?? null);
   }
 
@@ -140,6 +170,7 @@ export class IntegrationController {
   @Roles('ADMIN', 'RRHH')
   @Post('manual/preview')
   async manualPreview(@Body() dto: ManualIntegrationDto) {
+    await this.assertTargets(dto);
     const targets = await this.manual.resolve(dto);
     return { aggregates: targets.length, employees: targets.filter((t) => t.type === 'EMPLOYEE').length, legalEntities: targets.filter((t) => t.type === 'LEGAL_ENTITY').length };
   }
@@ -148,6 +179,7 @@ export class IntegrationController {
   @Roles('ADMIN')
   @Post('process-now')
   async processNow() {
+    await this.scope.assertGlobal('Procesar la cola de integración');
     // Mismo servicio y test de consistencia que la ejecución automática.
     const recheck = await this.processor.recheckExceptions();
     const cycle = await this.processor.runCycle(true);
@@ -157,9 +189,17 @@ export class IntegrationController {
   @Roles('ADMIN')
   @Post('events/:id/retry')
   async retry(@Param('id') id: string) {
+    const target = await this.prisma.integrationEvent.findUnique({ where: { id } });
+    if (target) await this.assertEvent(target);
     const ev = await this.processor.retry(id);
     if (!ev) throw new NotFoundException('Solo se reintentan eventos FALLIDOS');
     return serialize(ev);
+  }
+
+  private async exceptionWhere() {
+    const [entities, employees] = await Promise.all([this.scope.current(), this.scope.employeeIds()]);
+    if (!entities) return {};
+    return { OR: [{ employeeId: { in: employees ?? [] } }, { legalEntityId: { in: entities } }] };
   }
 
   private async names(ids: string[]) {

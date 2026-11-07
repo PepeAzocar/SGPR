@@ -84,6 +84,17 @@ export function SecurityUsersAdmin() {
   const visible = users.filter((u)=> !filter || `${u.fullName ?? ''} ${u.email}`.toLowerCase().includes(filter.toLowerCase()));
 
   function reset() { setError(''); setMessage(''); }
+  /** SEG-CRIT: códigos de recuperación propios (exige el código actual de la aplicación; invalida los anteriores). */
+  async function regenerateCodes() {
+    const code = window.prompt('Código actual de su aplicación autenticadora (6 dígitos). Los códigos anteriores dejarán de servir:');
+    if (!code?.trim()) return;
+    reset();
+    try {
+      const r = await api.post<{ recoveryCodes: string[] }>('/auth/mfa/recovery-codes', { code: code.trim() });
+      window.alert('Guarde estos códigos ahora; no se volverán a mostrar:\n\n' + r.recoveryCodes.join('\n'));
+      setMessage('Códigos de recuperación regenerados');
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudieron regenerar los códigos'); }
+  }
   async function accessAction(u: User, op: 'unlock'|'mfa-reset', question: string) {
     const reason = window.prompt(question);
     if (!reason?.trim()) return;
@@ -142,6 +153,7 @@ export function SecurityUsersAdmin() {
 
     <div className="row-actions" style={{ margin:'0.75rem 0' }}>
       {canManage && <button type="button" onClick={openNew}>Nuevo usuario</button>}
+      <button type="button" className="secondary" onClick={regenerateCodes}>Regenerar mis códigos de recuperación</button>
       <input placeholder="Buscar por nombre o identificador" value={filter} onChange={(e)=>setFilter(e.target.value)} style={{ minWidth:260 }} />
     </div>
 

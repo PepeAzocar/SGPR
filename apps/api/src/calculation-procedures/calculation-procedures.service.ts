@@ -1,3 +1,4 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type PayrollFormulaStatus } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -48,6 +49,7 @@ export class CalculationProceduresService {
     private readonly prisma: PrismaService,
     private readonly engine: PayrollEngineService,
     private readonly payroll: RegularPayrollService,
+    private readonly scope: EmployerScopeService,
   ) {}
 
   private algorithm(code: string) {
@@ -420,7 +422,8 @@ export class CalculationProceduresService {
     return { id: saved.id, createdAt: saved.createdAt, procedureCode: v.procedureCode, version: v.version, status: v.status, kind: 'DEFINITION', period, scope: label, summary, results };
   }
 
-  simulations(id: string) {
-    return this.prisma.calculationProcedureSimulation.findMany({ where: { versionId: id }, select: { id: true, processId: true, period: true, scopeLabel: true, summary: true, createdBy: true, createdAt: true }, orderBy: { createdAt: 'desc' } });
+  async simulations(id: string) {
+    const allowed = await this.scope.current();
+    return this.prisma.calculationProcedureSimulation.findMany({ where: { versionId: id, ...(allowed ? { processId: { in: (await this.prisma.payrollProcess.findMany({ where: { legalEntityId: { in: allowed } }, select: { id: true } })).map((p) => p.id) } } : {}) }, select: { id: true, processId: true, period: true, scopeLabel: true, summary: true, createdBy: true, createdAt: true }, orderBy: { createdAt: 'desc' } });
   }
 }

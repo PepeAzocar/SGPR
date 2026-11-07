@@ -4,7 +4,9 @@
  * en SecurityAuditLog (RECUPERACION_LOCAL) con el usuario del sistema operativo y el equipo.
  *
  * Uso (desde apps/api):
- *   node dist/security/recovery-cli.js --email admin@gpr.local --motivo "Teléfono extraviado; identidad verificada en persona" [--desbloquear] [--restablecer-mfa] [--clave-temporal]
+ *   node dist/security/recovery-cli.js --email admin@gpr.local --motivo "Teléfono extraviado; identidad verificada en persona" [--desbloquear] [--restablecer-mfa] [--clave-temporal] [--alcance-empresas]
+ * --alcance-empresas: asigna a la cuenta TODAS las empresas existentes (evita perder la nómina tras crear una empresa
+ *   cuando no hay otro administrador). No otorga el privilegio global; queda auditado.
  * Sin opciones de acción solo informa el estado de la cuenta.
  */
 import 'reflect-metadata';
@@ -33,8 +35,8 @@ async function main() {
   const email = (arg('--email') ?? '').trim().toLowerCase();
   const reason = (arg('--motivo') ?? '').trim();
   if (!email) throw new Error('Indique --email');
-  const actions = { unlock: flag('--desbloquear'), resetMfa: flag('--restablecer-mfa'), tempPassword: flag('--clave-temporal') };
-  const acting = actions.unlock || actions.resetMfa || actions.tempPassword;
+  const actions = { unlock: flag('--desbloquear'), resetMfa: flag('--restablecer-mfa'), tempPassword: flag('--clave-temporal'), scope: flag('--alcance-empresas') };
+  const acting = actions.unlock || actions.resetMfa || actions.tempPassword || actions.scope;
   if (acting && reason.length < 10) throw new Error('Indique --motivo (mínimo 10 caracteres: causa y cómo se verificó la identidad)');
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
   try {
@@ -45,6 +47,7 @@ async function main() {
     console.log(`Cuenta ${user.email} · activa=${user.isActive} · bloqueada=${!!cred.lockedUntil && cred.lockedUntil > new Date()} · segundo factor=${cred.mfaEnabledAt ? 'enrolado' : 'no enrolado'}`);
     if (!acting) return;
     let password: string | null = null;
+    let added = 0;
     await prisma.$transaction(async (tx) => {
       if (actions.unlock || actions.resetMfa) {
         await tx.portalCredential.update({ where: { userId: user.id }, data: { failedCount: 0, lockedUntil: null, updatedAt: new Date(), ...(actions.resetMfa ? { mfaSecretEnc: null, mfaPendingSecretEnc: null, mfaEnabledAt: null, mfaLastStep: null } : {}) } });
@@ -53,14 +56,21 @@ async function main() {
         password = temporaryPassword(user.email);
         await tx.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(password, 12), updatedBy: 'recuperacion-local' } });
       }
+      if (actions.resetMfa) await tx.mfaRecoveryCode.updateMany({ where: { userId: user.id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+      if (actions.scope) {
+        const entities = await tx.legalEntity.findMany({ select: { id: true } });
+        const r = await tx.userLegalEntityScope.createMany({ data: entities.map((e) => ({ userId: user.id, legalEntityId: e.id })), skipDuplicates: true });
+        added = r.count;
+      }
       if (actions.resetMfa || actions.tempPassword) await tx.portalSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'RECUPERACION_LOCAL' } });
       await tx.securityAuditLog.create({ data: {
         action: 'RECUPERACION_LOCAL', targetUserId: user.id, targetEmail: user.email, performedBy: `local:${userInfo().username}@${hostname()}`,
-        detail: { motivo: reason, desbloqueo: actions.unlock, mfaRestablecido: actions.resetMfa, claveTemporal: actions.tempPassword },
+        detail: { motivo: reason, desbloqueo: actions.unlock, mfaRestablecido: actions.resetMfa, claveTemporal: actions.tempPassword, alcanceEmpresas: actions.scope },
       } });
     });
     console.log('Recuperación aplicada y auditada (RECUPERACION_LOCAL).');
     if (actions.resetMfa) console.log('En el próximo ingreso la cuenta deberá enrolar nuevamente su aplicación autenticadora.');
+    if (actions.scope) console.log('Empresas agregadas al alcance de la cuenta: ' + added + ' (sin privilegio global).');
     if (password) console.log(`Clave temporal (se muestra UNA vez; entréguela en persona y cámbiela): ${password}`);
   } finally {
     await app.close();

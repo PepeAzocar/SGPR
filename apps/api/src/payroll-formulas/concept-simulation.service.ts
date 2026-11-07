@@ -1,3 +1,4 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -20,6 +21,7 @@ export class ConceptSimulationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payroll: RegularPayrollService,
+    private readonly scope: EmployerScopeService,
   ) {}
 
   async simulate(formulaId: string, req: SimulationRequest, user: string | null) {
@@ -101,9 +103,10 @@ export class ConceptSimulationService {
     return { id: saved.id, createdAt: saved.createdAt, concept: { code: formula.concept.code, name: formula.concept.name }, version: formula.version, status: formula.status, period, scope: label, summary, differences, results };
   }
 
-  history(formulaId: string) {
+  async history(formulaId: string) {
+    const allowed = await this.scope.current();
     return this.prisma.payrollConceptSimulation.findMany({
-      where: { formulaId },
+      where: { formulaId, ...(allowed ? { process: { legalEntityId: { in: allowed } } } : {}) },
       select: { id: true, formulaVersion: true, period: true, scopeLabel: true, summary: true, createdBy: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
     });

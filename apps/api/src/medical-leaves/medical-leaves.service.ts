@@ -1,3 +1,4 @@
+import { GLOBAL_SCOPE } from '../common/security/employer-scope.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -62,11 +63,13 @@ export class MedicalLeavesService {
   }
 
   // ── Alcance por empresa ─────────────────────────────────────────────────
-  /** Empresas permitidas (null = todas: administradores y usuarios sin restricción). */
+  /** Empresas permitidas (null = todas: solo con el privilegio explícito payroll.scope.global). */
   async scope(user: AuthenticatedUser): Promise<string[] | null> {
-    if (!user || user.role === 'ADMIN') return null;
+    // SEG-CRIT: alcance estricto; todas las empresas solo con el privilegio explícito payroll.scope.global.
+    if (!user) return null;
+    if ((user.permissions ?? []).includes(GLOBAL_SCOPE)) return null;
     const rows = await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
-    return rows.length ? rows.map((r) => r.legalEntityId) : null;
+    return rows.map((r) => r.legalEntityId);
   }
   async assertScope(user: AuthenticatedUser, legalEntityId: string) {
     const s = await this.scope(user);

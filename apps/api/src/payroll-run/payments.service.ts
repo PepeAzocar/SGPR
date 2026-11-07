@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+import { IdentityService } from '../common/identity/identity.service.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -27,12 +29,26 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly scope: EmployerScopeService,
+    private readonly identity: IdentityService,
     private readonly reader: DataClassReader,
   ) {}
+
+  /** SEG-CRIT: quien cerró la nómina (cualquiera de sus cuentas, por RUN) no autoriza ni reemite su pago. */
+  private async assertNotCloser(process: { id?: string; closedBy: string | null }, user: string) {
+    // El registro puede traer anotaciones (p. ej. «correo (ejecutado por …)»): se extraen los correos y se
+    // contrastan también con la bitácora del cierre (PayrollProcessEvent → CLOSED).
+    const events = process.id ? await this.prisma.payrollProcessEvent.findMany({ where: { processId: process.id, toStatus: 'CLOSED' }, select: { createdBy: true } }) : [];
+    const texts = [process.closedBy, ...events.map((e) => e.createdBy)].filter((t): t is string => !!t);
+    const emails = [...new Set(texts.flatMap((t) => t.match(/[^\s()<>,;]+@[^\s()<>,;]+/g) ?? []))];
+    for (const email of emails) {
+      if (await this.identity.same({ email: user }, { email })) throw new ForbiddenException('Segregación de funciones: quien cerró la nómina no puede autorizar su pago; debe hacerlo otra persona');
+    }
+  }
 
   async authorize(processId: string, user: string) {
     const process = await this.prisma.payrollProcess.findUnique({ where: { id: processId } });
     if (!process) throw new NotFoundException('Proceso de nómina no encontrado');
+    await this.assertNotCloser(process, user);
     const allowed = process.type === 'REGULAR' ? ['CALCULATED', 'CLOSED'] : ['APPROVED', 'CLOSED'];
     if (!allowed.includes(process.status)) {
       throw new ConflictException(process.type === 'REGULAR' ? 'Solo se autorizan pagos de una nómina regular calculada o cerrada' : 'Solo se autorizan pagos de una corrección aprobada o cerrada');
@@ -156,6 +172,8 @@ export class PaymentsService {
    */
   async reissue(batchId: string, user: string, instructionIds?: string[]) {
     const b = await this.batch(batchId);
+    const owner = await this.prisma.payrollProcess.findUnique({ where: { id: b.processId }, select: { id: true, closedBy: true } });
+    if (owner) await this.assertNotCloser(owner, user);
     const rejected = await this.prisma.paymentInstruction.findMany({
       where: { batchId, status: 'REJECTED', reissuedBy: null, ...(instructionIds?.length ? { id: { in: instructionIds } } : {}) },
       include: { payrollResult: { select: { id: true, isCurrent: true, isBlocked: true, netAmount: true } } },

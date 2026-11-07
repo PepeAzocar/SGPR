@@ -12,6 +12,8 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'signature.approve',
   'family_allowance.approve',
   'requests.review', 'requests.team.review',
+  // SEG-CRIT: el alcance global de nómina es un privilegio explícito (nunca implícito por rol legado).
+  'payroll.scope.global',
 ]);
 
 interface Holder { role?: string | null; permissions?: string[] | null }
