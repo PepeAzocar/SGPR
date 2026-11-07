@@ -5,7 +5,10 @@ import { DocumentSourcesService } from '../../document-management/document-sourc
 import { readStoredFile, sha256Of } from '../../medical-leaves/private-storage.js';
 import { type Day, dayOf } from '../engine/days.js';
 import { PortalAuditService } from './portal-audit.service.js';
-import type { PortalUser } from '../security/portal-session.guard.js';
+import type { VacationService } from './vacation.service.js';
+
+export type VacationLedger = Awaited<ReturnType<VacationService['ledger']>>;
+import { auditActor, type PortalUser } from '../security/portal-session.guard.js';
 
 const fmt = (d: Day | null | undefined) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '—');
 const clp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
@@ -16,6 +19,8 @@ const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
 /** Liquidaciones publicables: solo DEFINITIVAS (cerradas), vigentes y sin bloqueos. Nunca cálculos abiertos ni simulaciones. */
 const PUBLISHED = { status: 'FINAL' as const, isCurrent: true, isBlocked: false };
 
+const LEAVE_OUTCOME: Record<string, string> = { REGISTRADA: 'Pendiente de pronunciamiento', AUTORIZADA: 'Autorizada', REDUCIDA: 'Reducida', RECHAZADA: 'Rechazada', ANULADA: 'Anulada' };
+const INSTITUTION: Record<string, string> = { COMPIN: 'COMPIN', ISAPRE: 'Isapre', MUTUAL: 'Mutualidad', ISL: 'ISL', CCAF: 'CCAF', FONASA: 'Fonasa' };
 const LEAVE_STATUS: Record<string, string> = { REGISTRADA: 'Registrada (en tramitación)', AUTORIZADA: 'Autorizada', RECHAZADA: 'Rechazada', REDUCIDA: 'Autorizada con reducción', ANULADA: 'Anulada' };
 const PAYER_STATUS: Record<string, string> = { REQUIERE_RESOLUCION: 'Entidad pagadora por determinar', DETERMINADA: 'Entidad pagadora determinada', RESUELTA: 'Entidad pagadora resuelta' };
 const LEAVE_EVENT: Record<string, string> = { CREATE: 'Licencia registrada', UPDATE: 'Datos de la licencia actualizados', DOC_UPLOAD: 'Documento incorporado al registro', PAYER_REDETERMINE: 'Entidad pagadora determinada', PAYER_RESOLVE: 'Entidad pagadora resuelta', VALUATION: 'Días de subsidio y carencia determinados', WORKFLOW: 'Cambio de estado de tramitación', ANNUL: 'Licencia anulada', LEAVE_LINK: 'Incorporada al registro de ausencias' };
@@ -30,8 +35,14 @@ const LEAVE_EVENT: Record<string, string> = { CREATE: 'Licencia registrada', UPD
 export class EmployeeRecordsService {
   constructor(private readonly prisma: PrismaService, private readonly sources: DocumentSourcesService, private readonly audit: PortalAuditService) {}
 
+  /** Registro de auditoría reutilizable por otros controladores (incluido el modo asistencia). */
+  trace(p: PortalUser, eventType: string, detail?: unknown) { return this.log(p, eventType, { detail }); }
+
   private log(p: PortalUser, eventType: string, extra: { entity?: string; entityId?: string | null; documentId?: string | null; legalEntityId?: string | null; detail?: unknown; result?: 'OK' | 'RECHAZADO' } = {}) {
-    return this.audit.record({ channel: 'PORTAL', actorUserId: p.userId, actorEmail: p.email, employeeId: p.employeeId, eventType, ...extra });
+    const a = auditActor(p);
+    const base = extra.detail && typeof extra.detail === 'object' ? extra.detail : extra.detail !== undefined ? { valor: extra.detail } : {};
+    const detail = a.assistDetail ? { ...base, ...a.assistDetail } : extra.detail;
+    return this.audit.record({ channel: a.channel, actorUserId: a.actorUserId, actorEmail: a.actorEmail, employeeId: p.employeeId, eventType, ...extra, detail });
   }
 
   // ── Datos personales y contrato ────────────────────────────────────────────────────────────────
@@ -127,7 +138,8 @@ export class EmployeeRecordsService {
   async payslipPdf(p: PortalUser, id: string) {
     const r = await this.publishedOrThrow(p, id);
     let doc = await this.prisma.employeeDocument.findFirst({ where: { sourceType: 'LIQUIDACION', sourceId: id, employeeId: p.employeeId, isSimulation: false } });
-    if (!doc) {
+    if (!doc && !p.assist) {
+      // Incorporación al expediente desde la fuente oficial (no recalcula). En modo asistencia no se escribe nada.
       await this.sources.sync(p.employeeId, null);
       doc = await this.prisma.employeeDocument.findFirst({ where: { sourceType: 'LIQUIDACION', sourceId: id, employeeId: p.employeeId, isSimulation: false } });
     }
@@ -136,7 +148,7 @@ export class EmployeeRecordsService {
     if (!v) throw new NotFoundException('Documento sin versión disponible');
     const buffer = readStoredFile(v.storageKey);
     if (sha256Of(buffer) !== v.sha256) throw new ConflictException('El archivo no coincide con su huella registrada: se informó a la administración');
-    await this.prisma.employeeDocumentAudit.create({ data: { documentId: doc.id, versionId: v.id, employeeId: p.employeeId, legalEntityId: doc.legalEntityId, action: 'DESCARGA', performedBy: `portal:${p.email}`, detail: { canal: 'PORTAL', version: v.versionNumber } } });
+    await this.prisma.employeeDocumentAudit.create({ data: { documentId: doc.id, versionId: v.id, employeeId: p.employeeId, legalEntityId: doc.legalEntityId, action: 'DESCARGA', performedBy: p.assist ? `asistencia:${p.assist.operatorEmail}` : `portal:${p.email}`, detail: { canal: p.assist ? 'ASISTENCIA' : 'PORTAL', version: v.versionNumber, ...(p.assist ? { asistenciaId: p.assist.id } : {}) } } });
     await this.log(p, 'LIQUIDACION_DESCARGADA', { entity: 'PayrollResult', entityId: id, documentId: doc.id, legalEntityId: r.contract.legalEntityId, detail: { numero: doc.number, version: v.versionNumber, sha256: v.sha256 } });
     return { buffer, fileName: `${doc.status === 'ANULADO' ? 'ANULADO_' : ''}Liquidacion_${ym(r.payrollPeriod.year, r.payrollPeriod.month)}${r.process?.correctionNumber ? `_correccion${r.process.correctionNumber}` : ''}.pdf`, sha256: v.sha256 };
   }
@@ -173,12 +185,64 @@ export class EmployeeRecordsService {
     return { buffer, fileName: `Reporte_liquidaciones_${from}_${to}.pdf`, sha256: sha };
   }
 
+  // ── Documentos del propio expediente (oficiales, no sensibles, no simulaciones) ─────────────────────
+  async documents(p: PortalUser) {
+    const docs = await this.prisma.employeeDocument.findMany({
+      where: { employeeId: p.employeeId, isSimulation: false, isOfficial: true, category: { sensitive: false } },
+      include: { category: { select: { name: true, documentKind: true } }, legalEntity: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 200,
+    });
+    if (p.assist) await this.log(p, 'CONSULTA_DOCUMENTOS', { detail: { documentos: docs.length } });
+    return docs.map((d) => ({ id: d.id, number: d.number, title: d.title, category: d.category.name, kind: d.category.documentKind, company: d.legalEntity.name, status: d.status, version: d.currentVersionNumber, createdAt: d.createdAt }));
+  }
+
+  async documentFile(p: PortalUser, id: string) {
+    const d = await this.prisma.employeeDocument.findFirst({ where: { id, employeeId: p.employeeId, isSimulation: false, isOfficial: true, category: { sensitive: false } } });
+    if (!d) {
+      await this.log(p, 'DOCUMENTO_ACCESO_DENEGADO', { entity: 'gd_documento', entityId: id, result: 'RECHAZADO' });
+      throw new NotFoundException('Documento no encontrado');
+    }
+    const v = await this.prisma.employeeDocumentVersion.findFirst({ where: { documentId: id, signedRequests: { none: { isSimulation: true } } }, orderBy: { versionNumber: 'desc' } });
+    if (!v) throw new NotFoundException('Documento sin versión disponible');
+    const buffer = readStoredFile(v.storageKey);
+    if (sha256Of(buffer) !== v.sha256) throw new ConflictException('El archivo no coincide con su huella registrada');
+    await this.prisma.employeeDocumentAudit.create({ data: { documentId: id, versionId: v.id, employeeId: p.employeeId, legalEntityId: d.legalEntityId, action: 'DESCARGA', performedBy: p.assist ? `asistencia:${p.assist.operatorEmail}` : `portal:${p.email}`, detail: { canal: p.assist ? 'ASISTENCIA' : 'PORTAL', version: v.versionNumber, ...(p.assist ? { asistenciaId: p.assist.id } : {}) } } });
+    await this.log(p, 'DOCUMENTO_DESCARGADO', { entity: 'gd_documento', entityId: id, documentId: id, legalEntityId: d.legalEntityId, detail: { version: v.versionNumber } });
+    return { buffer, mimeType: v.mimeType, fileName: (d.status === 'ANULADO' ? 'ANULADO_' : '') + v.originalName };
+  }
+
+  // ── Feriado legal: reporte PDF de la grilla de movimientos ─────────────────────────────────────
+  /** Recibe la grilla ya obtenida de VacationService.ledger() (fuente oficial) y la filtra por año. */
+  async vacationLedgerReport(p: PortalUser, ledger: VacationLedger, year?: number) {
+    if (year !== undefined && (!Number.isInteger(year) || year < 1900 || year > 2200)) throw new BadRequestException('Año inválido');
+    const who = await this.identity(p);
+    const rows = year ? ledger.rows.filter((r) => r.date.startsWith(String(year))) : ledger.rows;
+    const n = (v: number | null) => (v === null ? '' : String(v));
+    const b = ledger.balances;
+    const lines: Array<PdfLine | string> = [
+      { text: `Trabajador: ${who.name}${who.rut ? ` · RUT ${who.rut}` : ''}`, bold: true },
+      `Empresa: ${ledger.legalEntity.name} · contrato N° ${ledger.contract.number} (${ledger.contract.regimeName})${year ? ` · año ${year}` : ' · historial completo'}`,
+      ...(ledger.regimeNotice ? [{ text: ledger.regimeNotice, bold: true, gap: 6 }] : []),
+      ...(b ? [{ text: `Saldo disponible: ${b.available} días · derecho adquirido ${b.acquired} (incluye progresivo ${b.progressiveAcquired}) · ajustes ${b.adjustments} · utilizados ${b.enjoyed} · comprometidos ${b.committed} · en solicitud ${b.inRequest}`, bold: true, gap: 6 }] : []),
+      `Días de la empresa: disponibles ${ledger.companyDays.available} · descanso compensatorio: ${ledger.compensatory.availableDays} día(s)`,
+      { text: 'Fecha       Movimiento   Período devengo / referencia      Desde       Hasta       Deveng.  Utiliz.  Ajuste  Saldo   Estado', bold: true, gap: 8, size: 7 },
+      ...rows.map((r) => ({ size: 7, text: `${fmt(r.date)}  ${r.kind.padEnd(11)}  ${(r.accrualPeriod ?? r.reference ?? '').slice(0, 32).padEnd(32)}  ${fmt(r.startDate).padEnd(10)}  ${fmt(r.endDate).padEnd(10)}  ${n(r.accrued).padStart(7)}  ${n(r.used).padStart(7)}  ${n(r.adjustment).padStart(6)}  ${n(r.balance).padStart(6)}  ${r.status}` })),
+      ...(rows.length ? [] : [{ text: 'No hay movimientos en el período seleccionado.', bold: true, gap: 6 }]),
+      { text: `Totales del listado: devengados ${rows.reduce((s, r) => s + (r.kind === 'DEVENGO' && r.status === 'Adquirida' ? r.accrued ?? 0 : 0), 0)} · utilizados ${rows.reduce((s, r) => s + (r.used && r.kind === 'SOLICITUD' ? r.used : 0), 0)} · ajustes ${rows.reduce((s, r) => s + (r.adjustment ?? 0), 0)}`, bold: true, gap: 6 },
+      { text: 'Saldos derivados por GPR desde contratos, normas versionadas, ajustes aprobados y solicitudes registradas.', gap: 8, size: 8 },
+    ];
+    const buffer = buildPdf({ title: 'HISTORIAL DE FERIADO LEGAL', lines, footer: `GPR · Portal del Colaborador · emitido el ${new Date().toISOString().slice(0, 10)}` });
+    const sha = sha256Of(buffer);
+    await this.log(p, 'REPORTE_FERIADOS_DESCARGADO', { legalEntityId: ledger.legalEntity.id, detail: { anio: year ?? null, movimientos: rows.length, sha256: sha } });
+    return { buffer, fileName: `Historial_feriado_${year ?? 'completo'}.pdf`, sha256: sha };
+  }
+
   // ── Licencias médicas (solo consulta y descarga) ─────────────────────────────────────────────────
   private async leaves(p: PortalUser, where: Record<string, unknown> = {}) {
     return this.prisma.medicalLeave.findMany({
       where: { employeeId: p.employeeId, ...where },
       select: {
-        id: true, leaveNumber: true, issueDate: true, startDate: true, endDate: true, days: true, adminStatus: true, payerStatus: true, payerType: true, payerName: true,
+        // Selección explícita: ningún campo clínico (profesional, diagnóstico, observaciones o notas de resolución) sale de la base.
+        id: true, leaveNumber: true, issueDate: true, startDate: true, endDate: true, days: true, adminStatus: true, payerStatus: true, payerType: true, payerName: true, processingInstitutionType: true, processingInstitutionName: true,
         resolutionNumber: true, resolutionDate: true, annulledAt: true, createdAt: true, legalEntity: { select: { name: true } }, leaveType: { select: { name: true } },
         continuationOfId: true, continuationOf: { select: { leaveNumber: true } },
         valuations: { where: { status: 'VIGENTE' }, select: { totalDays: true, carenciaDays: true, subsidizedDays: true, method: true }, take: 1, orderBy: { version: 'desc' } },
@@ -190,9 +254,14 @@ export class EmployeeRecordsService {
 
   private presentLeave(l: Awaited<ReturnType<EmployeeRecordsService['leaves']>>[number]) {
     const v = l.valuations[0];
+    const authorized = l.adminStatus === 'AUTORIZADA' || l.adminStatus === 'REDUCIDA' ? (v?.totalDays ?? l.days) : null;
+    const inst = l.processingInstitutionName ?? (l.processingInstitutionType ? INSTITUTION[l.processingInstitutionType] ?? l.processingInstitutionType : null);
     return {
+      receivedDate: dayOf(l.createdAt), requestedDays: l.days, outcome: LEAVE_OUTCOME[l.adminStatus] ?? l.adminStatus,
+      reducedDays: l.adminStatus === 'REDUCIDA' && authorized !== null ? Math.max(l.days - authorized, 0) : null,
+      rejectedDays: l.adminStatus === 'RECHAZADA' ? l.days : null, resolvingEntity: inst,
       id: l.id, number: l.leaveNumber, type: l.leaveType.name, company: l.legalEntity.name, issueDate: dayOf(l.issueDate), startDate: dayOf(l.startDate), endDate: dayOf(l.endDate),
-      registeredDays: l.days, authorizedDays: l.adminStatus === 'AUTORIZADA' || l.adminStatus === 'REDUCIDA' ? (v?.totalDays ?? l.days) : null,
+      registeredDays: l.days, authorizedDays: authorized,
       status: l.adminStatus, statusLabel: LEAVE_STATUS[l.adminStatus] ?? l.adminStatus, payerStatusLabel: PAYER_STATUS[l.payerStatus] ?? l.payerStatus,
       payer: l.payerName ? `${l.payerName}${l.payerType ? ` (${l.payerType})` : ''}` : l.payerType, subsidizedDays: v?.subsidizedDays ?? null, carenciaDays: v?.carenciaDays ?? null,
       resolutionNumber: l.resolutionNumber, resolutionDate: l.resolutionDate ? dayOf(l.resolutionDate) : null, continuationOf: l.continuationOf?.leaveNumber ?? null,
@@ -200,8 +269,12 @@ export class EmployeeRecordsService {
     };
   }
 
-  async medicalLeaves(p: PortalUser, q: { from?: string; to?: string; status?: string }) {
+  async medicalLeaves(p: PortalUser, q: { from?: string; to?: string; status?: string; year?: number }) {
     const where: Record<string, unknown> = {};
+    if (q.year) {
+      if (!Number.isInteger(q.year) || q.year < 1900 || q.year > 2200) throw new BadRequestException('Año inválido');
+      q = { ...q, from: q.from && q.from > `${q.year}-01-01` ? q.from : `${q.year}-01-01`, to: q.to && q.to < `${q.year}-12-31` ? q.to : `${q.year}-12-31` };
+    }
     if (q.status) where.adminStatus = q.status;
     if (q.from) where.endDate = { gte: new Date(`${q.from}T00:00:00Z`) };
     if (q.to) where.startDate = { lte: new Date(`${q.to}T00:00:00Z`) };
@@ -233,9 +306,10 @@ export class EmployeeRecordsService {
   private leaveLines(l: ReturnType<EmployeeRecordsService['presentLeave']>): Array<PdfLine | string> {
     return [
       { text: `Licencia N° ${l.number} · ${l.type}`, bold: true, gap: 8 },
-      `Empresa: ${l.company} · emitida el ${fmt(l.issueDate)}`,
-      `Período: ${fmt(l.startDate)} al ${fmt(l.endDate)} · días registrados: ${l.registeredDays}${l.authorizedDays !== null ? ` · días autorizados: ${l.authorizedDays}` : ''}`,
-      `Estado: ${l.statusLabel} · ${l.payerStatusLabel}${l.payer ? ` · entidad pagadora: ${l.payer}` : ''}`,
+      `Empresa: ${l.company} · emitida el ${fmt(l.issueDate)} · recibida (registro en GPR) el ${fmt(l.receivedDate)}`,
+      `Reposo: ${fmt(l.startDate)} al ${fmt(l.endDate)} · días solicitados: ${l.requestedDays}${l.authorizedDays !== null ? ` · días autorizados: ${l.authorizedDays}` : ''}${l.reducedDays ? ` · días reducidos: ${l.reducedDays}` : ''}${l.rejectedDays ? ` · días rechazados: ${l.rejectedDays}` : ''}`,
+      `Estado: ${l.statusLabel} · pronunciamiento: ${l.outcome}${l.resolvingEntity ? ` · entidad que resuelve: ${l.resolvingEntity}` : ''}`,
+      `${l.payerStatusLabel}${l.payer ? ` · entidad pagadora: ${l.payer}` : ''}`,
       ...(l.subsidizedDays !== null ? [`Días subsidiados: ${l.subsidizedDays} · días de carencia: ${l.carenciaDays}`] : []),
       ...(l.resolutionNumber ? [`Resolución N° ${l.resolutionNumber}${l.resolutionDate ? ` del ${fmt(l.resolutionDate)}` : ''}`] : []),
       ...(l.continuationOf ? [`Continuación de la licencia N° ${l.continuationOf}`] : []),
@@ -260,7 +334,7 @@ export class EmployeeRecordsService {
     return { buffer, fileName: `Licencia_${l.number}.pdf`, sha256: sha };
   }
 
-  async medicalLeavesReport(p: PortalUser, q: { from?: string; to?: string; status?: string }) {
+  async medicalLeavesReport(p: PortalUser, q: { from?: string; to?: string; status?: string; year?: number }) {
     const re = /^\d{4}-\d{2}-\d{2}$/;
     if (!q.from || !q.to || !re.test(q.from) || !re.test(q.to) || q.to < q.from) throw new BadRequestException('Indica el período (desde y hasta, AAAA-MM-DD)');
     const rows = await this.medicalLeaves(p, q);

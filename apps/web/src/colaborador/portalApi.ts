@@ -21,13 +21,31 @@ function csrf(): string {
 }
 
 let onUnauthorized: (() => void) | null = null;
+
+/**
+ * Modo asistencia (Portal Local): las mismas rutas /portal/* se atienden en /portal-assist/s/:id/*
+ * con la sesión administrativa del operador (Bearer) y SOLO consultas: toda escritura se rechaza
+ * aquí y, además, no existe en el servidor.
+ */
+let assistId: string | null = null;
+export const setAssistSession = (id: string | null) => { assistId = id; };
+export const isAssistMode = () => assistId !== null;
+
+function target(path: string): { url: string; init: RequestInit } {
+  if (!assistId) return { url: `${API_URL}${path}`, init: { credentials: 'include' } };
+  if (!path.startsWith('/portal/') || path.startsWith('/portal/auth/') && path !== '/portal/auth/session') throw new PortalError(403, ['No disponible en modo asistencia']);
+  const token = localStorage.getItem('gpr_token');
+  return { url: `${API_URL}/portal-assist/s/${assistId}/${path.slice('/portal/'.length).replace(/^auth\//, '')}`, init: { headers: token ? { Authorization: `Bearer ${token}` } : {} } };
+}
 export const setUnauthorizedHandler = (fn: (() => void) | null) => { onUnauthorized = fn; };
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+  if (assistId && method !== 'GET') throw new PortalError(403, ['Modo asistencia: solo lectura. El colaborador debe realizar esta acción desde su portal.']);
+  const t = target(path);
+  const headers: Record<string, string> = { ...(t.init.headers as Record<string, string> | undefined) };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') headers['x-gpr-csrf'] = csrf();
-  const res = await fetch(`${API_URL}${path}`, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(t.url, { ...t.init, method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!res.ok) {
     let messages = [`Error ${res.status}`];
     try {
@@ -46,7 +64,8 @@ export const portalApi = {
   post: <T>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
   /** Descarga un archivo con la sesión del portal (sin exponer enlaces reutilizables). */
   async download(p: string, fallbackName: string) {
-    const res = await fetch(`${API_URL}${p}`, { credentials: 'include' });
+    const t = target(p);
+    const res = await fetch(t.url, t.init);
     if (!res.ok) {
       let msg = `Error ${res.status}`;
       try { const j = await res.json(); msg = Array.isArray(j.message) ? j.message.join(' ') : j.message ?? msg; } catch { /* */ }

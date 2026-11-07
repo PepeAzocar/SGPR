@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Alert, Badge, Card, DocButton, PageHead, Stat, useAsync } from '../components';
-import { days, errorText, fmtDateTime, fmtDay, portalApi } from '../portalApi';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Badge, Card, DataGrid, DocButton, PageHead, Stat, useAsync, type GridCol } from '../components';
+import { errorText, fmtDateTime, fmtDay, portalApi } from '../portalApi';
 
 const clp = (n?: number | null) => (n === null || n === undefined ? '—' : `$${Math.round(n).toLocaleString('es-CL')}`);
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -47,44 +47,74 @@ export function MyContractPage() {
 }
 
 // ── Mis liquidaciones ───────────────────────────────────────────────────────────────────────────
-interface PayslipRow { id: string; period: string; periodLabel: string; year: number; month: number; kind: string; correctionNumber: number | null; paymentDate: string | null; company: string; legalEntityId: string; totalEarnings: number; totalDeductions: number; netAmount: number }
+interface PayslipRow { id: string; period: string; periodLabel: string; year: number; month: number; kind: string; correctionNumber: number | null; paymentDate: string | null; company: string; legalEntityId: string; contractNumber: string; totalEarnings: number; totalDeductions: number; netAmount: number }
 type Line = { code: string; name: string; quantity: number | null; amount: number };
 interface PayslipDetail extends PayslipRow { earnings: { taxable: Line[]; nonTaxable: Line[] }; deductions: { legal: Line[]; tax: Line[]; thirdParty: Line[] }; bases: { pensionable: number; taxable: number; health: number; nonTaxableEarnings: number }; totals: { earnings: number; legalDeductions: number; otherDeductions: number; deductions: number; net: number }; informative: Array<{ name: string; quantity: number | null; amount: number }> }
+const kindLabel = (r: PayslipRow) => (r.kind === 'REGULAR' ? 'Ordinaria' : `Corrección ${r.correctionNumber ?? ''}`.trim());
 
+/**
+ * Liquidaciones emitidas (definitivas): selector de año y mes con los períodos que tienen
+ * liquidación, documento del período (ordinaria y correcciones por separado) e historial completo,
+ * incluidos contratos anteriores. Nada se recalcula: el PDF es el documento oficial registrado.
+ */
 export function MyPayslipsPage() {
-  const [year, setYear] = useState('');
-  const [month, setMonth] = useState('');
-  const [company, setCompany] = useState('');
-  const list = useAsync(() => portalApi.get<PayslipRow[]>(`/portal/payslips?${new URLSearchParams({ ...(year ? { year } : {}), ...(month ? { month } : {}), ...(company ? { legalEntityId: company } : {}) })}`), [year, month, company]);
   const all = useAsync(() => portalApi.get<PayslipRow[]>('/portal/payslips'));
+  const [company, setCompany] = useState('');
+  const [year, setYear] = useState<number | null>(null);
+  const [month, setMonth] = useState<number | null>(null);
   const [open, setOpen] = useState<PayslipDetail | null>(null);
   const [err, setErr] = useState('');
+  const rows = useMemo(() => (all.data ?? []).filter((r) => !company || r.legalEntityId === company), [all.data, company]);
+  const years = useMemo(() => [...new Set(rows.map((r) => r.year))].sort((a, b) => b - a), [rows]);
+  const monthsOf = (y: number | null) => new Set(rows.filter((r) => r.year === y).map((r) => r.month));
+  const companies = [...new Map((all.data ?? []).map((r) => [r.legalEntityId, r.company])).entries()];
+  // Período inicial: el más reciente con liquidación.
+  useEffect(() => {
+    if (!rows.length) { setYear(null); setMonth(null); return; }
+    if (year === null || !years.includes(year)) { setYear(rows[0].year); setMonth(rows[0].month); }
+  }, [rows, years, year]);
+  const selected = rows.filter((r) => r.year === year && r.month === month).sort((a, b) => (a.kind === 'REGULAR' ? -1 : b.kind === 'REGULAR' ? 1 : (a.correctionNumber ?? 0) - (b.correctionNumber ?? 0)));
+  const show = (id: string) => { setErr(''); portalApi.get<PayslipDetail>(`/portal/payslips/${id}`).then(setOpen).catch((e) => setErr(errorText(e))); };
+  const pdf = (r: PayslipRow) => portalApi.download(`/portal/payslips/${r.id}/pdf`, `Liquidacion_${r.period}.pdf`).catch((e) => setErr(errorText(e)));
   const thisYear = new Date().getFullYear();
   const [from, setFrom] = useState(`${thisYear}-01`);
   const [to, setTo] = useState(`${thisYear}-12`);
-  const years = [...new Set((all.data ?? []).map((r) => r.year))].sort((a, b) => b - a);
-  const companies = [...new Map((all.data ?? []).map((r) => [r.legalEntityId, r.company])).entries()];
-  const show = (id: string) => portalApi.get<PayslipDetail>(`/portal/payslips/${id}`).then(setOpen).catch((e) => setErr(errorText(e)));
-  const pdf = (id: string, name: string) => portalApi.download(`/portal/payslips/${id}/pdf`, name).catch((e) => setErr(errorText(e)));
+  const actions = (r: PayslipRow) => <div className="pp-btns"><button className="pp-btn pp-btn-sm" onClick={() => show(r.id)}>Ver liquidación</button><button className="pp-btn pp-btn-sm" onClick={() => void pdf(r)}>Descargar PDF</button></div>;
+  const cols: Array<GridCol<PayslipRow>> = [
+    { key: 'period', label: 'Período', render: (r) => <span style={{ textTransform: 'capitalize' }}>{r.periodLabel}</span>, sort: (r) => `${r.period}-${String(r.correctionNumber ?? 0).padStart(3, '0')}` },
+    { key: 'kind', label: 'Tipo', render: kindLabel, sort: (r) => r.kind },
+    { key: 'contract', label: 'Contrato', render: (r) => r.contractNumber ?? '—', sort: (r) => r.contractNumber },
+    { key: 'company', label: 'Empresa', render: (r) => r.company, sort: (r) => r.company },
+    { key: 'pay', label: 'Fecha de pago', render: (r) => fmtDay(r.paymentDate), sort: (r) => r.paymentDate },
+    { key: 'earn', label: 'Haberes', render: (r) => clp(r.totalEarnings), sort: (r) => r.totalEarnings, align: 'right' },
+    { key: 'ded', label: 'Descuentos', render: (r) => clp(r.totalDeductions), sort: (r) => r.totalDeductions, align: 'right' },
+    { key: 'net', label: 'Líquido', render: (r) => <strong>{clp(r.netAmount)}</strong>, sort: (r) => r.netAmount, align: 'right' },
+    { key: 'actions', label: 'Acciones', render: actions },
+  ];
   return (
     <>
-      <PageHead title="Mis liquidaciones" subtitle="Liquidaciones de remuneraciones definitivas emitidas por tu empleador." />
-      <Card>
-        <div className="pp-form pp-form-inline">
-          <label>Año<select value={year} onChange={(e) => setYear(e.target.value)}><option value="">Todos</option>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-          <label>Mes<select value={month} onChange={(e) => setMonth(e.target.value)}><option value="">Todos</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
-          {companies.length > 1 && <label>Empresa<select value={company} onChange={(e) => setCompany(e.target.value)}><option value="">Todas</option>{companies.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
-        </div>
-        {err && <Alert kind="error">{err}</Alert>}
-        {list.loading ? <p className="pp-muted">Cargando…</p> : !list.data?.length ? <p className="pp-muted">No hay liquidaciones definitivas para mostrar. Las liquidaciones aparecen aquí cuando el proceso de remuneraciones queda cerrado.</p> : (
-          <div className="pp-table-wrap"><table className="pp-table"><thead><tr><th>Período</th><th>Tipo</th><th>Empresa</th><th>Pago</th><th>Líquido</th><th /></tr></thead>
-            <tbody>{list.data.map((r) => <tr key={r.id}><td style={{ textTransform: 'capitalize' }}>{r.periodLabel}</td><td>{r.kind === 'REGULAR' ? 'Regular' : `Corrección ${r.correctionNumber ?? ''}`}</td><td>{r.company}</td><td>{fmtDay(r.paymentDate)}</td><td><strong>{clp(r.netAmount)}</strong></td>
-              <td><div className="pp-btns"><button className="pp-btn pp-btn-sm" onClick={() => void show(r.id)}>Ver detalle</button><button className="pp-btn pp-btn-sm" onClick={() => void pdf(r.id, `Liquidacion_${r.period}.pdf`)}>PDF</button></div></td></tr>)}</tbody></table></div>
-        )}
-      </Card>
+      <PageHead title="Mis liquidaciones" subtitle="Liquidaciones de remuneraciones definitivas emitidas por tu empleador, con todo su historial." />
+      {err && <Alert kind="error">{err}</Alert>}
+      {all.loading ? <p className="pp-muted">Cargando…</p> : all.error ? <Alert kind="error">{all.error}</Alert> : !rows.length ? <Card><p className="pp-muted">No hay liquidaciones definitivas para mostrar. Las liquidaciones aparecen aquí cuando el proceso de remuneraciones queda cerrado.</p></Card> : (
+        <Card title="Consultar por período">
+          <div className="pp-form pp-form-inline">
+            <label>Año<select value={year ?? ''} onChange={(e) => { const y = Number(e.target.value); setYear(y); const ms = [...monthsOf(y)].sort((a, b) => b - a); setMonth(ms[0] ?? null); setOpen(null); }}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+            {companies.length > 1 && <label>Empresa<select value={company} onChange={(e) => { setCompany(e.target.value); setYear(null); setOpen(null); }}><option value="">Todas</option>{companies.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
+          </div>
+          <div className="pp-period-picker" role="group" aria-label="Mes">
+            {MONTHS.map((m, i) => { const has = monthsOf(year).has(i + 1); return <button key={m} type="button" className={`pp-chip ${month === i + 1 ? 'active' : ''}`} disabled={!has} aria-pressed={month === i + 1} title={has ? '' : 'Sin liquidación emitida'} onClick={() => { setMonth(i + 1); setOpen(null); }}>{m.slice(0, 3)}</button>; })}
+          </div>
+          {selected.length === 0 ? <p className="pp-muted">No hay liquidación emitida para el período elegido.</p> : (
+            <ul className="pp-list">{selected.map((r) => <li key={r.id}>
+              <div><strong style={{ textTransform: 'capitalize' }}>{r.periodLabel}</strong> <Badge status={r.kind === 'REGULAR' ? 'APROBADA' : 'OBSERVADA'} label={kindLabel(r)} /><div className="pp-small pp-muted">{r.company} · contrato {r.contractNumber} · pago {fmtDay(r.paymentDate)} · líquido <strong>{clp(r.netAmount)}</strong></div></div>
+              {actions(r)}
+            </li>)}</ul>
+          )}
+        </Card>
+      )}
       {open && (
-        <Card title={`Liquidación ${open.periodLabel}${open.kind === 'REGULAR' ? '' : ` · corrección ${open.correctionNumber ?? ''}`}`} actions={<button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={() => setOpen(null)}>Cerrar</button>}>
-          <p className="pp-small pp-muted">{open.company} · período de remuneración {open.period}{open.paymentDate ? ` · fecha de pago ${fmtDay(open.paymentDate)}` : ''}</p>
+        <Card title={`Liquidación ${open.periodLabel} · ${kindLabel(open)}`} actions={<button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={() => setOpen(null)}>Cerrar</button>}>
+          <p className="pp-small pp-muted">{open.company} · contrato {open.contractNumber} · período de remuneración {open.period}{open.paymentDate ? ` · fecha de pago ${fmtDay(open.paymentDate)}` : ''}</p>
           <div className="pp-stats"><Stat label="Total haberes" value={clp(open.totals.earnings)} /><Stat label="Total descuentos" value={clp(open.totals.deductions)} /><Stat label="Líquido a pagar" value={clp(open.totals.net)} tone="primary" /></div>
           <div className="pp-grid2">
             <LinesBlock title="Haberes imponibles y tributables" lines={open.earnings.taxable} />
@@ -92,17 +122,18 @@ export function MyPayslipsPage() {
             <LinesBlock title="Descuentos legales (previsión y salud)" lines={open.deductions.legal} />
             <LinesBlock title="Impuesto único" lines={open.deductions.tax} />
             <LinesBlock title="Otros descuentos (terceros y convenidos)" lines={open.deductions.thirdParty} />
-            <div><h3 className="pp-h3">Bases</h3><dl className="pp-dl"><dt>Imponible previsional</dt><dd>{clp(open.bases.pensionable)}</dd><dt>Base de salud</dt><dd>{clp(open.bases.health)}</dd><dt>Base tributable</dt><dd>{clp(open.bases.taxable)}</dd></dl></div>
+            <div><h3 className="pp-h3">Bases y totales</h3><dl className="pp-dl"><dt>Imponible previsional</dt><dd>{clp(open.bases.pensionable)}</dd><dt>Base de salud</dt><dd>{clp(open.bases.health)}</dd><dt>Base tributable</dt><dd>{clp(open.bases.taxable)}</dd><dt>Haberes no imponibles</dt><dd>{clp(open.bases.nonTaxableEarnings)}</dd><dt>Descuentos legales</dt><dd>{clp(open.totals.legalDeductions)}</dd><dt>Otros descuentos</dt><dd>{clp(open.totals.otherDeductions)}</dd></dl></div>
           </div>
           {open.informative.length > 0 && <p className="pp-small pp-muted">Información adicional: {open.informative.map((i) => `${i.name}${i.quantity !== null ? ` ${i.quantity}` : ''}`).join(' · ')}</p>}
-          <button className="pp-btn pp-btn-primary" onClick={() => void pdf(open.id, `Liquidacion_${open.period}.pdf`)}>Descargar PDF</button>
+          <button className="pp-btn pp-btn-primary" onClick={() => void pdf(open)}>Descargar PDF</button>
         </Card>
       )}
+      {rows.length > 0 && <Card title="Historial de liquidaciones"><DataGrid rows={rows} cols={cols} rowKey={(r) => r.id} initialSort={{ key: 'period', dir: 'desc' }} caption="Historial de liquidaciones" /></Card>}
       <Card title="Reporte histórico">
         <div className="pp-form pp-form-inline">
           <label>Desde<input type="month" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
           <label>Hasta<input type="month" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-          <button className="pp-btn" onClick={() => portalApi.download(`/portal/payslips/report?from=${from}&to=${to}`, `Reporte_liquidaciones_${from}_${to}.pdf`).catch((e) => setErr(errorText(e)))}>Descargar reporte PDF</button>
+          <button className="pp-btn" onClick={() => portalApi.download(`/portal/payslips/report?from=${from}&to=${to}${company ? `&legalEntityId=${company}` : ''}`, `Reporte_liquidaciones_${from}_${to}.pdf`).catch((e) => setErr(errorText(e)))}>Descargar reporte PDF</button>
         </div>
       </Card>
     </>
@@ -114,59 +145,82 @@ function LinesBlock({ title, lines }: { title: string; lines: Line[] }) {
 }
 
 // ── Mis licencias médicas ───────────────────────────────────────────────────────────────────────
-interface Leave { id: string; number: string; type: string; company: string; issueDate: string; startDate: string; endDate: string; registeredDays: number; authorizedDays: number | null; status: string; statusLabel: string; payerStatusLabel: string; payer: string | null; subsidizedDays: number | null; carenciaDays: number | null; resolutionNumber: string | null; resolutionDate: string | null; continuationOf: string | null; documents: number }
+interface Leave {
+  id: string; number: string; type: string; company: string; issueDate: string; receivedDate: string; startDate: string; endDate: string; registeredDays: number; requestedDays: number;
+  authorizedDays: number | null; reducedDays: number | null; rejectedDays: number | null; status: string; statusLabel: string; outcome: string; resolvingEntity: string | null;
+  payerStatusLabel: string; payer: string | null; subsidizedDays: number | null; carenciaDays: number | null; resolutionNumber: string | null; resolutionDate: string | null; continuationOf: string | null; documents: number;
+}
 interface LeaveDetail extends Leave { history: Array<{ at: string; event: string }>; notices: Array<{ message: string; at: string }>; documentsNotice: string | null }
 const LEAVE_TONE: Record<string, string> = { AUTORIZADA: 'APROBADA', REDUCIDA: 'OBSERVADA', RECHAZADA: 'RECHAZADA', ANULADA: 'ANULADA', REGISTRADA: 'ENVIADA' };
+const LEAVE_STATES: Array<[string, string]> = [['REGISTRADA', 'En tramitación'], ['AUTORIZADA', 'Autorizada'], ['REDUCIDA', 'Autorizada con reducción'], ['RECHAZADA', 'Rechazada'], ['ANULADA', 'Anulada']];
 
+/**
+ * Grilla histórica de licencias médicas: solo datos administrativos. El servidor no consulta ni
+ * entrega diagnósticos, profesional tratante, observaciones clínicas ni documentos de respaldo.
+ */
 export function MyMedicalLeavesPage() {
+  const [year, setYear] = useState('');
+  const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [status, setStatus] = useState('');
-  const list = useAsync(() => portalApi.get<Leave[]>(`/portal/medical-leaves?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(status ? { status } : {}) })}`), [from, to, status]);
+  const everything = useAsync(() => portalApi.get<Leave[]>('/portal/medical-leaves'));
+  const list = useAsync(() => portalApi.get<Leave[]>(`/portal/medical-leaves?${new URLSearchParams({ ...(year ? { year } : {}), ...(status ? { status } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) })}`), [year, status, from, to]);
   const [open, setOpen] = useState<LeaveDetail | null>(null);
   const [err, setErr] = useState('');
-  const y = new Date().getFullYear();
-  const [rFrom, setRFrom] = useState(`${y}-01-01`);
-  const [rTo, setRTo] = useState(`${y}-12-31`);
+  const years = [...new Set((everything.data ?? []).flatMap((l) => [Number(l.startDate.slice(0, 4)), Number(l.endDate.slice(0, 4))]))].sort((a, b) => b - a);
+  const rFrom = from || (year ? `${year}-01-01` : years.length ? `${years[years.length - 1]}-01-01` : `${new Date().getFullYear()}-01-01`);
+  const rTo = to || (year ? `${year}-12-31` : years.length ? `${years[0]}-12-31` : `${new Date().getFullYear()}-12-31`);
+  const rows = list.data ?? [];
+  const sum = (f: (l: Leave) => number | null) => rows.reduce((s, l) => s + (f(l) ?? 0), 0);
+  const cols: Array<GridCol<Leave>> = [
+    { key: 'number', label: 'Folio', render: (l) => <strong>{l.number}</strong>, sort: (l) => l.number },
+    { key: 'issue', label: 'Emisión', render: (l) => fmtDay(l.issueDate), sort: (l) => l.issueDate },
+    { key: 'received', label: 'Recepción', render: (l) => fmtDay(l.receivedDate), sort: (l) => l.receivedDate },
+    { key: 'start', label: 'Inicio reposo', render: (l) => fmtDay(l.startDate), sort: (l) => l.startDate },
+    { key: 'end', label: 'Término reposo', render: (l) => fmtDay(l.endDate), sort: (l) => l.endDate },
+    { key: 'req', label: 'Días solicitados', render: (l) => l.requestedDays, sort: (l) => l.requestedDays, align: 'right' },
+    { key: 'auth', label: 'Días autorizados', render: (l) => l.authorizedDays ?? '—', sort: (l) => l.authorizedDays, align: 'right' },
+    { key: 'cut', label: 'Reducidos / rechazados', render: (l) => (l.reducedDays ? `${l.reducedDays} reducidos` : l.rejectedDays ? `${l.rejectedDays} rechazados` : '—'), sort: (l) => l.reducedDays ?? l.rejectedDays, align: 'right' },
+    { key: 'type', label: 'Tipo', render: (l) => l.type, sort: (l) => l.type },
+    { key: 'status', label: 'Estado', render: (l) => <Badge status={LEAVE_TONE[l.status] ?? 'DESISTIDA'} label={l.statusLabel} />, sort: (l) => l.status },
+    { key: 'entity', label: 'Entidad que resuelve', render: (l) => l.resolvingEntity ?? '—', sort: (l) => l.resolvingEntity },
+    { key: 'outcome', label: 'Pronunciamiento', render: (l) => l.outcome, sort: (l) => l.outcome },
+    { key: 'res', label: 'Resolución', render: (l) => (l.resolutionNumber || l.resolutionDate ? `${l.resolutionNumber ? `N° ${l.resolutionNumber}` : ''}${l.resolutionDate ? ` ${fmtDay(l.resolutionDate)}` : ''}`.trim() : '—'), sort: (l) => l.resolutionDate },
+    { key: 'actions', label: 'Acciones', render: (l) => <div className="pp-btns"><button className="pp-btn pp-btn-sm" onClick={() => portalApi.get<LeaveDetail>(`/portal/medical-leaves/${l.id}`).then(setOpen).catch((e) => setErr(errorText(e)))}>Ver detalle</button><button className="pp-btn pp-btn-sm" onClick={() => portalApi.download(`/portal/medical-leaves/${l.id}/pdf`, `Licencia_${l.number}.pdf`).catch((e) => setErr(errorText(e)))}>PDF</button></div> },
+  ];
   return (
     <>
-      <PageHead title="Mis licencias médicas" subtitle="Consulta de tus licencias registradas. Por tu privacidad no se muestran diagnósticos ni antecedentes clínicos." />
+      <PageHead title="Mis licencias médicas" subtitle="Historial administrativo de tus licencias. Por tu privacidad no se muestran diagnósticos, tratamientos ni antecedentes clínicos." />
       <Card>
         <div className="pp-form pp-form-inline">
+          <label>Año<select value={year} onChange={(e) => setYear(e.target.value)}><option value="">Todos</option>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+          <label>Estado<select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todos</option>{LEAVE_STATES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label>Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
           <label>Hasta<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-          <label>Estado<select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todos</option><option value="REGISTRADA">En tramitación</option><option value="AUTORIZADA">Autorizada</option><option value="ANULADA">Anulada</option></select></label>
+          <button className="pp-btn" onClick={() => portalApi.download(`/portal/medical-leaves/report?from=${rFrom}&to=${rTo}${status ? `&status=${status}` : ''}`, `Reporte_licencias_${rFrom}_${rTo}.pdf`).catch((e) => setErr(errorText(e)))}>Descargar reporte PDF</button>
         </div>
         {err && <Alert kind="error">{err}</Alert>}
-        {list.loading ? <p className="pp-muted">Cargando…</p> : !list.data?.length ? <p className="pp-muted">No hay licencias registradas para los filtros elegidos.</p> : (
-          <ul className="pp-list">{list.data.map((l) => <li key={l.id}>
-            <div><strong>Licencia N° {l.number}</strong> <Badge status={LEAVE_TONE[l.status] ?? 'DESISTIDA'} label={l.statusLabel} /><div className="pp-small pp-muted">{fmtDay(l.startDate)} → {fmtDay(l.endDate)} · {days(l.registeredDays)} · {l.type}</div></div>
-            <div className="pp-btns"><button className="pp-btn pp-btn-sm" onClick={() => portalApi.get<LeaveDetail>(`/portal/medical-leaves/${l.id}`).then(setOpen).catch((e) => setErr(errorText(e)))}>Ver detalle</button><button className="pp-btn pp-btn-sm" onClick={() => portalApi.download(`/portal/medical-leaves/${l.id}/pdf`, `Licencia_${l.number}.pdf`).catch((e) => setErr(errorText(e)))}>Comprobante PDF</button></div>
-          </li>)}</ul>
+        {list.loading ? <p className="pp-muted">Cargando…</p> : list.error ? <Alert kind="error">{list.error}</Alert> : (
+          <DataGrid rows={rows} cols={cols} rowKey={(l) => l.id} initialSort={{ key: 'start', dir: 'desc' }} caption="Historial de licencias médicas" empty="No hay licencias registradas para los filtros elegidos."
+            footer={<tr><td colSpan={5}>Totales ({rows.length})</td><td style={{ textAlign: 'right' }}>{sum((l) => l.requestedDays)}</td><td style={{ textAlign: 'right' }}>{sum((l) => l.authorizedDays)}</td><td style={{ textAlign: 'right' }}>{sum((l) => l.reducedDays ?? l.rejectedDays) || '—'}</td><td colSpan={6} /></tr>} />
         )}
       </Card>
       {open && (
         <Card title={`Licencia N° ${open.number}`} actions={<button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={() => setOpen(null)}>Cerrar</button>}>
           <dl className="pp-dl">
-            <dt>Tipo</dt><dd>{open.type}</dd><dt>Empresa</dt><dd>{open.company}</dd><dt>Período</dt><dd>{fmtDay(open.startDate)} al {fmtDay(open.endDate)}</dd>
-            <dt>Días registrados</dt><dd>{open.registeredDays}</dd>{open.authorizedDays !== null && <><dt>Días autorizados</dt><dd>{open.authorizedDays}</dd></>}
-            <dt>Estado</dt><dd>{open.statusLabel}</dd><dt>Entidad pagadora</dt><dd>{open.payer ?? '—'} · {open.payerStatusLabel}</dd>
+            <dt>Tipo</dt><dd>{open.type}</dd><dt>Empresa</dt><dd>{open.company}</dd><dt>Emisión / recepción</dt><dd>{fmtDay(open.issueDate)} / {fmtDay(open.receivedDate)}</dd><dt>Reposo</dt><dd>{fmtDay(open.startDate)} al {fmtDay(open.endDate)}</dd>
+            <dt>Días solicitados</dt><dd>{open.requestedDays}</dd>{open.authorizedDays !== null && <><dt>Días autorizados</dt><dd>{open.authorizedDays}</dd></>}
+            {open.reducedDays ? <><dt>Días reducidos</dt><dd>{open.reducedDays}</dd></> : null}{open.rejectedDays ? <><dt>Días rechazados</dt><dd>{open.rejectedDays}</dd></> : null}
+            <dt>Estado</dt><dd>{open.statusLabel}</dd><dt>Pronunciamiento</dt><dd>{open.outcome}{open.resolvingEntity ? ` · ${open.resolvingEntity}` : ''}</dd><dt>Entidad pagadora</dt><dd>{open.payer ?? '—'} · {open.payerStatusLabel}</dd>
             {open.subsidizedDays !== null && <><dt>Días subsidiados</dt><dd>{open.subsidizedDays}</dd><dt>Días de carencia</dt><dd>{open.carenciaDays}</dd></>}
             {open.resolutionNumber && <><dt>Resolución</dt><dd>N° {open.resolutionNumber} {open.resolutionDate ? `del ${fmtDay(open.resolutionDate)}` : ''}</dd></>}
             {open.continuationOf && <><dt>Continuación de</dt><dd>N° {open.continuationOf}</dd></>}
           </dl>
-          {open.notices.map((n, i) => <Alert key={i} kind="info">Aviso de Recursos Humanos ({fmtDateTime(n.at)}): {n.message}</Alert>)}
+          {open.notices.map((n, i) => <Alert key={i} kind="info">Observación administrativa de Recursos Humanos ({fmtDateTime(n.at)}): {n.message}</Alert>)}
           {open.history.length > 0 && <><h3 className="pp-h3">Historial</h3><ol className="pp-timeline">{open.history.map((h, i) => <li key={i}><span className="pp-tl-dot" /><div>{h.event}<div className="pp-small pp-muted">{fmtDateTime(h.at)}</div></div></li>)}</ol></>}
           {open.documentsNotice && <p className="pp-small pp-muted">{open.documentsNotice}</p>}
         </Card>
       )}
-      <Card title="Reporte histórico">
-        <div className="pp-form pp-form-inline">
-          <label>Desde<input type="date" value={rFrom} onChange={(e) => setRFrom(e.target.value)} /></label>
-          <label>Hasta<input type="date" value={rTo} onChange={(e) => setRTo(e.target.value)} /></label>
-          <button className="pp-btn" onClick={() => portalApi.download(`/portal/medical-leaves/report?from=${rFrom}&to=${rTo}`, `Reporte_licencias_${rFrom}_${rTo}.pdf`).catch((e) => setErr(errorText(e)))}>Descargar reporte PDF</button>
-        </div>
-      </Card>
     </>
   );
 }

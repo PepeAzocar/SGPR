@@ -103,3 +103,71 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   useEffect(() => { void load(); }, [load]);
   return { data, error, loading, reload: load };
 }
+
+// ── Grilla histórica compartida (liquidaciones, licencias y feriados) ───────────────────────────────
+export interface GridCol<T> {
+  key: string;
+  label: string;
+  render: (r: T) => ReactNode;
+  /** Valor para ordenar (sin él la columna no se ordena). */
+  sort?: (r: T) => string | number | null;
+  align?: 'right' | 'center';
+}
+
+/**
+ * Grilla con orden por columna, paginación y presentación apilada en móviles (cada celda lleva su
+ * rótulo en data-label). Mismo comportamiento en el Portal Público y en el Portal Local.
+ */
+export function DataGrid<T>({ rows, cols, rowKey, pageSize = 10, initialSort, empty, footer, caption }: {
+  rows: T[]; cols: Array<GridCol<T>>; rowKey: (r: T) => string; pageSize?: number;
+  initialSort?: { key: string; dir: 'asc' | 'desc' }; empty?: ReactNode; footer?: ReactNode; caption?: string;
+}) {
+  const [sort, setSort] = useState(initialSort ?? null);
+  const [page, setPage] = useState(0);
+  const sorted = useMemo(() => {
+    const col = sort && cols.find((c) => c.key === sort.key);
+    if (!col?.sort) return rows;
+    const f = col.sort;
+    return [...rows].sort((a, b) => {
+      const x = f(a), y = f(b);
+      if (x === y) return 0;
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return (x < y ? -1 : 1) * (sort!.dir === 'asc' ? 1 : -1);
+    });
+  }, [rows, cols, sort]);
+  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  // Vuelve a la primera página cuando cambia el resultado (filtros), no en cada render.
+  useEffect(() => { setPage(0); }, [rows.length, cols.length]);
+  const view = sorted.slice(current * pageSize, current * pageSize + pageSize);
+  const toggle = (c: GridCol<T>) => { if (!c.sort) return; setSort((s) => (s?.key === c.key ? { key: c.key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: c.key, dir: 'desc' })); };
+  if (!rows.length) return <p className="pp-muted">{empty ?? 'Sin registros.'}</p>;
+  return (
+    <div className="pp-grid-wrap">
+      <div className="pp-table-wrap">
+        <table className="pp-table pp-grid">
+          {caption && <caption className="pp-sr">{caption}</caption>}
+          <thead><tr>{cols.map((c) => (
+            <th key={c.key} style={c.align ? { textAlign: c.align } : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+              {c.sort ? <button type="button" className="pp-sort" onClick={() => toggle(c)}>{c.label}<span aria-hidden>{sort?.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ' ↕'}</span></button> : c.label}
+            </th>))}</tr></thead>
+          <tbody>{view.map((r) => <tr key={rowKey(r)}>{cols.map((c) => <td key={c.key} data-label={c.label} style={c.align ? { textAlign: c.align } : undefined}>{c.render(r)}</td>)}</tr>)}</tbody>
+          {footer && <tfoot>{footer}</tfoot>}
+        </table>
+      </div>
+      <div className="pp-pager">
+        <span className="pp-small pp-muted">{sorted.length} registro(s) · página {current + 1} de {pages}</span>
+        <div className="pp-btns">
+          <button type="button" className="pp-btn pp-btn-sm" disabled={current === 0} onClick={() => setPage(current - 1)}>‹ Anterior</button>
+          <button type="button" className="pp-btn pp-btn-sm" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Siguiente ›</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Aviso del modo asistencia en lugar de un formulario de trámite. */
+export function ReadOnlyNotice({ what }: { what: string }) {
+  return <Alert kind="info">Modo asistencia: {what} solo lo puede realizar el colaborador desde su propio portal.</Alert>;
+}

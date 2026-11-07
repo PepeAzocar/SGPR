@@ -15,9 +15,10 @@ import { VacationValuationService } from './services/valuation.service.js';
 import { PortalNotificationsService } from './services/notifications.service.js';
 import { PortalAuditService } from './services/portal-audit.service.js';
 import { EmployeeRecordsService } from './services/employee-records.service.js';
+import { buildHome } from './services/portal-home.js';
 import { AbsenceRequestDto, CommentDto, DecisionDto, IssueCertificateDto, PortalChangePasswordDto, PortalLoginDto, PortalMfaDisableDto, PortalMfaDto, PortalRecoverDto, PortalResetDto, VerifyDto } from './dto.js';
 
-const client = (req: Request): ClientInfo => ({ ip: (req.ip ?? req.socket.remoteAddress ?? null)?.slice(0, 64) ?? null, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null });
+export const client = (req: Request): ClientInfo => ({ ip: (req.ip ?? req.socket.remoteAddress ?? null)?.slice(0, 64) ?? null, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null });
 const CSRF_COOKIE = 'gpr_portal_csrf';
 
 function setSessionCookies(res: Response, s: NewSession) {
@@ -32,7 +33,13 @@ function clearSessionCookies(res: Response) {
   res.clearCookie(CSRF_COOKIE, { secure: cfg.cookieSecure, sameSite: 'strict', path: '/' });
 }
 const actorOf = (p: PortalUser): Actor => ({ channel: 'PORTAL', userId: p.userId, email: p.email, employeeId: p.employeeId });
-const sendPdf = (res: Response, buffer: Buffer, fileName: string, inline = false) => {
+export const sendFile = (res: Response, f: { buffer: Buffer; fileName: string; mimeType: string }) => {
+  res.setHeader('Content-Type', f.mimeType);
+  res.setHeader('Content-Disposition', `attachment; filename="${f.fileName.replace(/[^\w.\-]/g, '_')}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(f.buffer);
+};
+export const sendPdf = (res: Response, buffer: Buffer, fileName: string, inline = false) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${fileName.replace(/[^\w.\-]/g, '_')}"`);
   res.setHeader('Cache-Control', 'no-store');
@@ -110,38 +117,18 @@ export class PortalController {
   @Get('payslips/report') async payslipReport(@CurrentPortalUser() p: PortalUser, @Query('from') from: string, @Query('to') to: string, @Query('legalEntityId') le: string | undefined, @Res() res: Response) { const f = await this.records.payslipReport(p, { from, to, legalEntityId: le }); sendPdf(res, f.buffer, f.fileName); }
   @Get('payslips/:id') payslipOne(@CurrentPortalUser() p: PortalUser, @Param('id') id: string) { return this.records.payslip(p, id); }
   @Get('payslips/:id/pdf') async payslipPdf(@CurrentPortalUser() p: PortalUser, @Param('id') id: string, @Query('inline') inline: string | undefined, @Res() res: Response) { const f = await this.records.payslipPdf(p, id); sendPdf(res, f.buffer, f.fileName, inline === '1'); }
-  @Get('medical-leaves') leaves(@CurrentPortalUser() p: PortalUser, @Query('from') from?: string, @Query('to') to?: string, @Query('status') status?: string) { return this.records.medicalLeaves(p, { from: from ? VacationService.day(from, 'Desde') : undefined, to: to ? VacationService.day(to, 'Hasta') : undefined, status }); }
+  @Get('medical-leaves') leaves(@CurrentPortalUser() p: PortalUser, @Query('from') from?: string, @Query('to') to?: string, @Query('status') status?: string, @Query('year') year?: string) { return this.records.medicalLeaves(p, { from: from ? VacationService.day(from, 'Desde') : undefined, to: to ? VacationService.day(to, 'Hasta') : undefined, status, year: year ? Number(year) : undefined }); }
   @Get('medical-leaves/report') async leavesReport(@CurrentPortalUser() p: PortalUser, @Query('from') from: string, @Query('to') to: string, @Query('status') status: string | undefined, @Res() res: Response) { const f = await this.records.medicalLeavesReport(p, { from, to, status }); sendPdf(res, f.buffer, f.fileName); }
   @Get('medical-leaves/:id') leave(@CurrentPortalUser() p: PortalUser, @Param('id') id: string) { return this.records.medicalLeave(p, id); }
   @Get('medical-leaves/:id/pdf') async leavePdf(@CurrentPortalUser() p: PortalUser, @Param('id') id: string, @Res() res: Response) { const f = await this.records.medicalLeavePdf(p, id); sendPdf(res, f.buffer, f.fileName); }
 
   @Get('home')
-  async home(@CurrentPortalUser() p: PortalUser) {
-    const summary = await this.vac.summary(p.employeeId);
-    const [requests, certificates, notifications, payslips, companies, isManager] = await Promise.all([
-      this.absences.mine(p.employeeId),
-      this.certs.list(p.employeeId),
-      this.notifications.list(p.userId),
-      this.prisma.payrollResult.findMany({ where: { employeeId: p.employeeId, isCurrent: true, status: 'FINAL', isBlocked: false }, include: { payrollPeriod: { select: { year: true, month: true } } }, orderBy: [{ payrollPeriod: { year: 'desc' } }, { payrollPeriod: { month: 'desc' } }], take: 3 }),
-      this.prisma.legalEntity.findMany({ where: { id: { in: p.legalEntityIds } }, select: { id: true, name: true } }),
-      this.prisma.costCenter.count({ where: { managerEmployeeId: p.employeeId } }),
-    ]);
-    const recentLeaves = await this.prisma.medicalLeave.findMany({ where: { employeeId: p.employeeId }, select: { id: true, leaveNumber: true, startDate: true, endDate: true, days: true, adminStatus: true }, orderBy: { startDate: 'desc' }, take: 3 });
-    return {
-      ...summary, companies,
-      pendingRequests: requests.filter((r) => ['ENVIADA', 'OBSERVADA'].includes(r.status)),
-      recentRequests: requests.slice(0, 5),
-      certificates: certificates.slice(0, 5),
-      unreadNotifications: notifications.filter((n) => !n.readAt).length,
-      notifications: notifications.slice(0, 5),
-      payslips: payslips.map((r) => ({ id: r.id, period: `${r.payrollPeriod.year}-${String(r.payrollPeriod.month).padStart(2, '0')}`, type: r.resultType, netAmount: Number(r.netAmount) })),
-      isManager: isManager > 0,
-      recentLeaves: recentLeaves.map((l) => ({ id: l.id, number: l.leaveNumber, startDate: l.startDate.toISOString().slice(0, 10), endDate: l.endDate.toISOString().slice(0, 10), days: l.days, status: l.adminStatus })),
-    };
-  }
+  home(@CurrentPortalUser() p: PortalUser) { return buildHome({ prisma: this.prisma, vac: this.vac, absences: this.absences, certs: this.certs, notifications: this.notifications }, p); }
 
   @Get('vacations') vacations(@CurrentPortalUser() p: PortalUser, @Query('legalEntityId') le?: string) { return this.vac.summary(p.employeeId, this.ownLe(p, le)); }
   @Get('vacations/movements') movements(@CurrentPortalUser() p: PortalUser, @Query('legalEntityId') le?: string) { return this.vac.movements(p.employeeId, this.ownLe(p, le)); }
+  @Get('vacations/ledger') async ledger(@CurrentPortalUser() p: PortalUser, @Query('legalEntityId') le?: string) { const l = await this.vac.ledger(p.employeeId, this.ownLe(p, le)); await this.records.trace(p, 'CONSULTA_FERIADOS', { empresa: l.legalEntity.id, movimientos: l.rows.length }); return l; }
+  @Get('vacations/ledger/report') async ledgerReport(@CurrentPortalUser() p: PortalUser, @Query('legalEntityId') le: string | undefined, @Query('year') year: string | undefined, @Res() res: Response) { const f = await this.records.vacationLedgerReport(p, await this.vac.ledger(p.employeeId, this.ownLe(p, le)), year ? Number(year) : undefined); sendPdf(res, f.buffer, f.fileName); }
   @Get('vacations/settlement-preview') preview(@CurrentPortalUser() p: PortalUser) { return this.valuation.daysOnly(p.employeeId, todayDay()); }
   @Get('calendar')
   async calendar(@Query('from') from: string, @Query('to') to: string) {
@@ -172,30 +159,10 @@ export class PortalController {
   }
 
   /** Documentos del propio expediente (oficiales, no simulaciones) para consulta y descarga. */
-  @Get('documents')
-  async documents(@CurrentPortalUser() p: PortalUser) {
-    const docs = await this.prisma.employeeDocument.findMany({
-      where: { employeeId: p.employeeId, isSimulation: false, isOfficial: true, category: { sensitive: false } },
-      include: { category: { select: { name: true, documentKind: true } }, legalEntity: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 200,
-    });
-    return docs.map((d) => ({ id: d.id, number: d.number, title: d.title, category: d.category.name, kind: d.category.documentKind, company: d.legalEntity.name, status: d.status, version: d.currentVersionNumber, createdAt: d.createdAt }));
-  }
+  @Get('documents') documents(@CurrentPortalUser() p: PortalUser) { return this.records.documents(p); }
 
   @Get('documents/:id/download')
-  async documentDownload(@CurrentPortalUser() p: PortalUser, @Param('id') id: string, @Res() res: Response) {
-    const d = await this.prisma.employeeDocument.findFirst({ where: { id, employeeId: p.employeeId, isSimulation: false, isOfficial: true, category: { sensitive: false } } });
-    if (!d) throw new NotFoundException('Documento no encontrado');
-    const v = await this.prisma.employeeDocumentVersion.findFirst({ where: { documentId: id, signedRequests: { none: { isSimulation: true } } }, orderBy: { versionNumber: 'desc' } });
-    if (!v) throw new NotFoundException('Documento sin versión disponible');
-    const buffer = readStoredFile(v.storageKey);
-    if (sha256Of(buffer) !== v.sha256) throw new ConflictException('El archivo no coincide con su huella registrada');
-    await this.prisma.employeeDocumentAudit.create({ data: { documentId: id, versionId: v.id, employeeId: p.employeeId, legalEntityId: d.legalEntityId, action: 'DESCARGA', performedBy: `portal:${p.email}`, detail: { canal: 'PORTAL', version: v.versionNumber } } });
-    await this.audit.record({ channel: 'PORTAL', actorUserId: p.userId, actorEmail: p.email, employeeId: p.employeeId, legalEntityId: d.legalEntityId, eventType: 'DOCUMENTO_DESCARGADO', entity: 'gd_documento', entityId: id, documentId: id, detail: { version: v.versionNumber } });
-    res.setHeader('Content-Type', v.mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename="${(d.status === 'ANULADO' ? 'ANULADO_' : '') + v.originalName.replace(/[^\w.\-]/g, '_')}"`);
-    res.setHeader('Cache-Control', 'no-store');
-    res.send(buffer);
-  }
+  async documentDownload(@CurrentPortalUser() p: PortalUser, @Param('id') id: string, @Res() res: Response) { sendFile(res, await this.records.documentFile(p, id)); }
 
   @Get('notifications') notificationsList(@CurrentPortalUser() p: PortalUser) { return this.notifications.list(p.userId); }
   @Post('notifications/:id/read') @HttpCode(200) read(@CurrentPortalUser() p: PortalUser, @Param('id') id: string) { return this.notifications.markRead(p.userId, id); }

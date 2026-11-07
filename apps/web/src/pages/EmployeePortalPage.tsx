@@ -2,8 +2,49 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import { ASSIST_KEY } from '../colaborador/AssistPortal';
 
-type Payslip = { id: string; payrollPeriod?: { name?: string; startDate?: string; endDate?: string }; netPay?: string | number; resultSequence?: number };
+type Candidate = { id: string; rut: string | null; name: string; companies: string[] };
+type AssistRow = { id: string; operator: string; employeeName: string; reason: string; startedAt: string; expiresAt: string; endedAt: string | null; active: boolean; queries: number };
+
+/**
+ * Portal Local — modo asistencia: el operador autorizado (permiso portal.assist) abre, con motivo,
+ * una vista de solo lectura idéntica al Portal Público del colaborador. Todo queda trazado.
+ */
+function AssistConsole() {
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Candidate[]>([]);
+  const [pick, setPick] = useState<Candidate | null>(null);
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState<AssistRow[]>([]);
+  useEffect(() => { api.get<AssistRow[]>('/portal-assist/sessions').then(setHistory).catch(() => undefined); }, []);
+  async function search(e: FormEvent) {
+    e.preventDefault(); setErr(''); setPick(null);
+    try { setFound(await api.get<Candidate[]>(`/portal-assist/employees?q=${encodeURIComponent(q)}`)); } catch (x) { setErr(x instanceof Error ? x.message : 'Error de búsqueda'); }
+  }
+  async function start(e: FormEvent) {
+    e.preventDefault(); if (!pick) return; setErr(''); setBusy(true);
+    try {
+      const s = await api.post<{ id: string }>('/portal-assist/sessions', { employeeId: pick.id, reason });
+      try { sessionStorage.setItem(ASSIST_KEY, s.id); } catch { /* */ }
+      navigate('/portal/asistencia');
+    } catch (x) { setErr(x instanceof Error ? x.message : 'No fue posible abrir la asistencia'); } finally { setBusy(false); }
+  }
+  return <div className="card">
+    <h2>Modo asistencia (solo lectura)</h2>
+    <p className="hint">Muestra exactamente la vista del Portal del Colaborador de la persona atendida, para guiarla. No permite realizar trámites ni ver credenciales, sesiones, notificaciones ni antecedentes clínicos. Queda registrado el operador, el colaborador, el motivo, la fecha y la hora, y cada consulta realizada.</p>
+    {err && <p><strong>{err}</strong></p>}
+    <form onSubmit={search}><div className="form-grid"><label>Colaborador (nombre o RUT)<input value={q} onChange={(e) => setQ(e.target.value)} minLength={2} required placeholder="Ej.: Pérez o 12345678" /></label></div><button type="submit">Buscar</button></form>
+    {found.length > 0 && <table><thead><tr><th>Colaborador</th><th>RUT</th><th>Empresas</th><th /></tr></thead><tbody>{found.map((c) => <tr key={c.id}><td>{c.name}</td><td>{c.rut ?? '—'}</td><td>{c.companies.join(', ')}</td><td><button type="button" onClick={() => setPick(c)} disabled={pick?.id === c.id}>{pick?.id === c.id ? 'Seleccionado' : 'Seleccionar'}</button></td></tr>)}</tbody></table>}
+    {pick && <form onSubmit={start}><div className="form-grid"><label>Motivo de la consulta (obligatorio, sin datos de salud)<input value={reason} onChange={(e) => setReason(e.target.value)} minLength={10} maxLength={300} required placeholder="Ej.: Consulta telefónica por saldo de vacaciones" /></label></div><button type="submit" disabled={busy}>{busy ? 'Abriendo…' : `Abrir asistencia de ${pick.name}`}</button></form>}
+    {history.length > 0 && <><h3>Asistencias recientes</h3><table><thead><tr><th>Inicio</th><th>Operador</th><th>Colaborador</th><th>Motivo</th><th>Consultas</th><th>Estado</th></tr></thead><tbody>{history.map((h) => <tr key={h.id}><td>{new Date(h.startedAt).toLocaleString('es-CL')}</td><td>{h.operator}</td><td>{h.employeeName}</td><td>{h.reason}</td><td>{h.queries}</td><td>{h.active ? 'Vigente' : h.endedAt ? 'Cerrada' : 'Expirada'}</td></tr>)}</tbody></table></>}
+  </div>;
+}
+
 type Profile = { id: string; firstName?: string; lastName?: string; rut?: string; email?: string };
 type WorkRequest = { id:string; type:'OVERTIME'|'SCHEDULE_EXTENSION'; workDate:string; minutes:number; reason?:string|null; status:'PENDING'|'APPROVED'|'REJECTED' };
 type LeaveRequest = { id: string; type: 'VACATION' | 'SICK_LEAVE' | 'PARENTAL' | 'UNPAID' | 'OTHER'; status: 'PENDING' | 'APPROVED' | 'REJECTED'; startDate: string; endDate: string; days: number; reason?: string | null };
@@ -13,8 +54,8 @@ const statusLabel: Record<LeaveRequest['status'], string> = { PENDING: 'Pendient
 
 export function EmployeePortalPage() {
   const { user } = useAuth();
+  const canAssist = user?.role === 'ADMIN' || (user?.permissions ?? []).includes('portal.assist');
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [payslips, setPayslips] = useState<Payslip[]>([]);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [workRequests,setWorkRequests]=useState<WorkRequest[]>([]);
   const [workType,setWorkType]=useState<WorkRequest['type']>('OVERTIME'); const [workDate,setWorkDate]=useState(''); const [workMinutes,setWorkMinutes]=useState(60); const [workReason,setWorkReason]=useState('');
@@ -27,11 +68,10 @@ export function EmployeePortalPage() {
   const [saving, setSaving] = useState(false);
 
   const load = () => Promise.all([
-    api.get<Profile>('/me/profile'),
-    api.get<Payslip[]>('/me/payslips'),
+    api.get<Profile>('/me/profile').catch(() => null),
     api.get<LeaveRequest[]>('/me/requests'),
     api.get<WorkRequest[]>('/work-requests/mine'),
-  ]).then(([p, l, r, w]) => { setProfile(p); setPayslips(l); setRequests(r); setWorkRequests(w); });
+  ]).then(([p, r, w]) => { setProfile(p); setRequests(r); setWorkRequests(w); });
 
   useEffect(() => { load().catch((e) => setError(e instanceof Error ? e.message : 'No fue posible cargar el portal')); }, []);
 
@@ -49,14 +89,12 @@ export function EmployeePortalPage() {
   async function submitWork(e: FormEvent) { e.preventDefault(); setError(''); setMessage(''); try { await api.post('/work-requests/mine',{type:workType,workDate,minutes:workMinutes,reason:workReason||undefined}); setMessage('Solicitud de jornada enviada a revisión.'); setWorkDate('');setWorkReason('');await load(); } catch(err){setError(err instanceof Error?err.message:'No fue posible registrar la solicitud');} }
 
   return <div>
-    <div className="page-header"><div><h1>Portal del Colaborador</h1><p className="hint">Tus antecedentes, liquidaciones y solicitudes personales.</p></div></div>
-    <div className="card"><strong>Nuevo:</strong> solicita tus vacaciones y descansos, revisa tus saldos y emite certificados en el <a href="/colaborador" target="_blank" rel="noreferrer">Portal del Colaborador</a> (ingreso con tu correo y contraseña).</div>
+    <div className="page-header"><div><h1>Portal del Colaborador</h1><p className="hint">Portal Local: la misma interfaz que los colaboradores usan por Internet.</p></div></div>
+    <div className="card"><h2>Mi Portal del Colaborador</h2><p className="hint">Liquidaciones, licencias médicas, feriados, solicitudes, certificados y documentos, con la misma presentación del portal público (ingreso con tu correo y contraseña de colaborador).</p><a className="button" href="/colaborador" target="_blank" rel="noreferrer">Abrir mi portal</a>{profile && <p className="hint">Colaborador vinculado: {[profile.firstName, profile.lastName].filter(Boolean).join(' ') || user?.email}{profile.rut ? ` · RUT ${profile.rut}` : ''}</p>}</div>
+    {canAssist && <AssistConsole />}
     {error && <div className="card"><strong>{error}</strong></div>}
     {message && <div className="card"><strong>{message}</strong></div>}
-
-    <div className="card"><h2>Mi perfil</h2><p><strong>{[profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || user?.email}</strong></p>{profile?.rut && <p>RUT: {profile.rut}</p>}<p className="hint">Usuario: {user?.email}</p></div>
-
-    <div className="card"><h2>Mis liquidaciones</h2>{payslips.length === 0 ? <p className="hint">No hay liquidaciones vigentes disponibles.</p> : <table><thead><tr><th>Período</th><th>Secuencia</th><th>Líquido</th></tr></thead><tbody>{payslips.map((p) => <tr key={p.id}><td>{p.payrollPeriod?.name ?? p.payrollPeriod?.startDate ?? 'Período'}</td><td>{p.resultSequence ?? '-'}</td><td>{p.netPay ?? '-'}</td></tr>)}</tbody></table>}</div>
+    <h2>Trámites internos</h2>
 
     <div className="card"><h2>Nueva solicitud</h2><p className="hint">La solicitud queda pendiente de revisión. El colaborador no puede autoaprobarla.</p><form onSubmit={submit}><div className="form-grid"><label>Tipo<select value={type} onChange={(e) => setType(e.target.value as LeaveRequest['type'])}><option value="PARENTAL">Permiso parental</option><option value="UNPAID">Permiso sin goce</option><option value="OTHER">Otro permiso</option></select></label><label>Desde<input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label><label>Hasta<input type="date" required value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label><label>Motivo<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Opcional" /></label></div><button type="submit" disabled={saving}>{saving ? 'Enviando…' : 'Enviar solicitud'}</button></form></div>
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Card, PageHead, RequestCard, useAsync } from '../components';
 import { errorText, portalApi, type RequestDetail } from '../portalApi';
+import { usePortalMode } from '../portalMode';
 
 export function MyRequestsPage() {
   const { data, error, loading, reload } = useAsync(() => portalApi.get<RequestDetail[]>('/portal/absences'));
@@ -20,7 +21,8 @@ function Actions({ r, onDone }: { r: RequestDetail; onDone: () => void }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  if (!['ENVIADA', 'OBSERVADA'].includes(r.status)) return null;
+  const { readOnly } = usePortalMode();
+  if (readOnly || !['ENVIADA', 'OBSERVADA'].includes(r.status)) return null;
   const run = async (path: string, body: unknown) => { setBusy(true); setErr(''); try { await portalApi.post(path, body); onDone(); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); } };
   const lastObs = [...r.steps].reverse().find((s) => s.action === 'OBSERVACION');
   return (

@@ -202,3 +202,28 @@
 }
 
 .pp-h3 { font-size: .92rem; margin: .4rem 0 .4rem; color: var(--pp-muted); }
+
+/* ── Grilla histórica compartida ───────────────────────────────────────────────────────────── */
+.pp-sort { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; white-space: nowrap; }
+.pp-sort:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.pp-pager { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pp-grid tfoot td { font-weight: 600; border-top: 2px solid rgba(0, 0, 0, .12); }
+.pp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pp-period-picker { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.pp-chip { border: 1px solid rgba(0, 0, 0, .18); background: transparent; border-radius: 999px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 13px; text-transform: capitalize; }
+.pp-chip.active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.pp-chip:disabled { opacity: .35; cursor: default; }
+@media (max-width: 680px) {
+  .pp-grid thead { display: none; }
+  .pp-grid, .pp-grid tbody, .pp-grid tr, .pp-grid td, .pp-grid tfoot { display: block; width: 100%; }
+  .pp-grid tr { border: 1px solid rgba(0, 0, 0, .1); border-radius: 10px; margin-bottom: 10px; padding: 6px 10px; }
+  .pp-grid td { display: flex; justify-content: space-between; gap: 12px; border: 0 !important; padding: 4px 0 !important; text-align: right !important; }
+  .pp-grid td::before { content: attr(data-label); font-weight: 600; text-align: left; color: #555; }
+  .pp-grid td:empty { display: none; }
+}
+
+/* ── Modo asistencia (Portal Local) ───────────────────────────────────────────────────────── */
+.pp-assist { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px; background: #b45309; color: #fff; font-size: 13px; }
+.pp-assist .pp-btn { margin-left: auto; background: #fff; color: #7c2d12; border-color: #fff; }
+.pp-assist-reason { opacity: .92; }
+.pp-assist-mode .pp-top { box-shadow: inset 0 -3px 0 #b45309; }

@@ -14,7 +14,18 @@ export interface PortalUser {
   /** Empresas del colaborador según sus contratos registrados (alcance de sus datos en el portal). */
   legalEntityIds: string[];
   mfaEnabled: boolean;
+  /**
+   * Modo asistencia (solo lectura): un operador autorizado consulta el portal del colaborador.
+   * userId/email siguen siendo los del colaborador atendido; la trazabilidad usa al operador.
+   */
+  assist?: { id: string; operatorUserId: string; operatorEmail: string; reason: string };
 }
+
+/** Actor de auditoría: el colaborador en su portal, o el operador en modo asistencia (canal ADMIN). */
+export const auditActor = (p: PortalUser) =>
+  p.assist
+    ? { channel: 'ADMIN' as const, actorUserId: p.assist.operatorUserId, actorEmail: p.assist.operatorEmail, assistDetail: { modo: 'ASISTENCIA', asistenciaId: p.assist.id } }
+    : { channel: 'PORTAL' as const, actorUserId: p.userId, actorEmail: p.email, assistDetail: null };
 
 export const PORTAL_ALLOW_MFA_PENDING = 'portal:allowMfaPending';
 /** Ruta disponible durante el segundo factor (solo la verificación del código y el cierre de sesión). */

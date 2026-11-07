@@ -266,6 +266,52 @@ export class VacationService {
     return { items, regimeNotice: null };
   }
 
+  /**
+   * Grilla histórica de feriado legal: filas por anualidad devengada (con su saldo según el motor
+   * oficial), por ajuste aprobado y por solicitud de feriado. No recalcula nada: los saldos vienen de
+   * vacationBalance(); los días utilizados son los registrados en cada solicitud aprobada (descontando
+   * los suspendidos por licencia médica que el mismo motor devolvió al saldo).
+   */
+  async ledger(employeeId: string, legalEntityId?: string | null) {
+    const ctx = await this.context(employeeId, legalEntityId);
+    const company = await this.companyDaysBalance(employeeId, ctx.legalEntity.id);
+    const comp = await this.compensatoryBalance(ctx);
+    const others = {
+      companyDays: { granted: company.granted, used: company.used, pending: company.pending, available: company.available },
+      compensatory: { availableDays: comp.availableDays, availableMinutes: comp.availableMinutes, pendingMinutes: comp.pendingMinutes, hasPact: !!comp.pact },
+    };
+    const head = { legalEntity: { id: ctx.legalEntity.id, name: ctx.legalEntity.name }, contract: { number: ctx.contract.number, regimeName: ctx.contract.regimeName }, regimeSupported: ctx.regimeSupported, regimeNotice: ctx.regimeNotice, referenceDate: ctx.referenceDate };
+    if (!ctx.regimeSupported) return { ...head, rows: [], totals: null, balances: null, ...others };
+    const vac = await this.vacationBalance(ctx);
+    const b = vac.balance;
+    const all = await this.prisma.absenceRequest.findMany({ where: { employeeId, legalEntityId: ctx.legalEntity.id, typeCode: { in: FERIADO_TYPES } }, orderBy: { startDate: 'asc' } });
+    const types = await this.prisma.absenceType.findMany({ where: { code: { in: FERIADO_TYPES } }, select: { code: true, name: true } }).catch(() => [] as Array<{ code: string; name: string }>);
+    const tname = new Map(types.map((t) => [t.code, t.name]));
+    const susp = new Map(vac.suspensions.map((s) => [s.number, s.days]));
+    const STATUS: Record<string, string> = { ENVIADA: 'En revisión', OBSERVADA: 'Observada', APROBADA: 'Aprobada', RECHAZADA: 'Rechazada', DESISTIDA: 'Desistida', ANULADA: 'Anulada' };
+    type Row = { date: Day; kind: 'DEVENGO' | 'AJUSTE' | 'SOLICITUD'; accrualPeriod: string | null; startDate: Day | null; endDate: Day | null; accrued: number | null; progressive: number | null; used: number | null; adjustment: number | null; balance: number | null; status: string; authorizedAt: Day | null; reference: string | null; description: string };
+    const rows: Row[] = [];
+    for (const a of b.annualities) {
+      rows.push({ date: a.acquiredOn, kind: 'DEVENGO', accrualPeriod: `${a.from} a ${a.to}`, startDate: null, endDate: null, accrued: a.totalDays, progressive: a.progressiveDays || null, used: a.usedDays || null, adjustment: null, balance: a.status === 'ADQUIRIDA' ? a.remainingDays : null, status: a.status === 'ADQUIRIDA' ? 'Adquirida' : 'En curso (proporcional)', authorizedAt: null, reference: `Anualidad ${a.index}`, description: `${a.baseDays} días base${a.progressiveDays ? ` + ${a.progressiveDays} progresivo` : ''}` });
+    }
+    for (const m of vac.movements) {
+      rows.push({ date: dayOf(m.effectiveDate), kind: 'AJUSTE', accrualPeriod: null, startDate: null, endDate: null, accrued: null, progressive: null, used: null, adjustment: Number(m.days), balance: null, status: 'Aprobado', authorizedAt: dayOf(m.createdAt), reference: m.kind, description: m.reason });
+    }
+    for (const r of all) {
+      const s = susp.get(r.number) ?? 0;
+      rows.push({ date: dayOf(r.startDate), kind: 'SOLICITUD', accrualPeriod: null, startDate: dayOf(r.startDate), endDate: dayOf(r.endDate), accrued: null, progressive: null, used: r.status === 'APROBADA' ? Math.max(Number(r.businessDays) - s, 0) : null, adjustment: null, balance: null, status: STATUS[r.status] ?? r.status, authorizedAt: r.status === 'APROBADA' && r.resolvedAt ? dayOf(r.resolvedAt) : null, reference: r.number, description: `${tname.get(r.typeCode) ?? r.typeCode} · ${Number(r.businessDays)} días hábiles${s ? ` (${s} suspendidos por licencia médica)` : ''}` });
+    }
+    rows.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+    const sum = (f: (r: Row) => number | null) => round2(rows.reduce((t, r) => t + (f(r) ?? 0), 0));
+    return {
+      ...head, rows,
+      totals: { accrued: sum((r) => (r.kind === 'DEVENGO' && r.status === 'Adquirida' ? r.accrued : null)), used: sum((r) => (r.kind === 'SOLICITUD' ? r.used : null)), adjustments: sum((r) => r.adjustment) },
+      // Saldos oficiales del motor (no se suman en el cliente).
+      balances: { available: b.available, acquired: b.acquired, progressiveAcquired: b.progressiveAcquired, adjustments: b.adjustments, enjoyed: b.enjoyed, committed: b.committed, inRequest: b.inRequest, accrued: b.accrued, advanced: b.advanced, warnings: b.warnings, nextAnniversary: b.annualities.find((a) => a.status === 'EN_CURSO')?.acquiredOn ?? null },
+      ...others,
+    };
+  }
+
   /** Fecha válida (AAAA-MM-DD) o error de validación. */
   static day(v: unknown, label: string): Day {
     if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || dayOf(new Date(`${v}T00:00:00Z`)) !== v) throw new BadRequestException(`${label}: fecha inválida (AAAA-MM-DD)`);

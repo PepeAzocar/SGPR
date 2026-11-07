@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import './portal.css';
-import { errorText, portalApi, setUnauthorizedHandler } from './portalApi';
+import { errorText, portalApi, setAssistSession, setUnauthorizedHandler } from './portalApi';
 import { PortalHomePage } from './pages/PortalHomePage';
 import { MyVacationsPage } from './pages/MyVacationsPage';
 import { MyCompensatoryPage } from './pages/MyCompensatoryPage';
@@ -13,13 +13,16 @@ import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { MyDocumentsPage } from './pages/MyDocumentsPage';
 import { MyContractPage, MyMedicalLeavesPage, MyPayslipsPage, MyPersonalDataPage } from './pages/MyRecordsPages';
+import { PortalModeCtx, usePortalMode, type AssistInfo } from './portalMode';
 
 interface SessionInfo { email: string; mfaEnabled: boolean; mfaPending: boolean; passwordRecovery: boolean; mfa: boolean; emailNotifications: boolean }
 interface Ctx { session: SessionInfo | null; reload: () => Promise<void>; logout: () => Promise<void> }
-const PortalCtx = createContext<Ctx>({ session: null, reload: async () => undefined, logout: async () => undefined });
+export const PortalCtx = createContext<Ctx>({ session: null, reload: async () => undefined, logout: async () => undefined });
 export const usePortal = () => useContext(PortalCtx);
 
 export function PortalApp() {
+  // El Portal Público nunca opera en modo asistencia (aunque la pestaña venga de una asistencia).
+  setAssistSession(null);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
@@ -41,41 +44,59 @@ export function PortalApp() {
         <Route path="ingresar" element={session && !session.mfaPending ? <Navigate to="/colaborador" replace /> : <LoginPage />} />
         <Route path="recuperar" element={<RecoverPage />} />
         <Route path="restablecer" element={<ResetPage />} />
-        <Route path="*" element={!session ? <Navigate to="/colaborador/ingresar" replace /> : session.mfaPending ? <Navigate to="/colaborador/ingresar" replace /> : <Shell />} />
+        <Route path="*" element={!session ? <Navigate to="/colaborador/ingresar" replace /> : session.mfaPending ? <Navigate to="/colaborador/ingresar" replace /> : <PortalModeCtx.Provider value={{ base: '/colaborador', readOnly: false, assist: null }}><PortalShell /></PortalModeCtx.Provider>} />
       </Routes>
     </PortalCtx.Provider>
   );
 }
 
+// Rutas relativas a la base del modo (Portal Público: /colaborador; Portal Local en asistencia: /portal/asistencia).
+// personal: secciones propias de la cuenta del colaborador que no se muestran en asistencia.
 const NAV = [
-  { to: '/colaborador', label: 'Inicio', end: true, icon: '⌂' },
-  { to: '/colaborador/datos', label: 'Mis datos personales', icon: '☺' },
-  { to: '/colaborador/contrato', label: 'Mi contrato', icon: '§' },
-  { to: '/colaborador/vacaciones', label: 'Mis vacaciones', icon: '☀' },
-  { to: '/colaborador/descansos', label: 'Mis descansos compensatorios', icon: '◷' },
-  { to: '/colaborador/solicitudes', label: 'Mis solicitudes', icon: '✎' },
-  { to: '/colaborador/liquidaciones', label: 'Mis liquidaciones', icon: '$' },
-  { to: '/colaborador/licencias', label: 'Mis licencias médicas', icon: '✚' },
-  { to: '/colaborador/certificados', label: 'Mis certificados', icon: '✓' },
-  { to: '/colaborador/documentos', label: 'Mis documentos', icon: '▤' },
-  { to: '/colaborador/notificaciones', label: 'Mis notificaciones', icon: '✉' },
-  { to: '/colaborador/perfil', label: 'Mi perfil y seguridad', icon: '⚙' },
+  { to: '', label: 'Inicio', end: true, icon: '⌂' },
+  { to: '/datos', label: 'Mis datos personales', icon: '☺' },
+  { to: '/contrato', label: 'Mi contrato', icon: '§' },
+  { to: '/vacaciones', label: 'Mis vacaciones', icon: '☀' },
+  { to: '/descansos', label: 'Mis descansos compensatorios', icon: '◷' },
+  { to: '/solicitudes', label: 'Mis solicitudes', icon: '✎' },
+  { to: '/liquidaciones', label: 'Mis liquidaciones', icon: '$' },
+  { to: '/licencias', label: 'Mis licencias médicas', icon: '✚' },
+  { to: '/certificados', label: 'Mis certificados', icon: '✓' },
+  { to: '/documentos', label: 'Mis documentos', icon: '▤' },
+  { to: '/notificaciones', label: 'Mis notificaciones', icon: '✉', personal: true },
+  { to: '/perfil', label: 'Mi perfil y seguridad', icon: '⚙', personal: true },
 ];
 
-function Shell() {
+/** Banda visible del modo asistencia: operador, colaborador atendido, motivo y vencimiento. */
+function AssistBanner({ a, onEnd }: { a: AssistInfo; onEnd?: () => void }) {
+  return (
+    <div className="pp-assist" role="status" aria-live="polite">
+      <strong>MODO ASISTENCIA · SOLO LECTURA</strong>
+      <span>Atendiendo a <b>{a.employeeName}</b>{a.rut ? ` (${a.rut})` : ''} · operador {a.operator}</span>
+      <span className="pp-assist-reason">Motivo: {a.reason} · vence {new Date(a.expiresAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}</span>
+      {onEnd && <button className="pp-btn pp-btn-sm" onClick={onEnd}>Terminar asistencia</button>}
+    </div>
+  );
+}
+
+/** Interfaz del portal compartida por el Portal Público y el Portal Local (modo asistencia). */
+export function PortalShell({ onEndAssist }: { onEndAssist?: () => void } = {}) {
   const { session, logout } = usePortal();
+  const { base, assist } = usePortalMode();
   const [open, setOpen] = useState(false);
   const [isManager, setIsManager] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   useEffect(() => { portalApi.get<{ isManager: boolean }>('/portal/home').then((h) => setIsManager(h.isManager)).catch(() => undefined); }, []);
-  const nav = isManager ? [...NAV.slice(0, 6), { to: '/colaborador/equipo', label: 'Solicitudes de mi equipo', icon: '☷' }, ...NAV.slice(6)] : NAV;
+  const items = NAV.filter((n) => !(assist && n.personal));
+  const nav = (isManager && !assist ? [...items.slice(0, 6), { to: '/equipo', label: 'Solicitudes de mi equipo', icon: '☷' }, ...items.slice(6)] : items).map((n) => ({ ...n, to: `${base}${n.to}` }));
   return (
-    <div className="pp pp-shell">
+    <div className={`pp pp-shell${assist ? ' pp-assist-mode' : ''}`}>
+      {assist && <AssistBanner a={assist} onEnd={onEndAssist} />}
       <header className="pp-top">
         <button className="pp-burger" aria-label="Abrir menú" onClick={() => setOpen((o) => !o)}>☰</button>
-        <Link to="/colaborador" className="pp-brand"><span className="pp-logo">G</span><span>Portal del Colaborador</span></Link>
-        <div className="pp-top-right"><span className="pp-user">{session?.email}</span><button className="pp-btn pp-btn-ghost" onClick={() => void logout()}>Cerrar sesión</button></div>
+        <Link to={base} className="pp-brand"><span className="pp-logo">G</span><span>Portal del Colaborador</span></Link>
+        <div className="pp-top-right">{assist ? <span className="pp-user">Vista del colaborador: {assist.employeeName}</span> : <><span className="pp-user">{session?.email}</span><button className="pp-btn pp-btn-ghost" onClick={() => void logout()}>Cerrar sesión</button></>}</div>
       </header>
       <div className="pp-body">
         <nav className={`pp-nav ${open ? 'open' : ''}`} aria-label="Secciones del portal">
@@ -93,10 +114,10 @@ function Shell() {
             <Route path="solicitudes" element={<MyRequestsPage />} />
             <Route path="certificados" element={<MyCertificatesPage />} />
             <Route path="documentos" element={<MyDocumentsPage />} />
-            <Route path="equipo" element={<TeamPage />} />
-            <Route path="notificaciones" element={<NotificationsPage />} />
-            <Route path="perfil" element={<ProfilePage />} />
-            <Route path="*" element={<Navigate to="/colaborador" replace />} />
+            {!assist && <Route path="equipo" element={<TeamPage />} />}
+            {!assist && <Route path="notificaciones" element={<NotificationsPage />} />}
+            {!assist && <Route path="perfil" element={<ProfilePage />} />}
+            <Route path="*" element={<Navigate to={base} replace />} />
           </Routes>
         </main>
       </div>

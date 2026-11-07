@@ -67,6 +67,7 @@ import { ElectronicSignaturePage } from "./pages/ElectronicSignaturePage";
 import { DOCUMENT_MODULES, ELECTRONIC_SIGNATURE } from "./navigation/documentModules";
 import { useParams } from "react-router-dom";
 import { PortalApp, VerifyCertificatePage } from "./colaborador/PortalApp";
+import { AssistPortal } from "./colaborador/AssistPortal";
 import { VacationsAdminPage } from "./pages/VacationsAdminPage";
 
 function VerifyRoute() { const { code = "" } = useParams(); return <VerifyCertificatePage code={code} />; }
@@ -104,6 +105,7 @@ export default function App() {
               }
             />
             <Route path="/portal" element={<EmployeePortalPage />} />
+            <Route path="/portal/asistencia/*" element={<RequireRole roles={["ADMIN"]} permission="portal.assist"><AssistPortal /></RequireRole>} />
             <Route path="/vacations/admin" element={<RequireRole roles={["ADMIN"]} permission="vacations.view"><VacationsAdminPage /></RequireRole>} />
             <Route path="/employees/:id" element={<EmployeeDetailPage />} />
             <Route path="/movements" element={<EmployeeMovementsPage />} />
