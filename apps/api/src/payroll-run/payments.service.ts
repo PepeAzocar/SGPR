@@ -1,3 +1,4 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
@@ -25,6 +26,7 @@ export interface ReconcileLine {
 export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly scope: EmployerScopeService,
     private readonly reader: DataClassReader,
   ) {}
 
@@ -187,7 +189,8 @@ export class PaymentsService {
     return { ...created, reissued: plan.map((p) => p.prev.id), skipped };
   }
 
-  receivables(employeeId?: string) {
-    return this.prisma.payrollReceivable.findMany({ where: employeeId ? { employeeId } : {}, orderBy: { createdAt: 'desc' } });
+  async receivables(employeeId?: string) {
+    const allowed = await this.scope.current();
+    return this.prisma.payrollReceivable.findMany({ where: { ...(employeeId ? { employeeId } : {}), ...(allowed ? { correctionProcess: { legalEntityId: { in: allowed } } } : {}) }, orderBy: { createdAt: 'desc' } });
   }
 }

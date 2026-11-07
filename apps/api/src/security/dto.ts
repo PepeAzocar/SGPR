@@ -32,6 +32,10 @@ export class CreateUserDto {
   /** Portal del Colaborador: colaborador (persona) al que corresponde esta cuenta. Único por colaborador. */
   @IsOptional() @IsString() @MaxLength(40)
   employeeId?: string;
+
+  /** SEG-ID: RUN de la persona dueña de la cuenta (obligatorio para operadores; inmutable una vez registrado). */
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(14)
+  personRut?: string;
 }
 
 /** Modificación: el identificador de acceso no se cambia (preserva la trazabilidad por correo). */
@@ -55,6 +59,10 @@ export class UpdateUserDto {
   /** Vinculación con el colaborador (null la retira; la sesión del portal deja de ser válida). */
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsString() @MaxLength(40)
   employeeId?: string | null;
+
+  /** SEG-ID: RUN de la persona dueña de la cuenta (obligatorio para operadores; inmutable una vez registrado). */
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(14)
+  personRut?: string;
 
   /** Restablecimiento opcional de contraseña (se audita el hecho, nunca el valor). */
   @IsOptional() @IsString()

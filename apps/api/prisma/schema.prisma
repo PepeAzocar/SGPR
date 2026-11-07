@@ -27,6 +27,10 @@ model User {
   updatedBy           String?                @db.VarChar(150)
   deactivatedAt       DateTime?
   deactivatedBy       String?                @db.VarChar(150)
+  /// SEG-ID: RUN de la persona dueña de la cuenta (varias cuentas de una persona comparten RUN).
+  personRut           String?                @db.VarChar(12)
+
+  @@index([personRut], map: "User_personRut_idx")
 }
 
 model LegalEntity {
@@ -6138,4 +6142,92 @@ model PortalAuditorRun {
   sha256        String   @db.Char(64)
 
   @@map("col_auditor_ejecucion")
+}
+
+/// COR-01: colaboradores incluidos en una nómina de corrección (etapa 2 del asistente).
+model PayrollCorrectionEmployee {
+  id         String   @id @default(cuid())
+  processId  String
+  employeeId String
+  addedBy    String   @db.VarChar(150)
+  addedAt    DateTime @default(now())
+
+  @@unique([processId, employeeId], map: "nomina_correccion_colaborador_uq")
+  @@map("nomina_correccion_colaborador")
+}
+
+/// COR-01: circuito de aprobación de correcciones (común o por empleador; mínimo 2 niveles).
+model PayrollCorrectionCircuit {
+  id            String   @id @default(cuid())
+  legalEntityId String?
+  name          String   @db.VarChar(150)
+  active        Boolean  @default(true)
+  createdBy     String?  @db.VarChar(150)
+  createdAt     DateTime @default(now())
+  updatedBy     String?  @db.VarChar(150)
+  updatedAt     DateTime @default(now())
+
+  @@map("nomina_correccion_circuito")
+}
+
+model PayrollCorrectionCircuitLevel {
+  id             String @id @default(cuid())
+  circuitId      String
+  level          Int
+  label          String @db.VarChar(100)
+  permissionCode String @db.VarChar(120)
+
+  @@unique([circuitId, level], map: "nomina_correccion_circuito_nivel_uq")
+  @@map("nomina_correccion_circuito_nivel")
+}
+
+/// COR-01: decisión de un nivel del circuito sobre una ejecución de cálculo (inmutable).
+model PayrollCorrectionApproval {
+  id         String   @id @default(cuid())
+  processId  String
+  runId      String
+  circuitId  String
+  level      Int
+  levelLabel String   @db.VarChar(100)
+  decision   String   @db.VarChar(10)
+  userId     String
+  userEmail  String   @db.VarChar(150)
+  comment    String?  @db.VarChar(500)
+  createdAt  DateTime @default(now())
+
+  @@unique([runId, level], map: "nomina_correccion_aprobacion_nivel_uq")
+  @@unique([runId, userId], map: "nomina_correccion_aprobacion_usuario_uq")
+  @@index([processId, createdAt], map: "nomina_correccion_aprobacion_proc_idx")
+  @@map("nomina_correccion_aprobacion")
+}
+
+/// COR-01: bitácora de operaciones del asistente de corrección (inmutable).
+model PayrollCorrectionLog {
+  id        String   @id @default(cuid())
+  processId String?
+  operation String   @db.VarChar(40)
+  result    String   @db.VarChar(10)
+  userId    String?
+  userEmail String   @db.VarChar(150)
+  reason    String?  @db.VarChar(500)
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([processId, createdAt], map: "nomina_correccion_bitacora_proc_idx")
+  @@map("nomina_correccion_bitacora")
+}
+
+/// SEG-CIERRE: matriz configurable de roles incompatibles (evaluada por persona/RUN sobre todas sus cuentas).
+model RoleIncompatibility {
+  id        String   @id @default(cuid())
+  roleAId   String
+  roleBId   String
+  reason    String   @db.VarChar(300)
+  active    Boolean  @default(true)
+  createdBy String   @db.VarChar(150)
+  createdAt DateTime @default(now())
+  updatedBy String?  @db.VarChar(150)
+  updatedAt DateTime @default(now())
+
+  @@map("seg_rol_incompatible")
 }

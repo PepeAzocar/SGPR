@@ -1,3 +1,4 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -35,6 +36,7 @@ export class PayrollProcessesService {
   constructor(
     private prisma: PrismaService,
     private gate: PayrollGateService,
+    private scope: EmployerScopeService,
   ) {}
 
   private async event(tx: Tx, processId: string, fromStatus: ProcessStatus | null, toStatus: ProcessStatus, user: string, reason?: string) {
@@ -70,7 +72,7 @@ export class PayrollProcessesService {
 
   async findAll(filters: { payrollPeriodId?: string }) {
     const rows = await this.prisma.payrollProcess.findMany({
-      where: { payrollPeriodId: filters.payrollPeriodId || undefined },
+      where: { payrollPeriodId: filters.payrollPeriodId || undefined, ...(await this.scope.where('legalEntityId')) },
       include,
       orderBy: [{ payrollPeriod: { year: 'desc' } }, { payrollPeriod: { month: 'desc' } }, { legalEntityId: 'asc' }, { laborRegimeId: 'asc' }, { type: 'asc' }, { correctionNumber: 'asc' }],
     });
@@ -120,7 +122,9 @@ export class PayrollProcessesService {
       select: { legalEntityId: true, laborRegimeId: true },
     });
     const created: string[] = [];
+    const allowed = await this.scope.current();
     for (const c of combos) {
+      if (allowed && !allowed.includes(c.legalEntityId)) continue;
       if (await this.gate.findRegular(c.legalEntityId, payrollPeriodId, c.laborRegimeId)) continue;
       created.push((await this.createRegular({ payrollPeriodId, ...c }, user)).id);
     }
@@ -130,6 +134,9 @@ export class PayrollProcessesService {
   async transition(id: string, dto: TransitionProcessDto, user: string) {
     const p = await this.prisma.payrollProcess.findUnique({ where: { id } });
     if (!p) throw new NotFoundException('Proceso de nómina no encontrado');
+    if (p.type === 'CORRECTION' && dto.to === 'APPROVED') {
+      throw new ConflictException('La aprobación de una corrección se realiza por su circuito de aprobación (Continuar corrección → Revisar y cerrar)');
+    }
     if (!canTransition(p.type, p.status, dto.to)) {
       throw new ConflictException(`Transición no permitida para un proceso ${p.type === 'REGULAR' ? 'regular' : 'de corrección'}: ${STATUS_LABELS[p.status]} → ${STATUS_LABELS[dto.to]}`);
     }
@@ -172,6 +179,10 @@ export class PayrollProcessesService {
     if (regular.type !== 'REGULAR') throw new BadRequestException('Las correcciones se crean sobre un proceso regular');
     const { gates } = await this.gate.gatesOf(regular);
     this.gate.assertGate(gates, 'correction', 'Nómina de corrección');
+    if (!description?.trim()) throw new BadRequestException('Debe registrar el motivo de la corrección');
+    // COR-01: a lo más una corrección abierta por nómina regular (se continúa, no se duplica).
+    const open = await this.prisma.payrollProcess.findFirst({ where: { regularProcessId: regularId, type: 'CORRECTION', status: { in: ['DRAFT', 'CALCULATED', 'APPROVED'] } }, select: { id: true, correctionNumber: true } });
+    if (open) throw new ConflictException(`Ya existe la corrección N° ${open.correctionNumber} abierta para esta nómina: continúela en lugar de crear otra`);
     const created = await guarded(() =>
       this.prisma.$transaction(async (tx) => {
         const last = await tx.payrollProcess.findFirst({
@@ -183,7 +194,7 @@ export class PayrollProcessesService {
           data: {
             legalEntityId: regular.legalEntityId, payrollPeriodId: regular.payrollPeriodId, laborRegimeId: regular.laborRegimeId,
             type: 'CORRECTION', correctionNumber: (last?.correctionNumber ?? 0) + 1, regularProcessId: regularId,
-            status: 'DRAFT', description, createdBy: user,
+            status: 'DRAFT', description: description.trim(), createdBy: user,
           },
         });
         await this.event(tx, p.id, null, 'DRAFT', user, description);

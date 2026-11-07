@@ -1,3 +1,4 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import {
   BadRequestException,
   Injectable,
@@ -28,6 +29,7 @@ export class PayrollPeriodsService {
     private prisma: PrismaService,
     private gate: PayrollGateService,
     private regular: RegularPayrollService,
+    private scope: EmployerScopeService,
   ) {}
 
   create(dto: CreatePayrollPeriodDto) {
@@ -40,11 +42,12 @@ export class PayrollPeriodsService {
   }
 
   async findOne(id: string) {
+    const allowed = await this.scope.current();
     const period = await this.prisma.payrollPeriod.findUnique({
       where: { id },
       include: {
         results: {
-          where: { isCurrent: true },
+          where: { isCurrent: true, ...(allowed ? { contract: { legalEntityId: { in: allowed } } } : {}) },
           include: resultInclude,
           orderBy: { employee: { lastName: 'asc' } },
         },
@@ -60,8 +63,9 @@ export class PayrollPeriodsService {
       select: { id: true },
     });
     if (!period) throw new NotFoundException('Per铆odo no encontrado');
+    const allowed = await this.scope.current();
     return this.prisma.payrollRun.findMany({
-      where: { payrollPeriodId: id },
+      where: { payrollPeriodId: id, ...(allowed ? { process: { legalEntityId: { in: allowed } } } : {}) },
       include: {
         items: {
           include: { employee: true },
@@ -104,7 +108,8 @@ export class PayrollPeriodsService {
     }
     const period = await this.prisma.payrollPeriod.findUnique({ where: { id } });
     if (!period) throw new NotFoundException('Período no encontrado');
-    const processes = await this.prisma.payrollProcess.findMany({ where: { payrollPeriodId: id, type: 'REGULAR' }, orderBy: { createdAt: 'asc' } });
+    // SEG-CIERRE: solo los procesos de las empresas del alcance del usuario.
+    const processes = await this.prisma.payrollProcess.findMany({ where: { payrollPeriodId: id, type: 'REGULAR', ...(await this.scope.where('legalEntityId')) }, orderBy: { createdAt: 'asc' } });
     const closed: string[] = [];
     const runs: Array<Awaited<ReturnType<RegularPayrollService['calculate']>>> = [];
     for (const p of processes) {

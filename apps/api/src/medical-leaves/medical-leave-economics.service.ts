@@ -1,3 +1,4 @@
+import { hasEffectivePermission } from '../common/security/approval-permissions.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -30,7 +31,7 @@ const rightOf = (l: { remunerationResponsible: string | null }, v: { detail?: un
   l.remunerationResponsible === 'EMPLEADOR' ? { kind: 'LEGAL', basis: 'continuidad remuneracional' } : (v?.detail as { reimbursementRight?: Right } | undefined)?.reimbursementRight ?? null;
 type Entry = { id?: string; type: string; amount: Prisma.Decimal | number; reversesId?: string | null; category?: string | null; payrollResultId?: string | null; payroll?: boolean; component?: string | null; conceptCode?: string | null; contributionTypeCode?: string | null };
 /** LM-8: permiso efectivo (ADMIN conserva la compatibilidad transitoria del guard). */
-export const canDo = (user: AuthenticatedUser | null | undefined, permission: string) => user?.role === 'ADMIN' || !!user?.permissions?.includes(permission);
+export const canDo = (user: AuthenticatedUser | null | undefined, permission: string) => hasEffectivePermission(user, permission);
 export const APPROVE = 'medical_leaves.economic.approve';
 /** Hay pronunciamiento de la entidad: un reconocimiento o rechazo no revertido. */
 const recognitionActive = (entries: Entry[]) => {

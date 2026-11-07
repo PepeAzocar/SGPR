@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { LaborRegime, LegalEntity, PayrollGate, PayrollPeriod, PayrollProcessStatus, PayrollProcessView } from '../api/types';
@@ -50,6 +51,7 @@ function GateChip({ label, gate }: { label: string; gate: PayrollGate }) {
  */
 export function PayrollProcessesPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = user?.role === 'ADMIN';
   const canOperate = user?.role === 'ADMIN' || user?.role === 'RRHH';
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
@@ -122,10 +124,12 @@ export function PayrollProcessesPage() {
       run(() => api.post(`/payroll-processes/${p.id}/close`, {}), 'Nómina regular cerrada definitivamente');
     }
   };
-  const correction = (p: PayrollProcessView) => {
-    const description = window.prompt('Motivo de la nómina de corrección:');
-    if (description?.trim()) run(() => api.post(`/payroll-processes/${p.id}/corrections`, { description: description.trim() }), 'Corrección creada en borrador');
-  };
+  // COR-01: las correcciones se crean y operan en el asistente guiado.
+  const correction = (p: PayrollProcessView) =>
+    navigate(`/payroll-corrections/new?period=${p.payrollPeriodId}&entity=${p.legalEntityId}&regime=${p.laborRegimeId}`);
+  const openCorrectionOf = (regularId: string) =>
+    processes.find((x) => x.type === 'CORRECTION' && x.regularProcess?.id === regularId && ['DRAFT', 'CALCULATED', 'APPROVED'].includes(x.status));
+  const openCorrections = processes.filter((x) => x.type === 'CORRECTION' && ['DRAFT', 'CALCULATED', 'APPROVED'].includes(x.status));
   const toggle = async (p: PayrollProcessView) => {
     if (expanded?.id === p.id) return setExpanded(null);
     try {
@@ -153,6 +157,17 @@ export function PayrollProcessesPage() {
       </p>
       {error && <p className="error">{error}</p>}
       {message && <p className="hint"><strong>{message}</strong></p>}
+      {openCorrections.length > 0 && (
+        <div className="card" style={{ borderLeft: '4px solid var(--primary)' }}>
+          <strong>Correcciones en curso</strong>
+          {openCorrections.map((c) => (
+            <div key={c.id} className="row-actions" style={{ alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+              <span>Corrección N° {c.correctionNumber} · {c.payrollPeriod.code} · {c.legalEntity.name} · {c.laborRegime.name} · <span className={`badge ${STATUS_BADGE[c.status]}`}>{c.statusLabel}</span></span>
+              <button type="button" className="primary" onClick={() => navigate(`/payroll-corrections/${c.id}`)}>Continuar corrección</button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="contract-filter">
         <label>
@@ -242,8 +257,13 @@ export function PayrollProcessesPage() {
                   {canOperate && p.operations.openIntegration && <button disabled={busy} onClick={() => transition(p, 'INTEGRATION_OPEN', 'Abrir integración')}>Abrir integración</button>}
                   {canOperate && p.operations.openCalculation && <button disabled={busy} onClick={() => transition(p, 'CALCULATION_OPEN', 'Abrir cálculo')}>Abrir cálculo</button>}
                   {isAdmin && p.operations.close && <button disabled={busy} onClick={() => close(p)}>Cerrar definitivo</button>}
-                  {isAdmin && p.operations.createCorrection && <button disabled={busy} onClick={() => correction(p)}>Nueva corrección</button>}
-                  {canOperate && p.operations.cancel && <button disabled={busy} onClick={() => transition(p, 'CANCELLED', 'Anular corrección')}>Anular</button>}
+                  {p.type === 'REGULAR' && openCorrectionOf(p.id) && <button className="primary" onClick={() => navigate(`/payroll-corrections/${openCorrectionOf(p.id)!.id}`)}>Continuar corrección</button>}
+                  {canOperate && p.operations.createCorrection && !openCorrectionOf(p.id) && <button disabled={busy} onClick={() => correction(p)}>Nueva corrección</button>}
+                  {p.type === 'CORRECTION' && (
+                    <button className={['DRAFT', 'CALCULATED', 'APPROVED'].includes(p.status) ? 'primary' : undefined} onClick={() => navigate(`/payroll-corrections/${p.id}`)}>
+                      {['DRAFT', 'CALCULATED', 'APPROVED'].includes(p.status) ? 'Continuar corrección' : 'Ver corrección'}
+                    </button>
+                  )}
                   <button onClick={() => toggle(p)}>{expanded?.id === p.id ? 'Ocultar' : 'Detalle'}</button>
                 </td>
               </tr>

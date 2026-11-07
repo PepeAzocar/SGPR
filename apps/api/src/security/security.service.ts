@@ -1,3 +1,4 @@
+import { RoleIncompatibilityService } from './role-incompatibility.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -5,6 +6,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import type { CreateUserDto, UpdateUserDto, UserStatusDto } from './dto.js';
 import { passwordPolicyViolations } from './password-policy.js';
+import { IdentityService } from '../common/identity/identity.service.js';
+import { checkRut } from '../common/validators/rut.util.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -29,7 +32,40 @@ function isUniqueViolation(err: unknown): boolean {
 
 @Injectable()
 export class SecurityService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private identity: IdentityService, private incompat: RoleIncompatibilityService) {}
+
+  /**
+   * SEG-ID: RUN de la persona dueña de la cuenta. Obligatorio para operadores; si la cuenta se vincula a un
+   * colaborador debe coincidir con el de su ficha (y se toma de ella si no se informa).
+   */
+  private async personRutFor(input: string | null | undefined, employeeId: string | null | undefined, userType: string | null | undefined, required: boolean) {
+    let rut: string | null = null;
+    if (input) {
+      const c = checkRut(input);
+      if (!c.valid) throw new BadRequestException(c.reason === 'DV' ? 'RUN de la persona con dígito verificador incorrecto' : 'RUN de la persona con formato inválido');
+      rut = c.normalized;
+    }
+    if (employeeId) {
+      const emp = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { rut: true } });
+      const empRut = emp?.rut ? emp.rut.replace(/[.\s]/g, '').toUpperCase() : null;
+      if (rut && empRut && rut !== empRut) throw new BadRequestException('El RUN de la persona no coincide con el del colaborador vinculado');
+      rut = rut ?? empRut;
+    }
+    if (required && userType === 'OPERADOR' && !rut) throw new BadRequestException('Las cuentas de operador requieren el RUN de la persona (identidad para la segregación de funciones)');
+    return rut;
+  }
+
+  /** SEG-ID: nadie modifica los privilegios de su propia persona (ninguna de sus cuentas): lo hace otro administrador. */
+  private async assertNotOwnPrivileges(actor: AuthenticatedUser, target: { userId?: string; email?: string; employeeId?: string | null; rut?: string | null }, what: string) {
+    await this.identity.assertNotSelf({ userId: actor.userId, email: actor.email, employeeId: actor.employeeId }, target, `${what} de su propia persona (cualquiera de sus cuentas) los realiza otro administrador`);
+  }
+
+  /** Asignar roles a la propia persona solo puede quitar (nunca agregar) privilegios. */
+  private async assertNoSelfElevation(actor: AuthenticatedUser, user: { id: string; email: string; employeeId: string | null }, roleIds: string[]) {
+    const held = (await this.prisma.userAccessRole.findMany({ where: { userId: user.id }, select: { roleId: true } })).map((r) => r.roleId);
+    if (roleIds.every((r) => held.includes(r))) return;
+    await this.assertNotOwnPrivileges(actor, { userId: user.id, email: user.email, employeeId: user.employeeId }, 'La asignación de roles');
+  }
 
   async roles() {
     return this.prisma.$queryRaw<Array<{ id:string; code:string; name:string; description:string|null; isActive:boolean; permissions:string[] }>>`
@@ -47,12 +83,13 @@ export class SecurityService {
   }
 
   async users() {
-    return this.prisma.$queryRaw<Array<{ id:string; email:string; fullName:string|null; userType:string|null; legacyRole:string; isActive:boolean; employeeId:string|null; roles:string[]; legalEntityIds:string[]; createdAt:Date; createdBy:string|null; updatedBy:string|null; deactivatedAt:Date|null; deactivatedBy:string|null }>>`
-      SELECT u.id,u.email,u."fullName",u."userType"::text AS "userType",u.role::text AS "legacyRole",u."isActive",u."employeeId",
+    return this.prisma.$queryRaw<Array<{ id:string; email:string; fullName:string|null; userType:string|null; legacyRole:string; isActive:boolean; employeeId:string|null; personRut:string|null; lockedUntil:Date|null; mfaEnabledAt:Date|null; failedCount:number|null; roles:string[]; legalEntityIds:string[]; createdAt:Date; createdBy:string|null; updatedBy:string|null; deactivatedAt:Date|null; deactivatedBy:string|null }>>`
+      SELECT u.id,u.email,u."fullName",u."userType"::text AS "userType",u.role::text AS "legacyRole",u."isActive",u."employeeId",u."personRut",
+             c."lockedUntil" AS "lockedUntil", c."mfaEnabledAt" AS "mfaEnabledAt", c."failedCount" AS "failedCount",
              u."createdAt",u."createdBy",u."updatedBy",u."deactivatedAt",u."deactivatedBy",
              COALESCE((SELECT array_agg(r.code ORDER BY r.code) FROM "UserAccessRole" ur JOIN "AccessRole" r ON r.id=ur."roleId" WHERE ur."userId"=u.id), ARRAY[]::varchar[]) AS roles,
              COALESCE((SELECT array_agg(s."legalEntityId" ORDER BY s."legalEntityId") FROM "UserLegalEntityScope" s WHERE s."userId"=u.id), ARRAY[]::text[]) AS "legalEntityIds"
-      FROM "User" u ORDER BY u.email`;
+      FROM "User" u LEFT JOIN "portal_credencial" c ON c."userId"=u.id ORDER BY u.email`;
   }
 
   /** Empresas disponibles para acotar usuarios (consulta propia de Seguridad, sin exigir people.view). */
@@ -90,6 +127,9 @@ export class SecurityService {
       ? 'Ya existe un usuario con ese identificador de acceso'
       : 'Ya existe un usuario inactivo con ese identificador de acceso: reactívelo en lugar de crear uno nuevo');
     if (dto.employeeId) await this.validEmployeeLink(dto.employeeId, legalEntityIds);
+    const personRut = await this.personRutFor(dto.personRut, dto.employeeId, dto.userType, true);
+    await this.assertNotOwnPrivileges(actor, { employeeId: dto.employeeId ?? null, rut: personRut }, 'La creación de cuentas');
+    if (dto.isActive ?? true) await this.incompat.assertCompatible({ employeeId: dto.employeeId ?? null, rut: personRut }, { roleCodes: roles.map((r) => r.code) });
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const isActive = dto.isActive ?? true;
     try {
@@ -97,14 +137,14 @@ export class SecurityService {
         // Rol legado EMPLOYEE: los permisos administrativos provienen SOLO de los roles RBAC asignados
         // (un RRHH/ADMIN legado concedería accesos implícitos, contrario al principio de mínimo privilegio).
         const user = await tx.user.create({ data: {
-          email, passwordHash, role: 'EMPLOYEE', isActive, fullName: dto.fullName.trim(), userType: dto.userType, employeeId: dto.employeeId ?? null,
+          email, passwordHash, role: 'EMPLOYEE', isActive, fullName: dto.fullName.trim(), userType: dto.userType, employeeId: dto.employeeId ?? null, personRut,
           createdBy: actor.email, updatedBy: actor.email,
           ...(isActive ? {} : { deactivatedAt: new Date(), deactivatedBy: actor.email }),
         } });
         for (const legalEntityId of legalEntityIds) await tx.userLegalEntityScope.create({ data: { userId: user.id, legalEntityId } });
         for (const role of roles) await tx.userAccessRole.create({ data: { userId: user.id, roleId: role.id } });
         await this.audit(tx, SECURITY_AUDIT.CREATED, user, actor, {
-          fullName: user.fullName, userType: user.userType, isActive, legalEntityIds, legacyRole: 'EMPLOYEE', employeeId: user.employeeId,
+          fullName: user.fullName, userType: user.userType, isActive, legalEntityIds, legacyRole: 'EMPLOYEE', employeeId: user.employeeId, personRut,
         });
         if (roles.length) await this.audit(tx, SECURITY_AUDIT.ROLES, user, actor, { antes: [], despues: roles.map((r) => r.code).sort() });
         return this.userView(tx, user.id);
@@ -126,6 +166,17 @@ export class SecurityService {
     if (roles && userId === actor.userId) await this.assertKeepsOwnManage(roles.map((r) => r.id), actor);
     const passwordHash = dto.newPassword !== undefined ? await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) : undefined;
     if (dto.employeeId) await this.validEmployeeLink(dto.employeeId, legalEntityIds ?? (await this.prisma.userLegalEntityScope.findMany({ where: { userId }, select: { legalEntityId: true } })).map((s) => s.legalEntityId), userId);
+    const scopeOrLink = legalEntityIds !== undefined || (dto.employeeId !== undefined && dto.employeeId !== user.employeeId) || (dto.userType !== undefined && dto.userType !== user.userType) || (dto.personRut !== undefined && dto.personRut !== user.personRut);
+    if (scopeOrLink) await this.assertNotOwnPrivileges(actor, { userId, email: user.email, employeeId: user.employeeId }, 'Los cambios de empresas, vínculo o identidad');
+    if (roles) await this.assertNoSelfElevation(actor, user, roles.map((r) => r.id));
+    if (dto.personRut && user.personRut && dto.personRut !== user.personRut) throw new BadRequestException('La identidad (RUN) de una cuenta no se modifica; cree otra cuenta');
+    const nextEmployee = dto.employeeId !== undefined ? dto.employeeId : user.employeeId;
+    if (user.isActive && (roles || dto.employeeId !== undefined || dto.personRut !== undefined)) {
+      const currentCodes = roles ? roles.map((r) => r.code) : (await this.prisma.userAccessRole.findMany({ where: { userId }, select: { role: { select: { code: true } } } })).map((r) => r.role.code);
+      await this.incompat.assertCompatible({ userId, email: user.email, employeeId: nextEmployee, rut: dto.personRut ?? user.personRut }, { userId, roleCodes: currentCodes, legacyAdmin: user.role === 'ADMIN' });
+    }
+    const nextType = dto.userType ?? user.userType;
+    const personRut = user.personRut ?? await this.personRutFor(dto.personRut, nextEmployee, nextType, nextType === 'OPERADOR' && (dto.personRut !== undefined || dto.userType !== undefined));
 
     return this.prisma.$transaction(async (tx) => {
       const changes: Record<string, { antes: unknown; despues: unknown }> = {};
@@ -146,6 +197,7 @@ export class SecurityService {
           changes.legalEntityIds = { antes: before, despues: legalEntityIds };
         }
       }
+      if (personRut && personRut !== user.personRut) { data.personRut = personRut; changes.personRut = { antes: user.personRut, despues: personRut }; }
       if (passwordHash) data.passwordHash = passwordHash;
       if (Object.keys(changes).length || passwordHash) {
         data.updatedBy = actor.email;
@@ -164,6 +216,11 @@ export class SecurityService {
     if (!user) throw new NotFoundException('Usuario no encontrado');
     if (user.isActive === dto.isActive) throw new BadRequestException(dto.isActive ? 'El usuario ya está activo' : 'El usuario ya está inactivo');
     if (!dto.isActive && userId === actor.userId) throw new ForbiddenException('No puede desactivar su propia cuenta');
+    if (dto.isActive) {
+      await this.assertNotOwnPrivileges(actor, { userId, email: user.email, employeeId: user.employeeId }, 'La reactivación de cuentas');
+      const codes = (await this.prisma.userAccessRole.findMany({ where: { userId }, select: { role: { select: { code: true } } } })).map((r) => r.role.code);
+      await this.incompat.assertCompatible({ userId, email: user.email, employeeId: user.employeeId }, { userId, roleCodes: codes, legacyAdmin: user.role === 'ADMIN' });
+    }
     return this.prisma.$transaction(async (tx) => {
       if (!dto.isActive) await this.assertAnotherSecurityAdmin(tx, userId);
       await tx.user.update({ where: { id: userId }, data: dto.isActive
@@ -185,6 +242,14 @@ export class SecurityService {
     const permissions = uniqueCodes.length ? await this.prisma.$queryRaw<Array<{id:string;code:string}>>`
       SELECT id,code FROM "AccessPermission" WHERE code = ANY(${uniqueCodes}::text[])` : [];
     if (permissions.length !== uniqueCodes.length) throw new BadRequestException('Uno o más permisos no existen');
+    if (actor) {
+      const current = await this.prisma.$queryRaw<Array<{ code: string }>>`SELECT p.code FROM "AccessRolePermission" rp JOIN "AccessPermission" p ON p.id=rp."permissionId" WHERE rp."roleId"=${roleId}`;
+      if (permissions.some((p) => !current.some((c) => c.code === p.code))) {
+        const me = await this.identity.resolve({ userId: actor.userId, email: actor.email, employeeId: actor.employeeId });
+        const holders = await this.prisma.userAccessRole.count({ where: { roleId, userId: { in: [...me.userIds] } } });
+        if (holders) throw new ForbiddenException('Segregación de funciones: no puede ampliar los permisos de un rol que usted posee; debe hacerlo otro administrador');
+      }
+    }
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.$queryRaw<Array<{ code: string }>>`
         SELECT p.code FROM "AccessRolePermission" rp JOIN "AccessPermission" p ON p.id=rp."permissionId" WHERE rp."roleId"=${roleId}`;
@@ -206,8 +271,37 @@ export class SecurityService {
     if (!user) throw new NotFoundException('Usuario no encontrado');
     const roles = await this.validRoles(roleCodes);
     if (userId === actor.userId) await this.assertKeepsOwnManage(roles.map((r) => r.id), actor);
+    await this.assertNoSelfElevation(actor, user, roles.map((r) => r.id));
+    if (user.isActive) await this.incompat.assertCompatible({ userId, email: user.email, employeeId: user.employeeId }, { userId, roleCodes: roles.map((r) => r.code), legacyAdmin: user.role === 'ADMIN' });
     await this.prisma.$transaction((tx) => this.replaceRoles(tx, user, roles, actor));
     return { userId, roles: roles.map(r => r.code) };
+  }
+
+  // ── Acceso: desbloqueo y restablecimiento del segundo factor (por OTRO administrador) ─────
+  async unlock(userId: string, reason: string, actor: AuthenticatedUser) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    if ((reason ?? '').trim().length < 5) throw new BadRequestException('Indique un motivo (mínimo 5 caracteres)');
+    await this.assertNotOwnPrivileges(actor, { userId, email: user.email, employeeId: user.employeeId }, 'El desbloqueo de cuentas');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.portalCredential.upsert({ where: { userId }, update: { failedCount: 0, lockedUntil: null, updatedAt: new Date() }, create: { userId } });
+      await this.audit(tx, 'CUENTA_DESBLOQUEADA', user, actor, { motivo: reason.trim() });
+      return this.userView(tx, userId);
+    });
+  }
+
+  /** Retira el segundo factor: en su próximo ingreso la persona debe enrolarlo de nuevo (verificando su identidad). */
+  async resetMfa(userId: string, reason: string, actor: AuthenticatedUser) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    if ((reason ?? '').trim().length < 10) throw new BadRequestException('Indique el motivo y cómo verificó la identidad (mínimo 10 caracteres)');
+    await this.assertNotOwnPrivileges(actor, { userId, email: user.email, employeeId: user.employeeId }, 'El restablecimiento del segundo factor');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.portalCredential.upsert({ where: { userId }, update: { mfaSecretEnc: null, mfaPendingSecretEnc: null, mfaEnabledAt: null, mfaLastStep: null, failedCount: 0, lockedUntil: null, updatedAt: new Date() }, create: { userId } });
+      await tx.portalSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'MFA_RESTABLECIDO' } });
+      await this.audit(tx, 'MFA_RESTABLECIDO', user, actor, { motivo: reason.trim() });
+      return this.userView(tx, userId);
+    });
   }
 
   // ── Auxiliares ────────────────────────────────────────────────────────────────────────────
@@ -272,7 +366,7 @@ export class SecurityService {
   private async userView(tx: Tx, userId: string) {
     const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, include: { accessRoles: { include: { role: { select: { code: true } } } }, legalEntityScopes: { select: { legalEntityId: true } } } });
     return {
-      id: u.id, email: u.email, fullName: u.fullName, userType: u.userType, legacyRole: u.role, isActive: u.isActive, employeeId: u.employeeId,
+      id: u.id, email: u.email, fullName: u.fullName, userType: u.userType, legacyRole: u.role, isActive: u.isActive, employeeId: u.employeeId, personRut: u.personRut,
       createdAt: u.createdAt, createdBy: u.createdBy, updatedBy: u.updatedBy, deactivatedAt: u.deactivatedAt, deactivatedBy: u.deactivatedBy,
       roles: u.accessRoles.map((r) => r.role.code).sort(), legalEntityIds: u.legalEntityScopes.map((s) => s.legalEntityId).sort(),
     };

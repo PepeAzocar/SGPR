@@ -4,6 +4,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { CreateUserDto, UpdateUserDto, UserStatusDto } from './dto.js';
 import { SecurityService } from './security.service.js';
+import { RoleIncompatibilityService } from './role-incompatibility.service.js';
 
 /**
  * Seguridad → Roles y perfiles / Definición y control de usuarios. Consultar exige security.view;
@@ -12,7 +13,23 @@ import { SecurityService } from './security.service.js';
  */
 @Controller('security')
 export class SecurityController {
-  constructor(private readonly service: SecurityService) {}
+  constructor(private readonly service: SecurityService, private readonly incompat: RoleIncompatibilityService) {}
+
+  // SEG-CIERRE: matriz de roles incompatibles (por persona) y operaciones de acceso.
+  @Get('role-incompatibilities') @Permissions('security.view') incompatibilities() { return this.incompat.rules(false); }
+  @Get('role-conflicts') @Permissions('security.view') conflicts() { return this.incompat.conflicts(); }
+  @Post('role-incompatibilities') @Permissions('security.manage')
+  createIncompatibility(@Body() body: { roleA?: string; roleB?: string; reason?: string }, @CurrentUser() user: AuthenticatedUser) {
+    return this.incompat.create({ roleA: String(body.roleA ?? ''), roleB: String(body.roleB ?? ''), reason: String(body.reason ?? '') }, user);
+  }
+  @Put('role-incompatibilities/:id/status') @Permissions('security.manage')
+  setIncompatibility(@Param('id') id: string, @Body() body: { active?: boolean; reason?: string }, @CurrentUser() user: AuthenticatedUser) {
+    return this.incompat.setActive(id, body.active === true, String(body.reason ?? ''), user);
+  }
+  @Post('users/:id/unlock') @Permissions('security.manage')
+  unlock(@Param('id') id: string, @Body() body: { reason?: string }, @CurrentUser() user: AuthenticatedUser) { return this.service.unlock(id, String(body.reason ?? ''), user); }
+  @Post('users/:id/mfa-reset') @Permissions('security.manage')
+  resetMfa(@Param('id') id: string, @Body() body: { reason?: string }, @CurrentUser() user: AuthenticatedUser) { return this.service.resetMfa(id, String(body.reason ?? ''), user); }
 
   @Get('roles') @Permissions('security.view') roles() { return this.service.roles(); }
   @Get('permissions') @Permissions('security.view') permissions() { return this.service.permissions(); }

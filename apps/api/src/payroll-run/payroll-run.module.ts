@@ -10,13 +10,16 @@ import { PayrollEngineService } from '../payroll-engine/payroll-engine.service.j
 import { EMPLOYEE_CALCULATOR } from './calculation-types.js';
 import { CorrectionPayrollService } from './correction-payroll.service.js';
 import { PaymentsService } from './payments.service.js';
+import { CorrectionWizardService } from './correction-wizard.service.js';
+import { CorrectionWizardController } from './correction-wizard.controller.js';
 
 @Module({
   imports: [PayrollModule, LegalParametersModule, PayrollCalendarModule, PayrollDataModule, PayrollEngineModule],
-  controllers: [PayrollRunController],
+  controllers: [PayrollRunController, CorrectionWizardController],
   providers: [
     RegularPayrollService,
     CorrectionPayrollService,
+    CorrectionWizardService,
     PaymentsService,
     // C1: el paso de cálculo de cada colaborador lo realiza el motor (registro de algoritmos).
     { provide: EMPLOYEE_CALCULATOR, useExisting: PayrollEngineService },

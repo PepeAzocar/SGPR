@@ -6,11 +6,11 @@ type Role = { id:string; code:string; name:string; description:string|null; isAc
 type LegalEntity = { id:string; code:string; name:string; status:string };
 type UserType = 'COLABORADOR'|'OPERADOR';
 type User = {
-  id:string; email:string; fullName:string|null; userType:UserType|null; legacyRole:string; isActive:boolean; employeeId:string|null;
+  id:string; email:string; fullName:string|null; userType:UserType|null; legacyRole:string; isActive:boolean; employeeId:string|null; personRut?:string|null; lockedUntil?:string|null; mfaEnabledAt?:string|null; failedCount?:number|null;
   roles:string[]; legalEntityIds:string[]; createdAt:string; createdBy:string|null; updatedBy:string|null; deactivatedAt:string|null; deactivatedBy:string|null;
 };
 type AuditEntry = { id:string; action:string; performedBy:string; detail:Record<string, unknown>|null; createdAt:string };
-type Draft = { id?:string; fullName:string; email:string; password:string; isActive:boolean; userType:UserType; legalEntityIds:string[]; roles:string[]; employeeId:string };
+type Draft = { id?:string; fullName:string; email:string; password:string; isActive:boolean; userType:UserType; legalEntityIds:string[]; roles:string[]; employeeId:string; personRut:string; lockedRut?:boolean };
 type LinkableEmployee = { id:string; rut:string|null; name:string; email:string|null; linkedUserId:string|null; linkedUserEmail:string|null; legalEntityIds:string[] };
 
 const TYPE_LABEL: Record<UserType,string> = { COLABORADOR:'Colaborador', OPERADOR:'Operador' };
@@ -18,7 +18,7 @@ const ACTION_LABEL: Record<string,string> = {
   USUARIO_CREADO:'Creación', USUARIO_MODIFICADO:'Modificación', USUARIO_ACTIVADO:'Activación', USUARIO_DESACTIVADO:'Desactivación',
   ROLES_ASIGNADOS:'Asignación de roles', CONTRASENA_RESTABLECIDA:'Contraseña restablecida',
 };
-const EMPTY: Draft = { fullName:'', email:'', password:'', isActive:true, userType:'OPERADOR', legalEntityIds:[], roles:[], employeeId:'' };
+const EMPTY: Draft = { fullName:'', email:'', password:'', isActive:true, userType:'OPERADOR', legalEntityIds:[], roles:[], employeeId:'', personRut:'' };
 
 /** Misma política que el servidor (el servidor es quien decide; esto solo orienta al usuario). */
 function passwordIssues(password:string, email:string): string[] {
@@ -84,10 +84,17 @@ export function SecurityUsersAdmin() {
   const visible = users.filter((u)=> !filter || `${u.fullName ?? ''} ${u.email}`.toLowerCase().includes(filter.toLowerCase()));
 
   function reset() { setError(''); setMessage(''); }
+  async function accessAction(u: User, op: 'unlock'|'mfa-reset', question: string) {
+    const reason = window.prompt(question);
+    if (!reason?.trim()) return;
+    reset();
+    try { await api.post(`/security/users/${u.id}/${op}`, { reason: reason.trim() }); setMessage(op==='unlock' ? 'Cuenta desbloqueada' : 'Segundo factor restablecido: la persona deberá enrolarlo en su próximo ingreso'); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación'); }
+  }
   function openNew() { reset(); setAuditFor(null); setStatusFor(null); setShowPassword(false); setDraft({ ...EMPTY, legalEntityIds: entities.length===1 ? [entities[0].id] : [] }); }
   function openEdit(u:User) {
     reset(); setAuditFor(null); setStatusFor(null); setShowPassword(false);
-    setDraft({ id:u.id, fullName:u.fullName ?? '', email:u.email, password:'', isActive:u.isActive, userType:u.userType ?? (u.roles.length?'OPERADOR':'COLABORADOR'), legalEntityIds:[...u.legalEntityIds], roles:[...u.roles], employeeId:u.employeeId ?? '' });
+    setDraft({ id:u.id, fullName:u.fullName ?? '', email:u.email, password:'', isActive:u.isActive, userType:u.userType ?? (u.roles.length?'OPERADOR':'COLABORADOR'), legalEntityIds:[...u.legalEntityIds], roles:[...u.roles], employeeId:u.employeeId ?? '', personRut:u.personRut ?? '', lockedRut:!!u.personRut });
   }
   function toggle(list:'roles'|'legalEntityIds', value:string) {
     setDraft((d)=> d && { ...d, [list]: d[list].includes(value) ? d[list].filter((x)=>x!==value) : [...d[list], value] });
@@ -98,10 +105,10 @@ export function SecurityUsersAdmin() {
     reset(); setSaving(true);
     try {
       if (isEdit) {
-        await api.patch(`/security/users/${draft.id}`, { fullName:draft.fullName, userType:draft.userType, legalEntityIds:draft.legalEntityIds, roles:draft.roles, employeeId:draft.employeeId || null, ...(draft.password ? { newPassword:draft.password } : {}) });
+        await api.patch(`/security/users/${draft.id}`, { fullName:draft.fullName, userType:draft.userType, legalEntityIds:draft.legalEntityIds, roles:draft.roles, employeeId:draft.employeeId || null, ...(!draft.lockedRut && draft.personRut.trim() ? { personRut:draft.personRut.trim() } : {}), ...(draft.password ? { newPassword:draft.password } : {}) });
         setMessage('Usuario actualizado. Los cambios quedaron registrados en la auditoría.');
       } else {
-        await api.post('/security/users', { fullName:draft.fullName, email:draft.email, password:draft.password, isActive:draft.isActive, userType:draft.userType, legalEntityIds:draft.legalEntityIds, roles:draft.roles, ...(draft.employeeId ? { employeeId:draft.employeeId } : {}) });
+        await api.post('/security/users', { fullName:draft.fullName, email:draft.email, password:draft.password, isActive:draft.isActive, userType:draft.userType, legalEntityIds:draft.legalEntityIds, roles:draft.roles, ...(draft.employeeId ? { employeeId:draft.employeeId } : {}), ...(draft.personRut.trim() ? { personRut:draft.personRut.trim() } : {}) });
         setMessage(`Usuario ${draft.email.trim().toLowerCase()} creado. Entregue la contraseña inicial por un canal seguro.`);
       }
       setDraft(null); await load();
@@ -126,7 +133,7 @@ export function SecurityUsersAdmin() {
     catch(e) { setError(e instanceof Error?e.message:'Error'); }
   }
 
-  const canSave = draft && draft.fullName.trim().length>=3 && (isEdit || /.+@.+\..+/.test(draft.email.trim())) && draft.legalEntityIds.length>0 && !issues.length && (isEdit || draft.password);
+  const canSave = draft && draft.fullName.trim().length>=3 && (isEdit || /.+@.+\..+/.test(draft.email.trim())) && draft.legalEntityIds.length>0 && !issues.length && (isEdit || draft.password) && (draft.userType!=='OPERADOR' || draft.lockedRut || !!draft.personRut.trim() || !!draft.employeeId);
 
   return <div>
     <h1>Definición y control de usuarios</h1>
@@ -138,21 +145,26 @@ export function SecurityUsersAdmin() {
       <input placeholder="Buscar por nombre o identificador" value={filter} onChange={(e)=>setFilter(e.target.value)} style={{ minWidth:260 }} />
     </div>
 
-    <div className="card"><table><thead><tr><th>Nombre</th><th>Identificador de acceso</th><th>Clasificación</th><th>Roles de acceso</th><th>Empresas</th><th>Estado</th><th></th></tr></thead><tbody>
+    <div className="card"><table><thead><tr><th>Nombre</th><th>Identificador de acceso</th><th>RUN de la persona</th><th>Clasificación</th><th>Roles de acceso</th><th>Empresas</th><th>Estado</th><th></th></tr></thead><tbody>
       {visible.map(u=><tr key={u.id}>
         <td>{u.fullName ?? <span className="subtitle">Sin nombre registrado</span>}</td>
         <td>{u.email}</td>
+        <td>{u.personRut ?? <span className="legacy-debt">Sin identidad</span>}</td>
         <td>{u.userType ? TYPE_LABEL[u.userType] : <span className="subtitle">{u.roles.length?'Colaborador + Operador':'Solo colaborador'} (sin clasificar)</span>}</td>
         <td>{u.roles.join(', ')||'—'}</td>
         <td>{u.legalEntityIds.length ? u.legalEntityIds.map(entityName).join(', ') : <span className="subtitle">Sin restricción</span>}</td>
-        <td><span className={`badge ${u.isActive?'active':'inactive'}`}>{u.isActive?'Activo':'Inactivo'}</span></td>
+        <td><span className={`badge ${u.isActive?'active':'inactive'}`}>{u.isActive?'Activo':'Inactivo'}</span>
+          {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <div><span className="badge inactive">Bloqueada hasta {new Date(u.lockedUntil).toLocaleTimeString('es-CL', { timeZone:'America/Santiago', hour:'2-digit', minute:'2-digit' })}</span></div>}
+          <div className="subtitle">2 pasos: {u.mfaEnabledAt ? 'enrolado' : 'pendiente'}</div></td>
         <td><div className="row-actions">
           {canManage && <button type="button" onClick={()=>openEdit(u)}>Modificar</button>}
           {canManage && u.id!==me?.id && <button type="button" className={u.isActive?'danger-btn':''} onClick={()=>{ reset(); setDraft(null); setAuditFor(null); setStatusFor({ user:u, reason:'' }); }}>{u.isActive?'Desactivar':'Activar'}</button>}
+          {canManage && u.id!==me?.id && u.lockedUntil && new Date(u.lockedUntil) > new Date() && <button type="button" className="secondary" onClick={()=>accessAction(u, 'unlock', 'Motivo del desbloqueo:')}>Desbloquear</button>}
+          {canManage && u.id!==me?.id && u.mfaEnabledAt && <button type="button" className="secondary" onClick={()=>accessAction(u, 'mfa-reset', 'Motivo y cómo verificó la identidad de la persona (mínimo 10 caracteres). Deberá enrolar nuevamente su aplicación autenticadora:')}>Restablecer 2 pasos</button>}
           <button type="button" className="secondary" onClick={()=>openAudit(u)}>Historial</button>
         </div></td>
       </tr>)}
-      {!visible.length && <tr><td colSpan={7} className="empty">Sin usuarios</td></tr>}
+      {!visible.length && <tr><td colSpan={8} className="empty">Sin usuarios</td></tr>}
     </tbody></table></div>
 
     {statusFor && <div className="card">
@@ -178,6 +190,7 @@ export function SecurityUsersAdmin() {
           </span>
           {(draft.password || !isEdit) && <span className={issues.length?'error':'subtitle'}>{issues.length ? `Requiere: ${issues.join(', ')}` : 'Contraseña segura'}</span>}
         </label>
+        <label>RUN de la persona (identidad)<input value={draft.personRut} disabled={draft.lockedRut} placeholder="12345678-K" maxLength={14} onChange={(e)=>setDraft({ ...draft, personRut:e.target.value })} /><span className="subtitle">{draft.lockedRut ? 'Registrado: la identidad de una cuenta no se modifica.' : 'Obligatorio para operadores. Todas las cuentas de una misma persona comparten su RUN: así se impide que apruebe o modifique lo propio con otra cuenta. Si vincula un colaborador, se toma de su ficha.'}</span></label>
         <label>Clasificación<select value={draft.userType} onChange={(e)=>setDraft({ ...draft, userType:e.target.value as UserType })}><option value="OPERADOR">Operador</option><option value="COLABORADOR">Colaborador</option></select></label>
         <label>Colaborador vinculado (Portal del Colaborador)<select value={draft.employeeId} onChange={(e)=>setDraft({ ...draft, employeeId:e.target.value })}><option value="">Sin vincular</option>{employees.filter(x=>!x.linkedUserId || x.linkedUserId===draft.id).map(x=><option key={x.id} value={x.id}>{x.name} · {x.rut ?? 's/RUT'}</option>)}</select><span className="subtitle">Necesario para ingresar al portal: la cuenta solo verá los datos de esta persona.</span></label>
         {!isEdit && <label style={{ flexDirection:'row', alignItems:'center' }}><input type="checkbox" checked={draft.isActive} onChange={(e)=>setDraft({ ...draft, isActive:e.target.checked })} /> Usuario activo al crearlo</label>}

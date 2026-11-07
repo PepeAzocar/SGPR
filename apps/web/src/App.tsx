@@ -58,6 +58,7 @@ import { ApsTrainingYearsPage } from "./pages/ApsTrainingYearsPage";
 import { EarningsImputationPage } from "./pages/EarningsImputationPage";
 import { ConceptCreationPage } from "./pages/ConceptCreationPage";
 import { CalculationProcessPage } from "./pages/CalculationProcessPage";
+import { CorrectionWizardPage } from "./pages/CorrectionWizardPage";
 import { EmployeePortalPage } from "./pages/EmployeePortalPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { WorkRequestsPage } from "./pages/WorkRequestsPage";
@@ -180,6 +181,7 @@ export default function App() {
             <Route path="/legal-parameters" element={<LegalParametersPage />} />
             <Route path="/payroll-calendar" element={<PayrollCalendarPage />} />
             <Route path="/payroll-processes" element={<PayrollProcessesPage />} />
+            <Route path="/payroll-corrections/:id" element={<CorrectionWizardPage />} />
             <Route path="/integration-inbox" element={<IntegrationInboxPage />} />
             <Route path="/geo-catalogs" element={<GeoCatalogsPage />} />
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />

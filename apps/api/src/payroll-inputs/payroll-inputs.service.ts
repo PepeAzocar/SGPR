@@ -1,3 +1,6 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
+import { ForbiddenException } from '@nestjs/common';
+import { IdentityService } from '../common/identity/identity.service.js';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePayrollInputDto } from './dto/create-payroll-input.dto.js';
@@ -7,7 +10,7 @@ import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js'
 const include = { employee: true, contract: { include: { laborRegime: true } }, concept: true, payrollPeriod: true };
 @Injectable()
 export class PayrollInputsService {
-  constructor(private prisma: PrismaService, private gate: PayrollGateService) {}
+  constructor(private prisma: PrismaService, private gate: PayrollGateService, private identity: IdentityService, private scope: EmployerScopeService) {}
 
   /** B3: toda novedad exige la puerta de integración del proceso regular de su contrato y período. */
   private async assertIntegration(row: { contractId: string; payrollPeriodId: string }) {
@@ -46,7 +49,10 @@ export class PayrollInputsService {
     const { dateValue, ...data } = dto;
     return this.prisma.payrollInput.create({ data: { ...data, createdBy, dateValue: dateValue ? new Date(dateValue) : null, effectiveFrom: new Date(dto.effectiveFrom), effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : null }, include });
   }
-  findAll() { return this.prisma.payrollInput.findMany({ include, orderBy: { createdAt: 'desc' } }); }
+  async findAll() {
+    const allowed = await this.scope.current();
+    return this.prisma.payrollInput.findMany({ where: allowed ? { contract: { legalEntityId: { in: allowed } } } : {}, include, orderBy: { createdAt: 'desc' } });
+  }
 
   async update(id: string, dto: UpdatePayrollInputDto) {
     const row = await this.prisma.payrollInput.findUnique({ where: { id } });
@@ -62,7 +68,15 @@ export class PayrollInputsService {
     return this.prisma.payrollInput.update({ where: { id }, data, include });
   }
 
+  /** SEG-CIERRE: doble control por persona en la aprobación de novedades. */
+  private async assertNotCreator(ids: string[], approver?: string) {
+    if (!approver) return;
+    const rows = await this.prisma.payrollInput.findMany({ where: { id: { in: ids } }, select: { createdBy: true } });
+    for (const r of rows) if (r.createdBy && (await this.identity.same({ email: approver }, { email: r.createdBy }))) throw new ForbiddenException('Segregación de funciones: quien registró la novedad no puede aprobarla');
+  }
+
   async approve(id: string, approvedBy?: string) {
+    await this.assertNotCreator([id], approvedBy);
     const row = await this.prisma.payrollInput.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Imputación no encontrada');
     if (row.status === 'CANCELLED') throw new BadRequestException('Una imputación anulada no puede aprobarse');
@@ -70,6 +84,7 @@ export class PayrollInputsService {
     return this.prisma.payrollInput.update({ where: { id }, data: { status: 'APPROVED', approvedBy, approvedAt: new Date(), cancelledAt: null }, include });
   }
   async approveMany(ids: string[], approvedBy?: string) {
+    await this.assertNotCreator(ids, approvedBy);
     if (!Array.isArray(ids) || !ids.length) throw new BadRequestException('Debe seleccionar al menos una imputación');
     for (const row of await this.prisma.payrollInput.findMany({ where: { id: { in: ids }, status: 'DRAFT' } })) await this.assertIntegration(row);
     await this.prisma.payrollInput.updateMany({ where: { id: { in: ids }, status: 'DRAFT' }, data: { status: 'APPROVED', approvedBy, approvedAt: new Date(), cancelledAt: null } });

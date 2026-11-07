@@ -1,3 +1,5 @@
+import { hasEffectivePermission } from '../../common/security/approval-permissions.js';
+import { IdentityService } from '../../common/identity/identity.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -27,6 +29,7 @@ export class AbsenceRequestsService {
     private readonly gd: DocumentManagementService,
     private readonly audit: PortalAuditService,
     private readonly notifications: PortalNotificationsService,
+    private readonly identity: IdentityService,
   ) {}
 
   types(portalOnly: boolean) {
@@ -244,7 +247,7 @@ export class AbsenceRequestsService {
   }
 
   // ── Resolución ──────────────────────────────────────────────────────────────────────────────
-  private hasPermission(actor: Actor, code: string) { return actor.role === 'ADMIN' || (actor.permissions ?? []).includes(code); }
+  private hasPermission(actor: Actor, code: string) { return hasEffectivePermission(actor, code); }
 
   private async adminScope(actor: Actor, legalEntityId: string) {
     if (actor.channel !== 'ADMIN' || actor.role === 'ADMIN') return;
@@ -262,6 +265,7 @@ export class AbsenceRequestsService {
       await this.adminScope(actor, req.legalEntityId);
       // Segregación de funciones: nadie resuelve su propia solicitud.
       if (actor.userId === req.requestedByUserId || (actor.employeeId && actor.employeeId === req.employeeId)) throw new ForbiddenException('No puedes resolver tu propia solicitud');
+      if (await this.identity.same(actor, { userId: req.requestedByUserId, employeeId: req.employeeId })) throw new ForbiddenException('No puedes resolver tu propia solicitud (misma persona, otra cuenta)');
       const steps = await tx.absenceCircuitStep.findMany({ where: { circuitId: req.circuitId }, orderBy: { stepOrder: 'asc' } });
       const step = steps.find((s) => s.stepOrder === req.currentStep)!;
       if (step.approverType === 'JEFATURA_DIRECTA') {
@@ -369,6 +373,7 @@ export class AbsenceRequestsService {
       if (req.status !== 'APROBADA') throw new ConflictException('Solo se anula una solicitud aprobada');
       if (dayOf(req.startDate) <= todayDay()) throw new ConflictException('La ausencia ya comenzó: no se anula (registre un ajuste con doble control si corresponde)');
       if (actor.userId === req.requestedByUserId || actor.employeeId === req.employeeId) throw new ForbiddenException('No puedes anular tu propia solicitud');
+      if (await this.identity.same(actor, { userId: req.requestedByUserId, employeeId: req.employeeId })) throw new ForbiddenException('No puedes anular tu propia solicitud (misma persona, otra cuenta)');
       await this.step(tx, id, null, 'Anulación RR.HH.', 'ANULACION', text, actor);
       await tx.absenceRequest.update({ where: { id }, data: { status: 'ANULADA' } });
       const fresh = await tx.absenceRequest.findUniqueOrThrow({ where: { id } });

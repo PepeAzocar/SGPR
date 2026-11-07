@@ -1,3 +1,4 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prisma-error.util.js';
@@ -20,16 +21,17 @@ const WINDOW_KEYS = ['integrationFrom', 'integrationTo', 'regularFrom', 'regular
  */
 @Injectable()
 export class PayrollCalendarService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private scope: EmployerScopeService) {}
 
   private assertWindows(w: WindowInput) {
     const errors = windowErrors(w);
     if (errors.length) throw new BadRequestException(errors.join('; '));
   }
 
-  findAll(payrollPeriodId?: string) {
+  async findAll(payrollPeriodId?: string) {
+    const allowed = await this.scope.current();
     return this.prisma.payrollCalendar.findMany({
-      where: payrollPeriodId ? { payrollPeriodId } : undefined,
+      where: { ...(payrollPeriodId ? { payrollPeriodId } : {}), ...(allowed ? { OR: [{ legalEntityId: null }, { legalEntityId: { in: allowed } }] } : {}) },
       include,
       orderBy: [{ payrollPeriod: { year: 'desc' } }, { payrollPeriod: { month: 'desc' } }, { legalEntityId: 'asc' }, { laborRegimeId: 'asc' }],
     });

@@ -1382,6 +1382,7 @@ export interface PayrollProcessView {
   legalEntity: { id: string; code: string; name: string };
   laborRegime: { id: string; code: string; name: string; engineRegime: string | null };
   _count: { results: number; corrections: number };
+  regularProcess?: { id: string; status: PayrollProcessStatus } | null;
   calendar: null | {
     id: string;
     scope: "COMUN" | "ESPECIFICA";

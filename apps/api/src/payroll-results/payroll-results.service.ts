@@ -1,3 +1,4 @@
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { displayValue, maskAccount, medicalLeaveSection, paymentConsistency, receiptSections, type ReceiptField } from './payroll-receipt.js';
@@ -32,6 +33,7 @@ export class PayrollResultsService {
   constructor(
     private prisma: PrismaService,
     private reader: DataClassReader,
+    private scope: EmployerScopeService,
   ) {}
 
   /**
@@ -91,10 +93,12 @@ export class PayrollResultsService {
    * colaborador+período. Con current=false devuelve el historial completo
    * (todas las versiones, nunca se borran), ordenado por secuencia.
    */
-  findAll(filters: { employeeId?: string; payrollPeriodId?: string; current?: boolean }) {
+  async findAll(filters: { employeeId?: string; payrollPeriodId?: string; current?: boolean }) {
     const current = filters.current ?? true;
+    const allowed = await this.scope.current();
     return this.prisma.payrollResult.findMany({
       where: {
+        ...(allowed ? { contract: { legalEntityId: { in: allowed } } } : {}),
         employeeId: filters.employeeId,
         payrollPeriodId: filters.payrollPeriodId,
         ...(current ? { isCurrent: true } : {}),

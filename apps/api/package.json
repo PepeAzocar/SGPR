@@ -23,7 +23,8 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "seg:recuperar": "node dist/security/recovery-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

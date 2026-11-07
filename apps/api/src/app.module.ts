@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { EmployerScopeGuard, RequestContextInterceptor } from './common/security/employer-scope.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -51,6 +52,8 @@ import { PayrollCalendarModule } from './payroll-calendar/payroll-calendar.modul
 import { PayrollDataModule } from './payroll-data/payroll-data.module.js';
 import { IntegrationOutboxModule } from './integration/integration-outbox.module.js';
 import { IntegrationModule } from './integration/integration.module.js';
+import { IdentityModule } from './common/identity/identity.module.js';
+import { OwnRemunerationGuard } from './common/identity/own-remuneration.guard.js';
 import { PayrollRunModule } from './payroll-run/payroll-run.module.js';
 import { PayrollEngineModule } from './payroll-engine/payroll-engine.module.js';
 import { TargetGroupsModule } from './target-groups/target-groups.module.js';
@@ -130,6 +133,7 @@ import { PortalModule } from './portal/portal.module.js';
     IntegrationOutboxModule,
     IntegrationModule,
     PayrollRunModule,
+    IdentityModule,
     PayrollEngineModule,
     TargetGroupsModule,
     AccumulatorsModule,
@@ -166,6 +170,9 @@ import { PortalModule } from './portal/portal.module.js';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_GUARD, useClass: OwnRemunerationGuard },
+    { provide: APP_GUARD, useClass: EmployerScopeGuard },
+    { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
   ],
 })
 export class AppModule {}

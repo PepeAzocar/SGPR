@@ -1,3 +1,4 @@
+import { IdentityService } from '../common/identity/identity.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -13,7 +14,7 @@ import type { CircuitDto, ProviderConfigDto } from './dto.js';
  */
 @Injectable()
 export class SignatureConfigService {
-  constructor(private readonly prisma: PrismaService, private readonly gd: DocumentManagementService, private readonly registry: SignatureProviderRegistry) {}
+  constructor(private readonly prisma: PrismaService, private readonly gd: DocumentManagementService, private readonly registry: SignatureProviderRegistry, private readonly identity: IdentityService) {}
 
   providerCatalog() { return this.registry.list(); }
 
@@ -64,6 +65,7 @@ export class SignatureConfigService {
     } else if (action === 'VALIDAR') {
       if (p.simulation) throw new BadRequestException('El proveedor MOCK no requiere validación');
       if (c.createdBy === user.email) throw new ForbiddenException('La validación debe hacerla un usuario distinto de quien configuró el proveedor');
+      await this.identity.assertNotSelf(user, { email: c.createdBy }, 'la validación debe hacerla una persona distinta de quien configuró el proveedor');
       if (!p.implemented) throw new ConflictException(`${p.name}: integración no implementada; no puede validarse hasta contratar y desarrollar la integración`);
       const creds = this.registry.credentials(c.credentialRef, p.requiredCredentials) ?? {};
       if (!p.requiredCredentials.every((n) => creds[n])) throw new ConflictException('Faltan credenciales del proveedor en el entorno');

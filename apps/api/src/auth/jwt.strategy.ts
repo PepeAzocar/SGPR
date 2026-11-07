@@ -1,3 +1,4 @@
+import { requiresMfa } from './auth.service.js';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
@@ -5,7 +6,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UserRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-export interface JwtPayload { sub: string; email: string; role: UserRole; }
+export interface JwtPayload { sub: string; email: string; role: UserRole; amr?: string[]; purpose?: string }
 export interface AuthenticatedUser {
   userId: string;
   email: string;
@@ -24,6 +25,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user?.isActive) throw new UnauthorizedException('Usuario inactivo o inexistente');
+    // SEG-CIERRE: un token de verificación (segundo factor) nunca es un token de acceso.
+    if (payload.purpose) throw new UnauthorizedException('Token no válido para acceder');
+    // Operadores: el acceso exige haber completado el segundo factor (sesiones anteriores quedan sin efecto).
+    if (!(payload.amr ?? []).includes('otp') && (await requiresMfa(this.prisma, user))) throw new UnauthorizedException('Se requiere verificación en dos pasos: vuelva a iniciar sesión');
     const rows = await this.prisma.$queryRaw<Array<{ roleCode: string; permissionCode: string | null }>>`
       SELECT r.code AS "roleCode", p.code AS "permissionCode"
       FROM "UserAccessRole" ur

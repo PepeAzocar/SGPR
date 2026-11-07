@@ -1,3 +1,4 @@
+import { IdentityService } from '../common/identity/identity.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -32,6 +33,7 @@ export class ElectronicSignatureService {
     private readonly gd: DocumentManagementService,
     private readonly delivery: DocumentDeliveryService,
     private readonly registry: SignatureProviderRegistry,
+    private readonly identity: IdentityService,
   ) {}
 
   // ── Eventos encadenados ───────────────────────────────────────────────────────────────────
@@ -132,6 +134,7 @@ export class ElectronicSignatureService {
   async approve(id: string, note: string | undefined, user: AuthenticatedUser) {
     const r = await this.loadRequest(id, user);
     if (r.requestedBy === user.email) throw new ForbiddenException('Segregación de funciones: quien solicita la firma no puede aprobarla');
+    await this.identity.assertNotSelf(user, { email: r.requestedBy }, 'la misma persona (otra cuenta) solicitó la firma y no puede aprobarla');
     this.assertTransition(r.status, 'APROBADA');
     await this.prisma.$transaction(async (tx) => {
       await tx.signatureRequest.update({ where: { id }, data: { status: 'APROBADA', approvedBy: user.email, approvedAt: new Date(), approvalNote: note ?? null } });
@@ -143,6 +146,7 @@ export class ElectronicSignatureService {
   async rejectApproval(id: string, reason: string, user: AuthenticatedUser) {
     const r = await this.loadRequest(id, user);
     if (r.requestedBy === user.email) throw new ForbiddenException('Segregación de funciones: quien solicita la firma no puede resolver su aprobación');
+    await this.identity.assertNotSelf(user, { email: r.requestedBy }, 'la misma persona (otra cuenta) solicitó la firma y no puede resolver su aprobación');
     if (r.status !== 'PENDIENTE_APROBACION') throw new ConflictException('Solo se rechaza una solicitud pendiente de aprobación');
     await this.prisma.$transaction(async (tx) => {
       await tx.signatureRequest.update({ where: { id }, data: { status: 'RECHAZADA', approvedBy: user.email, approvedAt: new Date(), approvalNote: reason } });

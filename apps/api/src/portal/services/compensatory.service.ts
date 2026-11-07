@@ -1,3 +1,4 @@
+import { IdentityService } from '../../common/identity/identity.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -135,6 +136,7 @@ export class VacationProposalsService {
     private readonly prisma: PrismaService,
     private readonly gd: DocumentManagementService,
     private readonly audit: PortalAuditService,
+    private readonly identity: IdentityService,
   ) {}
 
   private scopeUser(actor: Actor) { return { userId: actor.userId, role: actor.role ?? 'EMPLOYEE' } as never; }
@@ -184,6 +186,8 @@ export class VacationProposalsService {
     await this.gd.assertScope(this.scopeUser(actor), p.legalEntityId);
     if (p.status !== 'PROPUESTA') throw new ConflictException('La propuesta ya fue resuelta');
     if (p.proposedBy.toLowerCase() === actor.email.toLowerCase()) throw new ForbiddenException('Doble control: quien propone no puede aprobar ni rechazar su propia propuesta');
+    await this.identity.assertNotSelf(actor, { email: p.proposedBy }, 'la misma persona (otra cuenta) propuso el ajuste y no puede resolverlo');
+    await this.identity.assertNotOwnEmployees(actor, [p.employeeId], 'no puede resolver una propuesta que lo afecta a usted');
     if (!approve && (note ?? '').trim().length < 5) throw new BadRequestException('Indica el fundamento del rechazo');
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.vacationProposal.update({ where: { id }, data: { status: approve ? 'APROBADA' : 'RECHAZADA', decidedBy: actor.email, decidedAt: new Date(), decisionNote: note?.trim() || null } });

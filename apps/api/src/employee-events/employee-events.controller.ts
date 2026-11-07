@@ -1,3 +1,4 @@
+import { ProtectOwnRemuneration } from '../common/identity/own-remuneration.guard.js';
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { EmployeeEventsService } from './employee-events.service.js';
 import { CreateEmployeeEventDto } from './dto/create-employee-event.dto.js';
@@ -13,6 +14,7 @@ export class EmployeeEventsController {
   constructor(private readonly employeeEventsService: EmployeeEventsService) {}
 
   @Post()
+  @ProtectOwnRemuneration({ from: 'body', key: 'employeeId' })
   create(@Body() dto: CreateEmployeeEventDto, @CurrentUser() user: AuthenticatedUser) {
     return this.employeeEventsService.create(dto, user.email);
   }
@@ -44,6 +46,7 @@ export class EmployeeEventsController {
   }
 
   @Patch(':id/cancel')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'employeeEvent' })
   cancel(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.employeeEventsService.cancel(id, user.email);
   }

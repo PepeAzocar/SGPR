@@ -1,3 +1,4 @@
+import { ProtectOwnRemuneration } from '../common/identity/own-remuneration.guard.js';
 import {
   Body,
   Controller,
@@ -22,6 +23,7 @@ export class HealthAffiliationsController {
   constructor(private readonly healthAffiliationsService: HealthAffiliationsService) {}
 
   @Post()
+  @ProtectOwnRemuneration({ from: 'body', key: 'employeeId' })
   create(@Body() dto: CreateHealthAffiliationDto) {
     return this.healthAffiliationsService.create(dto);
   }
@@ -37,11 +39,13 @@ export class HealthAffiliationsController {
   }
 
   @Patch(':id')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'healthAffiliation' })
   update(@Param('id') id: string, @Body() dto: UpdateHealthAffiliationDto) {
     return this.healthAffiliationsService.update(id, dto);
   }
 
   @Delete(':id')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'healthAffiliation' })
   remove(@Param('id') id: string) {
     return this.healthAffiliationsService.remove(id);
   }

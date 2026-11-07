@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { SecurityController } from './security.controller.js';
 import { SecurityService } from './security.service.js';
-@Module({ controllers:[SecurityController], providers:[SecurityService] })
+import { RoleIncompatibilityService } from './role-incompatibility.service.js';
+@Module({ controllers:[SecurityController], providers:[SecurityService, RoleIncompatibilityService], exports:[RoleIncompatibilityService] })
 export class SecurityModule {}

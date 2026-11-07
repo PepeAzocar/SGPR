@@ -28,7 +28,7 @@ export class CorrectionPayrollService {
   ) {}
 
   /** Lo ya liquidado para el colaborador: regular vigente + correcciones anteriores no anuladas. */
-  private async prior(regularId: string, correctionNumber: number, employeeId: string) {
+  async prior(regularId: string, correctionNumber: number, employeeId: string) {
     const regularResult = await this.prisma.payrollResult.findFirst({ where: { processId: regularId, employeeId, isCurrent: true }, include: { details: true } });
     const corrections = await this.prisma.payrollResult.findMany({
       where: { employeeId, isCurrent: true, process: { regularProcessId: regularId, type: 'CORRECTION', status: { not: 'CANCELLED' } } },
@@ -52,7 +52,9 @@ export class CorrectionPayrollService {
     this.gate.assertGate(gates, 'correction', 'Cálculo de corrección');
     const regularLoaded = await this.regular.loadProcess(process.regularProcessId);
     const pending = await this.prisma.integrationRetroactivity.findMany({ where: { processId: process.regularProcessId, status: 'PENDING_CORRECTION' } });
-    const employeeIds = [...new Set(req.employeeIds?.length ? req.employeeIds : pending.map((p) => p.employeeId).filter((e): e is string => !!e))];
+    // COR-01: sin lista explícita se usa la selección del asistente; sin selección, las novedades rezagadas pendientes.
+    const selection = req.employeeIds?.length ? [] : (await this.prisma.payrollCorrectionEmployee.findMany({ where: { processId: correctionId }, select: { employeeId: true } })).map((x) => x.employeeId);
+    const employeeIds = [...new Set(req.employeeIds?.length ? req.employeeIds : selection.length ? selection : pending.map((p) => p.employeeId).filter((e): e is string => !!e))];
     if (!employeeIds.length) throw new BadRequestException('No hay novedades rezagadas pendientes para la nómina regular: indique los colaboradores a corregir');
 
     const asOf = new Date();

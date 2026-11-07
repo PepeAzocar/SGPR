@@ -1,3 +1,5 @@
+import { hasEffectivePermission } from '../common/security/approval-permissions.js';
+import { ProtectOwnRemuneration } from '../common/identity/own-remuneration.guard.js';
 import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -24,7 +26,7 @@ const send = (res: Response, f: { name: string; body: Buffer }) => {
 const actor = (u: AuthenticatedUser) => ({ email: u.email, role: u.role, permissions: u.permissions });
 /** Aprobar pagos: administrador o permiso family_allowance.approve. */
 const approver = (u: AuthenticatedUser) => {
-  if (u.role !== 'ADMIN' && !(u.permissions ?? []).includes('family_allowance.approve')) throw new ForbiddenException('Requiere el permiso family_allowance.approve');
+  if (!hasEffectivePermission(u, 'family_allowance.approve')) throw new ForbiddenException('Requiere el permiso family_allowance.approve (asignación explícita)');
   return u.email;
 };
 
@@ -44,30 +46,38 @@ export class FamilyGroupController {
   list(@Param('employeeId') employeeId: string, @CurrentUser() u: AuthenticatedUser) { return this.svc.list(employeeId, actor(u)); }
 
   @Roles('ADMIN', 'RRHH') @Post('employees/:employeeId/members')
+  @ProtectOwnRemuneration({ from: 'param', key: 'employeeId' })
   create(@Param('employeeId') employeeId: string, @Body() dto: FamilyMemberDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.create(employeeId, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Patch('members/:id')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'familyMember' })
   update(@Param('id') id: string, @Body() dto: UpdateFamilyMemberDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.update(id, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Post('members/:id/extinguish')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'familyMember' })
   extinguish(@Param('id') id: string, @Body() dto: ExtinguishDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.extinguish(id, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Get('members/:id/history')
   history(@Param('id') id: string) { return this.svc.history(id); }
 
   @Roles('ADMIN', 'RRHH') @Post('members/:id/recognitions')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'familyMember' })
   addRecognition(@Param('id') id: string, @Body() dto: RecognitionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.addRecognition(id, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Patch('recognitions/:id')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'familyChargeRecognition', field: 'familyMemberId', via: 'familyMember' })
   updateRecognition(@Param('id') id: string, @Body() dto: UpdateRecognitionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.updateRecognition(id, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Post('employees/:employeeId/conditions')
+  @ProtectOwnRemuneration({ from: 'param', key: 'employeeId' })
   addCondition(@Param('employeeId') employeeId: string, @Body() dto: ConditionDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.addCondition(employeeId, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Post('conditions/:id/annul')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'familyChargeCondition' })
   annulCondition(@Param('id') id: string, @Body() dto: ReasonDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.annulCondition(id, dto.reason, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Post('employees/:employeeId/documents') @UseInterceptors(docUpload)
+  @ProtectOwnRemuneration({ from: 'param', key: 'employeeId' })
   upload(@Param('employeeId') employeeId: string, @UploadedFile() file: Upload, @Body() dto: DocumentDto, @CurrentUser() u: AuthenticatedUser) { return this.svc.uploadDocument(employeeId, file, dto, u.email); }
 
   @Roles('ADMIN', 'RRHH') @Get('documents/:id')

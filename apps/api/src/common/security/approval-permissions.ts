@@ -1,0 +1,24 @@
+/**
+ * SEG-CIERRE: permisos de aprobación y control económico. Ningún rol legado (ADMIN ni RRHH) los
+ * obtiene implícitamente: se ejercen solo con un rol RBAC asignado explícitamente por OTRO
+ * administrador, y quedan sujetos a la matriz de roles incompatibles y a la segregación por persona.
+ * Las facultades administrativas (configurar, mantener, consultar) del ADMIN no cambian.
+ */
+export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
+  'payroll.correction.review', 'payroll.correction.approve', 'payroll.correction.close',
+  'payroll.payments.authorize',
+  'medical_leaves.economic.approve', 'medical_leaves.economic.reverse', 'medical_leaves.payer_resolution',
+  'vacations.adjust.approve', 'vacations.review',
+  'signature.approve',
+  'family_allowance.approve',
+  'requests.review', 'requests.team.review',
+]);
+
+interface Holder { role?: string | null; permissions?: string[] | null }
+
+/** Permiso efectivo: las aprobaciones exigen asignación explícita; lo demás conserva la compatibilidad ADMIN. */
+export function hasEffectivePermission(user: Holder | null | undefined, code: string): boolean {
+  if (!user) return false;
+  if ((user.permissions ?? []).includes(code)) return true;
+  return !APPROVAL_PERMISSIONS.has(code) && user.role === 'ADMIN';
+}

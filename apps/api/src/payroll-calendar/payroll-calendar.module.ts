@@ -7,6 +7,6 @@ import { PayrollGateService } from './payroll-gate.service.js';
 @Module({
   controllers: [PayrollCalendarController, PayrollProcessesController],
   providers: [PayrollCalendarService, PayrollProcessesService, PayrollGateService],
-  exports: [PayrollGateService],
+  exports: [PayrollGateService, PayrollProcessesService],
 })
 export class PayrollCalendarModule {}

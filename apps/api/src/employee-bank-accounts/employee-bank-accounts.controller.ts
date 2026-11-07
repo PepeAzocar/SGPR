@@ -1,3 +1,4 @@
+import { ProtectOwnRemuneration } from '../common/identity/own-remuneration.guard.js';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { EmployeeBankAccountsService } from './employee-bank-accounts.service.js';
 import { CreateEmployeeBankAccountDto } from './dto/create-employee-bank-account.dto.js';
@@ -14,6 +15,7 @@ export class EmployeeBankAccountsController {
   constructor(private readonly employeeBankAccountsService: EmployeeBankAccountsService) {}
 
   @Post()
+  @ProtectOwnRemuneration({ from: 'body', key: 'employeeId' })
   create(@Body() dto: CreateEmployeeBankAccountDto, @CurrentUser() user: AuthenticatedUser) {
     return this.employeeBankAccountsService.create(dto, user?.email ?? null);
   }
@@ -35,11 +37,13 @@ export class EmployeeBankAccountsController {
   }
 
   @Patch(':id')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'employeeBankAccount' }, { from: 'body', key: 'employeeId' })
   update(@Param('id') id: string, @Body() dto: UpdateEmployeeBankAccountDto, @CurrentUser() user: AuthenticatedUser) {
     return this.employeeBankAccountsService.update(id, dto, user?.email ?? null);
   }
 
   @Delete(':id')
+  @ProtectOwnRemuneration({ from: 'param', key: 'id', model: 'employeeBankAccount' })
   remove(@Param('id') id: string) {
     return this.employeeBankAccountsService.remove(id);
   }

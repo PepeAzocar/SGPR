@@ -1,3 +1,4 @@
+import { ProtectOwnRemuneration } from '../common/identity/own-remuneration.guard.js';
 import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { ContractAnnexesService } from './contract-annexes.service.js';
 import {
@@ -22,11 +23,13 @@ export class ContractAnnexesController {
   }
 
   @Post() @Permissions('people.manage')
+  @ProtectOwnRemuneration({ from: 'param', key: 'contractId', model: 'contract' })
   create(@Param('contractId') contractId: string, @Body() dto: CreateContractAnnexDto, @CurrentUser() user: AuthenticatedUser) {
     return this.service.create(contractId, dto, user.email);
   }
 
   @Patch(':id/annul') @Permissions('people.manage')
+  @ProtectOwnRemuneration({ from: 'param', key: 'contractId', model: 'contract' })
   annul(@Param('contractId') contractId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.service.annul(contractId, id, user.email);
   }
@@ -46,6 +49,7 @@ export class ContractAnnexesController {
     return this.service.generateDocument(contractId, id, dto, user.email);
   }
 
+  @ProtectOwnRemuneration({ from: 'param', key: 'contractId', model: 'contract' })
   @Patch(':id') @Permissions('people.manage')
   update(
     @Param('contractId') contractId: string,

@@ -23,6 +23,12 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const res = await fetch(`${API_URL}${path}`, { ...options, headers });
 
   if (!res.ok) {
+    // SEG-CIERRE: sesión no válida (p. ej., anterior a la verificación en dos pasos): volver a ingresar.
+    if (res.status === 401 && token && !path.startsWith('/auth/')) {
+      localStorage.removeItem('gpr_token');
+      localStorage.removeItem('gpr_user');
+      if (window.location.pathname !== '/login') window.location.assign('/login');
+    }
     let message = `Error ${res.status}`;
     try {
       const body = await res.json();
