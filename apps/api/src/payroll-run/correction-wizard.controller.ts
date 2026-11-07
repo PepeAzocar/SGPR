@@ -3,6 +3,9 @@ import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator.js';
+import { AnyPermissions } from '../common/decorators/permissions.decorator.js';
+import { CIRCUIT_PERMISSIONS } from './correction-workflow.js';
+const PAYROLL_AREA = ['payroll.view', 'payroll.manage'];
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -88,11 +91,14 @@ export class CorrectionWizardController {
   @EmployerScoped(PROCESS())
   comparison(@Param('id') id: string) { return this.wizard.comparison(id); }
 
-  @Roles('ADMIN', 'RRHH') @Post(':id/decision')
+  // REV-01: la ruta admite a usuarios del área de nómina (consulta, operación o permisos del circuito) y ya no exige
+  // payroll.manage. El servicio valida el permiso EXACTO del nivel, identidad/RUN, alcance, ventana y segregación,
+  // y registra en la bitácora todo intento denegado (trazabilidad).
+  @AnyPermissions(...CIRCUIT_PERMISSIONS, ...PAYROLL_AREA) @Post(':id/decision')
   @EmployerScoped(PROCESS())
   decide(@Param('id') id: string, @Body() dto: DecisionDto, @CurrentUser() user: AuthenticatedUser) { return this.wizard.decide(id, dto, user); }
 
-  @Roles('ADMIN', 'RRHH') @Post(':id/close')
+  @AnyPermissions(...CIRCUIT_PERMISSIONS, ...PAYROLL_AREA) @Post(':id/close')
   @EmployerScoped(PROCESS())
   close(@Param('id') id: string, @Body() dto: CloseWizardDto, @CurrentUser() user: AuthenticatedUser) { return this.wizard.close(id, dto.reason, user); }
 

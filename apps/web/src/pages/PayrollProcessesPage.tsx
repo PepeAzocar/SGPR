@@ -77,8 +77,12 @@ export function PayrollProcessesPage() {
         setPeriods(list);
         setPeriodId((list.find((p) => p.code === today.slice(0, 7)) ?? list[0])?.id ?? '');
       }),
-      api.get<LegalEntity[]>('/legal-entities').then(setEntities),
-      api.get<LaborRegime[]>('/labor-regimes').then((r) => setRegimes(r.filter((x) => x.isActive))),
+      // REV-01: empleadores y regímenes solo alimentan el formulario de creación (administrador); un perfil
+      // sin permisos de personas (p. ej., revisor de correcciones) no debe ver un error por ello.
+      ...(isAdmin ? [
+        api.get<LegalEntity[]>('/legal-entities').then(setEntities).catch(() => setEntities([])),
+        api.get<LaborRegime[]>('/labor-regimes').then((r) => setRegimes(r.filter((x) => x.isActive))).catch(() => setRegimes([])),
+      ] : []),
     ]).catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

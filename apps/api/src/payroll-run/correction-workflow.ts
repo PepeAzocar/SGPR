@@ -8,6 +8,8 @@ import { Dec, type Decimal } from './calculation-types.js';
 
 export const MIN_REASON = 10;
 export const MIN_LEVELS = 2;
+/** REV-01: permisos admitidos para los niveles del circuito (las rutas de decisión exigen uno de ellos). */
+export const CIRCUIT_PERMISSIONS = ['payroll.correction.review', 'payroll.correction.approve', 'payroll.correction.close'] as const;
 
 export type StepKey = 'create' | 'employees' | 'calculate' | 'review';
 export type StepStatus = 'done' | 'current' | 'pending';
@@ -60,6 +62,7 @@ export function circuitErrors(levels: CircuitLevel[]): string[] {
   const nums = levels.map((l) => l.level).sort((a, b) => a - b);
   if (nums.some((n, i) => n !== i + 1)) errors.push('Los niveles deben numerarse correlativamente desde 1');
   if (levels.some((l) => !l.label.trim() || !l.permissionCode.trim())) errors.push('Cada nivel requiere nombre y permiso');
+  if (levels.some((l) => !(CIRCUIT_PERMISSIONS as readonly string[]).includes(l.permissionCode))) errors.push(`Los niveles solo admiten los permisos de corrección: ${CIRCUIT_PERMISSIONS.join(', ')}`);
   return errors;
 }
 
