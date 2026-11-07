@@ -1,4 +1,2 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateEmployeeAfpDto } from './create-employee-afp.dto.js';
-
-export class UpdateEmployeeAfpDto extends PartialType(CreateEmployeeAfpDto) {}
+// La edición libre (PATCH sin motivo) se reemplazó por la corrección autorizada y auditada.
+export { CorrectEmployeeAfpDto as UpdateEmployeeAfpDto } from './create-employee-afp.dto.js';

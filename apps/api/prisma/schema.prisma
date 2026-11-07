@@ -1003,7 +1003,8 @@ model EmployeeAfp {
   effectiveTo               DateTime?
   status                    AffiliationStatus @default(ACTIVE)
   fundType                  String?           @db.Char(1)
-  mandatoryContributionPct  Decimal           @default(10.000) @db.Decimal(6, 3)
+  /// Instantánea del parámetro AFP_COTIZACION_OBLIGATORIA_PCT a la fecha de vigencia (null si no había).
+  mandatoryContributionPct  Decimal?          @db.Decimal(6, 3)
   afpCommissionPct          Decimal?          @db.Decimal(6, 3)
   additionalContributionPct Decimal?          @db.Decimal(6, 3)
   heavyWork                 Boolean           @default(false)
@@ -1013,6 +1014,25 @@ model EmployeeAfp {
   updatedAt                 DateTime          @updatedAt
   afp                       AfpEntity         @relation(fields: [afpId], references: [id])
   employee                  Employee          @relation(fields: [employeeId], references: [id])
+  audits                    EmployeeAfpAudit[]
+}
+
+/// Bitácora inmutable (trigger) de altas, cierres automáticos, correcciones y anulaciones AFP.
+model EmployeeAfpAudit {
+  id            String      @id
+  employeeAfpId String
+  employeeId    String
+  action        String      @db.VarChar(20)
+  before        Json?
+  after         Json?
+  reason        String?     @db.VarChar(500)
+  performedBy   String      @db.VarChar(150)
+  performedAt   DateTime    @default(now())
+  affiliation   EmployeeAfp @relation(fields: [employeeAfpId], references: [id], onDelete: Restrict)
+
+  @@index([employeeAfpId, performedAt])
+  @@index([employeeId, performedAt])
+  @@map("afp_auditoria")
 }
 
 model EmployeePensionSaving {
@@ -3578,6 +3598,8 @@ enum AffiliationStatus {
   ACTIVE
   FINISHED
   PENDING
+  /// Anulación lógica de un registro erróneo (no se elimina; queda fuera de vigencias y de la nómina).
+  ANNULLED
 }
 
 enum PensionProductType {

@@ -5,6 +5,7 @@ import { downloadEmployeePdf } from '../lib/employeePdf';
 import { EmployeePhotoCapture } from '../components/EmployeePhotoCapture';
 import { PersonRelatedAccess } from '../components/PersonRelatedAccess';
 import { EmployeeFileTab } from '../components/EmployeeFileTab';
+import { AfpTab, civil } from '../components/AfpTab';
 import { useCan } from '../lib/documentFiles';
 import { formatRutDisplay } from '../lib/effectiveRecords';
 import type {
@@ -99,7 +100,7 @@ export function EmployeeDetailPage() {
       </div>
 
       {tab === 'datos' && <PersonalDataTab employee={employee} />}
-      {tab === 'afp' && id && <AfpTab employeeId={id} employee={employee} onChange={load} />}
+      {tab === 'afp' && id && <AfpTab employeeId={id} onChange={load} />}
       {tab === 'salud' && id && <HealthTab employeeId={id} employee={employee} onChange={load} />}
       {tab === 'ahorro' && id && <PensionSavingsTab employeeId={id} employee={employee} onChange={load} />}
       {tab === 'posicion' && <PositionsTab employee={employee} />}
@@ -155,214 +156,6 @@ function PersonalDataTab({ employee }: { employee: Employee }) {
   );
 }
 
-const emptyAfpForm = {
-  afpId: '',
-  affiliationDate: '',
-  afpJoinDate: '',
-  effectiveFrom: '',
-  mandatoryContributionPct: '10',
-  afpCommissionPct: '',
-  additionalContributionPct: '',
-  fundType: '',
-  heavyWork: false,
-  heavyWorkPct: '',
-  notes: '',
-};
-
-function AfpTab({ employeeId, employee, onChange }: { employeeId: string; employee: Employee; onChange: () => Promise<void> }) {
-  const [afps, setAfps] = useState<AfpEntity[]>([]);
-  const [form, setForm] = useState(emptyAfpForm);
-  const [showForm, setShowForm] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.get<AfpEntity[]>('/afp-entities').then(setAfps).catch(() => setAfps([]));
-  }, []);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    try {
-      await api.post('/employee-afp', {
-        employeeId,
-        afpId: form.afpId,
-        affiliationDate: form.affiliationDate,
-        afpJoinDate: form.afpJoinDate,
-        effectiveFrom: form.effectiveFrom,
-        mandatoryContributionPct: Number(form.mandatoryContributionPct),
-        afpCommissionPct: form.afpCommissionPct ? Number(form.afpCommissionPct) : undefined,
-        additionalContributionPct: form.additionalContributionPct ? Number(form.additionalContributionPct) : undefined,
-        fundType: form.fundType || undefined,
-        heavyWork: form.heavyWork,
-        heavyWorkPct: form.heavyWorkPct ? Number(form.heavyWorkPct) : undefined,
-        notes: form.notes || undefined,
-      });
-      setForm(emptyAfpForm);
-      setShowForm(false);
-      await onChange();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo registrar la afiliación AFP');
-    }
-  }
-
-  const history = employee.afpAffiliations ?? [];
-
-  return (
-    <div>
-      {error && <p className="error">{error}</p>}
-      <div className="page-header">
-        <p className="hint">Historial de afiliación AFP. La afiliación anterior se cierra automáticamente al registrar una nueva.</p>
-        <button onClick={() => setShowForm((v) => !v)}>{showForm ? 'Cancelar' : 'Registrar cambio de AFP'}</button>
-      </div>
-
-      {showForm && (
-        <form className="card form-grid" onSubmit={handleSubmit}>
-          <label>
-            AFP
-            <select value={form.afpId} onChange={(e) => setForm({ ...form, afpId: e.target.value })} required>
-              <option value="">Seleccionar...</option>
-              {afps.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Fecha afiliación al sistema
-            <input
-              type="date"
-              value={form.affiliationDate}
-              onChange={(e) => setForm({ ...form, affiliationDate: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Fecha incorporación a esta AFP
-            <input
-              type="date"
-              value={form.afpJoinDate}
-              onChange={(e) => setForm({ ...form, afpJoinDate: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Vigente desde
-            <input
-              type="date"
-              value={form.effectiveFrom}
-              onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Cotización obligatoria (%)
-            <input
-              type="number"
-              step="0.001"
-              value={form.mandatoryContributionPct}
-              onChange={(e) => setForm({ ...form, mandatoryContributionPct: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Comisión AFP (%)
-            <input
-              type="number"
-              step="0.001"
-              value={form.afpCommissionPct}
-              onChange={(e) => setForm({ ...form, afpCommissionPct: e.target.value })}
-            />
-          </label>
-          <label>
-            Cotización adicional (%)
-            <input
-              type="number"
-              step="0.001"
-              value={form.additionalContributionPct}
-              onChange={(e) => setForm({ ...form, additionalContributionPct: e.target.value })}
-            />
-          </label>
-          <label>
-            Tipo de fondo
-            <select value={form.fundType} onChange={(e) => setForm({ ...form, fundType: e.target.value })}>
-              <option value="">-</option>
-              {['A', 'B', 'C', 'D', 'E'].map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Trabajo pesado
-            <select
-              value={form.heavyWork ? 'true' : 'false'}
-              onChange={(e) => setForm({ ...form, heavyWork: e.target.value === 'true' })}
-            >
-              <option value="false">No</option>
-              <option value="true">Sí</option>
-            </select>
-          </label>
-          {form.heavyWork && (
-            <label>
-              % trabajo pesado
-              <input
-                type="number"
-                step="0.01"
-                value={form.heavyWorkPct}
-                onChange={(e) => setForm({ ...form, heavyWorkPct: e.target.value })}
-              />
-            </label>
-          )}
-          <label>
-            Observaciones
-            <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-          </label>
-          <div className="form-actions">
-            <button type="submit">Guardar</button>
-          </div>
-        </form>
-      )}
-
-      <table className="table">
-        <thead>
-          <tr>
-            <th>AFP</th>
-            <th>Vigente desde</th>
-            <th>Vigente hasta</th>
-            <th>Cotización obligatoria</th>
-            <th>Comisión</th>
-            <th>Fondo</th>
-            <th>Estado</th>
-          </tr>
-        </thead>
-        <tbody>
-          {history.map((h) => (
-            <tr key={h.id}>
-              <td>{h.afp?.name}</td>
-              <td>{new Date(h.effectiveFrom).toLocaleDateString('es-CL')}</td>
-              <td>{h.effectiveTo ? new Date(h.effectiveTo).toLocaleDateString('es-CL') : 'Vigente'}</td>
-              <td>{h.mandatoryContributionPct}%</td>
-              <td>{h.afpCommissionPct ? `${h.afpCommissionPct}%` : '-'}</td>
-              <td>{h.fundType ?? '-'}</td>
-              <td>
-                <span className={`badge ${h.status.toLowerCase()}`}>{h.status}</span>
-              </td>
-            </tr>
-          ))}
-          {history.length === 0 && (
-            <tr>
-              <td colSpan={7} className="empty">
-                Sin afiliación AFP registrada.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 const emptyHealthForm = {
   healthInstitutionId: '',
@@ -474,8 +267,8 @@ function HealthTab({ employeeId, employee, onChange }: { employeeId: string; emp
             <tr key={h.id}>
               <td>{h.healthInstitution?.name}</td>
               <td>{h.planUfValue ?? '-'}</td>
-              <td>{new Date(h.effectiveFrom).toLocaleDateString('es-CL')}</td>
-              <td>{h.effectiveTo ? new Date(h.effectiveTo).toLocaleDateString('es-CL') : 'Vigente'}</td>
+              <td>{civil(h.effectiveFrom.slice(0, 10))}</td>
+              <td>{h.effectiveTo ? civil(h.effectiveTo.slice(0, 10)) : 'Vigente'}</td>
               <td>
                 <span className={`badge ${h.status.toLowerCase()}`}>{h.status}</span>
               </td>
@@ -673,8 +466,8 @@ function PensionSavingsTab({ employeeId, employee, onChange }: { employeeId: str
               <td>{p.institution?.name}</td>
               <td>{p.contributionMode}</td>
               <td>{p.contributionMode === 'MONTO' ? `$${Number(p.amount).toLocaleString('es-CL')}` : `${p.percentage}%`}</td>
-              <td>{new Date(p.effectiveFrom).toLocaleDateString('es-CL')}</td>
-              <td>{p.effectiveTo ? new Date(p.effectiveTo).toLocaleDateString('es-CL') : 'Vigente'}</td>
+              <td>{civil(p.effectiveFrom.slice(0, 10))}</td>
+              <td>{p.effectiveTo ? civil(p.effectiveTo.slice(0, 10)) : 'Vigente'}</td>
               <td>
                 <span className={`badge ${p.status.toLowerCase()}`}>{p.status}</span>
               </td>

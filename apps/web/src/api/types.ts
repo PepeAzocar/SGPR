@@ -148,7 +148,7 @@ export interface Ccaf {
   effectiveTo?: string | null;
 }
 
-export type AffiliationStatus = "ACTIVE" | "FINISHED" | "PENDING";
+export type AffiliationStatus = "ACTIVE" | "FINISHED" | "PENDING" | "ANNULLED";
 
 export interface EmployeeAfp {
   id: string;
