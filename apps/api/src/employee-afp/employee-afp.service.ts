@@ -59,6 +59,11 @@ export class EmployeeAfpService {
     return rows.map((r) => r.payrollPeriod);
   }
 
+  /** Contrato del colaborador vigente después de la fecha (fin nulo o centinela 9999 = indefinido). */
+  private openContractAfter(db: Tx, employeeId: string, day: Day) {
+    return db.contract.findFirst({ where: { employeeId, isActive: true, OR: [{ endDate: null }, { endDate: { gt: toDate(day) } }] }, select: { contractNumber: true } });
+  }
+
   /** Tasas legales vigentes a la fecha (parámetros versionados); null si no hay versión aprobada. */
   async rates(afpId: string, on: Day) {
     const date = toDate(on);
@@ -189,6 +194,16 @@ export class EmployeeAfpService {
         const others = (await tx.employeeAfp.findMany({ where: { employeeId: cur.employeeId, status: { in: VALID }, id: { not: id } } })).map((r) => ({ id: r.id, from: dayOf(r.effectiveFrom), to: r.effectiveTo ? dayOf(r.effectiveTo) : null }));
         const clash = overlapping({ id, from: next.effectiveFrom, to: next.effectiveTo }, others);
         if (clash.length) throw new ConflictException(`La vigencia ${fmt(next.effectiveFrom)} – ${fmt(next.effectiveTo)} se superpone con: ${clash.map((c) => `${fmt(c.from)} – ${fmt(c.to)}`).join('; ')}. Corrija primero el otro registro.`);
+        // Cerrar (o adelantar el término de) una afiliación no puede dejar al colaborador sin AFP mientras
+        // tiene contrato vigente: el cambio de AFP se registra con «Registrar cambio de AFP».
+        if (next.effectiveTo && (before.effectiveTo === null || next.effectiveTo < before.effectiveTo)) {
+          const nextDay = addDays(next.effectiveTo, 1);
+          const continued = others.some((o) => o.from === nextDay);
+          if (!continued) {
+            const contract = await this.openContractAfter(tx, cur.employeeId, next.effectiveTo);
+            if (contract) throw new ConflictException(`Si la afiliación termina el ${fmt(next.effectiveTo)}, el colaborador queda sin AFP vigente desde el ${fmt(nextDay)} y tiene el contrato N° ${contract.contractNumber} vigente. Si cambió de AFP use «Registrar cambio de AFP»; si quiso indicar la fecha de inicio, corrija «Vigente desde» y deje «Vigente hasta» vacío.`);
+          }
+        }
         const ratesChanged = next.afpId !== before.afpId || next.effectiveFrom !== before.effectiveFrom;
         const rates = ratesChanged ? await this.rates(next.afpId, next.effectiveFrom) : null;
         const upd = await tx.employeeAfp.update({

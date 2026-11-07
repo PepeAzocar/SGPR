@@ -138,10 +138,11 @@ function CorrectForm({ row, afps, onCancel, onDone, onError }: { row: AfpRow; af
   const locked = row.protectedPeriods.length > 0;
   const [f, setF] = useState({ afpId: row.afpId, affiliationDate: row.affiliationDate, afpJoinDate: row.afpJoinDate, effectiveFrom: row.effectiveFrom, effectiveTo: row.effectiveTo ?? '', fundType: row.fundType ?? '', additionalContributionPct: row.additionalContributionPct?.toString() ?? '', notes: row.notes ?? '', reason: '' });
   const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(!!row.effectiveTo);
   async function submit(e: FormEvent) {
     e.preventDefault(); onError(null); setBusy(true);
     const body: Record<string, unknown> = { reason: f.reason, notes: f.notes || null };
-    if (!locked) Object.assign(body, { afpId: f.afpId, affiliationDate: f.affiliationDate, afpJoinDate: f.afpJoinDate, effectiveFrom: f.effectiveFrom, effectiveTo: f.effectiveTo || null, fundType: f.fundType || null, additionalContributionPct: f.additionalContributionPct ? Number(f.additionalContributionPct) : null });
+    if (!locked) Object.assign(body, { afpId: f.afpId, affiliationDate: f.affiliationDate, afpJoinDate: f.afpJoinDate, effectiveFrom: f.effectiveFrom, effectiveTo: (closing && f.effectiveTo) || null, fundType: f.fundType || null, additionalContributionPct: f.additionalContributionPct ? Number(f.additionalContributionPct) : null });
     try { await api.patch(`/employee-afp/${row.id}`, body); onDone('Corrección registrada en la auditoría.'); }
     catch (err) { onError(msg(err, 'No se pudo corregir la afiliación')); } finally { setBusy(false); }
   }
@@ -153,7 +154,13 @@ function CorrectForm({ row, afps, onCancel, onDone, onError }: { row: AfpRow; af
       <label>Fecha afiliación al sistema<input type="date" disabled={locked} value={f.affiliationDate} onChange={(e) => setF({ ...f, affiliationDate: e.target.value })} required /></label>
       <label>Fecha incorporación a esta AFP<input type="date" disabled={locked} value={f.afpJoinDate} onChange={(e) => setF({ ...f, afpJoinDate: e.target.value })} required /></label>
       <label>Vigente desde<input type="date" disabled={locked} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></label>
-      <label>Vigente hasta<input type="date" disabled={locked} value={f.effectiveTo} onChange={(e) => setF({ ...f, effectiveTo: e.target.value })} /><small className="hint">Vacío = vigente.</small></label>
+      <label>Término de la afiliación
+        <select disabled={locked} value={closing ? 'si' : 'no'} onChange={(e) => { const c = e.target.value === 'si'; setClosing(c); if (!c) setF({ ...f, effectiveTo: '' }); }}>
+          <option value="no">Sigue vigente (sin término)</option>
+          <option value="si">Tiene fecha de término</option>
+        </select>
+      </label>
+      {closing && <label>Vigente hasta (último día en esta AFP)<input type="date" disabled={locked} value={f.effectiveTo} required onChange={(e) => setF({ ...f, effectiveTo: e.target.value })} /><small className="hint">Solo si terminó la relación previsional. Un cambio de AFP se registra con «Registrar cambio de AFP».</small></label>}
       <label>Tipo de fondo<select disabled={locked} value={f.fundType} onChange={(e) => setF({ ...f, fundType: e.target.value })}><option value="">No informado</option>{['A', 'B', 'C', 'D', 'E'].map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
       <label>Cotización adicional (%)<input type="number" step="0.001" min="0" max="100" disabled={locked} value={f.additionalContributionPct} onChange={(e) => setF({ ...f, additionalContributionPct: e.target.value })} /></label>
       <label>Observaciones<input maxLength={500} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
