@@ -1,6 +1,6 @@
 # Honorarios: informe de preparación para producción
 
-Fecha: 2026-11-08. Rama `fase13-base`. Base oficial `gpr`: 98 migraciones, sin aplicar Honorarios. No se ejecutaron pagos reales ni declaraciones.
+Fecha: 2026-11-08. Rama `fase13-base`. Base oficial `gpr`: 99 migraciones, Honorarios habilitado técnicamente con pagos inhabilitados. No se ejecutaron pagos reales ni declaraciones.
 
 **Dictamen:** apto para una **activación controlada** cuando se cierren las condiciones de la sección 6. No apto todavía para operar pagos reales.
 
@@ -37,7 +37,8 @@ El oficio no resuelve por sí solo la tasa cuando emisión y pago caen en años 
 | Retención, líquido y conservación de lo consignado | **Operativa** en copia |
 | Lotes, doble aprobación, archivo, reintento y conciliación | **Operativa** en copia, con formato ficticio |
 | Datos de apoyo para DJ 1879 | **Operativa** en copia; no es una declaración |
-| Migración y despliegue en `gpr` | **Pendiente** de autorización |
+| Migración y despliegue en `gpr` | **Aplicado** el 2026-11-08 |
+| Pagos bancarios de Honorarios | **Inhabilitados** por `HONORARIOS_PAGOS_HABILITADOS` |
 | Asignación de responsables y permisos | **Pendiente**: ver `honorarios-matriz-permisos.md` |
 | Formato real del banco pagador | **Pendiente** de documentación técnica |
 | Ratificación de las tasas cargadas | **Pendiente** |
@@ -93,7 +94,7 @@ Resultado: 2.000 transferencias, total exacto, un solo lote pese a la simultanei
 
 ## 6. Condiciones para la activación controlada
 
-1. Autorización expresa de la migración y del despliegue de la API.
+1. Autorización expresa para activar `HONORARIOS_PAGOS_HABILITADOS=true`.
 2. Matriz de permisos aprobada, con responsables nombrados.
 3. Tasas ratificadas y Oficio 593 original incorporado.
 4. Resolución de asesoría tributaria para cambios de año; mientras tanto, esos casos permanecen bloqueados.
@@ -104,3 +105,12 @@ Resultado: 2.000 transferencias, total exacto, un solo lote pese a la simultanei
 ## 7. Plan de activación propuesto
 
 Respaldo verificado; migración; comparación de datos antes y después; compilación y reinicio de la API; comprobación de las cuatro opciones; asignación de permisos; piloto. Reversión: restaurar el respaldo antes de registrar movimientos; después, anular por los flujos del sistema.
+
+## 8. Habilitación técnica (2026-11-08)
+
+- Respaldo: `gpr_pre_hon01_20261108_205641_pg18.backup`, con SHA-256 y verificado por restauración.
+- Migración: solo `20261205090000_honorarios_etapa1`; de 98 a 99.
+- Huellas idénticas en 26 grupos: nóminas, liquidaciones, contratos, personas, cuentas, documentos, pagos, previsión, parámetros previos, permisos y bitácoras.
+- Nuevas filas de la migración: 12 permisos sin asignar, 5 categorías documentales y 3 tasas.
+- API compilada y reiniciada; las rutas de Honorarios existen y exigen sesión.
+- Validación en copia de `gpr` ya migrada, con `admin@gpr.local` y clave JWT aleatoria: cuatro opciones operativas, sin «Módulo no habilitado», aviso de pagos inhabilitados, búsqueda por RUN sin duplicar ficha. No hubo sesión real en la API oficial.
