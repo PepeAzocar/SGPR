@@ -3622,6 +3622,8 @@ enum PensionSavingStatus {
   ACTIVE
   SUSPENDED
   FINISHED
+  /// Anulación lógica de un registro erróneo usado en cálculos abiertos.
+  ANNULLED
 }
 
 enum PayrollPeriodStatus {
@@ -4698,6 +4700,24 @@ model PositionProfessionalRequirement {
 }
 
 /// POS-01: historial append-only de los mantenedores maestros (lo escribe la base por trigger).
+/// Bitácora común e inmutable de los mantenedores (sin llave foránea: sobrevive a la eliminación permitida).
+model MaintainerAudit {
+  id          String   @id
+  entity      String   @db.VarChar(60)
+  entityId    String
+  employeeId  String?
+  action      String   @db.VarChar(30)
+  before      Json?
+  after       Json?
+  reason      String?  @db.VarChar(500)
+  performedBy String   @db.VarChar(150)
+  performedAt DateTime @default(now())
+
+  @@index([entity, entityId, performedAt], map: "mantenedor_auditoria_registro_idx")
+  @@index([employeeId, performedAt], map: "mantenedor_auditoria_colaborador_idx")
+  @@map("mantenedor_auditoria")
+}
+
 model MasterDataHistory {
   id          String   @id
   entity      String   @db.VarChar(40)

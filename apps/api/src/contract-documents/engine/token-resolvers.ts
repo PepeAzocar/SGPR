@@ -69,6 +69,7 @@ export async function buildDocumentTokenValues(
   const health = await prisma.healthAffiliation.findFirst({
     where: {
       employeeId: ctx.employeeId,
+      status: { in: ['ACTIVE', 'FINISHED'] },
       effectiveFrom: { lte: effectiveDate },
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: effectiveDate } }],
     },

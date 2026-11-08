@@ -1,3 +1,4 @@
+import { MaintainerAuditModule } from './common/maintainer-audit/maintainer-audit.module.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
@@ -88,6 +89,7 @@ import { PortalModule } from './portal/portal.module.js';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    MaintainerAuditModule,
     AuthModule,
     EmployeesModule,
     DepartmentsModule,

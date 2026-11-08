@@ -27,6 +27,8 @@ export interface CalcContext {
   /** Fase 14: simulación de una versión de concepto configurable (sin escribir resultados). */
   /** Simulación: una versión de concepto configurable o de procedimiento (PROC-001), sin persistir. */
   simulation?: { formulaId?: string; procedureVersionId?: string; /** SEQ-002: plan de secuencia candidato y versiones de fórmula no activas a incluir. */ sequencePlanId?: string; formulaIds?: string[] };
+  /** Escenario hipotético sobre el cálculo legal completo (no persiste): régimen A/B propuesto por producto APV. */
+  whatIf?: { apvRegime?: Record<string, 'A' | 'B'> };
 }
 
 export interface OutLine {

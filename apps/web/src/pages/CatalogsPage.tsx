@@ -26,7 +26,8 @@ function fmtMonth(value: unknown): string {
 }
 
 function fmtDate(value: unknown): string {
-  return value ? new Date(String(value)).toLocaleDateString('es-CL') : '-';
+  // Fecha civil: sin pasar por la zona horaria (evitaba mostrar un día menos).
+  return value ? String(value).slice(0, 10).split('-').reverse().join('-') : '-';
 }
 
 function fmtMoney(value: unknown): string {

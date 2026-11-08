@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
 import { Modal } from './Modal';
+import { MaintainerAuditPanel, type AuditRow } from './MaintainerAuditPanel';
 
 export type FieldType = 'text' | 'textarea' | 'date' | 'select' | 'number' | 'boolean';
 
@@ -162,7 +163,35 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<any | null>(null);
+  const [auditItems, setAuditItems] = useState<AuditRow[] | null>(null);
+  const [detail, setDetail] = useState<any | null>(null);
+  const [reason, setReason] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [stateFilter, setStateFilter] = useState('');
+  const [audited, setAudited] = useState(false);
   const hasStatus = fields.some((f) => f.key === 'status');
+  const hasIsActive = fields.some((f) => f.key === 'isActive');
+  const isEnabled = (row: any) => (hasStatus ? row.status === 'ACTIVE' : row.isActive === true);
+  const canToggle = hasStatus || hasIsActive;
+  const label = (row: any): string => (rowLabel ? rowLabel(row) : (row.name ?? row.title ?? row.id));
+  const reasonHeader = (text: string): Record<string, string> => (text.trim() ? { 'X-Change-Reason': encodeURIComponent(text.trim()) } : {});
+  const shown = items.filter((row) => {
+    if (stateFilter && String(isEnabled(row)) !== stateFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || columns.some((c) => cellText(c, row).toLowerCase().includes(q));
+  });
+  useEffect(() => {
+    if (historyEntity) return;
+    api.get<string[]>('/maintainer-audit/resources').then((r) => setAudited(r.includes(resource.replace(/^\//, '')))).catch(() => setAudited(false));
+  }, [resource, historyEntity]);
+  const showHistory = !!historyEntity || audited;
+  async function openHistory(row: any) {
+    setHistory(row); setAuditItems(null);
+    if (historyEntity) return;
+    try { setAuditItems(await api.get<AuditRow[]>(`/maintainer-audit/${resource.replace(/^\//, '')}/${row.id}`)); }
+    catch (err) { setAuditItems([]); setError(err instanceof ApiError ? err.message : 'No se pudo cargar el historial'); }
+  }
 
   async function load() {
     setItems(await api.get<any[]>(listResource ?? resource));
@@ -196,15 +225,25 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setSaving(true);
     const payload = buildPayload(fields, form);
+    if (form.effectiveFrom && form.effectiveTo && form.effectiveTo < form.effectiveFrom) {
+      setError('«Vigencia hasta» no puede ser anterior a «Vigencia desde»');
+      setSaving(false);
+      return;
+    }
+    // Al editar, un campo vaciado se envía como null para que realmente se borre (p. ej. «Vigencia hasta»).
+    if (editing?.id) for (const f of fields) if (form[f.key] === '' && getPath(editing, f.key) != null) payload[f.key] = null;
     try {
       if (editing?.id) {
-        await api.patch(`${resource}/${editing.id}`, payload);
+        await api.patch(`${resource}/${editing.id}`, payload, reasonHeader(reason));
       } else {
         await api.post(resource, payload);
       }
+      setNotice(editing?.id ? 'Cambios guardados.' : 'Registro creado.');
       closeForm();
+      setReason('');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo guardar el registro');
@@ -214,11 +253,14 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   }
 
   async function handleDelete(row: any) {
-    const label = rowLabel ? rowLabel(row) : (row.name ?? row.title ?? row.id);
-    if (!window.confirm(`¿Eliminar "${label}"? Solo es posible si no tiene relaciones; en caso contrario, desactívelo.`)) return;
+    if (!window.confirm(`¿Eliminar "${label(row)}"? Solo es posible si no tiene relaciones; en caso contrario, desactívelo.`)) return;
+    const why = audited ? window.prompt('Motivo de la eliminación') : '';
+    if (why === null) return;
     setError(null);
+    setNotice(null);
     try {
-      await api.delete(`${resource}/${row.id}`);
+      await api.delete(`${resource}/${row.id}`, undefined, reasonHeader(why));
+      setNotice('Registro eliminado.');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el registro');
@@ -226,14 +268,19 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   }
 
   async function handleDeactivate(row: any) {
-    const label = rowLabel ? rowLabel(row) : (row.name ?? row.title ?? row.id);
-    if (!window.confirm(`¿Desactivar "${label}"? Se conserva con su historial y relaciones.`)) return;
+    const enabled = isEnabled(row);
+    const verb = enabled ? 'Desactivar' : 'Reactivar';
+    if (!window.confirm(`¿${verb} "${label(row)}"? Se conserva con su historial y relaciones.`)) return;
+    const why = audited ? window.prompt(`Motivo: ${verb.toLowerCase()}`) : '';
+    if (why === null) return;
     setError(null);
+    setNotice(null);
     try {
-      await api.patch(`${resource}/${row.id}`, { status: 'INACTIVE' });
+      await api.patch(`${resource}/${row.id}`, hasStatus ? { status: enabled ? 'INACTIVE' : 'ACTIVE' } : { isActive: !enabled }, reasonHeader(why));
+      setNotice(enabled ? 'Registro desactivado.' : 'Registro reactivado.');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo desactivar el registro');
+      setError(err instanceof ApiError ? err.message : 'No se pudo cambiar el estado del registro');
     }
   }
 
@@ -254,11 +301,17 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
           {canWrite && <button onClick={openCreate}>Agregar</button>}
         </div>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="success" role="status">{notice}</p>}
+      <div className="row-actions">
+        <label>Buscar <input type="search" aria-label="Buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        {canToggle && <label>Estado <select aria-label="Filtrar por estado" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}><option value="">Todos</option><option value="true">Activos</option><option value="false">Inactivos</option></select></label>}
+      </div>
 
       {editing && canWrite && (
         <form className="card form-grid" onSubmit={handleSubmit}>
           <MaintainerFields fields={fields} form={form} setForm={setForm} options={optionsCache} />
+          {editing.id && audited && <label>Motivo del cambio<input maxLength={500} required minLength={10} value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
           <div className="form-actions row-actions">
             <button type="submit" disabled={saving}>
               {editing.id ? 'Guardar cambios' : 'Crear'}
@@ -276,20 +329,21 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
             {columns.map((c) => (
               <th key={c.key}>{c.label}</th>
             ))}
-            {(canWrite || historyEntity) && <th>Acciones</th>}
+            <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
-          {items.map((row) => (
+          {shown.map((row) => (
             <tr key={row.id}>
               {columns.map((c) => (
                 <td key={c.key}>{c.render ? c.render(row) : cellText(c, row)}</td>
               ))}
-              {(canWrite || historyEntity) && (
+              {(
                 <td className="row-actions">
+                  <button onClick={() => setDetail(row)}>Ver</button>
                   {canWrite && <button onClick={() => openEdit(row)}>Editar</button>}
-                  {canWrite && hasStatus && row.status === 'ACTIVE' && <button onClick={() => handleDeactivate(row)}>Desactivar</button>}
-                  {historyEntity && <button onClick={() => setHistory(row)}>Historial</button>}
+                  {canWrite && canToggle && <button onClick={() => handleDeactivate(row)}>{isEnabled(row) ? 'Desactivar' : 'Reactivar'}</button>}
+                  {showHistory && <button onClick={() => void openHistory(row)}>Historial</button>}
                   {canWrite && (
                     <button className="danger-btn" onClick={() => handleDelete(row)}>
                       Eliminar
@@ -299,9 +353,9 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
               )}
             </tr>
           ))}
-          {items.length === 0 && (
+          {shown.length === 0 && (
             <tr>
-              <td className="empty" colSpan={columns.length + (canWrite || historyEntity ? 1 : 0)}>
+              <td className="empty" colSpan={columns.length + 1}>
                 Sin registros.
               </td>
             </tr>
@@ -311,6 +365,16 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
       {history && historyEntity && (
         <Modal title={`Historial · ${rowLabel ? rowLabel(history) : `${history.code ?? ''} ${history.name ?? ''}`}`} onClose={() => setHistory(null)}>
           <HistoryTable entity={historyEntity} id={history.id} />
+        </Modal>
+      )}
+      {history && !historyEntity && (
+        <Modal title={`Historial · ${label(history)}`} onClose={() => setHistory(null)}>
+          {auditItems === null ? <p className="hint">Cargando historial…</p> : <MaintainerAuditPanel title={label(history)} items={auditItems} fields={Object.fromEntries(fields.map((f) => [f.key, f.label]))} onClose={() => setHistory(null)} />}
+        </Modal>
+      )}
+      {detail && (
+        <Modal title={`Detalle · ${label(detail)}`} onClose={() => setDetail(null)}>
+          <dl className="compact">{columns.map((c) => <div key={c.key}><dt>{c.label}</dt><dd>{cellText(c, detail)}</dd></div>)}</dl>
         </Modal>
       )}
     </div>

@@ -531,7 +531,7 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
         if (!amount || amount.lessThanOrEqualTo(0)) { if (!amount) state.notes.push(`APV ${p.productId}: sin monto o porcentaje vigente`); continue; }
         const apvTrace = { dataItemCode: t('APV.MODALIDAD') === 'PORCENTAJE' ? 'APV.PORCENTAJE' : 'APV.MONTO', dataRecordIds: Object.values(v).map((x) => x.recordId), formula: t('APV.MODALIDAD') === 'PORCENTAJE' ? 'imponible topado × porcentaje pactado' : `monto pactado (${t('APV.MONEDA') ?? 'CLP'})` };
         if (type === 'CAV') { state.lines.push({ conceptCode: 'AHORRO_VOLUNTARIO', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId, ...apvTrace }); continue; }
-        const regime = t('APV.REGIMEN_TRIBUTARIO');
+        const regime = ctx.whatIf?.apvRegime?.[p.productId] ?? t('APV.REGIMEN_TRIBUTARIO');
         if (regime !== 'A' && regime !== 'B') { params.block(`APV ${p.productId}: sin régimen tributario (A o B) registrado`); continue; }
         state.lines.push({ conceptCode: regime === 'A' ? 'APV_A' : 'APV_B', amount, contractId: null, origin: 'PERSON_MASTER', sourceRecordId: p.productId, ...apvTrace });
         if (regime === 'B') regimeB = regimeB.plus(amount);

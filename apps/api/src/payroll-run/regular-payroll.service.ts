@@ -60,7 +60,7 @@ export class RegularPayrollService {
   }
 
   /** Calcula (sin persistir) a los colaboradores del alcance, leyendo Clases de Datos al corte `asOf`. */
-  async calculateScope(loaded: Awaited<ReturnType<RegularPayrollService['loadProcess']>>, req: ScopeRequest, asOf: Date, simulation?: CalcContext['simulation']): Promise<EmployeeOutcome[]> {
+  async calculateScope(loaded: Awaited<ReturnType<RegularPayrollService['loadProcess']>>, req: ScopeRequest, asOf: Date, simulation?: CalcContext['simulation'], whatIf?: CalcContext['whatIf']): Promise<EmployeeOutcome[]> {
     const { process, period } = loaded;
     const population = await this.reader.contractsInScope({ legalEntityId: process.legalEntityId, laborRegimeId: process.laborRegimeId, from: period.start, to: period.end, asOf });
     const scope = req.scope ?? 'GLOBAL';
@@ -85,6 +85,7 @@ export class RegularPayrollService {
         laborRegime: { code: process.laborRegime.code, engineRegime: process.laborRegime.engineRegime },
         period, employeeId, contracts, employee: await this.reader.employeeValues(employeeId, period.end, asOf), asOf,
         ...(simulation ? { simulation } : {}),
+        ...(whatIf ? { whatIf } : {}),
       };
       let outcome: Outcome;
       try {
