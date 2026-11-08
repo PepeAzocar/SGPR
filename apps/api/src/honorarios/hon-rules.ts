@@ -69,3 +69,22 @@ export function classify(x: { status: string; requirements: Requirement[]; trans
   if (x.status !== 'HABILITADA') return { state: 'PENDIENTE', causes: ['Cumple los requisitos: falta habilitar el pago'] };
   return { state: 'HABILITADA', causes: [] };
 }
+
+/** Última verificación manual ante el SII vencida respecto del plazo de la empresa. */
+export function verificationStale(lastVerifiedOn: Date | null, days: number, today: Date): boolean {
+  if (!lastVerifiedOn) return true;
+  return Math.floor((Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()) - lastVerifiedOn.getTime()) / 86400000) > days;
+}
+
+/** Diferencias entre la boleta registrada y lo constatado en el SII. */
+export function verificationMismatches(invoice: { issuerRut: string; number: string; issueDate: Date; grossAmount: Num }, confirmed: { issuerRut: string; number: string; issueDate: string; grossAmount: string }, canon: (r: string) => string | null): string[] {
+  const out: string[] = [];
+  if (canon(confirmed.issuerRut) !== invoice.issuerRut) out.push('RUN del emisor');
+  if (confirmed.number.trim() !== invoice.number) out.push('número');
+  if (confirmed.issueDate !== day(invoice.issueDate)) out.push('fecha de emisión');
+  if (!D(confirmed.grossAmount).equals(invoice.grossAmount)) out.push('monto bruto');
+  return out;
+}
+
+/** Tasa publicada por emisión; si el pago cae en otro año, la fuente oficial revisada no define el criterio. */
+export const yearChangeWarning = (issue: Date | null, payment: string | null) => (issue && payment && String(issue.getUTCFullYear()) !== payment.slice(0, 4) ? 'Boleta emitida en un año y pago en otro: confirmar la tasa aplicable con asesoría tributaria' : null);

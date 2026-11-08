@@ -6686,6 +6686,7 @@ model HonConfig {
   legalEntityId String   @id
   paymentDay    Int      @default(5)
   nonBusiness   String   @default("MISMO_DIA") @db.VarChar(10)
+  revalidationDays Int   @default(5)
   updatedBy     String   @db.VarChar(150)
   updatedAt     DateTime @default(now())
 
@@ -6846,4 +6847,19 @@ model HonExtra {
   obligation      HonObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
 
   @@map("hon_pago_extra")
+}
+
+model HonInvoiceVerification {
+  id            String   @id
+  invoiceId     String
+  kind          String   @db.VarChar(12)
+  verifiedOn    DateTime @db.Date
+  reference     String   @db.VarChar(120)
+  evidenceDocId String
+  confirmedData Json
+  performedBy   String   @db.VarChar(150)
+  performedAt   DateTime @default(now())
+
+  @@index([invoiceId, verifiedOn], map: "hon_boleta_verificacion_idx")
+  @@map("hon_boleta_verificacion")
 }

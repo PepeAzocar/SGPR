@@ -20,7 +20,12 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError(0, 'No se pudo conectar con el servidor de GPR');
+  }
 
   if (!res.ok) {
     // SEG-CIERRE: sesión no válida (p. ej., anterior a la verificación en dos pasos): volver a ingresar.

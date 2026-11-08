@@ -33,6 +33,7 @@ CREATE TABLE "hon_configuracion" (
   "legalEntityId" TEXT PRIMARY KEY REFERENCES "LegalEntity"("id") ON DELETE RESTRICT,
   "paymentDay"    INTEGER NOT NULL DEFAULT 5 CHECK ("paymentDay" BETWEEN 1 AND 28),
   "nonBusiness"   VARCHAR(10) NOT NULL DEFAULT 'MISMO_DIA' CHECK ("nonBusiness" IN ('MISMO_DIA','ANTERIOR','SIGUIENTE')),
+  "revalidationDays" INTEGER NOT NULL DEFAULT 5 CHECK ("revalidationDays" BETWEEN 0 AND 30),
   "updatedBy"     VARCHAR(150) NOT NULL,
   "updatedAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -187,6 +188,21 @@ CREATE TABLE "hon_recepcion" (
 CREATE INDEX "hon_recepcion_idx" ON "hon_recepcion" ("obligationId", "createdAt");
 CREATE TRIGGER hon_recepcion_inmutable BEFORE UPDATE OR DELETE ON "hon_recepcion" FOR EACH ROW EXECUTE FUNCTION gd_inmutable();
 
+-- Cada verificación manual ante el SII: quién, cuándo, con qué evidencia y qué datos constató.
+CREATE TABLE "hon_boleta_verificacion" (
+  "id"              TEXT PRIMARY KEY,
+  "invoiceId"       TEXT NOT NULL REFERENCES "hon_boleta"("id") ON DELETE RESTRICT,
+  "kind"            VARCHAR(12) NOT NULL CHECK ("kind" IN ('INICIAL','REVALIDACION')),
+  "verifiedOn"      DATE NOT NULL,
+  "reference"       VARCHAR(120) NOT NULL,
+  "evidenceDocId"   TEXT NOT NULL REFERENCES "gd_documento"("id") ON DELETE RESTRICT,
+  "confirmedData"   JSONB NOT NULL,
+  "performedBy"     VARCHAR(150) NOT NULL,
+  "performedAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "hon_boleta_verificacion_idx" ON "hon_boleta_verificacion" ("invoiceId", "verifiedOn");
+CREATE TRIGGER hon_boleta_verificacion_inmutable BEFORE UPDATE OR DELETE ON "hon_boleta_verificacion" FOR EACH ROW EXECUTE FUNCTION gd_inmutable();
+
 -- Los cuatro requisitos se comprueban también en la base: ningún atajo los omite.
 CREATE FUNCTION hon_obligacion_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE c "hon_contrato"%ROWTYPE; b "hon_boleta"%ROWTYPE; rep TEXT; dec TEXT; ms DATE; me DATE;
@@ -218,6 +234,7 @@ BEGIN
   IF NEW."sourceKey" LIKE 'HON:%' THEN
     SELECT * INTO o FROM "hon_obligacion" WHERE "id" = substr(NEW."sourceKey", 5);
     IF o."id" IS NULL OR o."status" <> 'HABILITADA' THEN RAISE EXCEPTION 'HON_GUARD: solo se transfiere una obligación habilitada'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM "hon_boleta" b JOIN "hon_boleta_verificacion" v ON v."invoiceId" = b."id" WHERE b."obligationId" = o."id" AND b."status" = 'ACTIVA') THEN RAISE EXCEPTION 'HON_GUARD: la boleta no tiene verificación registrada'; END IF;
     IF o."employeeId" <> NEW."employeeId" OR o."netAmount" <> NEW."amount" THEN RAISE EXCEPTION 'HON_GUARD: la transferencia no coincide con el líquido de la obligación'; END IF;
   END IF;
   RETURN NEW;
@@ -257,3 +274,8 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER hon_pago_extra_guard BEFORE UPDATE OR DELETE ON "hon_pago_extra" FOR EACH ROW EXECUTE FUNCTION hon_pago_extra_guard();
+
+-- Tasas publicadas por el SII. La carga inicial debe ratificarse con el procedimiento de parámetros legales.
+INSERT INTO "LegalParameter" ("id", "parameterCode", "parameterName", "numericValue", "category", "effectiveFrom", "effectiveTo", "legalReference", "version", "isActive", "scopeKey", "unit", "periodicity", "status", "sourceName", "sourceUrl", "sourceDocument", "verifiedAt", "verifiedBy", "verificationNotes", "normativeStatus", "approvalOrigin", "approvedBy", "approvedAt", "updatedAt", "createdAt")
+SELECT v.id, 'RETENCION_HONORARIOS', 'Retención de boletas de honorarios', v.rate, 'IMPUESTOS', v.f::timestamp, v.t::timestamp, 'Ley 21.133; calendario publicado por el SII', v.ver, true, 'GLOBAL', 'PCT', 'RANGE', 'APPROVED', 'Servicio de Impuestos Internos', 'https://www.sii.cl/destacados/boletas_honorarios/aumento_gradual.html', 'Calendario de aumento gradual de retención', CURRENT_TIMESTAMP, 'Carga de implementación HON-01', 'Tabla oficial revisada el 2026-11-08. Falta validar el criterio de fecha en cambio de año.', 'VERIFIED', 'IMPLEMENTATION_LOAD', 'Carga de implementación HON-01', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM (VALUES ('lp_ret_hon_2026', 15.25, '2026-01-01', '2026-12-31', 1), ('lp_ret_hon_2027', 16.00, '2027-01-01', '2027-12-31', 2), ('lp_ret_hon_2028', 17.00, '2028-01-01', NULL, 3)) AS v(id, rate, f, t, ver);

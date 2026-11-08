@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, paymentDate, requirements, retention, retentionCheck, validPeriod } from './hon-rules.js';
+import { classify, paymentDate, requirements, retention, retentionCheck, validPeriod, verificationMismatches, verificationStale, yearChangeWarning } from './hon-rules.js';
 
 const none = new Set<string>();
 describe('calendario de honorarios', () => {
@@ -33,4 +33,19 @@ describe('clasificación', () => {
   it('discrepancia bloquea', () => expect(classify({ ...base, transfers: ['DISCREPANCIA'] }).state).toBe('BLOQUEADA'));
   it('sin requisitos queda pendiente con causas', () => { const r = classify({ ...base, status: 'ABIERTA', requirements: requirements({ ...full, report: null, reception: null }) }); expect(r.state).toBe('PENDIENTE'); expect(r.causes.length).toBe(2); });
   it('recepción rechazada bloquea', () => expect(classify({ ...base, status: 'ABIERTA', requirements: requirements({ ...full, reception: { decision: 'RECHAZADA', reportId: 'r' } }) }).state).toBe('BLOQUEADA'));
+});
+describe('tasas oficiales y redondeo', () => {
+  it('15,25 % de 2026', () => { const r = retention(1000000, '15.25'); expect([r.retained.toString(), r.net.toString()]).toEqual(['152500', '847500']); });
+  it('16 % de 2027', () => expect(retention(1000000, '16').net.toString()).toBe('840000'));
+  it('media unidad sube', () => expect(retention(200, '15.25').retained.toString()).toBe('31'));
+  it('bajo media unidad baja', () => expect(retention(1000003, '15.25').retained.toString()).toBe('152500'));
+  it('líquido + retención = bruto', () => { for (const g of [1, 333, 123457, 9999999]) { const r = retention(g, '15.25'); expect(r.retained.plus(r.net).toString()).toBe(String(g)); } });
+  it('advierte cambio de año', () => { expect(yearChangeWarning(new Date('2026-12-31'), '2027-01-05')).toMatch(/otro/); expect(yearChangeWarning(new Date('2027-01-02'), '2027-01-05')).toBeNull(); });
+});
+describe('verificación manual', () => {
+  const today = new Date('2026-11-20T15:00:00Z');
+  it('dentro del plazo', () => expect(verificationStale(new Date('2026-11-15'), 5, today)).toBe(false));
+  it('vencida', () => expect(verificationStale(new Date('2026-11-14'), 5, today)).toBe(true));
+  it('sin verificación', () => expect(verificationStale(null, 5, today)).toBe(true));
+  it('detecta datos distintos', () => expect(verificationMismatches({ issuerRut: '1-9', number: '5', issueDate: new Date('2026-11-01'), grossAmount: 100 }, { issuerRut: '2-7', number: '6', issueDate: '2026-11-02', grossAmount: '90' }, (r) => r)).toHaveLength(4));
 });

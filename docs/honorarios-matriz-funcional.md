@@ -23,20 +23,35 @@ Fecha: 2026-11-08. Pruebas en la copia temporal `gpr_mant_ensayo`, por HTTP con 
 
 | Suite | Resultado |
 |---|---|
-| E2E Honorarios, casos A a F | 89/89 |
+| E2E Honorarios por API, casos A a F, tributaria, documental y concurrencia | 114/114 |
+| Recorrido desde la interfaz, formularios y botones reales | 41/41 |
 | E2E pagos, masivas, extraordinarios y DJ | 122/122 |
 | Regresión de regularizaciones | 105/105 |
 | Regresión de mantenedores | 210/210 |
-| Unitarias API | 537/537 |
-| Pantallas en navegador contra la copia | Contratos, obligación, nómina, extraordinarios y configuración |
+| Unitarias API | 547/547 |
 
-## Limitaciones
+## Certificación en copia temporal (2026-11-08)
 
-- No hay integración con el SII: la validación es un registro documentado. Tampoco se detecta una boleta anulada después ante el SII.
-- La tasa de retención no está cargada. Debe registrarse en Parámetros legales con su fuente. Falta validar si la vigencia corresponde a la fecha de emisión, que es el criterio implementado.
-- La boleta prevalece si difiere en hasta un peso de la retención calculada; una diferencia mayor bloquea. Las boletas sin retención del receptor no están contempladas.
-- Cada obligación se paga completa: no hay pagos parciales.
-- Las obligaciones previsionales propias del prestador no están modeladas.
-- La DJ 1879 y el Certificado N.º 1 dependen de las especificaciones oficiales.
-- El traslape se controla por persona entre todas las empresas.
-- La copia tiene pocos registros; falta una prueba de carga.
+**Error 404.** La API oficial en ejecución se compiló antes de HON-01 y no tiene las rutas `/api/honorarios/*`. La web de desarrollo sí carga el código nuevo. Las pantallas ahora consultan `GET /honorarios/status` y no se muestran operativas si la API o la base no tienen el módulo. Distinguen 404, 403 y falta de conexión.
+
+**Tasas.** Cargadas en la migración con fuente SII: 15,25 % (2026), 16 % (2027) y 17 % (desde 2028).
+
+**Defectos encontrados y corregidos.**
+- Dos decisiones simultáneas de aprobación devolvían error 500; ahora una se registra y la otra recibe 409.
+- La validación ante el SII no exigía fecha ni contrastar los datos; ahora registra fecha, responsable, evidencia y RUN, número, emisión y bruto constatados.
+- No había revalidación antes de liberar el pago; ahora vence según el plazo de cada empresa y se comprueba al generar el lote y en la aprobación final.
+- Un documento anulado no bloqueaba; ahora bloquea, también en la aprobación final, y se verifica la huella de los archivos.
+- El RUN emisor se tomaba de la ficha sin contrastarlo; ahora se ingresa y debe coincidir. Una boleta anterior al período se rechaza.
+- Un cambio de cuenta entre la generación y la aprobación no se detectaba; ahora impide liberar el lote.
+
+## Validaciones pendientes antes de producción
+
+- **Crítica:** ninguna fuente oficial revisada define qué fecha determina la tasa si emisión y pago caen en años distintos. GPR usa la emisión, consistente con el emisor del SII, y advierte el caso. Requiere confirmación de asesoría tributaria.
+- La validación ante el SII es manual: no hay integración y no se detecta una anulación posterior entre verificaciones.
+- La carga inicial de tasas debe ratificarse con el procedimiento de parámetros legales.
+- Los cinco días de validez de la verificación son un valor inicial configurable, a confirmar.
+- Falta el formato real del banco pagador y asignar los permisos `honorarios.*` y `documents.manage`.
+- La boleta prevalece si difiere en hasta un peso; no se contemplan boletas sin retención del receptor.
+- Sin pagos parciales. Sin obligaciones previsionales del prestador. La DJ 1879 y el Certificado N.º 1 dependen de especificaciones oficiales. Falta prueba de carga.
+
+Estado: funciona en copia temporal; **no está listo para producción** mientras siga abierta la validación crítica.

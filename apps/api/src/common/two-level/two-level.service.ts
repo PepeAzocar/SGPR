@@ -39,7 +39,8 @@ export class TwoLevelApprovalService {
     if (taken) throw new ConflictException('Este nivel ya fue decidido');
   }
 
-  record(tx: Prisma.TransactionClient, s: TwoLevelSubject, user: AuthenticatedUser, decision: 'APROBAR' | 'RECHAZAR', comment?: string) {
-    return tx.twoLevelApproval.create({ data: { id: randomUUID(), subjectType: s.type, subjectId: s.id, cycle: s.cycle, level: s.level, decision: decision === 'APROBAR' ? 'APROBADA' : 'RECHAZADA', comment: comment?.trim() || null, userId: user.userId, userEmail: user.email } });
+  /** Dos decisiones simultáneas: la base conserva una y la otra recibe un conflicto, no un error interno. */
+  async record(tx: Prisma.TransactionClient, s: TwoLevelSubject, user: AuthenticatedUser, decision: 'APROBAR' | 'RECHAZAR', comment?: string) {
+    return tx.twoLevelApproval.create({ data: { id: randomUUID(), subjectType: s.type, subjectId: s.id, cycle: s.cycle, level: s.level, decision: decision === 'APROBAR' ? 'APROBADA' : 'RECHAZADA', comment: comment?.trim() || null, userId: user.userId, userEmail: user.email } }).catch((err: { code?: string }) => { if (err.code === 'P2002') throw new ConflictException('Este nivel ya fue decidido'); throw err; });
   }
 }

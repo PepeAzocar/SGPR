@@ -12,7 +12,7 @@ import { renderFile, specErrors, type LayoutSpec, type Values } from '../common/
 import { isValidRut } from '../common/validators/rut.util.js';
 import { todayDay } from '../contracts/agreement-validity.js';
 import { assertNoBlockedResults } from '../payroll-run/blocks.js';
-import { honorariosSources } from '../honorarios/hon-sources.js';
+import { honorariosReleaseErrors, honorariosSources } from '../honorarios/hon-sources.js';
 import { applyOutcome, batchDone, canRetry, IN_FLIGHT, LIVE, maskAccount, sharedAccounts, validAccount, type BankOutcome, type TransferStatus } from './bank-rules.js';
 
 const P = { format: 'payroll.bank.format.manage', publish: 'payroll.bank.format.publish', generate: 'payroll.bank.generate', review: 'payroll.bank.review', approve: 'payroll.bank.approve', download: 'payroll.bank.download', reconcile: 'payroll.bank.reconcile', sensitive: 'payroll.bank.sensitive' };
@@ -235,6 +235,12 @@ export class BankPaymentsService {
 
   /** Comprueba que cada liquidación siga vigente y con el mismo líquido antes de aprobar. */
   private async assertSourcesIntact(b: Batch) {
+    if (b.sourceType === 'HONORARIOS') {
+      const errors = await honorariosReleaseErrors(this.prisma, b.transfers.map((t) => t.sourceKey));
+      if (errors.length) throw new ConflictException(`No se puede liberar el pago: ${errors.join('; ')}`);
+      const day = todayDay();
+      for (const t of b.transfers) { const a = await this.account(t.employeeId, day); if (a?.id !== t.bankAccountId) throw new ConflictException('La cuenta de pago de un beneficiario cambió desde la generación del lote: anúlelo y genere uno nuevo'); }
+    }
     const ids = b.transfers.flatMap((t) => t.payrollResultId ?? []);
     const rows = await this.prisma.payrollResult.findMany({ where: { id: { in: ids } }, select: { id: true, isCurrent: true, isBlocked: true, netAmount: true } });
     for (const t of b.transfers) {

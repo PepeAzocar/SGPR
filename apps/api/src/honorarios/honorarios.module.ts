@@ -6,12 +6,13 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { TwoLevelModule } from '../common/two-level/two-level.module.js';
 import { EmployeesModule } from '../employees/employees.module.js';
 import { LegalParametersModule } from '../legal-parameters/legal-parameters.module.js';
+import { DocumentManagementModule } from '../document-management/document-management.module.js';
 import { HonorariosService, type ContractDto } from './honorarios.service.js';
 import type { NonBusiness } from './hon-rules.js';
 
 type U = AuthenticatedUser;
 const DAY = /^\d{4}-\d{2}-\d{2}$/, MONEY = /^\d+(\.\d{1,2})?$/, PERIOD = /^\d{4}-\d{2}$/;
-class ConfigDto { @IsString() legalEntityId: string; @IsInt() @Min(1) @Max(28) paymentDay: number; @IsIn(['MISMO_DIA', 'ANTERIOR', 'SIGUIENTE']) nonBusiness: NonBusiness; }
+class ConfigDto { @IsString() legalEntityId: string; @IsInt() @Min(1) @Max(28) paymentDay: number; @IsIn(['MISMO_DIA', 'ANTERIOR', 'SIGUIENTE']) nonBusiness: NonBusiness; @IsInt() @Min(0) @Max(30) revalidationDays: number; }
 class PersonDto { @IsString() rut: string; @IsString() @Length(1, 100) firstName: string; @IsString() @Length(1, 100) lastName: string; @IsOptional() @IsString() secondLastName?: string; @IsOptional() @IsEmail() email?: string; }
 class CreateContractDto implements ContractDto {
   @IsString() employeeId: string; @IsString() legalEntityId: string; @IsOptional() @IsString() workplaceId?: string; @IsString() departmentId: string; @IsString() responsibleUserId: string;
@@ -22,8 +23,8 @@ class ModifyDto { @IsOptional() @Matches(DAY) endDate?: string; @IsOptional() @M
 class FinalizeDto { @Matches(DAY) endDate: string; @IsString() @Length(10, 500) reason: string; }
 class ReasonDto { @IsString() @Length(10, 500) reason: string; }
 class ObligationDto { @IsString() contractId: string; @Matches(PERIOD) periodKey: string; }
-class InvoiceDto { @IsString() @Length(1, 30) number: string; @Matches(DAY) issueDate: string; @Matches(MONEY) grossAmount: string; @Matches(MONEY) retentionAmount: string; @Matches(MONEY) netAmount: string; @IsString() documentId: string; }
-class ValidateDto { @IsString() @Length(4, 120) validationRef: string; @IsString() documentId: string; }
+class InvoiceDto { @IsString() issuerRut: string; @IsString() @Length(1, 30) number: string; @Matches(DAY) issueDate: string; @Matches(MONEY) grossAmount: string; @Matches(MONEY) retentionAmount: string; @Matches(MONEY) netAmount: string; @IsString() documentId: string; }
+class ValidateDto { @IsString() @Length(4, 120) validationRef: string; @IsString() documentId: string; @Matches(DAY) verifiedOn: string; @IsString() issuerRut: string; @IsString() number: string; @Matches(DAY) issueDate: string; @Matches(MONEY) grossAmount: string; }
 class ReportDto { @IsString() @Length(10, 2000) summary: string; @IsString() documentId: string; }
 class ReceptionDto { @IsIn(['CONFORME', 'RECHAZADA']) decision: 'CONFORME' | 'RECHAZADA'; @Matches(DAY) receptionDate: string; @IsOptional() @IsString() @MaxLength(1000) comment?: string; @IsString() documentId: string; }
 class PayrollDto { @IsString() legalEntityId: string; @Matches(PERIOD) periodKey: string; }
@@ -37,6 +38,7 @@ const M = 'honorarios.contract.manage', Do = 'honorarios.document.register', En 
 @Controller('honorarios')
 export class HonorariosController {
   constructor(private readonly s: HonorariosService) {}
+  @AnyPermissions(...V) @Get('status') status() { return this.s.status(); }
   @AnyPermissions(...V) @Get('config/:legalEntityId') config(@Param('legalEntityId') id: string) { return this.s.config(id); }
   @AnyPermissions('honorarios.config') @Put('config') saveConfig(@Body() d: ConfigDto, @CurrentUser() u: U) { return this.s.saveConfig(d, u); }
   @AnyPermissions(...V) @Get('persons') person(@Query('rut') rut: string) { return this.s.person(rut ?? ''); }
@@ -55,6 +57,7 @@ export class HonorariosController {
   @AnyPermissions(...V) @Get('obligations/:id') one(@Param('id') id: string, @CurrentUser() u: U) { return this.s.obligation(id, u); }
   @AnyPermissions(Do) @Post('obligations/:id/invoice') invoice(@Param('id') id: string, @Body() d: InvoiceDto, @CurrentUser() u: U) { return this.s.registerInvoice(id, d, u); }
   @AnyPermissions('honorarios.sii.validate') @Post('obligations/:id/invoice/validate') validate(@Param('id') id: string, @Body() d: ValidateDto, @CurrentUser() u: U) { return this.s.validateInvoice(id, d, u); }
+  @AnyPermissions('honorarios.sii.validate') @Post('obligations/:id/invoice/revalidate') revalidate(@Param('id') id: string, @Body() d: ValidateDto, @CurrentUser() u: U) { return this.s.revalidateInvoice(id, d, u); }
   @AnyPermissions(Do) @Post('obligations/:id/invoice/annul') annulInv(@Param('id') id: string, @Body() d: ReasonDto, @CurrentUser() u: U) { return this.s.annulInvoice(id, d.reason, u); }
   @AnyPermissions(Do) @Post('obligations/:id/report') report(@Param('id') id: string, @Body() d: ReportDto, @CurrentUser() u: U) { return this.s.registerReport(id, d, u); }
   @AnyPermissions(Do) @Post('obligations/:id/report/annul') annulRep(@Param('id') id: string, @Body() d: ReasonDto, @CurrentUser() u: U) { return this.s.annulReport(id, d.reason, u); }
@@ -70,5 +73,5 @@ export class HonorariosController {
   @AnyPermissions(...V) @Get('dj1879/:legalEntityId/:year') dj(@Param('legalEntityId') id: string, @Param('year', ParseIntPipe) y: number) { return this.s.dj1879(id, y); }
 }
 
-@Module({ imports: [TwoLevelModule, EmployeesModule, LegalParametersModule], controllers: [HonorariosController], providers: [HonorariosService] })
+@Module({ imports: [TwoLevelModule, EmployeesModule, LegalParametersModule, DocumentManagementModule], controllers: [HonorariosController], providers: [HonorariosService] })
 export class HonorariosModule {}

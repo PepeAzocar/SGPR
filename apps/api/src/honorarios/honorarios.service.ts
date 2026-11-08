@@ -11,7 +11,8 @@ import { TwoLevelApprovalService, type TwoLevelSubject } from '../common/two-lev
 import { normalizeRut } from '../common/validators/rut.util.js';
 import { EmployeesService } from '../employees/employees.service.js';
 import { LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
-import { paymentDate, periodBounds, retentionCheck, validPeriod, type NonBusiness } from './hon-rules.js';
+import { DocumentManagementService } from '../document-management/document-management.service.js';
+import { paymentDate, periodBounds, retentionCheck, validPeriod, verificationMismatches, type NonBusiness } from './hon-rules.js';
 import { describeObligations, loadObligations } from './hon-sources.js';
 
 const P = { config: 'honorarios.config', manage: 'honorarios.contract.manage', activate: 'honorarios.contract.activate', document: 'honorarios.document.register', sii: 'honorarios.sii.validate', reception: 'honorarios.reception', enable: 'honorarios.enable', exRequest: 'honorarios.extra.request', exReview: 'honorarios.extra.review', exApprove: 'honorarios.extra.approve' };
@@ -25,6 +26,7 @@ type U = AuthenticatedUser;
 type Tx = Prisma.TransactionClient;
 type Contract = Prisma.HonContractGetPayload<object>;
 
+export interface VerificationDto { validationRef: string; documentId: string; verifiedOn: string; issuerRut: string; number: string; issueDate: string; grossAmount: string }
 export interface ContractDto { employeeId: string; legalEntityId: string; workplaceId?: string; departmentId: string; responsibleUserId: string; serviceObject: string; activities: string; deliverables: string; startDate: string; endDate: string; totalAmount: string; economicTerms: string; documentId?: string }
 
 /** Honorarios: contratos, antecedentes, nómina separada y pagos por el motor bancario existente. Ningún pago sin sus cuatro requisitos. */
@@ -37,6 +39,7 @@ export class HonorariosService {
     private readonly approvals: TwoLevelApprovalService,
     private readonly employees: EmployeesService,
     private readonly parameters: LegalParameterResolverService,
+    private readonly documents_: DocumentManagementService,
   ) {}
 
   private require(u: U, code: string) { if (!hasEffectivePermission(u, code)) throw new ForbiddenException(`Requiere el permiso ${code}`); }
@@ -52,17 +55,31 @@ export class HonorariosService {
     return id;
   }
 
+  /** Disponibilidad real del módulo en la base a la que está conectada la API. */
+  async status() {
+    const [r] = await this.prisma.$queryRaw<Array<{ ok: boolean }>>`SELECT to_regclass('public.hon_boleta_verificacion') IS NOT NULL AS ok`;
+    const rate = r.ok ? await this.parameters.resolveNumber(RETENTION_PARAMETER, new Date()).catch(() => null) : null;
+    return { available: r.ok, ratePercent: rate ? String(rate.value) : null };
+  }
+
+  private async assertIntegrity(ids: Array<string | null | undefined>, u: U) {
+    for (const id of new Set(ids.filter((x): x is string => !!x))) {
+      const r = await this.documents_.integrity(id, u);
+      if (!r.ok) throw new ConflictException(`El archivo del documento ${r.number} no coincide con su huella registrada`);
+    }
+  }
+
   // ── Configuración ───────────────────────────────────────────────────────
   async config(legalEntityId: string) {
     await this.scope.assert([legalEntityId]);
-    return (await this.prisma.honConfig.findUnique({ where: { legalEntityId } })) ?? { legalEntityId, paymentDay: 5, nonBusiness: 'MISMO_DIA', updatedBy: null, updatedAt: null };
+    return (await this.prisma.honConfig.findUnique({ where: { legalEntityId } })) ?? { legalEntityId, paymentDay: 5, nonBusiness: 'MISMO_DIA', revalidationDays: 5, updatedBy: null, updatedAt: null };
   }
 
-  async saveConfig(dto: { legalEntityId: string; paymentDay: number; nonBusiness: NonBusiness }, u: U) {
+  async saveConfig(dto: { legalEntityId: string; paymentDay: number; nonBusiness: NonBusiness; revalidationDays: number }, u: U) {
     this.require(u, P.config);
     await this.scope.assert([dto.legalEntityId]);
     const before = await this.config(dto.legalEntityId);
-    const data = { paymentDay: dto.paymentDay, nonBusiness: dto.nonBusiness, updatedBy: u.email, updatedAt: new Date() };
+    const data = { paymentDay: dto.paymentDay, nonBusiness: dto.nonBusiness, revalidationDays: dto.revalidationDays, updatedBy: u.email, updatedAt: new Date() };
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.honConfig.upsert({ where: { legalEntityId: dto.legalEntityId }, create: { legalEntityId: dto.legalEntityId, ...data }, update: data });
       await recordMaintainerAudit(tx, { entity: 'HonConfig', entityId: dto.legalEntityId, action: 'CONFIGURAR', before, after: data, performedBy: u.email });
@@ -263,7 +280,7 @@ export class HonorariosService {
   // ── Obligaciones ────────────────────────────────────────────────────────
   private present(r: Awaited<ReturnType<typeof describeObligations>>[number]) {
     const o = r.obligation;
-    return { id: o.id, number: o.number, contractId: o.contractId, employeeId: o.employeeId, periodKey: o.periodKey, status: o.status, state: r.state, causes: r.causes, requirements: r.requirements, gross: o.grossAmount?.toString() ?? null, retentionRate: o.retentionRate?.toString() ?? null, retention: o.retentionAmount?.toString() ?? null, net: o.netAmount?.toString() ?? null, paid: r.paid.toString(), inProcess: r.inProcess.toString(), balance: r.balance?.toString() ?? null, extra: r.extra && { id: r.extra.id, number: r.extra.number, status: r.extra.status }, invoice: o.invoices[0] ? { ...o.invoices[0], grossAmount: o.invoices[0].grossAmount.toString(), retentionAmount: o.invoices[0].retentionAmount.toString(), netAmount: o.invoices[0].netAmount.toString() } : null, report: o.reports[0] ?? null, reception: o.receptions[0] ?? null, responsibleUserId: o.contract.responsibleUserId };
+    return { id: o.id, number: o.number, contractId: o.contractId, employeeId: o.employeeId, periodKey: o.periodKey, status: o.status, state: r.state, causes: r.causes, requirements: r.requirements, gross: o.grossAmount?.toString() ?? null, retentionRate: o.retentionRate?.toString() ?? null, retention: o.retentionAmount?.toString() ?? null, net: o.netAmount?.toString() ?? null, paid: r.paid.toString(), inProcess: r.inProcess.toString(), balance: r.balance?.toString() ?? null, extra: r.extra && { id: r.extra.id, number: r.extra.number, status: r.extra.status }, invoice: o.invoices[0] ? { ...o.invoices[0], grossAmount: o.invoices[0].grossAmount.toString(), retentionAmount: o.invoices[0].retentionAmount.toString(), netAmount: o.invoices[0].netAmount.toString() } : null, report: o.reports[0] ?? null, reception: o.receptions[0] ?? null, responsibleUserId: o.contract.responsibleUserId, verifications: r.verifications.map((v) => ({ id: v.id, kind: v.kind, verifiedOn: v.verifiedOn, reference: v.reference, performedBy: v.performedBy })), lastVerifiedOn: r.lastVerifiedOn, taxWarning: r.taxWarning };
   }
 
   async createObligation(dto: { contractId: string; periodKey: string }, u: U) {
@@ -298,7 +315,7 @@ export class HonorariosService {
     ]);
     const open = o.status === 'ABIERTA';
     return { ...this.present(r), person: p ? name(p) : '', rut: p?.rut ?? null, documents: docs, audit, history: { invoices: history[0].map((i) => ({ id: i.id, number: i.number, status: i.status, validatedBy: i.validatedBy, annulReason: i.annulReason })), reports: history[1].map((i) => ({ id: i.id, status: i.status, registeredBy: i.registeredBy, annulReason: i.annulReason })), receptions: history[2] },
-      can: { register: open && hasEffectivePermission(u, P.document), validate: open && !!o.invoices[0] && !o.invoices[0].validatedAt && hasEffectivePermission(u, P.sii), receive: open && !!o.reports[0] && hasEffectivePermission(u, P.reception) && u.userId === o.contract.responsibleUserId, enable: open && r.requirements.every((x) => x.ok) && hasEffectivePermission(u, P.enable), disable: o.status === 'HABILITADA' && ['HABILITADA'].includes(r.state) && hasEffectivePermission(u, P.enable), extra: o.status === 'HABILITADA' && r.state === 'HABILITADA' && hasEffectivePermission(u, P.exRequest) } };
+      can: { register: open && hasEffectivePermission(u, P.document), validate: open && !!o.invoices[0] && !o.invoices[0].validatedAt && hasEffectivePermission(u, P.sii), receive: open && !!o.reports[0] && hasEffectivePermission(u, P.reception) && u.userId === o.contract.responsibleUserId, enable: open && r.requirements.every((x) => x.ok) && hasEffectivePermission(u, P.enable), disable: o.status === 'HABILITADA' && ['HABILITADA'].includes(r.state) && hasEffectivePermission(u, P.enable), extra: o.status === 'HABILITADA' && r.state === 'HABILITADA' && hasEffectivePermission(u, P.exRequest), revalidate: !!o.invoices[0]?.validatedAt && !['PAGADA', 'EN_PAGO'].includes(r.state) && hasEffectivePermission(u, P.sii) } };
   }
 
   private assertOpen(o: { status: string }) { if (o.status !== 'ABIERTA') throw new ConflictException('La obligación ya está habilitada: sus antecedentes no se modifican'); }
@@ -309,7 +326,7 @@ export class HonorariosService {
     return p;
   }
 
-  async registerInvoice(id: string, dto: { number: string; issueDate: string; grossAmount: string; retentionAmount: string; netAmount: string; documentId: string }, u: U) {
+  async registerInvoice(id: string, dto: { issuerRut: string; number: string; issueDate: string; grossAmount: string; retentionAmount: string; netAmount: string; documentId: string }, u: U) {
     this.require(u, P.document);
     const o = await this.one(id);
     this.assertOpen(o);
@@ -317,7 +334,9 @@ export class HonorariosService {
     if (o.invoices[0]) throw new ConflictException('Ya hay una boleta activa: anúlela para registrar otra');
     await this.doc(dto.documentId, o.employeeId, 'Boleta');
     const e = await this.prisma.employee.findUniqueOrThrow({ where: { id: o.employeeId }, select: { rut: true } });
+    if (normalizeRut(dto.issuerRut) !== e.rut) throw new BadRequestException('El RUN emisor de la boleta no corresponde al prestador del contrato');
     const issue = date(dto.issueDate), p = await this.rate(issue);
+    if (issue < periodBounds(o.periodKey).start) throw new BadRequestException('La boleta no puede ser anterior al inicio del período del servicio');
     const err = retentionCheck({ gross: dto.grossAmount, retained: dto.retentionAmount, net: dto.netAmount }, p.value);
     if (err) throw new BadRequestException(err);
     const available = o.contract.totalAmount.minus(await this.committed(o.contractId, id));
@@ -332,8 +351,15 @@ export class HonorariosService {
     return this.obligation(id, u);
   }
 
-  /** Registro de la validación por procedimiento documentado: GPR no consulta al SII. */
-  async validateInvoice(id: string, dto: { validationRef: string; documentId: string }, u: U) {
+  private assertVerification(inv: { issuerRut: string; number: string; issueDate: Date; grossAmount: Prisma.Decimal; registeredBy: string }, dto: VerificationDto) {
+    if (dto.verifiedOn > dayOf(new Date())) throw new BadRequestException('La fecha de verificación no puede ser futura');
+    const diff = verificationMismatches(inv, dto, normalizeRut);
+    if (diff.length) throw new ConflictException(`Lo constatado en el SII no coincide con la boleta: ${diff.join(', ')}`);
+  }
+  private confirmed(dto: VerificationDto) { return { issuerRut: dto.issuerRut, number: dto.number, issueDate: dto.issueDate, grossAmount: dto.grossAmount }; }
+
+  /** Registro de la verificación manual por procedimiento documentado: GPR no consulta al SII. */
+  async validateInvoice(id: string, dto: VerificationDto, u: U) {
     this.require(u, P.sii);
     const o = await this.one(id);
     this.assertOpen(o);
@@ -343,9 +369,29 @@ export class HonorariosService {
     if (await this.identity.same(ref(u), { email: inv.registeredBy })) throw new ForbiddenException('Segregación de funciones: valida una persona distinta de quien registró la boleta');
     await this.notOwn(u, o.employeeId, 'no puede validar su propia boleta');
     await this.doc(dto.documentId, o.employeeId, 'Evidencia de validación');
+    this.assertVerification(inv, dto);
     await this.prisma.$transaction(async (tx) => {
       await tx.honInvoice.update({ where: { id: inv.id }, data: { validationMethod: 'PROCEDIMIENTO_DOCUMENTADO', validationRef: dto.validationRef.trim(), validationDocId: dto.documentId, validatedBy: u.email, validatedAt: new Date() } });
-      await this.audit(tx, 'HonObligation', id, 'BOLETA_VALIDAR', u, { metodo: 'PROCEDIMIENTO_DOCUMENTADO', referencia: dto.validationRef }, null, o.employeeId);
+      await tx.honInvoiceVerification.create({ data: { id: randomUUID(), invoiceId: inv.id, kind: 'INICIAL', verifiedOn: date(dto.verifiedOn), reference: dto.validationRef.trim(), evidenceDocId: dto.documentId, confirmedData: this.confirmed(dto), performedBy: u.email } });
+      await this.audit(tx, 'HonObligation', id, 'BOLETA_VALIDAR', u, { metodo: 'PROCEDIMIENTO_DOCUMENTADO', referencia: dto.validationRef, fecha: dto.verifiedOn }, null, o.employeeId);
+    });
+    return this.obligation(id, u);
+  }
+
+  /** Nueva verificación antes de liberar el pago. Se agrega al historial; no altera la boleta. */
+  async revalidateInvoice(id: string, dto: VerificationDto, u: U) {
+    this.require(u, P.sii);
+    const o = await this.one(id);
+    const inv = o.invoices[0];
+    if (!inv?.validatedAt) throw new ConflictException('La boleta aún no tiene validación inicial');
+    if (await this.identity.same(ref(u), { email: inv.registeredBy })) throw new ForbiddenException('Segregación de funciones: revalida una persona distinta de quien registró la boleta');
+    await this.notOwn(u, o.employeeId, 'no puede revalidar su propia boleta');
+    await this.doc(dto.documentId, o.employeeId, 'Evidencia de revalidación');
+    this.assertVerification(inv, dto);
+    await this.assertIntegrity([inv.documentId, dto.documentId, o.contract.documentId, o.reports[0]?.documentId, o.receptions[0]?.evidenceDocId], u);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.honInvoiceVerification.create({ data: { id: randomUUID(), invoiceId: inv.id, kind: 'REVALIDACION', verifiedOn: date(dto.verifiedOn), reference: dto.validationRef.trim(), evidenceDocId: dto.documentId, confirmedData: this.confirmed(dto), performedBy: u.email } });
+      await this.audit(tx, 'HonObligation', id, 'BOLETA_REVALIDAR', u, { referencia: dto.validationRef, fecha: dto.verifiedOn }, null, o.employeeId);
     });
     return this.obligation(id, u);
   }
@@ -405,6 +451,7 @@ export class HonorariosService {
     const missing = r.requirements.filter((x) => !x.ok);
     if (missing.length) throw new ConflictException(`No se puede habilitar: ${missing.map((x) => x.cause).join('; ')}`);
     await this.notOwn(u, o.employeeId, 'no puede habilitar su propio pago');
+    await this.assertIntegrity([o.contract.documentId, o.invoices[0].documentId, o.invoices[0].validationDocId, o.reports[0].documentId, o.receptions[0].evidenceDocId], u);
     const who = [o.invoices[0].registeredBy, o.receptions[0].responsibleEmail];
     for (const email of who) if (await this.identity.same(ref(u), { email })) throw new ForbiddenException('Segregación de funciones: habilita una persona distinta de quien registró la boleta o recibió el servicio');
     await this.prisma.$transaction(async (tx) => { await tx.honObligation.update({ where: { id }, data: { status: 'HABILITADA', enabledBy: u.email, enabledAt: new Date() } }); await this.audit(tx, 'HonObligation', id, 'HABILITAR', u, { liquido: o.netAmount?.toString() }, null, o.employeeId); });
