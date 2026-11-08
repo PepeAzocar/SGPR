@@ -13,10 +13,10 @@ const msg = (e: unknown) => {
 
 /** Ninguna opción se muestra operativa sin confirmar que la API y la base tienen el módulo. */
 function Gate({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<{ kind: 'loading' | 'ok' | 'notice'; title?: string; text?: string; rate?: string | null }>({ kind: 'loading' });
+  const [s, setS] = useState<{ kind: 'loading' | 'ok' | 'notice'; title?: string; text?: string; rate?: string | null; payments?: boolean }>({ kind: 'loading' });
   useEffect(() => {
-    api.get<{ available: boolean; ratePercent: string | null }>('/honorarios/status')
-      .then((r) => setS(r.available ? { kind: 'ok', rate: r.ratePercent } : { kind: 'notice', title: 'Módulo no habilitado', text: 'La API incluye Honorarios, pero su migración no está aplicada en esta base de datos.' }))
+    api.get<{ available: boolean; ratePercent: string | null; paymentsEnabled: boolean }>('/honorarios/status')
+      .then((r) => setS(r.available ? { kind: 'ok', rate: r.ratePercent, payments: r.paymentsEnabled } : { kind: 'notice', title: 'Módulo no habilitado', text: 'La API incluye Honorarios, pero su migración no está aplicada en esta base de datos.' }))
       .catch((e: unknown) => {
         const st = e instanceof ApiError ? e.status : -1;
         setS(st === 404 ? { kind: 'notice', title: 'Módulo no habilitado', text: 'La API en ejecución todavía no incluye Honorarios. Se habilitará cuando se autorice la migración y se despliegue la API.' }
@@ -27,7 +27,7 @@ function Gate({ children }: { children: ReactNode }) {
   }, []);
   if (s.kind === 'loading') return <p>Comprobando disponibilidad…</p>;
   if (s.kind === 'notice') return <div><div className="page-header"><h1>Honorarios</h1></div><div className="card" role="alert"><h3>{s.title}</h3><p>{s.text}</p></div></div>;
-  return <>{s.rate === null && <p className="error" role="alert">No hay una tasa de retención aprobada vigente hoy: no se podrán registrar boletas.</p>}{children}</>;
+  return <>{s.rate === null && <p className="error" role="alert">No hay una tasa de retención aprobada vigente hoy: no se podrán registrar boletas.</p>}{s.payments === false && <p className="badge pending" role="status">Pagos bancarios de Honorarios inhabilitados en esta instalación.</p>}{children}</>;
 }
 const clp = (n: string | number | null | undefined) => (n === null || n === undefined ? '—' : `$${Math.round(Number(n)).toLocaleString('es-CL')}`);
 const d10 = (s: string | null | undefined) => (s ? s.slice(0, 10) : '—');

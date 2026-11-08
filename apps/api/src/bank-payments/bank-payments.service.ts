@@ -12,6 +12,7 @@ import { renderFile, specErrors, type LayoutSpec, type Values } from '../common/
 import { isValidRut } from '../common/validators/rut.util.js';
 import { todayDay } from '../contracts/agreement-validity.js';
 import { assertNoBlockedResults } from '../payroll-run/blocks.js';
+import { honorariosPaymentsEnabled, PAYMENTS_DISABLED } from '../honorarios/hon-constants.js';
 import { honorariosReleaseErrors, honorariosSources } from '../honorarios/hon-sources.js';
 import { applyOutcome, batchDone, canRetry, IN_FLIGHT, LIVE, maskAccount, sharedAccounts, validAccount, type BankOutcome, type TransferStatus } from './bank-rules.js';
 
@@ -36,6 +37,10 @@ export class BankPaymentsService {
     private readonly scope: EmployerScopeService,
     private readonly approvals: TwoLevelApprovalService,
   ) {}
+
+  private assertHonorariosEnabled(sourceType: string) {
+    if (sourceType === 'HONORARIOS' && !honorariosPaymentsEnabled()) throw new ConflictException(PAYMENTS_DISABLED);
+  }
 
   private require(u: AuthenticatedUser, code: string, label: string) {
     if (!hasEffectivePermission(u, code)) throw new ForbiddenException(`${label} requiere el permiso ${code}`);
@@ -100,6 +105,7 @@ export class BankPaymentsService {
 
   private async sources(sourceType: string, sourceId: string): Promise<{ legalEntityId: string; label: string; items: Source[]; excluded: Excluded[]; employeeIds?: string[] }> {
     if (sourceType === 'HONORARIOS') {
+      this.assertHonorariosEnabled(sourceType);
       const h = await honorariosSources(this.prisma, sourceId);
       if (!h) throw new NotFoundException('Nómina o pago extraordinario de honorarios no encontrado');
       if ('error' in h && h.error) throw new ConflictException(h.error);
@@ -236,6 +242,7 @@ export class BankPaymentsService {
   /** Comprueba que cada liquidación siga vigente y con el mismo líquido antes de aprobar. */
   private async assertSourcesIntact(b: Batch) {
     if (b.sourceType === 'HONORARIOS') {
+      this.assertHonorariosEnabled(b.sourceType);
       const errors = await honorariosReleaseErrors(this.prisma, b.transfers.map((t) => t.sourceKey), b.createdAt, b.paymentDate);
       if (errors.length) throw new ConflictException(`No se puede liberar el pago: ${errors.join('; ')}`);
       const day = todayDay();
@@ -286,6 +293,7 @@ export class BankPaymentsService {
     this.require(u, P.download, 'Generar el archivo');
     const b = await this.load(batchId);
     if (b.status !== 'APROBADO') throw new ConflictException('El archivo solo se genera con las dos aprobaciones completas');
+    this.assertHonorariosEnabled(b.sourceType);
     const [v, entity] = await Promise.all([this.prisma.bankFormatVersion.findUniqueOrThrow({ where: { id: b.formatVersionId } }), this.prisma.legalEntity.findUniqueOrThrow({ where: { id: b.legalEntityId } })]);
     const spec = v.spec as unknown as LayoutSpec;
     const fecha = b.paymentDate.toISOString().slice(0, 10);

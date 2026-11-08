@@ -15,6 +15,7 @@ import { DocumentManagementService } from '../document-management/document-manag
 import { todayDay } from '../contracts/agreement-validity.js';
 import { invoiceSquareError, paymentDate, periodBounds, validPeriod, verificationMismatches, type NonBusiness } from './hon-rules.js';
 import { describeObligations, loadObligations } from './hon-sources.js';
+import { honorariosPaymentsEnabled } from './hon-constants.js';
 
 const P = { config: 'honorarios.config', manage: 'honorarios.contract.manage', activate: 'honorarios.contract.activate', document: 'honorarios.document.register', sii: 'honorarios.sii.validate', reception: 'honorarios.reception', enable: 'honorarios.enable', exRequest: 'honorarios.extra.request', exReview: 'honorarios.extra.review', exApprove: 'honorarios.extra.approve' };
 export const RETENTION_PARAMETER = 'RETENCION_HONORARIOS';
@@ -60,7 +61,7 @@ export class HonorariosService {
   async status() {
     const [r] = await this.prisma.$queryRaw<Array<{ ok: boolean }>>`SELECT to_regclass('public.hon_boleta_verificacion') IS NOT NULL AS ok`;
     const rate = r.ok ? await this.parameters.resolveNumber(RETENTION_PARAMETER, new Date()).catch(() => null) : null;
-    return { available: r.ok, ratePercent: rate ? String(rate.value) : null };
+    return { available: r.ok, ratePercent: rate ? String(rate.value) : null, paymentsEnabled: honorariosPaymentsEnabled() };
   }
 
   private async assertIntegrity(ids: Array<string | null | undefined>, u: U) {
