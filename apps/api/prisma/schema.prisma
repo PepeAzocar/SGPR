@@ -490,6 +490,7 @@ model Employee {
   managedCostCenters               CostCenter[]                      @relation("CostCenterManager")
   employeeAcademicBackgrounds      EmployeeAcademicBackground[]
   afpAffiliations                  EmployeeAfp[]
+  payrollRegularizations           PayrollRegularization[]
   employeeApsTrainings             EmployeeApsTraining[]
   employeeApsZoneAssignments       EmployeeApsZoneAssignment[]
   bankAccounts                     EmployeeBankAccount[]
@@ -3602,6 +3603,8 @@ enum AffiliationStatus {
   ACTIVE
   FINISHED
   PENDING
+  /// Tramo reemplazado por una regularización aprobada: se conserva como historia.
+  REGULARIZED
   /// Anulación lógica de un registro erróneo (no se elimina; queda fuera de vigencias y de la nómina).
   ANNULLED
 }
@@ -3624,6 +3627,8 @@ enum PensionSavingStatus {
   FINISHED
   /// Anulación lógica de un registro erróneo usado en cálculos abiertos.
   ANNULLED
+  /// Tramo reemplazado por una regularización aprobada: se conserva como historia.
+  REGULARIZED
 }
 
 enum PayrollPeriodStatus {
@@ -4716,6 +4721,133 @@ model MaintainerAudit {
   @@index([entity, entityId, performedAt], map: "mantenedor_auditoria_registro_idx")
   @@index([employeeId, performedAt], map: "mantenedor_auditoria_colaborador_idx")
   @@map("mantenedor_auditoria")
+}
+
+model RegularizationLevel {
+  level              Int      @id
+  label              String   @db.VarChar(100)
+  permissionCode     String   @db.VarChar(80)
+  responsibleUserIds String[] @default([])
+  updatedBy          String?  @db.VarChar(150)
+  updatedAt          DateTime @default(now())
+
+  @@map("regularizacion_nivel")
+}
+
+model RegularizationPolicy {
+  category       String   @id @db.VarChar(30)
+  warnMonths     Int
+  blockMonths    Int?
+  legalReference String?  @db.VarChar(300)
+  validated      Boolean  @default(false)
+  updatedBy      String?  @db.VarChar(150)
+  updatedAt      DateTime @default(now())
+
+  @@map("regularizacion_politica")
+}
+
+/// Solicitud de regularización de un antecedente alcanzado por nóminas aprobadas o cerradas.
+model PayrollRegularization {
+  id                String                         @id
+  number            Int                            @unique @default(autoincrement())
+  employeeId        String
+  legalEntityId     String
+  sourceType        String                         @db.VarChar(30)
+  sourceId          String
+  category          String                         @db.VarChar(30)
+  periodFrom        DateTime
+  periodTo          DateTime?
+  before            Json
+  proposed          Json
+  reason            String                         @db.VarChar(500)
+  status            String                         @default("BORRADOR") @db.VarChar(20)
+  antiquityMonths   Int                            @default(0)
+  antiquityAck      Boolean                        @default(false)
+  supportDocumentId String?
+  simulation        Json?
+  simulatedAt       DateTime?
+  sourceVersion     String                         @db.VarChar(40)
+  requestedBy       String                         @db.VarChar(150)
+  requestedByUserId String
+  appliedAt         DateTime?
+  appliedBy         String?                        @db.VarChar(150)
+  newRecordIds      String[]                       @default([])
+  retroactivityIds  String[]                       @default([])
+  createdAt         DateTime                       @default(now())
+  updatedAt         DateTime                       @default(now())
+  employee          Employee                       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  approvals         PayrollRegularizationApproval[]
+  corrections       PayrollRegularizationCorrection[]
+  reconciliations   PayrollRegularizationReconciliation[]
+  impacts           PayrollRegularizationImpact[]
+
+  @@index([status, createdAt], map: "regularizacion_solicitud_estado_idx")
+  @@index([employeeId], map: "regularizacion_solicitud_colaborador_idx")
+  @@map("regularizacion_solicitud")
+}
+
+model PayrollRegularizationApproval {
+  id          String                @id
+  solicitudId String
+  level       Int
+  decision    String                @db.VarChar(12)
+  comment     String?               @db.VarChar(500)
+  userId      String
+  userEmail   String                @db.VarChar(150)
+  decidedAt   DateTime              @default(now())
+  solicitud   PayrollRegularization @relation(fields: [solicitudId], references: [id], onDelete: Restrict)
+
+  @@unique([solicitudId, level], map: "regularizacion_aprobacion_nivel_uq")
+  @@unique([solicitudId, userId], map: "regularizacion_aprobacion_usuario_uq")
+  @@map("regularizacion_aprobacion")
+}
+
+model PayrollRegularizationCorrection {
+  id                  String                @id
+  solicitudId         String
+  regularProcessId    String
+  correctionProcessId String
+  period              String                @db.VarChar(7)
+  createdAt           DateTime              @default(now())
+  solicitud           PayrollRegularization @relation(fields: [solicitudId], references: [id], onDelete: Restrict)
+
+  @@unique([solicitudId, regularProcessId], map: "regularizacion_correccion_uq")
+  @@map("regularizacion_correccion")
+}
+
+model PayrollRegularizationReconciliation {
+  id                     String                @id
+  solicitudId            String
+  correctionProcessId    String
+  period                 String                @db.VarChar(7)
+  diferenciaRemuneracion Decimal               @db.Decimal(18, 2)
+  pagado                 Decimal               @db.Decimal(18, 2)
+  enProceso              Decimal               @db.Decimal(18, 2)
+  pendientePago          Decimal               @db.Decimal(18, 2)
+  pendienteRecuperacion  Decimal               @db.Decimal(18, 2)
+  excedente              Decimal               @db.Decimal(18, 2)
+  performedBy            String                @db.VarChar(150)
+  performedAt            DateTime              @default(now())
+  solicitud              PayrollRegularization @relation(fields: [solicitudId], references: [id], onDelete: Restrict)
+
+  @@index([solicitudId, performedAt], map: "regularizacion_conciliacion_idx")
+  @@map("regularizacion_conciliacion")
+}
+
+model PayrollRegularizationImpact {
+  id          String                @id
+  solicitudId String
+  period      String                @db.VarChar(7)
+  kind        String                @db.VarChar(30)
+  reference   String                @db.VarChar(200)
+  status      String                @default("PENDIENTE") @db.VarChar(12)
+  note        String?               @db.VarChar(500)
+  resolvedBy  String?               @db.VarChar(150)
+  resolvedAt  DateTime?
+  solicitud   PayrollRegularization @relation(fields: [solicitudId], references: [id], onDelete: Restrict)
+
+  @@unique([solicitudId, period, kind, reference], map: "regularizacion_impacto_uq")
+  @@map("regularizacion_impacto")
 }
 
 model MasterDataHistory {

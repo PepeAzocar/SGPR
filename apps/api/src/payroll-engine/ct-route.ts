@@ -509,7 +509,9 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       const products = await deps.reader.pensionSavings({ employeeId: ctx.employeeId, on: ctx.period.end, asOf: ctx.asOf });
       let regimeB = ZERO();
       for (const p of products) {
-        const v = p.items;
+        // Escenario hipotético (no persiste): sobre una copia en memoria de los elementos del producto.
+        const propuesto = ctx.whatIf?.apv?.[p.productId];
+        const v = propuesto ? Object.fromEntries([...Object.entries(p.items).filter(([k]) => propuesto[k] === undefined), ...Object.entries(propuesto).filter(([, x]) => x !== null).map(([k, x]) => [k, { ...Object.values(p.items)[0], value: { kind: 'text', value: x } }])]) as typeof p.items : p.items;
         const t = (code: string) => (v[code]?.value.value as string | undefined) ?? null;
         const type = t('APV.PRODUCTO');
         if (type === 'DEPOSITO_CONVENIDO') { state.notes.push(`Depósito convenido ${p.productId}: aporte del empleador, no se descuenta al trabajador`); continue; }

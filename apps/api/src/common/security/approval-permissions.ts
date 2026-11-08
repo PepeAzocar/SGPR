@@ -6,6 +6,7 @@
  */
 export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'payroll.correction.review', 'payroll.correction.approve', 'payroll.correction.close',
+  'payroll.regularization.review', 'payroll.regularization.approve',
   'payroll.payments.authorize',
   'medical_leaves.economic.approve', 'medical_leaves.economic.reverse', 'medical_leaves.payer_resolution',
   'vacations.adjust.approve', 'vacations.review',

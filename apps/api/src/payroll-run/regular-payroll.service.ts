@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { DataClassReader } from '../payroll-data/data-class-reader.service.js';
+import { DataClassReader, type DataReading } from '../payroll-data/data-class-reader.service.js';
 import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
 import { NOT_CALCULATED_REGIME } from '../payroll/regime-resolver.js';
 import { ensureSystemConcepts } from './system-concepts.js';
@@ -25,6 +25,17 @@ export interface EmployeeOutcome { employeeId: string; contracts: CalcContract[]
  * proceso no se toca. Procesos cerrados o con pagos autorizados quedan protegidos
  * también en PostgreSQL (B3).
  */
+/** Antecedentes del escenario hipotético, solo en memoria: la lectura original no se altera. */
+function applyEmployeeWhatIf(values: Record<string, DataReading>, whatIf?: CalcContext['whatIf']) {
+  if (!whatIf?.employee) return values;
+  const out = { ...values };
+  for (const [code, v] of Object.entries(whatIf.employee)) {
+    if (v === null) { delete out[code]; continue; }
+    out[code] = { ...(values[code] ?? { itemCode: code, validFrom: '1900-01-01', validTo: null, recordId: 'simulacion', recordedAt: new Date(0), origin: 'SIMULACION', sourceTable: null, sourceId: null, sourceEventId: null }), value: v } as DataReading;
+  }
+  return out;
+}
+
 @Injectable()
 export class RegularPayrollService {
   constructor(
@@ -83,7 +94,7 @@ export class RegularPayrollService {
       const ctx: CalcContext = {
         process: { id: process.id, legalEntityId: process.legalEntityId, laborRegimeId: process.laborRegimeId, type: process.type },
         laborRegime: { code: process.laborRegime.code, engineRegime: process.laborRegime.engineRegime },
-        period, employeeId, contracts, employee: await this.reader.employeeValues(employeeId, period.end, asOf), asOf,
+        period, employeeId, contracts, employee: applyEmployeeWhatIf(await this.reader.employeeValues(employeeId, period.end, asOf), whatIf), asOf,
         ...(simulation ? { simulation } : {}),
         ...(whatIf ? { whatIf } : {}),
       };

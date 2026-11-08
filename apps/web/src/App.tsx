@@ -42,6 +42,7 @@ import { TeamRequestsPage } from "./pages/TeamRequestsPage";
 import { PayrollPeriodsPage } from "./pages/PayrollPeriodsPage";
 import { PayrollPeriodDetailPage } from "./pages/PayrollPeriodDetailPage";
 import { CatalogsPage } from "./pages/CatalogsPage";
+import { PayrollRegularizationsPage } from "./pages/PayrollRegularizationsPage";
 import { LegalParametersPage } from "./pages/LegalParametersPage";
 import { PayrollCalendarPage } from "./pages/PayrollCalendarPage";
 import { PayrollProcessesPage } from "./pages/PayrollProcessesPage";
@@ -182,6 +183,8 @@ export default function App() {
             <Route path="/payroll-calendar" element={<PayrollCalendarPage />} />
             <Route path="/payroll-processes" element={<PayrollProcessesPage />} />
             <Route path="/payroll-corrections/:id" element={<CorrectionWizardPage />} />
+            <Route path="/payroll-regularizations" element={<PayrollRegularizationsPage />} />
+            <Route path="/payroll-regularizations/:id" element={<PayrollRegularizationsPage />} />
             <Route path="/integration-inbox" element={<IntegrationInboxPage />} />
             <Route path="/geo-catalogs" element={<GeoCatalogsPage />} />
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />

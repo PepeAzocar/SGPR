@@ -69,6 +69,17 @@ export class EmployeePensionSavingsService {
     return tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`apv:${employeeId}`}))`;
   }
 
+  /** Tramos creados por una regularización que sigue en curso: no se tocan hasta concluirla. */
+  private async regularizationHolds(ids: string[]) {
+    // Tolera una base aún sin la migración de regularización: sin esa tabla no hay tramos retenidos.
+    return this.prisma.payrollRegularization.findMany({ where: { newRecordIds: { hasSome: ids }, status: { in: ['APLICADA', 'EN_CORRECCION', 'EN_CONCILIACION'] } }, select: { number: true, newRecordIds: true } }).catch(() => []);
+  }
+
+  private async assertNotHeld(id: string) {
+    const [h] = await this.regularizationHolds([id]);
+    if (h) throw new ConflictException(`Este tramo pertenece a la Regularización N° ${h.number}, que sigue en curso: no se modifica hasta concluirla`);
+  }
+
   /** Uso real del producto en la nómina: líneas calculadas cuyo origen es este registro. */
   private async usage(db: Db, id: string) {
     const lines = await db.payrollResultDetail.findMany({
@@ -142,9 +153,10 @@ export class EmployeePensionSavingsService {
   async findAll(employeeId?: string) {
     const rows = await this.prisma.employeePensionSaving.findMany({ where: { employeeId }, include: { institution: { select: { id: true, name: true } } }, orderBy: [{ effectiveFrom: 'asc' }, { createdAt: 'asc' }] });
     const audits = await this.prisma.maintainerAudit.groupBy({ by: ['entityId'], where: { entity: ENTITY, entityId: { in: rows.map((r) => r.id) } }, _count: { _all: true } });
+    const held = await this.regularizationHolds(rows.map((r) => r.id));
     return Promise.all(rows.map(async (r) => {
       const u = await this.usage(this.prisma, r.id);
-      return { ...this.present(r), payrollLocks: r.status === 'ANNULLED' ? [] : u.locks, protectedPeriods: u.closed, approvedIn: u.approved, usedMonths: u.usedMonths, removable: !u.used, auditCount: audits.find((a) => a.entityId === r.id)?._count._all ?? 0 };
+      return { ...this.present(r), payrollLocks: r.status === 'ANNULLED' || r.status === 'REGULARIZED' ? [] : u.locks, protectedPeriods: u.closed, approvedIn: u.approved, regularizationHold: held.find((h) => h.newRecordIds.includes(r.id))?.number ?? null, usedMonths: u.usedMonths, removable: !u.used, auditCount: audits.find((a) => a.entityId === r.id)?._count._all ?? 0 };
     }));
   }
 
@@ -168,6 +180,7 @@ export class EmployeePensionSavingsService {
   }
 
   async correct(id: string, dto: CorrectEmployeePensionSavingDto, by: string) {
+    await this.assertNotHeld(id);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const cur = await tx.employeePensionSaving.findUnique({ where: { id } });
@@ -225,6 +238,7 @@ export class EmployeePensionSavingsService {
    */
   async changeStatus(id: string, target: 'ACTIVE' | 'SUSPENDED', dto: StatusChangeDto, by: string) {
     const from = parseDay(dto.from, target === 'SUSPENDED' ? 'Suspender desde' : 'Reactivar desde');
+    await this.assertNotHeld(id);
     const reason = dto.reason.trim();
     const action = target === 'SUSPENDED' ? 'SUSPENSION' : 'REACTIVACION';
     try {
@@ -258,6 +272,7 @@ export class EmployeePensionSavingsService {
   }
 
   async remove(id: string, dto: ReasonDto, by: string) {
+    await this.assertNotHeld(id);
     const reason = dto.reason.trim();
     try {
       return await this.prisma.$transaction(async (tx) => {

@@ -5,18 +5,18 @@ import { civil } from './AfpTab';
 import { MaintainerAuditPanel, type AuditRow } from './MaintainerAuditPanel';
 import { LockButton, PayrollLockPanel, type PayrollLock } from './PayrollLockPanel';
 
-type Status = 'ACTIVE' | 'SUSPENDED' | 'FINISHED' | 'ANNULLED';
+type Status = 'ACTIVE' | 'SUSPENDED' | 'FINISHED' | 'ANNULLED' | 'REGULARIZED';
 interface Row {
   id: string; productType: PensionProductType; institutionId: string; institution: { id: string; name: string } | null; taxRegime: string | null; contributionMode: ContributionMode;
   amount: number | null; percentage: number | null; currency: string | null; fundType: string | null; effectiveFrom: string; effectiveTo: string | null; status: Status;
-  payrollDeduction: boolean; contractNumber: string | null; notes: string | null; protectedPeriods: string[]; approvedIn: string[]; usedMonths: string[]; removable: boolean; auditCount: number; payrollLocks: PayrollLock[];
+  payrollDeduction: boolean; contractNumber: string | null; notes: string | null; protectedPeriods: string[]; approvedIn: string[]; usedMonths: string[]; removable: boolean; auditCount: number; payrollLocks: PayrollLock[]; regularizationHold: number | null;
 }
 interface Scenario { baseTributable: number; impuestoUnico: number; liquido: number; apvA: number; apvB: number; blocks: string[] }
 interface Official { tipo: string; estado: string; proceso: string | null; baseTributable: number; liquido: number; impuestoUnico: number; apv: number }
 interface Simulation { period: string; product: { regimenVigente: string; regimenSimulado: string }; oficial: { regular: Official | null; correccion: Official | null }; vigente: Scenario; simulado: Scenario; diferencia: { baseTributable: number; impuestoUnico: number; liquido: number } }
 
 const PRODUCTS: PensionProductType[] = ['APV', 'CAV', 'COTIZACION_VOLUNTARIA', 'DEPOSITO_CONVENIDO'];
-const STATUS: Record<Status, string> = { ACTIVE: 'Vigente', SUSPENDED: 'Suspendido', FINISHED: 'Finalizado', ANNULLED: 'Anulado' };
+const STATUS: Record<Status, string> = { ACTIVE: 'Vigente', SUSPENDED: 'Suspendido', FINISHED: 'Finalizado', ANNULLED: 'Anulado', REGULARIZED: 'Regularizado' };
 const FIELDS: Record<string, string> = { institutionId: 'Institución', taxRegime: 'Régimen', contributionMode: 'Modalidad', amount: 'Monto', percentage: 'Porcentaje', currency: 'Moneda', fundType: 'Fondo', effectiveFrom: 'Vigente desde', effectiveTo: 'Vigente hasta', status: 'Estado', payrollDeduction: 'Descuento por planilla', contractNumber: 'N° contrato', notes: 'Observaciones', baseTributable: 'Base tributable', impuestoUnico: 'Impuesto Único', liquido: 'Líquido' };
 const msg = (e: unknown, fb: string) => (e instanceof ApiError ? e.message : fb);
 const clp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
@@ -96,7 +96,7 @@ export function PensionSavingsTab({ employeeId, onChange }: { employeeId: string
         </form>
       )}
       {typeof mode === 'object' && 'edit' in mode && <EditForm key={mode.edit.id} row={mode.edit} afps={afps} onCancel={close} onDone={(t) => void done(t)} onError={setError} onSimulate={simulator(mode.edit)} onNewValidity={newValidity(mode.edit)} />}
-      {typeof mode === 'object' && 'lock' in mode && <PayrollLockPanel subject={`${mode.lock.productType} desde ${civil(mode.lock.effectiveFrom)}`} locks={mode.lock.payrollLocks} onSimulate={simulator(mode.lock)} onNewValidity={newValidity(mode.lock)} onClose={close} />}
+      {typeof mode === 'object' && 'lock' in mode && <PayrollLockPanel subject={`${mode.lock.productType} desde ${civil(mode.lock.effectiveFrom)}`} locks={mode.lock.payrollLocks} regularize={hasRegime(mode.lock.productType) ? { type: 'PENSION_SAVING', id: mode.lock.id } : undefined} onSimulate={simulator(mode.lock)} onNewValidity={newValidity(mode.lock)} onClose={close} />}
       {typeof mode === 'object' && 'remove' in mode && <RemoveForm row={mode.remove} onCancel={close} onDone={(t) => void done(t)} onError={setError} />}
       {typeof mode === 'object' && 'status' in mode && <StatusForm row={mode.status} target={mode.target} onCancel={close} onDone={(t) => void done(t)} onError={setError} />}
       {typeof mode === 'object' && 'simulate' in mode && <SimulationPanel key={mode.simulate.id} row={mode.simulate} onClose={close} onError={setError} afterRun={load} />}
@@ -110,18 +110,19 @@ export function PensionSavingsTab({ employeeId, onChange }: { employeeId: string
         <tbody>
           {visible.map((p) => {
             const frozen = p.protectedPeriods.length > 0 || p.approvedIn.length > 0;
+            const held = p.regularizationHold !== null;
             const open = !p.effectiveTo;
             return (
               <tr key={p.id} className={p.status === 'ANNULLED' ? 'muted' : ''}>
-                <td>{p.productType}</td><td>{p.institution?.name}</td><td>{p.taxRegime ?? '—'}</td><td>{value(p)}</td><td>{civil(p.effectiveFrom)}</td><td>{p.effectiveTo ? civil(p.effectiveTo) : p.status === 'ANNULLED' ? '—' : 'Vigente'}</td>
-                <td><span className={`badge ${p.status.toLowerCase()}`}>{STATUS[p.status] ?? p.status}</span> <LockButton locks={p.payrollLocks} onOpen={() => { setMode({ lock: p }); setError(null); }} /></td>
+                <td>{p.productType}</td><td>{p.institution?.name}</td><td>{p.taxRegime ?? '—'}</td><td>{value(p)}</td><td>{civil(p.effectiveFrom)}</td><td>{p.effectiveTo ? civil(p.effectiveTo) : p.status === 'ANNULLED' || p.status === 'REGULARIZED' ? '—' : 'Vigente'}</td>
+                <td><span className={`badge ${p.status.toLowerCase()}`}>{STATUS[p.status] ?? p.status}</span> <LockButton locks={p.payrollLocks} onOpen={() => { setMode({ lock: p }); setError(null); }} />{held && <span className="hint"> Regularización N° {p.regularizationHold} en curso</span>}</td>
                 <td className="actions">
                   <button type="button" className="secondary" onClick={() => setMode({ detail: p })}>Ver</button>
-                  {p.status !== 'ANNULLED' && <button type="button" className="secondary" onClick={() => { setMode({ edit: p }); setError(null); }}>Editar</button>}
-                  {p.status === 'ACTIVE' && open && <button type="button" className="secondary" onClick={() => { setMode({ status: p, target: 'suspend' }); setError(null); }}>Suspender</button>}
-                  {p.status === 'SUSPENDED' && open && <button type="button" className="secondary" onClick={() => { setMode({ status: p, target: 'reactivate' }); setError(null); }}>Reactivar</button>}
-                  {hasRegime(p.productType) && p.status !== 'ANNULLED' && <button type="button" className="secondary" onClick={() => { setMode({ simulate: p }); setError(null); }}>Simular régimen</button>}
-                  {p.status !== 'ANNULLED' && !frozen && <button type="button" className="secondary" onClick={() => { setMode({ remove: p }); setError(null); }}>{p.removable ? 'Eliminar' : 'Anular'}</button>}
+                  {p.status !== 'ANNULLED' && p.status !== 'REGULARIZED' && !held && <button type="button" className="secondary" onClick={() => { setMode({ edit: p }); setError(null); }}>Editar</button>}
+                  {p.status === 'ACTIVE' && open && !held && <button type="button" className="secondary" onClick={() => { setMode({ status: p, target: 'suspend' }); setError(null); }}>Suspender</button>}
+                  {p.status === 'SUSPENDED' && open && !held && <button type="button" className="secondary" onClick={() => { setMode({ status: p, target: 'reactivate' }); setError(null); }}>Reactivar</button>}
+                  {hasRegime(p.productType) && p.status !== 'ANNULLED' && p.status !== 'REGULARIZED' && <button type="button" className="secondary" onClick={() => { setMode({ simulate: p }); setError(null); }}>Simular régimen</button>}
+                  {p.status !== 'ANNULLED' && p.status !== 'REGULARIZED' && !frozen && !held && <button type="button" className="secondary" onClick={() => { setMode({ remove: p }); setError(null); }}>{p.removable ? 'Eliminar' : 'Anular'}</button>}
                   <button type="button" className="secondary" onClick={() => api.get<AuditRow[]>(`/employee-pension-savings/${p.id}/audit`).then((items) => setAudit({ row: p, items })).catch((e) => setError(msg(e, 'No se pudo cargar el historial')))}>Historial ({p.auditCount})</button>
                 </td>
               </tr>
@@ -151,7 +152,7 @@ function EditForm({ row, afps, onCancel, onDone, onError, onSimulate, onNewValid
   return (
     <form className="card form-grid" onSubmit={submit}>
       <h3 style={{ gridColumn: '1 / -1' }}>Editar {row.productType} desde {civil(row.effectiveFrom)}</h3>
-      {locked && <PayrollLockPanel subject={`${row.productType} desde ${civil(row.effectiveFrom)}`} locks={row.payrollLocks} onSimulate={onSimulate} onNewValidity={onNewValidity} />}
+      {locked && <PayrollLockPanel subject={`${row.productType} desde ${civil(row.effectiveFrom)}`} locks={row.payrollLocks} regularize={hasRegime(row.productType) ? { type: 'PENSION_SAVING', id: row.id } : undefined} onSimulate={onSimulate} onNewValidity={onNewValidity} />}
       <TermsFields f={f} set={setF} afps={afps} locked={locked} fixedProduct />
       <label>Vigente desde<input type="date" disabled={locked} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></label>
       <label>Vigente hasta (vacío = sigue vigente)<input type="date" disabled={locked} value={to} onChange={(e) => setTo(e.target.value)} /></label>

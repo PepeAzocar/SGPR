@@ -107,6 +107,7 @@ export const menuTree: NavNode[] = [
     link('/deductions-imputation', 'Ingreso de Dctos', PAYROLL_ADMIN),
     link('/payroll-calendar', 'Calendario de nómina'),
     link('/payroll-processes', 'Procesos de nómina'),
+    link('/payroll-regularizations', 'Regularizaciones'),
     link('/integration-inbox', 'Bandeja de integración'),
     link('/data-classes', 'Clases de Datos'),
     link('/payroll-periods', 'Control de Nómina'),

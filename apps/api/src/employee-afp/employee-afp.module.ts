@@ -7,5 +7,6 @@ import { LegalParametersModule } from '../legal-parameters/legal-parameters.modu
   imports: [LegalParametersModule],
   controllers: [EmployeeAfpController],
   providers: [EmployeeAfpService],
+  exports: [EmployeeAfpService],
 })
 export class EmployeeAfpModule {}

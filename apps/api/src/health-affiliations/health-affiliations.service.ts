@@ -115,7 +115,7 @@ export class HealthAffiliationsService {
       const s = snapshot(r);
       const range = { from: s.effectiveFrom, to: s.effectiveTo };
       const p = byEmp.get(r.employeeId)!;
-      const inactive = r.status === 'ANNULLED' || !counts(r);
+      const inactive = r.status === 'ANNULLED' || r.status === 'REGULARIZED' || !counts(r);
       const payrollLocks = inactive ? [] : locksIn(p.used, range);
       return { ...this.present(r), payrollLocks, protectedPeriods: [...new Set(blockingLocks(payrollLocks).map((l) => l.period))], removable: !inactive && payrollLocks.length === 0, auditCount: audits.find((a) => a.entityId === r.id)?._count._all ?? 0 };
     });

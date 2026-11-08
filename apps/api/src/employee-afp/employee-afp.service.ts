@@ -143,7 +143,7 @@ export class EmployeeAfpService {
     for (const id of [...new Set(rows.map((r) => r.employeeId))]) lockBy.set(id, await employeeLocks(this.prisma, id));
     return rows.map((r) => {
       const s = snapshot(r);
-      const payrollLocks = r.status === 'ANNULLED' ? [] : locksIn(lockBy.get(r.employeeId) ?? [], { from: s.effectiveFrom, to: s.effectiveTo });
+      const payrollLocks = r.status === 'ANNULLED' || r.status === 'REGULARIZED' ? [] : locksIn(lockBy.get(r.employeeId) ?? [], { from: s.effectiveFrom, to: s.effectiveTo });
       return { ...this.present(r), afp: { id: r.afpId, name: r.afp.name }, auditCount: r._count.audits, payrollLocks, protectedPeriods: [...new Set(blockingLocks(payrollLocks).map((l) => l.period))] };
     });
   }

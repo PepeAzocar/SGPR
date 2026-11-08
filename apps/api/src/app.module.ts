@@ -1,3 +1,4 @@
+import { PayrollRegularizationsModule } from './payroll-regularizations/payroll-regularizations.module.js';
 import { MaintainerAuditModule } from './common/maintainer-audit/maintainer-audit.module.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -90,6 +91,7 @@ import { PortalModule } from './portal/portal.module.js';
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     MaintainerAuditModule,
+    PayrollRegularizationsModule,
     AuthModule,
     EmployeesModule,
     DepartmentsModule,

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useCan } from '../lib/documentFiles';
+import { useAuth } from '../auth/AuthContext';
 
 export interface PayrollLock {
   year: number; month: number; period: string; processId: string | null; processType: string | null; correctionNumber: number | null;
@@ -33,8 +34,11 @@ export function LockButton({ locks, onOpen }: { locks: PayrollLock[]; onOpen: ()
  * Motivo del bloqueo: período, nómina y estado real, con solo las acciones que existen para este registro.
  * «Crear nueva vigencia» y «Simular» aparecen únicamente si la pantalla entrega la acción.
  */
-export function PayrollLockPanel({ subject, locks, onSimulate, onNewValidity, onClose }: { subject: string; locks: PayrollLock[]; onSimulate?: () => void; onNewValidity?: (day: string) => void; onClose?: () => void }) {
+export function PayrollLockPanel({ subject, locks, regularize, onSimulate, onNewValidity, onClose }: { subject: string; locks: PayrollLock[]; regularize?: { type: string; id: string }; onSimulate?: () => void; onNewValidity?: (day: string) => void; onClose?: () => void }) {
   const can = useCan();
+  // El permiso se exige sin excepción por rol: se muestra solo a quien realmente puede solicitar.
+  const canRegularize = !!regularize && locks.some((l) => l.blocking) && (useAuth().user?.permissions ?? []).includes('payroll.regularization.request');
+  const firstBlocking = locks.filter((l) => l.blocking).map((l) => l.period).sort()[0];
   const canView = can('payroll.view') || can('payroll.manage');
   const blocking = locks.some((l) => l.blocking);
   const closed = locks.some((l) => l.state === 'CLOSED');
@@ -60,11 +64,12 @@ export function PayrollLockPanel({ subject, locks, onSimulate, onNewValidity, on
           ))}
         </tbody>
       </table>
-      {closed && <p className="hint">Regularizar un período cerrado exige un procedimiento autorizado, que GPR aún no tiene habilitado para este antecedente. Por eso no se ofrece esa acción aquí.</p>}
+      {closed && <p className="hint">Un período cerrado no admite modificación directa: el cambio exige una regularización autorizada en dos niveles y una nómina de corrección nueva.{!canRegularize && ' Su cuenta no tiene permiso para solicitarla.'}</p>}
       {locks.some((l) => l.state === 'APPROVED' && l.processType === 'CORRECTION') && <p className="hint">Una corrección aprobada solo puede cerrarse: no admite anulación ni vuelta a revisión.</p>}
-      {(onSimulate || (onNewValidity && day)) && (
+      {(onSimulate || (onNewValidity && day) || canRegularize) && (
         <div className="row-actions">
           {onSimulate && <button type="button" className="secondary" onClick={onSimulate}>Simular</button>}
+          {canRegularize && <Link className="btn" to={`/payroll-regularizations/new?type=${regularize!.type}&id=${regularize!.id}&period=${firstBlocking}`}>Regularizar</Link>}
           {onNewValidity && day && <button type="button" onClick={() => onNewValidity(day)}>Crear nueva vigencia desde {day.split('-').reverse().join('-')}</button>}
         </div>
       )}

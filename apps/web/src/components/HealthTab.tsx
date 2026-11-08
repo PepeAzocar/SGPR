@@ -7,10 +7,10 @@ import { LockButton, PayrollLockPanel, type PayrollLock } from './PayrollLockPan
 
 interface Row {
   id: string; healthInstitutionId: string; healthInstitution: { id: string; name: string; type: string } | null; planUfValue: number | null;
-  effectiveFrom: string; effectiveTo: string | null; status: 'ACTIVE' | 'FINISHED' | 'PENDING' | 'ANNULLED'; notes: string | null;
+  effectiveFrom: string; effectiveTo: string | null; status: 'ACTIVE' | 'FINISHED' | 'PENDING' | 'ANNULLED' | 'REGULARIZED'; notes: string | null;
   protectedPeriods: string[]; payrollLocks: PayrollLock[]; removable: boolean; auditCount: number;
 }
-const STATUS: Record<string, string> = { ACTIVE: 'Vigente', FINISHED: 'Finalizada', PENDING: 'Pendiente', ANNULLED: 'Anulada' };
+const STATUS: Record<string, string> = { ACTIVE: 'Vigente', FINISHED: 'Finalizada', PENDING: 'Pendiente', ANNULLED: 'Anulada', REGULARIZED: 'Regularizada' };
 const FIELDS: Record<string, string> = { healthInstitutionId: 'Institución', planUfValue: 'Plan (UF)', effectiveFrom: 'Vigente desde', effectiveTo: 'Vigente hasta', status: 'Estado', notes: 'Observaciones' };
 const msg = (e: unknown, fb: string) => (e instanceof ApiError ? e.message : fb);
 const empty = { healthInstitutionId: '', planUfValue: '', effectiveFrom: '', notes: '' };
@@ -72,19 +72,19 @@ export function HealthTab({ employeeId, onChange }: { employeeId: string; onChan
           <dl className="compact"><dt>Institución</dt><dd>{mode.detail.healthInstitution?.name}</dd><dt>Tipo</dt><dd>{mode.detail.healthInstitution?.type}</dd><dt>Plan (UF)</dt><dd>{mode.detail.planUfValue ?? '—'}</dd><dt>Vigencia</dt><dd>{civil(mode.detail.effectiveFrom)} – {mode.detail.effectiveTo ? civil(mode.detail.effectiveTo) : 'Vigente'}</dd><dt>Estado</dt><dd>{STATUS[mode.detail.status]}</dd><dt>Observaciones</dt><dd>{mode.detail.notes ?? '—'}</dd><dt>Liquidaciones que la protegen</dt><dd>{mode.detail.protectedPeriods.join(', ') || 'Ninguna'}</dd></dl></div>
       )}
 
-      {typeof mode === 'object' && 'lock' in mode && <PayrollLockPanel subject={`${mode.lock.healthInstitution?.name ?? ''} desde ${civil(mode.lock.effectiveFrom)}`} locks={mode.lock.payrollLocks} onNewValidity={newValidity(mode.lock)} onClose={() => setMode('none')} />}
+      {typeof mode === 'object' && 'lock' in mode && <PayrollLockPanel subject={`${mode.lock.healthInstitution?.name ?? ''} desde ${civil(mode.lock.effectiveFrom)}`} locks={mode.lock.payrollLocks} regularize={{ type: 'HEALTH_AFFILIATION', id: mode.lock.id }} onNewValidity={newValidity(mode.lock)} onClose={() => setMode('none')} />}
 
       <table className="table">
         <thead><tr><th>Institución</th><th>Plan (UF)</th><th>Vigente desde</th><th>Vigente hasta</th><th>Estado</th><th>Acciones</th></tr></thead>
         <tbody>
           {visible.map((h) => (
             <tr key={h.id} className={h.status === 'ANNULLED' ? 'muted' : ''}>
-              <td>{h.healthInstitution?.name}</td><td>{h.planUfValue ?? '-'}</td><td>{civil(h.effectiveFrom)}</td><td>{h.effectiveTo ? civil(h.effectiveTo) : h.status === 'ANNULLED' ? '—' : 'Vigente'}</td>
+              <td>{h.healthInstitution?.name}</td><td>{h.planUfValue ?? '-'}</td><td>{civil(h.effectiveFrom)}</td><td>{h.effectiveTo ? civil(h.effectiveTo) : h.status === 'ANNULLED' || h.status === 'REGULARIZED' ? '—' : 'Vigente'}</td>
               <td><span className={`badge ${h.status.toLowerCase()}`}>{STATUS[h.status] ?? h.status}</span> <LockButton locks={h.payrollLocks} onOpen={() => { setMode({ lock: h }); setError(null); }} /></td>
               <td className="actions">
                 <button type="button" className="secondary" onClick={() => setMode({ detail: h })}>Ver</button>
-                {h.status !== 'ANNULLED' && <button type="button" className="secondary" onClick={() => { setMode({ correct: h }); setError(null); }}>Corregir</button>}
-                {h.status !== 'ANNULLED' && h.protectedPeriods.length === 0 && <button type="button" className="secondary" onClick={() => { setMode({ remove: h }); setError(null); }}>{h.removable ? 'Eliminar' : 'Anular'}</button>}
+                {h.status !== 'ANNULLED' && h.status !== 'REGULARIZED' && <button type="button" className="secondary" onClick={() => { setMode({ correct: h }); setError(null); }}>Corregir</button>}
+                {h.status !== 'ANNULLED' && h.status !== 'REGULARIZED' && h.protectedPeriods.length === 0 && <button type="button" className="secondary" onClick={() => { setMode({ remove: h }); setError(null); }}>{h.removable ? 'Eliminar' : 'Anular'}</button>}
                 <button type="button" className="secondary" onClick={() => api.get<AuditRow[]>(`/health-affiliations/${h.id}/audit`).then((items) => setAudit({ row: h, items })).catch((e) => setError(msg(e, 'No se pudo cargar el historial')))}>Historial ({h.auditCount})</button>
               </td>
             </tr>
@@ -113,7 +113,7 @@ function CorrectForm({ row, institutions, onNewValidity, onCancel, onDone, onErr
   return (
     <form className="card form-grid" onSubmit={submit}>
       <h3 style={{ gridColumn: '1 / -1' }}>Corregir afiliación {row.healthInstitution?.name} desde {civil(row.effectiveFrom)}</h3>
-      {locked && <PayrollLockPanel subject={`${row.healthInstitution?.name ?? ''} desde ${civil(row.effectiveFrom)}`} locks={row.payrollLocks} onNewValidity={onNewValidity} />}
+      {locked && <PayrollLockPanel subject={`${row.healthInstitution?.name ?? ''} desde ${civil(row.effectiveFrom)}`} locks={row.payrollLocks} regularize={{ type: 'HEALTH_AFFILIATION', id: row.id }} onNewValidity={onNewValidity} />}
       <label>Institución<select disabled={locked} value={f.healthInstitutionId} onChange={(e) => setF({ ...f, healthInstitutionId: e.target.value })}>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
       {isapre && <label>Valor del plan (UF)<input type="number" step="0.0001" min="0" disabled={locked} value={f.planUfValue} onChange={(e) => setF({ ...f, planUfValue: e.target.value })} /></label>}
       <label>Vigente desde<input type="date" disabled={locked} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></label>

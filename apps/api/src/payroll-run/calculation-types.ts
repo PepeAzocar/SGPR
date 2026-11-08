@@ -28,7 +28,13 @@ export interface CalcContext {
   /** Simulación: una versión de concepto configurable o de procedimiento (PROC-001), sin persistir. */
   simulation?: { formulaId?: string; procedureVersionId?: string; /** SEQ-002: plan de secuencia candidato y versiones de fórmula no activas a incluir. */ sequencePlanId?: string; formulaIds?: string[] };
   /** Escenario hipotético sobre el cálculo legal completo (no persiste): régimen A/B propuesto por producto APV. */
-  whatIf?: { apvRegime?: Record<string, 'A' | 'B'> };
+  whatIf?: {
+    apvRegime?: Record<string, 'A' | 'B'>;
+    /** Elementos APV.* propuestos por producto (null = sin valor). */
+    apv?: Record<string, Record<string, string | null>>;
+    /** Antecedentes propuestos del colaborador (PRE.AFP, SAL.INSTITUCION, ...; null = sin valor). */
+    employee?: Record<string, { kind: 'ref' | 'text' | 'numeric'; value: string } | null>;
+  };
 }
 
 export interface OutLine {
