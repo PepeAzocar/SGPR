@@ -63,7 +63,8 @@ export const portalApi = {
   get: <T>(p: string) => request<T>('GET', p),
   post: <T>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
   /** Descarga un archivo con la sesión del portal (sin exponer enlaces reutilizables). */
-  async download(p: string, fallbackName: string) {
+  /** LIQ-OFICIAL: archivo con la sesión del portal (para mostrarlo en pantalla sin enlaces reutilizables). */
+  async file(p: string, fallbackName: string) {
     const t = target(p);
     const res = await fetch(t.url, t.init);
     if (!res.ok) {
@@ -73,6 +74,10 @@ export const portalApi = {
     }
     const blob = await res.blob();
     const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+    return { blob, name };
+  },
+  async download(p: string, fallbackName: string) {
+    const { blob, name } = await portalApi.file(p, fallbackName);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();

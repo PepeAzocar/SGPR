@@ -1,5 +1,6 @@
+import { readStoredFile, sha256Of } from '../medical-leaves/private-storage.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { displayValue, maskAccount, medicalLeaveSection, paymentConsistency, receiptSections, type ReceiptField } from './payroll-receipt.js';
 import { DataClassReader, type DataReading } from '../payroll-data/data-class-reader.service.js';
@@ -119,6 +120,20 @@ export class PayrollResultsService {
    * y pago, leído del resultado persistido (una liquidación cerrada se reproduce tal cual).
    * Sin antecedentes bancarios completos.
    */
+  /**
+   * LIQ-OFICIAL: documento oficial emitido al expediente (mismo archivo que descarga el Portal). Solo
+   * liquidaciones definitivas; el PDF se entrega verificado contra su SHA-256 registrado.
+   */
+  async officialPdf(id: string) {
+    const doc = await this.prisma.employeeDocument.findFirst({ where: { sourceType: 'LIQUIDACION', sourceId: id, isSimulation: false } });
+    if (!doc) throw new NotFoundException('La liquidación aún no está emitida como documento oficial (se emite al quedar definitiva y publicarse)');
+    const v = await this.prisma.employeeDocumentVersion.findFirst({ where: { documentId: doc.id, changeReason: { startsWith: 'FORMATO_OFICIAL' } }, orderBy: { versionNumber: 'desc' } });
+    if (!v) throw new NotFoundException('El documento emitido aún no tiene versión en el formato oficial');
+    const buffer = readStoredFile(v.storageKey);
+    if (sha256Of(buffer) !== v.sha256) throw new ConflictException('El archivo no coincide con su huella registrada');
+    return { buffer, fileName: v.originalName, number: doc.number, version: v.versionNumber, sha256: v.sha256 };
+  }
+
   async receipt(id: string) {
     const r = await this.prisma.payrollResult.findUnique({
       where: { id },

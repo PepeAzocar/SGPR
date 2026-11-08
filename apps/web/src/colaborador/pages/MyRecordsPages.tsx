@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Card, DataGrid, DocButton, PageHead, Stat, useAsync, type GridCol } from '../components';
+import { Alert, Badge, Card, DataGrid, DocButton, PageHead, useAsync, type GridCol } from '../components';
 import { errorText, fmtDateTime, fmtDay, portalApi } from '../portalApi';
 
 const clp = (n?: number | null) => (n === null || n === undefined ? '—' : `$${Math.round(n).toLocaleString('es-CL')}`);
@@ -48,8 +48,8 @@ export function MyContractPage() {
 
 // ── Mis liquidaciones ───────────────────────────────────────────────────────────────────────────
 interface PayslipRow { id: string; period: string; periodLabel: string; year: number; month: number; kind: string; correctionNumber: number | null; paymentDate: string | null; company: string; legalEntityId: string; contractNumber: string; totalEarnings: number; totalDeductions: number; netAmount: number }
-type Line = { code: string; name: string; quantity: number | null; amount: number };
-interface PayslipDetail extends PayslipRow { earnings: { taxable: Line[]; nonTaxable: Line[] }; deductions: { legal: Line[]; tax: Line[]; thirdParty: Line[] }; bases: { pensionable: number; taxable: number; health: number; nonTaxableEarnings: number }; totals: { earnings: number; legalDeductions: number; otherDeductions: number; deductions: number; net: number }; informative: Array<{ name: string; quantity: number | null; amount: number }> }
+/** LIQ-OFICIAL: el detalle es el documento oficial emitido (mismo recibo del sistema administrativo). */
+interface PayslipDetail extends PayslipRow { document: { number: string; version: number } | null; pdfUrl: string; fileUrl?: string }
 const kindLabel = (r: PayslipRow) => (r.kind === 'REGULAR' ? 'Ordinaria' : `Corrección ${r.correctionNumber ?? ''}`.trim());
 
 /**
@@ -74,7 +74,13 @@ export function MyPayslipsPage() {
     if (year === null || !years.includes(year)) { setYear(rows[0].year); setMonth(rows[0].month); }
   }, [rows, years, year]);
   const selected = rows.filter((r) => r.year === year && r.month === month).sort((a, b) => (a.kind === 'REGULAR' ? -1 : b.kind === 'REGULAR' ? 1 : (a.correctionNumber ?? 0) - (b.correctionNumber ?? 0)));
-  const show = (id: string) => { setErr(''); portalApi.get<PayslipDetail>(`/portal/payslips/${id}`).then(setOpen).catch((e) => setErr(errorText(e))); };
+  const show = (id: string) => {
+    setErr('');
+    portalApi.get<PayslipDetail>(`/portal/payslips/${id}`)
+      .then(async (d) => { const { blob } = await portalApi.file(d.pdfUrl, 'Liquidacion.pdf'); setOpen((prev) => { if (prev?.fileUrl) URL.revokeObjectURL(prev.fileUrl); return { ...d, fileUrl: URL.createObjectURL(blob) }; }); })
+      .catch((e) => setErr(errorText(e)));
+  };
+  const printOfficial = () => { const w = document.getElementById('pp-payslip-frame') as HTMLIFrameElement | null; w?.contentWindow?.focus(); w?.contentWindow?.print(); };
   const pdf = (r: PayslipRow) => portalApi.download(`/portal/payslips/${r.id}/pdf`, `Liquidacion_${r.period}.pdf`).catch((e) => setErr(errorText(e)));
   const thisYear = new Date().getFullYear();
   const [from, setFrom] = useState(`${thisYear}-01`);
@@ -114,18 +120,10 @@ export function MyPayslipsPage() {
       )}
       {open && (
         <Card title={`Liquidación ${open.periodLabel} · ${kindLabel(open)}`} actions={<button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={() => setOpen(null)}>Cerrar</button>}>
-          <p className="pp-small pp-muted">{open.company} · contrato {open.contractNumber} · período de remuneración {open.period}{open.paymentDate ? ` · fecha de pago ${fmtDay(open.paymentDate)}` : ''}</p>
-          <div className="pp-stats"><Stat label="Total haberes" value={clp(open.totals.earnings)} /><Stat label="Total descuentos" value={clp(open.totals.deductions)} /><Stat label="Líquido a pagar" value={clp(open.totals.net)} tone="primary" /></div>
-          <div className="pp-grid2">
-            <LinesBlock title="Haberes imponibles y tributables" lines={open.earnings.taxable} />
-            <LinesBlock title="Haberes no imponibles" lines={open.earnings.nonTaxable} />
-            <LinesBlock title="Descuentos legales (previsión y salud)" lines={open.deductions.legal} />
-            <LinesBlock title="Impuesto único" lines={open.deductions.tax} />
-            <LinesBlock title="Otros descuentos (terceros y convenidos)" lines={open.deductions.thirdParty} />
-            <div><h3 className="pp-h3">Bases y totales</h3><dl className="pp-dl"><dt>Imponible previsional</dt><dd>{clp(open.bases.pensionable)}</dd><dt>Base de salud</dt><dd>{clp(open.bases.health)}</dd><dt>Base tributable</dt><dd>{clp(open.bases.taxable)}</dd><dt>Haberes no imponibles</dt><dd>{clp(open.bases.nonTaxableEarnings)}</dd><dt>Descuentos legales</dt><dd>{clp(open.totals.legalDeductions)}</dd><dt>Otros descuentos</dt><dd>{clp(open.totals.otherDeductions)}</dd></dl></div>
-          </div>
-          {open.informative.length > 0 && <p className="pp-small pp-muted">Información adicional: {open.informative.map((i) => `${i.name}${i.quantity !== null ? ` ${i.quantity}` : ''}`).join(' · ')}</p>}
-          <button className="pp-btn pp-btn-primary" onClick={() => void pdf(open)}>Descargar PDF</button>
+          <p className="pp-small pp-muted">{open.company} · contrato {open.contractNumber} · período de remuneración {open.period}{open.paymentDate ? ` · fecha de pago ${fmtDay(open.paymentDate)}` : ''}{open.document ? ` · documento oficial ${open.document.number} (versión ${open.document.version})` : ''}</p>
+          {open.fileUrl && <iframe id="pp-payslip-frame" title={`Liquidación ${open.periodLabel}`} src={open.fileUrl} style={{ width: '100%', height: '80vh', border: '1px solid #d0d7e2', borderRadius: 8, background: '#fff' }} />}
+          <div className="pp-btns"><button className="pp-btn" onClick={printOfficial}>Imprimir</button>
+          <button className="pp-btn pp-btn-primary" onClick={() => void pdf(open)}>Descargar PDF</button></div>
         </Card>
       )}
       {rows.length > 0 && <Card title="Historial de liquidaciones"><DataGrid rows={rows} cols={cols} rowKey={(r) => r.id} initialSort={{ key: 'period', dir: 'desc' }} caption="Historial de liquidaciones" /></Card>}
@@ -138,10 +136,6 @@ export function MyPayslipsPage() {
       </Card>
     </>
   );
-}
-function LinesBlock({ title, lines }: { title: string; lines: Line[] }) {
-  if (!lines.length) return null;
-  return <div><h3 className="pp-h3">{title}</h3><table className="pp-table"><tbody>{lines.map((l, i) => <tr key={i}><td>{l.name}{l.quantity !== null && l.quantity !== 1 ? <span className="pp-muted pp-tiny"> ({l.quantity})</span> : null}</td><td style={{ textAlign: 'right' }}>{clp(l.amount)}</td></tr>)}</tbody></table></div>;
 }
 
 // ── Mis licencias médicas ───────────────────────────────────────────────────────────────────────

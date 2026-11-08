@@ -43,6 +43,19 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   return res.json() as Promise<T>;
 }
 
+/** LIQ-OFICIAL: archivo binario autenticado (p. ej., el PDF oficial emitido). */
+export async function apiFile(path: string): Promise<{ blob: Blob; name: string | null }> {
+  const token = localStorage.getItem('gpr_token');
+  const res = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    let message = `Error ${res.status}`;
+    try { const b = await res.json(); message = Array.isArray(b.message) ? b.message.join(', ') : b.message ?? message; } catch { /* sin cuerpo */ }
+    throw new ApiError(res.status, message);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? null;
+  return { blob: await res.blob(), name: name ? decodeURIComponent(name) : null };
+}
+
 export const api = {
   get: <T>(path: string) => apiFetch<T>(path),
   post: <T>(path: string, data?: unknown) =>

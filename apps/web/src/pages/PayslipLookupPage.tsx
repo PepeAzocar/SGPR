@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, ApiError } from '../api/client';
+import { api, ApiError, apiFile } from '../api/client';
 import type { Employee, PayrollPeriod, PayrollResult } from '../api/types';
 import { CalculationAudit, type CalculationAuditData } from '../components/CalculationAudit';
 import { PayslipDocument, type PayslipField } from '../components/PayslipDocument';
@@ -88,6 +88,18 @@ function paramsText(p: unknown): string {
 }
 
 /** Imprime solo el recibo (formato carta), sin reducirlo. */
+/** LIQ-OFICIAL: abre el PDF oficial emitido al expediente (el mismo que descargan los portales). */
+async function officialPdf(id: string) {
+  try {
+    const { blob } = await apiFile(`/payroll-results/${id}/official-pdf?inline=1`);
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (err) {
+    window.alert(err instanceof ApiError ? err.message : 'No se pudo obtener el documento oficial');
+  }
+}
+
 function printPayslip() {
   document.body.classList.add('printing-payslip');
   const done = () => { document.body.classList.remove('printing-payslip'); window.removeEventListener('afterprint', done); };
@@ -275,6 +287,7 @@ export function PayslipLookupPage() {
               <button onClick={toggleDetail}>{showDetail ? 'Ocultar detalle del cálculo' : 'Detalle del cálculo'}</button>
               <button onClick={async () => { if (reconstruction) { setReconstruction(null); return; } try { setReconstruction(await api.get<ReconstructionData>(`/calculation-procedures/reconstruction/${r.id}`)); } catch (err) { setError(err instanceof ApiError ? err.message : 'No se pudo reconstruir'); } }}>{reconstruction ? 'Ocultar definiciones aplicadas' : 'Definiciones aplicadas'}</button>
               <button onClick={printPayslip}>Imprimir / Guardar PDF</button>
+              {r.status === 'FINAL' && <button onClick={() => void officialPdf(r.id)}>Documento oficial emitido (PDF)</button>}
             </div>
           </div>
 

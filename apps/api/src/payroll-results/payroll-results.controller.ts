@@ -1,5 +1,6 @@
 import { EmployerScoped, PROCESS } from '../common/security/employer-scope.js';
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { PayrollResultsService } from './payroll-results.service.js';
 import { PayrollAuditService } from './payroll-audit.service.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
@@ -25,6 +26,17 @@ export class PayrollResultsController {
       payrollPeriodId,
       current: current === undefined ? undefined : current !== 'false',
     });
+  }
+
+  /** LIQ-OFICIAL: PDF oficial emitido (el mismo que ven y descargan los portales del colaborador). */
+  @EmployerScoped({ from: 'param', key: 'id', path: ['payrollResult.contractId', 'contract.legalEntityId'] })
+  @Get(':id/official-pdf')
+  async officialPdf(@Param('id') id: string, @Query('inline') inline: string | undefined, @Res() res: Response) {
+    const f = await this.payrollResultsService.officialPdf(id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${inline === '1' ? 'inline' : 'attachment'}; filename="${encodeURIComponent(f.fileName)}"`);
+    res.setHeader('X-Document-Number', f.number); res.setHeader('X-Document-Sha256', f.sha256);
+    res.end(f.buffer);
   }
 
   /** Recibo de liquidación (legal, legible; sin antecedentes bancarios completos). */

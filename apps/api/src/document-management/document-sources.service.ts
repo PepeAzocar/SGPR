@@ -1,3 +1,8 @@
+import { PayrollResultsService } from '../payroll-results/payroll-results.service.js';
+import { PayslipPdfService } from '../payroll-results/payslip-pdf.service.js';
+import { PAYSLIP_FORMAT_VERSION, type PayslipData } from '../payroll-results/payslip-template.js';
+/** Marca de versión con el recibo oficial (gd_version.changeReason). */
+export const OFFICIAL_MARK = 'FORMATO_OFICIAL';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -21,7 +26,17 @@ export interface SyncReport { creados: number; existentes: number; anulados: num
  */
 @Injectable()
 export class DocumentSourcesService {
-  constructor(private readonly prisma: PrismaService, private readonly gd: DocumentManagementService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly gd: DocumentManagementService,
+    private readonly results: PayrollResultsService,
+    private readonly pdf: PayslipPdfService,
+  ) {}
+
+  /** LIQ-OFICIAL: PDF del recibo oficial (misma plantilla y mismos datos que el sistema administrativo). */
+  private async officialPayslip(resultId: string) {
+    return this.pdf.render((await this.results.receipt(resultId)) as unknown as PayslipData);
+  }
 
   async sync(employeeId: string | undefined, user: AuthenticatedUser | null): Promise<SyncReport> {
     const scope = await this.gd.scope(user);
@@ -59,7 +74,7 @@ export class DocumentSourcesService {
 
     // ── Liquidaciones definitivas (regular y cada corrección por separado) ─────────────────
     const results = await this.prisma.payrollResult.findMany({
-      where: { status: 'FINAL', ...(employeeId ? { employeeId } : {}), ...(scope ? { contract: { legalEntityId: { in: scope } } } : {}) },
+      where: { status: 'FINAL', isCurrent: true, isBlocked: false, OR: [{ processId: null }, { process: { status: 'CLOSED' } }], ...(employeeId ? { employeeId } : {}), ...(scope ? { contract: { legalEntityId: { in: scope } } } : {}) },
       include: {
         process: { select: { type: true, correctionNumber: true, legalEntityId: true, laborRegimeId: true } },
         payrollPeriod: { select: { year: true, month: true } },
@@ -80,17 +95,17 @@ export class DocumentSourcesService {
         const category = pick(docKind, le, regime);
         if (!category) { report.sinCategoria.push(`${docKind} (${key})`); return null; }
         const title = payrollTitle(kind, key, correction);
-        const render = (ident: DocumentIdent) => this.payslipPdf(title, r, ident);
+        const buffer = await this.officialPayslip(r.id);
         return {
           data: {
             employeeId: r.employeeId, legalEntityId: le, laborRegimeId: regime, categoryId: category.id, title, sourceType: 'LIQUIDACION', sourceId: r.id,
             contractId: r.contractId, payrollResultId: r.id, periodKey: key, processType: kind, correctionNumber: correction, status: 'VIGENTE', isOfficial: category.isOfficial,
           },
-          version: { render, mimeType: 'application/pdf', originalName: `${safeFileName(title)}.pdf`, origin: 'SINCRONIZADO' },
+          version: { buffer, mimeType: 'application/pdf', originalName: `${safeFileName(title)}.pdf`, origin: 'SINCRONIZADO', changeReason: `${OFFICIAL_MARK} ${PAYSLIP_FORMAT_VERSION}` },
           // Emisión: la liquidación queda emitida (publicada en el expediente); entrega y recepción se registran aparte.
           issueDelivery: true,
         };
-      });
+      }, (doc) => this.upgradeToOfficial(doc.id, r.id, by, report));
     }
     await this.gd.audit(this.prisma, { employeeId: employeeId ?? null, action: 'SINCRONIZACION', by, detail: { creados: report.creados, existentes: report.existentes, anulados: report.anulados, sinCategoria: report.sinCategoria } });
     return report;
@@ -99,6 +114,7 @@ export class DocumentSourcesService {
   private async syncOne(
     report: SyncReport, sourceType: string, sourceId: string, cancelledReason: string | null, by: string,
     build: () => Promise<{ data: Parameters<DocumentManagementService['createWithVersion']>[1]; version: Parameters<DocumentManagementService['createWithVersion']>[2]; skipIfCancelled?: boolean; issueDelivery?: boolean } | null>,
+    upgrade?: (doc: { id: string; number: string; status: string }) => Promise<void>,
   ) {
     const existing = await this.prisma.employeeDocument.findFirst({ where: { sourceType, sourceId, isSimulation: false } });
     if (existing) {
@@ -108,6 +124,7 @@ export class DocumentSourcesService {
         report.detalle.push({ origen: sourceType, sourceId, resultado: 'ANULADO', documento: existing.number });
       } else {
         report.existentes++;
+        if (upgrade && existing.status !== 'ANULADO') await upgrade(existing);
       }
       return;
     }
@@ -132,26 +149,19 @@ export class DocumentSourcesService {
     }
   }
 
-  /** Liquidación en PDF a partir de lo YA calculado (no recalcula ni modifica la liquidación). */
-  private payslipPdf(title: string, r: {
-    netAmount: unknown; totalEarnings: unknown; totalDeductions: unknown; calculationDate: Date; id: string;
-    contract: { contractNumber: string; legalEntity: { name: string; legalName: string | null; rut: string | null } };
-    employee: { rut: string | null; firstName: string; lastName: string; secondLastName: string | null };
-    details: Array<{ conceptName: string; conceptType: string; amount: unknown }>;
-  }, ident: DocumentIdent) {
-    const le = r.contract.legalEntity;
-    const lines: Parameters<typeof buildPdf>[0]['lines'] = [
-      { text: `Empleador: ${le.legalName ?? le.name}${le.rut ? ` · RUT ${formatRut(le.rut)}` : ''}` },
-      { text: `Colaborador: ${fullName(r.employee)}${r.employee.rut ? ` · RUT ${formatRut(r.employee.rut)}` : ''}` },
-      { text: `Contrato: ${r.contract.contractNumber}` },
-      { text: 'HABERES', bold: true, gap: 10 },
-      ...r.details.filter((d) => d.conceptType === 'EARNING').map((d) => `${d.conceptName}: ${clp(d.amount)}`),
-      { text: `Total haberes: ${clp(r.totalEarnings)}`, bold: true },
-      { text: 'DESCUENTOS', bold: true, gap: 10 },
-      ...r.details.filter((d) => d.conceptType === 'DEDUCTION').map((d) => `${d.conceptName}: ${clp(d.amount)}`),
-      { text: `Total descuentos: ${clp(r.totalDeductions)}`, bold: true },
-      { text: `LÍQUIDO A PAGAR: ${clp(r.netAmount)}`, bold: true, size: 12, gap: 12 },
-    ];
-    return buildPdf({ title, header: identHeader(ident, `liquidacion ${r.id}`), lines, footer: `Liquidación definitiva GPR ${r.id} · calculada el ${r.calculationDate.toISOString().slice(0, 10)}` });
+  /**
+   * LIQ-OFICIAL: un documento de liquidación emitido antes de la unificación (PDF de texto, no oficial)
+   * recibe UNA versión nueva con el recibo oficial; la versión anterior se conserva intacta. Los documentos
+   * que ya tienen una versión oficial no se vuelven a generar (un formato futuro no altera lo emitido).
+   */
+  private async upgradeToOfficial(documentId: string, resultId: string, by: string, report: SyncReport) {
+    const official = await this.prisma.employeeDocumentVersion.count({ where: { documentId, changeReason: { startsWith: OFFICIAL_MARK } } });
+    if (official) return;
+    const doc = await this.prisma.employeeDocument.findUniqueOrThrow({ where: { id: documentId } });
+    const buffer = await this.officialPayslip(resultId);
+    const v = await this.prisma.$transaction((tx) => this.gd.addVersion(tx, documentId, {
+      buffer, mimeType: 'application/pdf', originalName: `${safeFileName(doc.title)}.pdf`, origin: 'SINCRONIZADO', changeReason: `${OFFICIAL_MARK} ${PAYSLIP_FORMAT_VERSION}`,
+    }, `Unificación al recibo oficial de GPR (${PAYSLIP_FORMAT_VERSION}); la versión anterior se conserva`, by));
+    report.detalle.push({ origen: 'LIQUIDACION', sourceId: resultId, resultado: 'FORMATO_OFICIAL', documento: `${doc.number} v${v.versionNumber}` });
   }
 }

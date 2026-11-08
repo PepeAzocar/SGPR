@@ -1,3 +1,4 @@
+import { OFFICIAL_MARK } from '../../document-management/document-sources.service.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { buildPdf, type PdfLine } from '../../common/pdf/simple-pdf.js';
@@ -17,7 +18,8 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
 
 /** Liquidaciones publicables: solo DEFINITIVAS (cerradas), vigentes y sin bloqueos. Nunca cálculos abiertos ni simulaciones. */
-const PUBLISHED = { status: 'FINAL' as const, isCurrent: true, isBlocked: false };
+// LIQ-OFICIAL: nunca se publican liquidaciones en borrador, calculadas ni de procesos sin cerrar.
+const PUBLISHED = { status: 'FINAL' as const, isCurrent: true, isBlocked: false, OR: [{ processId: null }, { process: { status: 'CLOSED' as const } }] };
 
 const LEAVE_OUTCOME: Record<string, string> = { REGISTRADA: 'Pendiente de pronunciamiento', AUTORIZADA: 'Autorizada', REDUCIDA: 'Reducida', RECHAZADA: 'Rechazada', ANULADA: 'Anulada' };
 const INSTITUTION: Record<string, string> = { COMPIN: 'COMPIN', ISAPRE: 'Isapre', MUTUAL: 'Mutualidad', ISL: 'ISL', CCAF: 'CCAF', FONASA: 'Fonasa' };
@@ -109,26 +111,15 @@ export class EmployeeRecordsService {
     return rows.map((r) => this.summary(r));
   }
 
+  /**
+   * LIQ-OFICIAL: el detalle no reconstruye el recibo. Devuelve el resumen y la referencia al documento
+   * oficial emitido (el Portal muestra y descarga ese mismo PDF, idéntico al del sistema administrativo).
+   */
   async payslip(p: PortalUser, id: string) {
     const r = await this.publishedOrThrow(p, id);
-    const details = await this.prisma.payrollResultDetail.findMany({
-      where: { payrollResultId: id, informative: false, employerCost: false },
-      include: { concept: { select: { category: true } } }, orderBy: [{ conceptType: 'asc' }, { sequence: 'asc' }],
-    });
-    const line = (d: (typeof details)[number]) => ({ code: d.conceptCode, name: d.conceptName, quantity: d.quantity === null ? null : Number(d.quantity), amount: Number(d.amount) });
-    const earnings = details.filter((d) => d.conceptType === 'EARNING');
-    const deductions = details.filter((d) => d.conceptType === 'DEDUCTION');
-    const isTax = (d: (typeof details)[number]) => /impuesto/i.test(d.conceptName) || /IMPUESTO|IUSC/i.test(d.conceptCode);
-    const informative = await this.prisma.payrollResultDetail.findMany({ where: { payrollResultId: id, informative: true, employerCost: false }, select: { conceptName: true, quantity: true, amount: true } });
+    const doc = await this.prisma.employeeDocument.findFirst({ where: { sourceType: 'LIQUIDACION', sourceId: id, employeeId: p.employeeId, isSimulation: false }, select: { number: true, currentVersionNumber: true } });
     await this.log(p, 'CONSULTA_LIQUIDACION', { entity: 'PayrollResult', entityId: id, legalEntityId: r.contract.legalEntityId });
-    return {
-      ...this.summary(r),
-      earnings: { taxable: earnings.filter((d) => d.concept.category !== 'NON_TAXABLE').map(line), nonTaxable: earnings.filter((d) => d.concept.category === 'NON_TAXABLE').map(line) },
-      deductions: { legal: deductions.filter((d) => d.concept.category === 'LEGAL_DEDUCTION' && !isTax(d)).map(line), tax: deductions.filter(isTax).map(line), thirdParty: deductions.filter((d) => d.concept.category !== 'LEGAL_DEDUCTION' && !isTax(d)).map(line) },
-      bases: { pensionable: Number(r.totalPensionable), taxable: Number(r.totalTaxable), health: Number(r.totalHealthBase), nonTaxableEarnings: Number(r.nonTaxableEarnings) },
-      totals: { earnings: Number(r.totalEarnings), legalDeductions: Number(r.totalLegalDeductions), otherDeductions: Number(r.totalOtherDeductions), deductions: Number(r.totalDeductions), net: Number(r.netAmount) },
-      informative: informative.map((d) => ({ name: d.conceptName, quantity: d.quantity === null ? null : Number(d.quantity), amount: Number(d.amount) })),
-    };
+    return { ...this.summary(r), document: doc ? { number: doc.number, version: doc.currentVersionNumber } : null, pdfUrl: `/portal/payslips/${id}/pdf` };
   }
 
   /**
@@ -138,14 +129,16 @@ export class EmployeeRecordsService {
   async payslipPdf(p: PortalUser, id: string) {
     const r = await this.publishedOrThrow(p, id);
     let doc = await this.prisma.employeeDocument.findFirst({ where: { sourceType: 'LIQUIDACION', sourceId: id, employeeId: p.employeeId, isSimulation: false } });
-    if (!doc && !p.assist) {
-      // Incorporación al expediente desde la fuente oficial (no recalcula). En modo asistencia no se escribe nada.
+    const needsOfficial = doc ? !(await this.prisma.employeeDocumentVersion.count({ where: { documentId: doc.id, changeReason: { startsWith: OFFICIAL_MARK } } })) : true;
+    if (needsOfficial && !p.assist) {
+      // Emisión o actualización al recibo oficial desde la fuente oficial (no recalcula). En modo asistencia no se escribe nada.
       await this.sources.sync(p.employeeId, null);
       doc = await this.prisma.employeeDocument.findFirst({ where: { sourceType: 'LIQUIDACION', sourceId: id, employeeId: p.employeeId, isSimulation: false } });
     }
     if (!doc) throw new ConflictException('La liquidación aún no está disponible como documento. Comunícate con Recursos Humanos.');
-    const v = await this.prisma.employeeDocumentVersion.findFirst({ where: { documentId: doc.id, signedRequests: { none: { isSimulation: true } } }, orderBy: { versionNumber: 'desc' } });
-    if (!v) throw new NotFoundException('Documento sin versión disponible');
+    // LIQ-OFICIAL: solo se entrega el recibo oficial (las versiones previas no oficiales se conservan en el expediente).
+    const v = await this.prisma.employeeDocumentVersion.findFirst({ where: { documentId: doc.id, changeReason: { startsWith: OFFICIAL_MARK }, signedRequests: { none: { isSimulation: true } } }, orderBy: { versionNumber: 'desc' } });
+    if (!v) throw new ConflictException('La liquidación aún no está disponible en su formato oficial. Comunícate con Recursos Humanos.');
     const buffer = readStoredFile(v.storageKey);
     if (sha256Of(buffer) !== v.sha256) throw new ConflictException('El archivo no coincide con su huella registrada: se informó a la administración');
     await this.prisma.employeeDocumentAudit.create({ data: { documentId: doc.id, versionId: v.id, employeeId: p.employeeId, legalEntityId: doc.legalEntityId, action: 'DESCARGA', performedBy: p.assist ? `asistencia:${p.assist.operatorEmail}` : `portal:${p.email}`, detail: { canal: p.assist ? 'ASISTENCIA' : 'PORTAL', version: v.versionNumber, ...(p.assist ? { asistenciaId: p.assist.id } : {}) } } });
