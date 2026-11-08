@@ -3,12 +3,13 @@ import { api, ApiError } from '../api/client';
 import type { AfpEntity, ContributionMode, PensionProductType } from '../api/types';
 import { civil } from './AfpTab';
 import { MaintainerAuditPanel, type AuditRow } from './MaintainerAuditPanel';
+import { LockButton, PayrollLockPanel, type PayrollLock } from './PayrollLockPanel';
 
 type Status = 'ACTIVE' | 'SUSPENDED' | 'FINISHED' | 'ANNULLED';
 interface Row {
   id: string; productType: PensionProductType; institutionId: string; institution: { id: string; name: string } | null; taxRegime: string | null; contributionMode: ContributionMode;
   amount: number | null; percentage: number | null; currency: string | null; fundType: string | null; effectiveFrom: string; effectiveTo: string | null; status: Status;
-  payrollDeduction: boolean; contractNumber: string | null; notes: string | null; protectedPeriods: string[]; approvedIn: string[]; usedMonths: string[]; removable: boolean; auditCount: number;
+  payrollDeduction: boolean; contractNumber: string | null; notes: string | null; protectedPeriods: string[]; approvedIn: string[]; usedMonths: string[]; removable: boolean; auditCount: number; payrollLocks: PayrollLock[];
 }
 interface Scenario { baseTributable: number; impuestoUnico: number; liquido: number; apvA: number; apvB: number; blocks: string[] }
 interface Official { tipo: string; estado: string; proceso: string | null; baseTributable: number; liquido: number; impuestoUnico: number; apv: number }
@@ -47,7 +48,7 @@ export function PensionSavingsTab({ employeeId, onChange }: { employeeId: string
   const [afps, setAfps] = useState<AfpEntity[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [form, setForm] = useState(empty);
-  const [mode, setMode] = useState<'none' | 'new' | { edit: Row } | { remove: Row } | { status: Row; target: 'suspend' | 'reactivate' } | { simulate: Row } | { detail: Row }>('none');
+  const [mode, setMode] = useState<'none' | 'new' | { edit: Row } | { remove: Row } | { status: Row; target: 'suspend' | 'reactivate' } | { simulate: Row } | { detail: Row } | { lock: Row }>('none');
   const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -73,6 +74,8 @@ export function PensionSavingsTab({ employeeId, onChange }: { employeeId: string
   }
 
   const close = () => setMode('none');
+  const newValidity = (r: Row) => (r.status === 'ACTIVE' && !r.effectiveTo ? (day: string) => { setForm({ ...empty, productType: r.productType, institutionId: r.institutionId, taxRegime: r.taxRegime ?? '', contributionMode: r.contributionMode, amount: r.amount?.toString() ?? '', percentage: r.percentage?.toString() ?? '', currency: r.currency ?? 'CLP', fundType: r.fundType ?? '', effectiveFrom: day, contractNumber: r.contractNumber ?? '' }); setError(null); setMode('new'); } : undefined);
+  const simulator = (r: Row) => (hasRegime(r.productType) && r.status !== 'ANNULLED' ? () => { setError(null); setMode({ simulate: r }); } : undefined);
   return (
     <div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -92,7 +95,8 @@ export function PensionSavingsTab({ employeeId, onChange }: { employeeId: string
           <div className="form-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button></div>
         </form>
       )}
-      {typeof mode === 'object' && 'edit' in mode && <EditForm key={mode.edit.id} row={mode.edit} afps={afps} onCancel={close} onDone={(t) => void done(t)} onError={setError} onSimulate={() => setMode({ simulate: mode.edit })} />}
+      {typeof mode === 'object' && 'edit' in mode && <EditForm key={mode.edit.id} row={mode.edit} afps={afps} onCancel={close} onDone={(t) => void done(t)} onError={setError} onSimulate={simulator(mode.edit)} onNewValidity={newValidity(mode.edit)} />}
+      {typeof mode === 'object' && 'lock' in mode && <PayrollLockPanel subject={`${mode.lock.productType} desde ${civil(mode.lock.effectiveFrom)}`} locks={mode.lock.payrollLocks} onSimulate={simulator(mode.lock)} onNewValidity={newValidity(mode.lock)} onClose={close} />}
       {typeof mode === 'object' && 'remove' in mode && <RemoveForm row={mode.remove} onCancel={close} onDone={(t) => void done(t)} onError={setError} />}
       {typeof mode === 'object' && 'status' in mode && <StatusForm row={mode.status} target={mode.target} onCancel={close} onDone={(t) => void done(t)} onError={setError} />}
       {typeof mode === 'object' && 'simulate' in mode && <SimulationPanel key={mode.simulate.id} row={mode.simulate} onClose={close} onError={setError} afterRun={load} />}
@@ -110,7 +114,7 @@ export function PensionSavingsTab({ employeeId, onChange }: { employeeId: string
             return (
               <tr key={p.id} className={p.status === 'ANNULLED' ? 'muted' : ''}>
                 <td>{p.productType}</td><td>{p.institution?.name}</td><td>{p.taxRegime ?? '—'}</td><td>{value(p)}</td><td>{civil(p.effectiveFrom)}</td><td>{p.effectiveTo ? civil(p.effectiveTo) : p.status === 'ANNULLED' ? '—' : 'Vigente'}</td>
-                <td><span className={`badge ${p.status.toLowerCase()}`}>{STATUS[p.status] ?? p.status}</span>{frozen && <span className="hint" title={`Usado en: ${[...p.protectedPeriods, ...p.approvedIn].join(', ')}`}> 🔒</span>}</td>
+                <td><span className={`badge ${p.status.toLowerCase()}`}>{STATUS[p.status] ?? p.status}</span> <LockButton locks={p.payrollLocks} onOpen={() => { setMode({ lock: p }); setError(null); }} /></td>
                 <td className="actions">
                   <button type="button" className="secondary" onClick={() => setMode({ detail: p })}>Ver</button>
                   {p.status !== 'ANNULLED' && <button type="button" className="secondary" onClick={() => { setMode({ edit: p }); setError(null); }}>Editar</button>}
@@ -131,7 +135,7 @@ export function PensionSavingsTab({ employeeId, onChange }: { employeeId: string
   );
 }
 
-function EditForm({ row, afps, onCancel, onDone, onError, onSimulate }: { row: Row; afps: AfpEntity[]; onCancel: () => void; onDone: (t: string) => void; onError: (e: string | null) => void; onSimulate: () => void }) {
+function EditForm({ row, afps, onCancel, onDone, onError, onSimulate, onNewValidity }: { row: Row; afps: AfpEntity[]; onCancel: () => void; onDone: (t: string) => void; onError: (e: string | null) => void; onSimulate?: () => void; onNewValidity?: (day: string) => void }) {
   const locked = row.protectedPeriods.length > 0 || row.approvedIn.length > 0;
   const [f, setF] = useState<Terms>({ productType: row.productType, institutionId: row.institutionId, taxRegime: row.taxRegime ?? '', contributionMode: row.contributionMode, amount: row.amount?.toString() ?? '', percentage: row.percentage?.toString() ?? '', currency: row.currency ?? 'CLP', fundType: row.fundType ?? '', effectiveFrom: row.effectiveFrom, contractNumber: row.contractNumber ?? '', notes: row.notes ?? '' });
   const [to, setTo] = useState(row.effectiveTo ?? '');
@@ -144,11 +148,10 @@ function EditForm({ row, afps, onCancel, onDone, onError, onSimulate }: { row: R
     try { await api.patch(`/employee-pension-savings/${row.id}`, body); onDone('Cambios guardados y registrados en el historial.'); }
     catch (err) { onError(msg(err, 'No se pudo editar el producto')); } finally { setBusy(false); }
   }
-  const usedIn = [...row.protectedPeriods, ...row.approvedIn].join(', ');
   return (
     <form className="card form-grid" onSubmit={submit}>
       <h3 style={{ gridColumn: '1 / -1' }}>Editar {row.productType} desde {civil(row.effectiveFrom)}</h3>
-      {locked && <div className="hint" style={{ gridColumn: '1 / -1' }}>Usado en una nómina cerrada o aprobada ({usedIn}): solo se pueden cambiar las observaciones y el N° de contrato, para no alterar esa nómina. {hasRegime(row.productType) && <button type="button" className="secondary" onClick={onSimulate}>Simular cambio de régimen</button>}</div>}
+      {locked && <PayrollLockPanel subject={`${row.productType} desde ${civil(row.effectiveFrom)}`} locks={row.payrollLocks} onSimulate={onSimulate} onNewValidity={onNewValidity} />}
       <TermsFields f={f} set={setF} afps={afps} locked={locked} fixedProduct />
       <label>Vigente desde<input type="date" disabled={locked} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></label>
       <label>Vigente hasta (vacío = sigue vigente)<input type="date" disabled={locked} value={to} onChange={(e) => setTo(e.target.value)} /></label>

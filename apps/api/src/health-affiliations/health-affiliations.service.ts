@@ -3,13 +3,13 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
-import { addDays, closedPeriodsIn, type Day, dayOf, fmt, overlapping, parseDay, toDate } from '../employee-afp/afp-rules.js';
+import { blockingLocks, describeLocks, employeeLocks, locksIn } from '../common/maintainer-audit/payroll-locks.js';
+import { addDays, type Day, dayOf, fmt, overlapping, parseDay, toDate } from '../employee-afp/afp-rules.js';
 import type { CorrectHealthAffiliationDto, CreateHealthAffiliationDto, RemoveHealthAffiliationDto } from './dto/create-health-affiliation.dto.js';
 
 type Tx = Prisma.TransactionClient;
 type Row = Prisma.HealthAffiliationGetPayload<object>;
 type Db = Tx | PrismaService;
-type Period = { year: number; month: number };
 const ENTITY = 'HealthAffiliation';
 const VALID: Array<'ACTIVE' | 'FINISHED'> = ['ACTIVE', 'FINISHED'];
 
@@ -47,12 +47,8 @@ export class HealthAffiliationsService {
 
   /** Períodos que no admiten cambios (liquidación FINAL o proceso aprobado) y períodos con cualquier resultado vigente. */
   private async periods(db: Db, employeeId: string) {
-    const rows = await db.payrollResult.findMany({
-      where: { employeeId, OR: [{ status: 'FINAL' }, { isCurrent: true }] },
-      select: { status: true, payrollPeriod: { select: { year: true, month: true } }, process: { select: { status: true } } },
-    });
-    const locked = (r: (typeof rows)[number]) => r.status === 'FINAL' || r.process?.status === 'CLOSED' || r.process?.status === 'APPROVED';
-    return { locked: rows.filter(locked).map((r) => r.payrollPeriod), used: rows.map((r) => r.payrollPeriod) as Period[] };
+    const used = await employeeLocks(db, employeeId);
+    return { locked: blockingLocks(used), used };
   }
 
   private openContractAfter(db: Db, employeeId: string, day: Day) {
@@ -94,8 +90,8 @@ export class HealthAffiliationsService {
         if (prev && prev.healthInstitutionId === dto.healthInstitutionId && Number(prev.planUfValue ?? 0) === Number(plan ?? 0)) {
           throw new ConflictException(`Registro duplicado: el colaborador ya está en ${inst.name} con el mismo plan desde el ${fmt(dayOf(prev.effectiveFrom))}`);
         }
-        const hit = closedPeriodsIn({ from, to: null }, (await this.periods(tx, dto.employeeId)).locked);
-        if (hit.length) throw new ConflictException(`La nueva vigencia (${fmt(from)}) alcanza períodos con liquidación cerrada o aprobada (${[...new Set(hit)].join(', ')}). Registre el cambio desde el primer período abierto.`);
+        const hit = locksIn((await this.periods(tx, dto.employeeId)).locked, { from, to: null });
+        if (hit.length) throw new ConflictException(`La nueva vigencia (${fmt(from)}) alcanza: ${describeLocks(hit)}. Registre el cambio desde el primer período abierto.`);
         if (prev) {
           const before = snapshot(prev);
           const upd = await tx.healthAffiliation.update({ where: { id: prev.id }, data: { effectiveTo: toDate(addDays(from, -1)), status: 'FINISHED' } });
@@ -120,7 +116,8 @@ export class HealthAffiliationsService {
       const range = { from: s.effectiveFrom, to: s.effectiveTo };
       const p = byEmp.get(r.employeeId)!;
       const inactive = r.status === 'ANNULLED' || !counts(r);
-      return { ...this.present(r), protectedPeriods: inactive ? [] : [...new Set(closedPeriodsIn(range, p.locked))], removable: !inactive && closedPeriodsIn(range, p.used).length === 0, auditCount: audits.find((a) => a.entityId === r.id)?._count._all ?? 0 };
+      const payrollLocks = inactive ? [] : locksIn(p.used, range);
+      return { ...this.present(r), payrollLocks, protectedPeriods: [...new Set(blockingLocks(payrollLocks).map((l) => l.period))], removable: !inactive && payrollLocks.length === 0, auditCount: audits.find((a) => a.entityId === r.id)?._count._all ?? 0 };
     });
   }
 
@@ -156,8 +153,8 @@ export class HealthAffiliationsService {
         if (!material.length && next.notes === cur.notes) throw new BadRequestException('No hay cambios que corregir');
         if (material.length) {
           const { locked } = await this.periods(tx, cur.employeeId);
-          const hit = [...new Set([...closedPeriodsIn({ from: before.effectiveFrom, to: before.effectiveTo }, locked), ...closedPeriodsIn({ from: next.effectiveFrom, to: next.effectiveTo }, locked)])];
-          if (hit.length) throw new ConflictException(`La afiliación alcanza liquidaciones cerradas o aprobadas (${hit.join(', ')}): solo se pueden corregir sus observaciones`);
+          const hit = [...new Set([...locksIn(locked, { from: before.effectiveFrom, to: before.effectiveTo }), ...locksIn(locked, { from: next.effectiveFrom, to: next.effectiveTo })])];
+          if (hit.length) throw new ConflictException(`La afiliación está protegida por: ${describeLocks(hit)}. Solo se pueden corregir sus observaciones.`);
         }
         const others = (await tx.healthAffiliation.findMany({ where: { employeeId: cur.employeeId, status: { in: VALID }, id: { not: id } } })).filter(counts).map(interval);
         const clash = overlapping({ id, from: next.effectiveFrom, to: next.effectiveTo }, others);
@@ -197,9 +194,9 @@ export class HealthAffiliationsService {
         const s = snapshot(cur);
         const range = { from: s.effectiveFrom, to: s.effectiveTo };
         const { locked, used } = await this.periods(tx, cur.employeeId);
-        const hit = [...new Set(closedPeriodsIn(range, locked))];
-        if (hit.length) throw new ConflictException(`La afiliación se usó en liquidaciones cerradas o aprobadas (${hit.join(', ')}): no se puede eliminar ni anular`);
-        const physical = closedPeriodsIn(range, used).length === 0;
+        const hit = locksIn(locked, range);
+        if (hit.length) throw new ConflictException(`La afiliación está protegida por: ${describeLocks(hit)}. No se puede eliminar ni anular.`);
+        const physical = locksIn(used, range).length === 0;
         await this.emit(tx, cur, 'DELETE');
         const reason = dto.reason.trim();
         if (physical) {

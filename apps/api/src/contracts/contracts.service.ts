@@ -14,6 +14,9 @@ import { findOverlappingContract, type ContractPeriod } from './contract-overlap
 import { ContractDocumentDto } from './dto/contract-document.dto.js';
 import { regimeTermsErrors } from './regime-rules.js';
 
+/** Estado real de la nómina en los mensajes de bloqueo. */
+const STATUS_LABEL: Record<string, string> = { CLOSED: 'Cerrada', APPROVED: 'Aprobada', CALCULATED: 'Calculada', DRAFT: 'Calculada' };
+
 /** GPR-C01: campos que no se modifican en un contrato alcanzado por nóminas iniciadas o cerradas. */
 const PAYROLL_PROTECTED = ['employeeId', 'legalEntityId', 'laborRegimeId', 'contractTypeId', 'staffCategoryId', 'startDate', 'baseSalary', 'weeklyHours', 'gratificationMode', 'workdayExemption'] as const;
 const APS_NATURE: Record<string, string> = { MUNICIPALITY: 'MUNICIPALIDAD', MUNICIPAL_CORPORATION: 'CORPORACION_MUNICIPAL' };
@@ -293,13 +296,13 @@ export class ContractsService {
   async reachedPeriods(contract: { legalEntityId: string; laborRegimeId: string; startDate: Date; endDate: Date | null }) {
     const periods = await this.prisma.payrollProcess.findMany({
       where: { type: 'REGULAR', status: { not: 'PLANNED' }, legalEntityId: contract.legalEntityId, laborRegimeId: contract.laborRegimeId },
-      select: { payrollPeriod: { select: { year: true, month: true } } },
+      select: { status: true, payrollPeriod: { select: { year: true, month: true } } },
     });
     const start = dayOf(contract.startDate), end = contract.endDate ? dayOf(contract.endDate) : '9999-12-31';
-    return periods.map(({ payrollPeriod: p }) => p).filter((p) => {
+    return periods.filter(({ payrollPeriod: p }) => {
       const from = `${p.year}-${String(p.month).padStart(2, '0')}-01`, to = new Date(Date.UTC(p.year, p.month, 0)).toISOString().slice(0, 10);
       return from <= end && to >= start;
-    }).map((p) => `${String(p.month).padStart(2, '0')}-${p.year}`).sort();
+    }).map(({ status, payrollPeriod: p }) => `${String(p.month).padStart(2, '0')}-${p.year}: ${STATUS_LABEL[status] ?? 'En proceso'}`).sort();
   }
 
   async remove(id: string) {
@@ -319,7 +322,7 @@ export class ContractsService {
       return from <= (end ?? '9999-12-31') && to >= start;
     });
     if (reached.length) {
-      const list = reached.map(({ payrollPeriod: p }) => `${String(p.month).padStart(2, '0')}-${p.year}`).sort().join(', ');
+      const list = reached.map(({ status, payrollPeriod: p }) => `${String(p.month).padStart(2, '0')}-${p.year}: ${STATUS_LABEL[status] ?? 'En proceso'}`).sort().join(', ');
       throw new ConflictException(
         `No se puede eliminar: el contrato está alcanzado por nóminas iniciadas o cerradas (${list}); sus antecedentes se conservan para reproducirlas. Registre su término o desactívelo.`,
       );

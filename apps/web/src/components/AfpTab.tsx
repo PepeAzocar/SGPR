@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { AfpEntity } from '../api/types';
+import { LockButton, PayrollLockPanel, type PayrollLock } from './PayrollLockPanel';
 
 /** Fecha civil AAAA-MM-DD → DD-MM-AAAA, sin pasar por Date (evita el corrimiento por zona horaria). */
 export const civil = (d?: string | null) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
@@ -10,7 +11,7 @@ interface AfpRow {
   id: string; employeeId: string; afp: { id: string; name: string }; afpId: string;
   affiliationDate: string; afpJoinDate: string; effectiveFrom: string; effectiveTo: string | null; status: Status;
   fundType: string | null; mandatoryContributionPct: number | null; afpCommissionPct: number | null; additionalContributionPct: number | null;
-  heavyWork: boolean; heavyWorkPct: number | null; notes: string | null; auditCount: number; protectedPeriods: string[];
+  heavyWork: boolean; heavyWorkPct: number | null; notes: string | null; auditCount: number; protectedPeriods: string[]; payrollLocks: PayrollLock[];
 }
 interface Rate { value: number; version: number; effectiveFrom: string; source: string | null }
 interface Rates { on: string; mandatory: Rate | null; commission: Rate | null; warnings: string[] }
@@ -34,7 +35,7 @@ export function AfpTab({ employeeId, onChange }: { employeeId: string; onChange:
   const [rows, setRows] = useState<AfpRow[]>([]);
   const [form, setForm] = useState(empty);
   const [rates, setRates] = useState<Rates | null>(null);
-  const [mode, setMode] = useState<'none' | 'new' | { correct: AfpRow } | { annul: AfpRow }>('none');
+  const [mode, setMode] = useState<'none' | 'new' | { correct: AfpRow } | { annul: AfpRow } | { lock: AfpRow }>('none');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [audit, setAudit] = useState<{ row: AfpRow; items: AuditRow[] } | null>(null);
@@ -61,6 +62,7 @@ export function AfpTab({ employeeId, onChange }: { employeeId: string; onChange:
     } catch (err) { setError(msg(err, 'No se pudo registrar la afiliación AFP')); } finally { setBusy(false); }
   }
 
+  const newValidity = (r: AfpRow) => (r.status === 'ACTIVE' && !r.effectiveTo ? (day: string) => { setForm({ ...empty, afpId: r.afpId, affiliationDate: r.affiliationDate, afpJoinDate: r.afpJoinDate, effectiveFrom: day, fundType: r.fundType ?? '' }); setError(null); setMode('new'); } : undefined);
   const active = rows.filter((r) => r.status !== 'ANNULLED');
   const current = active.find((r) => !r.effectiveTo) ?? null;
 
@@ -91,8 +93,10 @@ export function AfpTab({ employeeId, onChange }: { employeeId: string; onChange:
         </form>
       )}
 
-      {typeof mode === 'object' && 'correct' in mode && <CorrectForm row={mode.correct} afps={afps} onCancel={() => setMode('none')} onDone={(t) => void done(t)} onError={setError} />}
+      {typeof mode === 'object' && 'correct' in mode && <CorrectForm row={mode.correct} afps={afps} onNewValidity={newValidity(mode.correct)} onCancel={() => setMode('none')} onDone={(t) => void done(t)} onError={setError} />}
       {typeof mode === 'object' && 'annul' in mode && <AnnulForm row={mode.annul} onCancel={() => setMode('none')} onDone={(t) => void done(t)} onError={setError} />}
+
+      {typeof mode === 'object' && 'lock' in mode && <PayrollLockPanel subject={`${mode.lock.afp.name} desde ${civil(mode.lock.effectiveFrom)}`} locks={mode.lock.payrollLocks} onNewValidity={newValidity(mode.lock)} onClose={() => setMode('none')} />}
 
       <table className="table">
         <thead><tr><th>AFP</th><th>Afiliación al sistema</th><th>Incorporación a la AFP</th><th>Vigente desde</th><th>Vigente hasta</th><th>Cotización obligatoria</th><th>Comisión</th><th>Adicional</th><th>Fondo</th><th>Estado</th><th>Acciones</th></tr></thead>
@@ -102,7 +106,7 @@ export function AfpTab({ employeeId, onChange }: { employeeId: string; onChange:
               <td>{h.afp.name}</td><td>{civil(h.affiliationDate)}</td><td>{civil(h.afpJoinDate)}</td><td><strong>{civil(h.effectiveFrom)}</strong></td>
               <td>{h.effectiveTo ? civil(h.effectiveTo) : h.status === 'ANNULLED' ? '—' : 'Vigente'}</td>
               <td>{pct(h.mandatoryContributionPct)}</td><td>{pct(h.afpCommissionPct)}</td><td>{pct(h.additionalContributionPct)}</td><td>{h.fundType ?? '—'}</td>
-              <td><span className={`badge ${h.status.toLowerCase()}`}>{STATUS[h.status] ?? h.status}</span>{h.protectedPeriods.length > 0 && <span className="hint" title={`Usada en liquidaciones cerradas: ${h.protectedPeriods.join(', ')}`}> 🔒</span>}</td>
+              <td><span className={`badge ${h.status.toLowerCase()}`}>{STATUS[h.status] ?? h.status}</span> <LockButton locks={h.payrollLocks} onOpen={() => { setMode({ lock: h }); setError(null); }} /></td>
               <td className="actions">
                 {h.status !== 'ANNULLED' && <button type="button" className="secondary" onClick={() => { setMode({ correct: h }); setError(null); }}>Corregir</button>}
                 {h.status !== 'ANNULLED' && h.protectedPeriods.length === 0 && <button type="button" className="secondary" onClick={() => { setMode({ annul: h }); setError(null); }}>Anular</button>}
@@ -134,7 +138,7 @@ function diff(before: Record<string, unknown> | null, after: Record<string, unkn
   return <ul className="compact">{keys.map((k) => <li key={k}>{FIELD[k]}: {before ? `${show(k, before[k])} → ` : ''}{show(k, after[k])}</li>)}</ul>;
 }
 
-function CorrectForm({ row, afps, onCancel, onDone, onError }: { row: AfpRow; afps: AfpEntity[]; onCancel: () => void; onDone: (t: string) => void; onError: (e: string | null) => void }) {
+function CorrectForm({ row, afps, onNewValidity, onCancel, onDone, onError }: { row: AfpRow; afps: AfpEntity[]; onNewValidity?: (day: string) => void; onCancel: () => void; onDone: (t: string) => void; onError: (e: string | null) => void }) {
   const locked = row.protectedPeriods.length > 0;
   const [f, setF] = useState({ afpId: row.afpId, affiliationDate: row.affiliationDate, afpJoinDate: row.afpJoinDate, effectiveFrom: row.effectiveFrom, effectiveTo: row.effectiveTo ?? '', fundType: row.fundType ?? '', additionalContributionPct: row.additionalContributionPct?.toString() ?? '', notes: row.notes ?? '', reason: '' });
   const [busy, setBusy] = useState(false);
@@ -149,7 +153,7 @@ function CorrectForm({ row, afps, onCancel, onDone, onError }: { row: AfpRow; af
   return (
     <form className="card form-grid" onSubmit={submit}>
       <h3 style={{ gridColumn: '1 / -1' }}>Corregir afiliación {row.afp.name} desde {civil(row.effectiveFrom)}</h3>
-      {locked && <p className="hint" style={{ gridColumn: '1 / -1' }}>Usada en liquidaciones cerradas ({row.protectedPeriods.join(', ')}): solo se pueden corregir las observaciones.</p>}
+      {locked && <PayrollLockPanel subject={`${row.afp.name} desde ${civil(row.effectiveFrom)}`} locks={row.payrollLocks} onNewValidity={onNewValidity} />}
       <label>AFP<select disabled={locked} value={f.afpId} onChange={(e) => setF({ ...f, afpId: e.target.value })}>{afps.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <label>Fecha afiliación al sistema<input type="date" disabled={locked} value={f.affiliationDate} onChange={(e) => setF({ ...f, affiliationDate: e.target.value })} required /></label>
       <label>Fecha incorporación a esta AFP<input type="date" disabled={locked} value={f.afpJoinDate} onChange={(e) => setF({ ...f, afpJoinDate: e.target.value })} required /></label>

@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
+import { describeLocks, LOCK_RESULT_SELECT, toLocks } from '../common/maintainer-audit/payroll-locks.js';
 import { addDays, dayOf, fmt, overlapping, parseDay, toDate } from '../employee-afp/afp-rules.js';
 import { RegularPayrollService } from '../payroll-run/regular-payroll.service.js';
 import type { Outcome } from '../payroll-run/calculation-types.js';
@@ -72,7 +73,7 @@ export class EmployeePensionSavingsService {
   private async usage(db: Db, id: string) {
     const lines = await db.payrollResultDetail.findMany({
       where: { sourceRecordId: id, payrollResult: { OR: [{ status: 'FINAL' }, { isCurrent: true }] } },
-      select: { payrollResult: { select: { status: true, payrollPeriod: { select: { year: true, month: true } }, process: { select: { status: true, type: true, correctionNumber: true, paymentLockedAt: true } } } } },
+      select: { payrollResult: { select: LOCK_RESULT_SELECT } },
     });
     const label = (p: { year: number; month: number }) => `${p.year}-${String(p.month).padStart(2, '0')}`;
     const closed = new Set<string>(), approved = new Set<string>(), usedMonths = new Set<string>();
@@ -80,9 +81,10 @@ export class EmployeePensionSavingsService {
       const m = label(r.payrollPeriod);
       usedMonths.add(m);
       if (r.status === 'FINAL' || r.process?.status === 'CLOSED') closed.add(m);
-      else if (r.process?.status === 'APPROVED' || r.process?.paymentLockedAt) approved.add(r.process.type === 'CORRECTION' ? `${m} (Corrección N° ${r.process.correctionNumber})` : m);
+      else if (r.process?.status === 'APPROVED' || r.process?.paymentLockedAt) approved.add(r.process?.type === 'CORRECTION' ? `${m} (Corrección N° ${r.process.correctionNumber})` : m);
     }
-    return { used: lines.length > 0, usedMonths: [...usedMonths], closed: [...closed], approved: [...approved] };
+    const locks = toLocks(lines.map((l) => l.payrollResult));
+    return { used: lines.length > 0, usedMonths: [...usedMonths], closed: [...closed], approved: [...approved], locks };
   }
 
   private static mapError(e: unknown): never {
@@ -142,7 +144,7 @@ export class EmployeePensionSavingsService {
     const audits = await this.prisma.maintainerAudit.groupBy({ by: ['entityId'], where: { entity: ENTITY, entityId: { in: rows.map((r) => r.id) } }, _count: { _all: true } });
     return Promise.all(rows.map(async (r) => {
       const u = await this.usage(this.prisma, r.id);
-      return { ...this.present(r), protectedPeriods: u.closed, approvedIn: u.approved, usedMonths: u.usedMonths, removable: !u.used, auditCount: audits.find((a) => a.entityId === r.id)?._count._all ?? 0 };
+      return { ...this.present(r), payrollLocks: r.status === 'ANNULLED' ? [] : u.locks, protectedPeriods: u.closed, approvedIn: u.approved, usedMonths: u.usedMonths, removable: !u.used, auditCount: audits.find((a) => a.entityId === r.id)?._count._all ?? 0 };
     }));
   }
 
@@ -201,8 +203,8 @@ export class EmployeePensionSavingsService {
         if (!changed.length && contractNumber === cur.contractNumber && notes === cur.notes) throw new BadRequestException('No hay cambios que corregir');
         if (changed.length) {
           const u = await this.usage(tx, id);
-          if (u.closed.length) throw new ConflictException(`El producto se usó en liquidaciones cerradas (${u.closed.join(', ')}): solo se pueden corregir sus observaciones. Un cambio futuro se registra como producto nuevo desde el primer período abierto.`);
-          if (u.approved.length) throw new ConflictException(`El producto se usó en una nómina aprobada (${u.approved.join(', ')}): cambiarlo la dejaría desalineada. Use «Simular régimen» para evaluar el efecto. Para cambiar ese período, anule la corrección y créela de nuevo después de editar el producto; para cambiarlo a futuro, agregue un producto nuevo desde el primer período abierto.`);
+          if (u.closed.length) throw new ConflictException(`El producto está protegido por: ${describeLocks(u.locks.filter((l) => l.state === 'CLOSED'))}. Solo se pueden corregir sus observaciones. Un cambio futuro se registra como producto nuevo desde el primer período abierto.`);
+          if (u.approved.length) throw new ConflictException(`El producto se usó en una nómina aprobada (${u.approved.join(', ')}): cambiarlo la dejaría desalineada, y una nómina aprobada solo puede cerrarse: no admite anulación ni vuelta a revisión. Use «Simular régimen» para evaluar el efecto; para cambiarlo a futuro, agregue un producto nuevo desde el primer período abierto.`);
         }
         EmployeePensionSavingsService.overlapError(id, { from: next.effectiveFrom, to: next.effectiveTo }, await this.others(tx, cur, [id]));
         const status = next.effectiveTo ? 'FINISHED' : cur.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';

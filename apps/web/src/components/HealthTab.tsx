@@ -3,11 +3,12 @@ import { api, ApiError } from '../api/client';
 import type { HealthInstitution } from '../api/types';
 import { civil } from './AfpTab';
 import { MaintainerAuditPanel, type AuditRow } from './MaintainerAuditPanel';
+import { LockButton, PayrollLockPanel, type PayrollLock } from './PayrollLockPanel';
 
 interface Row {
   id: string; healthInstitutionId: string; healthInstitution: { id: string; name: string; type: string } | null; planUfValue: number | null;
   effectiveFrom: string; effectiveTo: string | null; status: 'ACTIVE' | 'FINISHED' | 'PENDING' | 'ANNULLED'; notes: string | null;
-  protectedPeriods: string[]; removable: boolean; auditCount: number;
+  protectedPeriods: string[]; payrollLocks: PayrollLock[]; removable: boolean; auditCount: number;
 }
 const STATUS: Record<string, string> = { ACTIVE: 'Vigente', FINISHED: 'Finalizada', PENDING: 'Pendiente', ANNULLED: 'Anulada' };
 const FIELDS: Record<string, string> = { healthInstitutionId: 'Institución', planUfValue: 'Plan (UF)', effectiveFrom: 'Vigente desde', effectiveTo: 'Vigente hasta', status: 'Estado', notes: 'Observaciones' };
@@ -19,7 +20,7 @@ export function HealthTab({ employeeId, onChange }: { employeeId: string; onChan
   const [institutions, setInstitutions] = useState<HealthInstitution[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [form, setForm] = useState(empty);
-  const [mode, setMode] = useState<'none' | 'new' | { correct: Row } | { remove: Row } | { detail: Row }>('none');
+  const [mode, setMode] = useState<'none' | 'new' | { correct: Row } | { remove: Row } | { detail: Row } | { lock: Row }>('none');
   const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -32,6 +33,7 @@ export function HealthTab({ employeeId, onChange }: { employeeId: string; onChan
   const names = useMemo(() => Object.fromEntries(institutions.map((i) => [i.id, i.name])), [institutions]);
   const selected = institutions.find((i) => i.id === form.healthInstitutionId);
   const visible = rows.filter((r) => !filter || r.status === filter);
+  const newValidity = (r: Row) => (r.status === 'ACTIVE' && !r.effectiveTo ? (day: string) => { setForm({ ...empty, healthInstitutionId: r.healthInstitutionId, planUfValue: r.planUfValue?.toString() ?? '', effectiveFrom: day }); setError(null); setMode('new'); } : undefined);
   const done = async (text: string) => { setNotice(text); setMode('none'); setForm(empty); await load(); await onChange(); };
 
   async function create(e: FormEvent) {
@@ -63,12 +65,14 @@ export function HealthTab({ employeeId, onChange }: { employeeId: string; onChan
           <div className="form-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button></div>
         </form>
       )}
-      {typeof mode === 'object' && 'correct' in mode && <CorrectForm row={mode.correct} institutions={institutions} onCancel={() => setMode('none')} onDone={(t) => void done(t)} onError={setError} />}
+      {typeof mode === 'object' && 'correct' in mode && <CorrectForm row={mode.correct} institutions={institutions} onNewValidity={newValidity(mode.correct)} onCancel={() => setMode('none')} onDone={(t) => void done(t)} onError={setError} />}
       {typeof mode === 'object' && 'remove' in mode && <RemoveForm row={mode.remove} onCancel={() => setMode('none')} onDone={(t) => void done(t)} onError={setError} />}
       {typeof mode === 'object' && 'detail' in mode && (
         <div className="card"><div className="page-header"><h3>Detalle de la afiliación</h3><button className="secondary" onClick={() => setMode('none')}>Cerrar</button></div>
           <dl className="compact"><dt>Institución</dt><dd>{mode.detail.healthInstitution?.name}</dd><dt>Tipo</dt><dd>{mode.detail.healthInstitution?.type}</dd><dt>Plan (UF)</dt><dd>{mode.detail.planUfValue ?? '—'}</dd><dt>Vigencia</dt><dd>{civil(mode.detail.effectiveFrom)} – {mode.detail.effectiveTo ? civil(mode.detail.effectiveTo) : 'Vigente'}</dd><dt>Estado</dt><dd>{STATUS[mode.detail.status]}</dd><dt>Observaciones</dt><dd>{mode.detail.notes ?? '—'}</dd><dt>Liquidaciones que la protegen</dt><dd>{mode.detail.protectedPeriods.join(', ') || 'Ninguna'}</dd></dl></div>
       )}
+
+      {typeof mode === 'object' && 'lock' in mode && <PayrollLockPanel subject={`${mode.lock.healthInstitution?.name ?? ''} desde ${civil(mode.lock.effectiveFrom)}`} locks={mode.lock.payrollLocks} onNewValidity={newValidity(mode.lock)} onClose={() => setMode('none')} />}
 
       <table className="table">
         <thead><tr><th>Institución</th><th>Plan (UF)</th><th>Vigente desde</th><th>Vigente hasta</th><th>Estado</th><th>Acciones</th></tr></thead>
@@ -76,7 +80,7 @@ export function HealthTab({ employeeId, onChange }: { employeeId: string; onChan
           {visible.map((h) => (
             <tr key={h.id} className={h.status === 'ANNULLED' ? 'muted' : ''}>
               <td>{h.healthInstitution?.name}</td><td>{h.planUfValue ?? '-'}</td><td>{civil(h.effectiveFrom)}</td><td>{h.effectiveTo ? civil(h.effectiveTo) : h.status === 'ANNULLED' ? '—' : 'Vigente'}</td>
-              <td><span className={`badge ${h.status.toLowerCase()}`}>{STATUS[h.status] ?? h.status}</span>{h.protectedPeriods.length > 0 && <span className="hint" title={`Usada en liquidaciones cerradas o aprobadas: ${h.protectedPeriods.join(', ')}`}> 🔒</span>}</td>
+              <td><span className={`badge ${h.status.toLowerCase()}`}>{STATUS[h.status] ?? h.status}</span> <LockButton locks={h.payrollLocks} onOpen={() => { setMode({ lock: h }); setError(null); }} /></td>
               <td className="actions">
                 <button type="button" className="secondary" onClick={() => setMode({ detail: h })}>Ver</button>
                 {h.status !== 'ANNULLED' && <button type="button" className="secondary" onClick={() => { setMode({ correct: h }); setError(null); }}>Corregir</button>}
@@ -93,7 +97,7 @@ export function HealthTab({ employeeId, onChange }: { employeeId: string; onChan
   );
 }
 
-function CorrectForm({ row, institutions, onCancel, onDone, onError }: { row: Row; institutions: HealthInstitution[]; onCancel: () => void; onDone: (t: string) => void; onError: (e: string | null) => void }) {
+function CorrectForm({ row, institutions, onNewValidity, onCancel, onDone, onError }: { row: Row; institutions: HealthInstitution[]; onNewValidity?: (day: string) => void; onCancel: () => void; onDone: (t: string) => void; onError: (e: string | null) => void }) {
   const locked = row.protectedPeriods.length > 0;
   const [f, setF] = useState({ healthInstitutionId: row.healthInstitutionId, planUfValue: row.planUfValue?.toString() ?? '', effectiveFrom: row.effectiveFrom, effectiveTo: row.effectiveTo ?? '', notes: row.notes ?? '', reason: '' });
   const [closing, setClosing] = useState(!!row.effectiveTo);
@@ -109,7 +113,7 @@ function CorrectForm({ row, institutions, onCancel, onDone, onError }: { row: Ro
   return (
     <form className="card form-grid" onSubmit={submit}>
       <h3 style={{ gridColumn: '1 / -1' }}>Corregir afiliación {row.healthInstitution?.name} desde {civil(row.effectiveFrom)}</h3>
-      {locked && <p className="hint" style={{ gridColumn: '1 / -1' }}>Alcanza liquidaciones cerradas o aprobadas ({row.protectedPeriods.join(', ')}): solo se pueden corregir las observaciones.</p>}
+      {locked && <PayrollLockPanel subject={`${row.healthInstitution?.name ?? ''} desde ${civil(row.effectiveFrom)}`} locks={row.payrollLocks} onNewValidity={onNewValidity} />}
       <label>Institución<select disabled={locked} value={f.healthInstitutionId} onChange={(e) => setF({ ...f, healthInstitutionId: e.target.value })}>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
       {isapre && <label>Valor del plan (UF)<input type="number" step="0.0001" min="0" disabled={locked} value={f.planUfValue} onChange={(e) => setF({ ...f, planUfValue: e.target.value })} /></label>}
       <label>Vigente desde<input type="date" disabled={locked} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></label>

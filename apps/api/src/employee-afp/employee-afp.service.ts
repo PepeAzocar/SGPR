@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
+import { blockingLocks, describeLocks, employeeLocks, locksIn, type PayrollLock } from '../common/maintainer-audit/payroll-locks.js';
 import { LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { todayDay } from '../portal/services/vacation.service.js';
-import { addDays, chronologyErrors, closedPeriodsIn, type Day, dayOf, fmt, overlapping, parseDay, recordIssues, toDate } from './afp-rules.js';
+import { addDays, chronologyErrors, type Day, dayOf, fmt, overlapping, parseDay, recordIssues, toDate } from './afp-rules.js';
 import type { AnnulEmployeeAfpDto, CorrectEmployeeAfpDto, CreateEmployeeAfpDto } from './dto/create-employee-afp.dto.js';
 
 type Tx = Prisma.TransactionClient;
@@ -53,10 +54,9 @@ export class EmployeeAfpService {
     return tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`afp:${employeeId}`}))`;
   }
 
-  /** Períodos con liquidación cerrada (definitiva) del colaborador. */
+  /** Nóminas aprobadas o cerradas del colaborador: no admiten cambios en sus antecedentes. */
   private async closedPeriods(db: Tx | PrismaService, employeeId: string) {
-    const rows = await db.payrollResult.findMany({ where: { employeeId, status: 'FINAL' }, select: { payrollPeriod: { select: { year: true, month: true } } }, distinct: ['payrollPeriodId'] });
-    return rows.map((r) => r.payrollPeriod);
+    return blockingLocks(await employeeLocks(db, employeeId));
   }
 
   /** Contrato del colaborador vigente después de la fecha (fin nulo o centinela 9999 = indefinido). */
@@ -109,8 +109,8 @@ export class EmployeeAfpService {
         if (prev && prev.afpId === dto.afpId && (prev.fundType ?? null) === (dto.fundType ?? null) && prev.heavyWork === dto.heavyWork && Number(prev.additionalContributionPct ?? 0) === Number(dto.additionalContributionPct ?? 0)) {
           throw new ConflictException(`Registro duplicado: el colaborador ya está afiliado a ${afp.name} con las mismas condiciones desde el ${fmt(dayOf(prev.effectiveFrom))}`);
         }
-        const closed = closedPeriodsIn({ from: d.effectiveFrom, to: null }, await this.closedPeriods(tx, dto.employeeId));
-        if (closed.length) throw new ConflictException(`La nueva vigencia (${fmt(d.effectiveFrom)}) alcanza períodos con liquidación cerrada (${closed.join(', ')}). Registre el cambio desde el primer período abierto.`);
+        const closed = locksIn(await this.closedPeriods(tx, dto.employeeId), { from: d.effectiveFrom, to: null });
+        if (closed.length) throw new ConflictException(`La nueva vigencia (${fmt(d.effectiveFrom)}) alcanza: ${describeLocks(closed)}. Registre el cambio desde el primer período abierto.`);
         if (prev) {
           const closeDay = addDays(d.effectiveFrom, -1);
           const before = snapshot(prev);
@@ -139,12 +139,12 @@ export class EmployeeAfpService {
   /** Historial cronológico (más antiguo primero), con fechas civiles y marca de protección. */
   async findAll(employeeId?: string) {
     const rows = await this.prisma.employeeAfp.findMany({ where: { employeeId }, include: { afp: { select: { name: true } }, _count: { select: { audits: true } } }, orderBy: [{ effectiveFrom: 'asc' }, { createdAt: 'asc' }] });
-    const closedBy = new Map<string, Array<{ year: number; month: number }>>();
-    for (const id of [...new Set(rows.map((r) => r.employeeId))]) closedBy.set(id, await this.closedPeriods(this.prisma, id));
+    const lockBy = new Map<string, PayrollLock[]>();
+    for (const id of [...new Set(rows.map((r) => r.employeeId))]) lockBy.set(id, await employeeLocks(this.prisma, id));
     return rows.map((r) => {
       const s = snapshot(r);
-      const closed = r.status === 'ANNULLED' ? [] : closedPeriodsIn({ from: s.effectiveFrom, to: s.effectiveTo }, closedBy.get(r.employeeId) ?? []);
-      return { ...this.present(r), afp: { id: r.afpId, name: r.afp.name }, auditCount: r._count.audits, protectedPeriods: closed };
+      const payrollLocks = r.status === 'ANNULLED' ? [] : locksIn(lockBy.get(r.employeeId) ?? [], { from: s.effectiveFrom, to: s.effectiveTo });
+      return { ...this.present(r), afp: { id: r.afpId, name: r.afp.name }, auditCount: r._count.audits, payrollLocks, protectedPeriods: [...new Set(blockingLocks(payrollLocks).map((l) => l.period))] };
     });
   }
 
@@ -188,8 +188,8 @@ export class EmployeeAfpService {
         if (!changed.length && next.notes === cur.notes) throw new BadRequestException('No hay cambios que corregir');
         if (changed.length) {
           const closedList = await this.closedPeriods(tx, cur.employeeId);
-          const hit = [...new Set([...closedPeriodsIn({ from: before.effectiveFrom, to: before.effectiveTo }, closedList), ...closedPeriodsIn({ from: next.effectiveFrom, to: next.effectiveTo }, closedList)])];
-          if (hit.length) throw new ConflictException(`La afiliación se usó en liquidaciones cerradas (${hit.join(', ')}): solo se pueden corregir sus observaciones`);
+          const hit = [...new Set([...locksIn(closedList, { from: before.effectiveFrom, to: before.effectiveTo }), ...locksIn(closedList, { from: next.effectiveFrom, to: next.effectiveTo })])];
+          if (hit.length) throw new ConflictException(`La afiliación está protegida por: ${describeLocks(hit)}. Solo se pueden corregir sus observaciones.`);
         }
         const others = (await tx.employeeAfp.findMany({ where: { employeeId: cur.employeeId, status: { in: VALID }, id: { not: id } } })).map((r) => ({ id: r.id, from: dayOf(r.effectiveFrom), to: r.effectiveTo ? dayOf(r.effectiveTo) : null }));
         const clash = overlapping({ id, from: next.effectiveFrom, to: next.effectiveTo }, others);
@@ -234,8 +234,8 @@ export class EmployeeAfpService {
         await this.lock(tx, cur.employeeId);
         if (cur.status === 'ANNULLED') throw new ConflictException('La afiliación ya está anulada');
         const s = snapshot(cur);
-        const hit = closedPeriodsIn({ from: s.effectiveFrom, to: s.effectiveTo }, await this.closedPeriods(tx, cur.employeeId));
-        if (hit.length) throw new ConflictException(`La afiliación se usó en liquidaciones cerradas (${hit.join(', ')}): no se puede anular`);
+        const hit = locksIn(await this.closedPeriods(tx, cur.employeeId), { from: s.effectiveFrom, to: s.effectiveTo });
+        if (hit.length) throw new ConflictException(`La afiliación está protegida por: ${describeLocks(hit)}. No se puede anular.`);
         const upd = await tx.employeeAfp.update({ where: { id }, data: { status: 'ANNULLED' } });
         await this.audit(tx, upd, 'ANULACION', by, s, snapshot(upd), dto.reason.trim());
         await this.emit(tx, upd, 'DELETE');
