@@ -353,6 +353,9 @@ export class CorrectionWizardService {
       if (!reasonValid(reason)) throw new BadRequestException(`La anulación requiere un motivo (mínimo ${MIN_REASON} caracteres)`);
       await this.correction(id);
       await this.audited(id, 'ANULAR', user, reason, () => this.processes.transition(id, { to: 'CANCELLED', reason } as never, user.email));
+      // Las novedades de una corrección masiva anulada no deben reaparecer en una corrección posterior.
+      const mass = await this.prisma.massCorrectionLine.findMany({ where: { correctionProcessId: id, inputId: { not: null } }, select: { inputId: true } });
+      if (mass.length) await this.prisma.payrollInput.updateMany({ where: { id: { in: mass.map((m) => m.inputId!) }, status: 'APPROVED' }, data: { status: 'CANCELLED', cancelledAt: new Date() } });
       return this.state(id, user);
     });
   }

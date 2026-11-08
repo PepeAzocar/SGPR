@@ -66,3 +66,13 @@ export const api = {
     apiFetch<T>(path, { method: 'PATCH', headers, body: data ? JSON.stringify(data) : undefined }),
   delete: <T>(path: string, data?: unknown, headers?: Record<string, string>) => apiFetch<T>(path, { method: 'DELETE', headers, body: data ? JSON.stringify(data) : undefined }),
 };
+
+/** Descarga en el navegador un archivo entregado en base64. */
+export function saveBase64(base64: string, fileName: string) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes]));
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}

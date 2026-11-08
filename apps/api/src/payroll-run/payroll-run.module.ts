@@ -24,6 +24,6 @@ import { CorrectionWizardController } from './correction-wizard.controller.js';
     // C1: el paso de cálculo de cada colaborador lo realiza el motor (registro de algoritmos).
     { provide: EMPLOYEE_CALCULATOR, useExisting: PayrollEngineService },
   ],
-  exports: [RegularPayrollService, CorrectionWizardService, EMPLOYEE_CALCULATOR],
+  exports: [RegularPayrollService, CorrectionPayrollService, CorrectionWizardService, EMPLOYEE_CALCULATOR],
 })
 export class PayrollRunModule {}

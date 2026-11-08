@@ -34,6 +34,8 @@ export interface CalcContext {
     apv?: Record<string, Record<string, string | null>>;
     /** Antecedentes propuestos del colaborador (PRE.AFP, SAL.INSTITUCION, ...; null = sin valor). */
     employee?: Record<string, { kind: 'ref' | 'text' | 'numeric'; value: string } | null>;
+    /** Novedades propuestas por contrato, solo en memoria (corrección masiva). */
+    extraInputs?: Record<string, Array<{ conceptId: string; amount: string }>>;
   };
 }
 

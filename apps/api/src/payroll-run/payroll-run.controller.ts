@@ -1,3 +1,4 @@
+import { GoneException } from '@nestjs/common';
 import { Permissions } from '../common/decorators/permissions.decorator.js';
 import { EmployerScoped, PROCESS } from '../common/security/employer-scope.js';
 import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
@@ -39,6 +40,9 @@ export class ReissueDto {
   @IsOptional() @IsArray() @ArrayMaxSize(10000) @IsString({ each: true }) instructionIds?: string[];
 }
 
+/** Sin aprobación doble ni formato del banco: se reemplazó por Lotes bancarios. La consulta y conciliación histórica siguen disponibles. */
+const LEGACY_PAYMENTS_CLOSED = 'Este flujo se cerró: los pagos se generan en Lotes bancarios, con dos aprobaciones';
+
 @UseGuards(RolesGuard)
 @Controller()
 export class PayrollRunController {
@@ -72,8 +76,8 @@ export class PayrollRunController {
   @Permissions('payroll.payments.authorize')
   @Post('payroll-processes/:id/payments/authorize')
   @EmployerScoped(PROCESS())
-  authorize(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.payments.authorize(id, user.email);
+  authorize(@Param('id') _id: string, @CurrentUser() _user: AuthenticatedUser) {
+    throw new GoneException(LEGACY_PAYMENTS_CLOSED);
   }
 
   @Roles('ADMIN', 'RRHH')
@@ -86,8 +90,8 @@ export class PayrollRunController {
   @Permissions('payroll.payments.authorize')
   @Post('payment-batches/:id/file')
   @EmployerScoped({ from: 'param', key: 'id', path: ['paymentBatch.processId', 'payrollProcess.legalEntityId'] })
-  file(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.payments.file(id, user.email);
+  file(@Param('id') _id: string, @CurrentUser() _user: AuthenticatedUser) {
+    throw new GoneException(LEGACY_PAYMENTS_CLOSED);
   }
 
   @Permissions('payroll.payments.authorize')
@@ -101,8 +105,8 @@ export class PayrollRunController {
   @Permissions('payroll.payments.authorize')
   @Post('payment-batches/:id/reissue')
   @EmployerScoped({ from: 'param', key: 'id', path: ['paymentBatch.processId', 'payrollProcess.legalEntityId'] })
-  reissue(@Param('id') id: string, @Body() dto: ReissueDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.payments.reissue(id, user.email, dto.instructionIds);
+  reissue(@Param('id') _id: string, @Body() _dto: ReissueDto, @CurrentUser() _user: AuthenticatedUser) {
+    throw new GoneException(LEGACY_PAYMENTS_CLOSED);
   }
 
   @Roles('ADMIN', 'RRHH')

@@ -43,6 +43,9 @@ import { PayrollPeriodsPage } from "./pages/PayrollPeriodsPage";
 import { PayrollPeriodDetailPage } from "./pages/PayrollPeriodDetailPage";
 import { CatalogsPage } from "./pages/CatalogsPage";
 import { PayrollRegularizationsPage } from "./pages/PayrollRegularizationsPage";
+import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
+import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
+import { TaxDeclarationsPage } from "./pages/TaxDeclarationsPage";
 import { LegalParametersPage } from "./pages/LegalParametersPage";
 import { PayrollCalendarPage } from "./pages/PayrollCalendarPage";
 import { PayrollProcessesPage } from "./pages/PayrollProcessesPage";
@@ -185,6 +188,15 @@ export default function App() {
             <Route path="/payroll-corrections/:id" element={<CorrectionWizardPage />} />
             <Route path="/payroll-regularizations" element={<PayrollRegularizationsPage />} />
             <Route path="/payroll-regularizations/:id" element={<PayrollRegularizationsPage />} />
+            <Route path="/bank-formats" element={<BankFormatsPage />} />
+            <Route path="/bank-payments" element={<BankPaymentsPage />} />
+            <Route path="/bank-payments/:id" element={<BankPaymentsPage />} />
+            <Route path="/payroll-mass" element={<PayrollMassPage />} />
+            <Route path="/payroll-mass/:id" element={<PayrollMassPage />} />
+            <Route path="/extra-payments" element={<ExtraPaymentsPage />} />
+            <Route path="/extra-payments/:id" element={<ExtraPaymentsPage />} />
+            <Route path="/tax-declarations" element={<TaxDeclarationsPage />} />
+            <Route path="/tax-declarations/:id" element={<TaxDeclarationsPage />} />
             <Route path="/integration-inbox" element={<IntegrationInboxPage />} />
             <Route path="/geo-catalogs" element={<GeoCatalogsPage />} />
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />

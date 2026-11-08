@@ -74,7 +74,11 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
           baseSalary: salary, weeklyHours: num(c.values, 'CTR.JORNADA_SEMANAL'), from: c.from, to: c.to,
         });
         for (const kind of ['HAB', 'DES'] as const) {
-          for (const input of await deps.reader.payrollInputs({ contractId: c.contractId, payrollPeriodId: ctx.period.payrollPeriodId, kind })) {
+          type Input = Awaited<ReturnType<typeof deps.reader.payrollInputs>>[number];
+          const proposed = ctx.whatIf?.extraInputs?.[c.contractId] ?? [];
+          const concepts = proposed.length ? await deps.prisma.payrollConcept.findMany({ where: { id: { in: proposed.map((p) => p.conceptId) }, type: kind === 'HAB' ? 'EARNING' : 'DEDUCTION' } }) : [];
+          const simulated = proposed.flatMap((p) => { const concept = concepts.find((x) => x.id === p.conceptId); return concept ? [{ id: 'simulacion', concept, amount: new Dec(p.amount), quantity: null, unitAmount: null, effectiveFrom: new Date(`${ctx.period.start}T00:00:00.000Z`) } as unknown as Input] : []; });
+          for (const input of [...await deps.reader.payrollInputs({ contractId: c.contractId, payrollPeriodId: ctx.period.payrollPeriodId, kind }), ...simulated]) {
             // Motor parametrizable: la novedad de un concepto «por ocurrencia» la valoriza su fórmula (CORE-FORMULAS).
             if ((await occurrenceConcepts()).has(input.concept.id)) {
               occurrences.push({ id: input.id, conceptCode: input.concept.code, contractId: c.contractId, quantity: input.quantity?.toString() ?? null, unitAmount: input.unitAmount?.toString() ?? null, amount: input.amount?.toString() ?? null, date: input.effectiveFrom ? new Date(input.effectiveFrom).toISOString().slice(0, 10) : null });

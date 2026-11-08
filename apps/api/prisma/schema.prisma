@@ -6396,3 +6396,287 @@ model MfaRecoveryCode {
 
   @@map("seg_codigo_recuperacion_mfa")
 }
+
+/// Aprobación inmutable de dos niveles (lotes bancarios, pagos extraordinarios y declaraciones).
+model TwoLevelApproval {
+  id          String   @id
+  subjectType String   @db.VarChar(20)
+  subjectId   String
+  cycle       Int      @default(1)
+  level       Int
+  decision    String   @db.VarChar(12)
+  comment     String?  @db.VarChar(500)
+  userId      String
+  userEmail   String   @db.VarChar(150)
+  decidedAt   DateTime @default(now())
+
+  @@unique([subjectType, subjectId, cycle, level], map: "aprobacion_nivel_uq")
+  @@unique([subjectType, subjectId, cycle, userId], map: "aprobacion_usuario_uq")
+  @@map("aprobacion_dos_niveles")
+}
+
+model BankFormat {
+  id          String              @id
+  code        String              @unique @db.VarChar(40)
+  name        String              @db.VarChar(150)
+  payerBankId String
+  createdBy   String              @db.VarChar(150)
+  createdAt   DateTime            @default(now())
+  versions    BankFormatVersion[]
+
+  @@map("banco_formato")
+}
+
+model BankFormatVersion {
+  id              String     @id
+  formatId        String
+  version         Int
+  status          String     @default("BORRADOR") @db.VarChar(10)
+  spec            Json
+  technicalSource String?    @db.VarChar(300)
+  createdBy       String     @db.VarChar(150)
+  createdAt       DateTime   @default(now())
+  publishedBy     String?    @db.VarChar(150)
+  publishedAt     DateTime?
+  format          BankFormat @relation(fields: [formatId], references: [id], onDelete: Restrict)
+
+  @@unique([formatId, version], map: "banco_formato_version_uq")
+  @@map("banco_formato_version")
+}
+
+model BankBatch {
+  id              String         @id
+  number          Int            @unique @default(autoincrement())
+  legalEntityId   String
+  payerBankId     String
+  formatVersionId String
+  sourceType      String         @db.VarChar(15)
+  sourceId        String
+  paymentDate     DateTime       @db.Date
+  status          String         @default("BORRADOR") @db.VarChar(20)
+  cycle           Int            @default(1)
+  retryOfBatchId  String?
+  totalAmount     Decimal        @db.Decimal(18, 2)
+  transferCount   Int
+  excluded        Json?
+  createdBy       String         @db.VarChar(150)
+  createdByUserId String
+  fileName        String?        @db.VarChar(200)
+  fileHash        String?        @db.Char(64)
+  fileContent     Bytes?
+  fileGeneratedAt DateTime?
+  fileGeneratedBy String?        @db.VarChar(150)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @default(now())
+  transfers       BankTransfer[]
+  events          BankEvent[]
+
+  @@index([status, createdAt], map: "banco_lote_estado_idx")
+  @@map("banco_lote")
+}
+
+model BankTransfer {
+  id              String    @id
+  batchId         String
+  employeeId      String
+  sourceKey       String    @db.VarChar(220)
+  payrollResultId String?
+  retryOfId       String?   @unique
+  amount          Decimal   @db.Decimal(18, 2)
+  bankAccountId   String
+  bankId          String
+  bankCode        String    @db.VarChar(20)
+  accountTypeCode String    @db.VarChar(30)
+  accountNumber   String    @db.VarChar(30)
+  holderName      String    @db.VarChar(150)
+  holderRut       String    @db.VarChar(12)
+  status          String    @default("PENDIENTE") @db.VarChar(12)
+  confirmedAmount Decimal?  @db.Decimal(18, 2)
+  bankReference   String?   @db.VarChar(100)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now())
+  batch           BankBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@index([batchId, status], map: "banco_transferencia_lote_idx")
+  @@map("banco_transferencia")
+}
+
+model BankEvent {
+  id          String    @id
+  batchId     String
+  transferId  String?
+  kind        String    @db.VarChar(30)
+  evidence    String?   @db.VarChar(300)
+  detail      Json?
+  performedBy String    @db.VarChar(150)
+  performedAt DateTime  @default(now())
+  batch       BankBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@index([batchId, performedAt], map: "banco_evento_lote_idx")
+  @@map("banco_evento")
+}
+
+model MassCorrection {
+  id              String               @id
+  number          Int                  @unique @default(autoincrement())
+  legalEntityId   String
+  payrollPeriodId String
+  conceptId       String
+  mode            String               @db.VarChar(12)
+  value           Decimal?             @db.Decimal(18, 4)
+  baseConceptCode String?              @db.VarChar(50)
+  reason          String               @db.VarChar(500)
+  criteria        Json
+  status          String               @default("BORRADOR") @db.VarChar(12)
+  simulation      Json?
+  simulationHash  String?              @db.Char(64)
+  simulatedAt     DateTime?
+  createdBy       String               @db.VarChar(150)
+  createdAt       DateTime             @default(now())
+  confirmedBy     String?              @db.VarChar(150)
+  confirmedAt     DateTime?
+  lines           MassCorrectionLine[]
+
+  @@map("correccion_masiva")
+}
+
+model MassCorrectionLine {
+  id                  String         @id
+  massId              String
+  employeeId          String
+  contractId          String?
+  laborRegimeId       String?
+  amount              Decimal?       @db.Decimal(18, 2)
+  included            Boolean
+  exclusionReason     String?        @db.VarChar(300)
+  importRow           Int?
+  correctionProcessId String?
+  inputId             String?        @unique
+  mass                MassCorrection @relation(fields: [massId], references: [id], onDelete: Restrict)
+
+  @@unique([massId, employeeId], map: "correccion_masiva_linea_uq")
+  @@map("correccion_masiva_linea")
+}
+
+model ExtraPayment {
+  id                 String                    @id
+  number             Int                       @unique @default(autoincrement())
+  legalEntityId      String
+  conceptId          String
+  advanceConceptId   String?
+  accrualDate        DateTime                  @db.Date
+  imputationPeriodId String
+  description        String                    @db.VarChar(300)
+  legalBasis         String                    @db.VarChar(300)
+  status             String                    @default("BORRADOR") @db.VarChar(14)
+  cycle              Int                       @default(1)
+  createdBy          String                    @db.VarChar(150)
+  createdByUserId    String
+  createdAt          DateTime                  @default(now())
+  imputedBy          String?                   @db.VarChar(150)
+  imputedAt          DateTime?
+  beneficiaries      ExtraPaymentBeneficiary[]
+
+  @@map("pago_extra")
+}
+
+model ExtraPaymentBeneficiary {
+  id             String       @id
+  paymentId      String
+  employeeId     String
+  contractId     String
+  accruedAmount  Decimal      @db.Decimal(18, 2)
+  advanceAmount  Decimal      @db.Decimal(18, 2)
+  earningInputId String?      @unique
+  advanceInputId String?      @unique
+  payment        ExtraPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, employeeId], map: "pago_extra_beneficiario_uq")
+  @@map("pago_extra_beneficiario")
+}
+
+model TaxDesign {
+  id              String    @id
+  formType        String    @db.VarChar(4)
+  taxYear         Int
+  version         Int
+  status          String    @default("BORRADOR") @db.VarChar(10)
+  spec            Json
+  technicalSource String?   @db.VarChar(300)
+  createdBy       String    @db.VarChar(150)
+  createdAt       DateTime  @default(now())
+  publishedBy     String?   @db.VarChar(150)
+  publishedAt     DateTime?
+
+  @@unique([formType, taxYear, version], map: "dj_diseno_uq")
+  @@map("dj_diseno")
+}
+
+model TaxFactor {
+  taxYear   Int
+  month     Int
+  factor    Decimal  @db.Decimal(10, 6)
+  source    String   @db.VarChar(300)
+  createdBy String   @db.VarChar(150)
+  createdAt DateTime @default(now())
+
+  @@id([taxYear, month])
+  @@map("dj_factor")
+}
+
+model TaxDeclaration {
+  id              String      @id
+  number          Int         @unique @default(autoincrement())
+  formType        String      @db.VarChar(4)
+  taxYear         Int
+  legalEntityId   String
+  designId        String
+  kind            String      @default("ORIGINAL") @db.VarChar(14)
+  rectifiesId     String?
+  status          String      @default("BORRADOR") @db.VarChar(14)
+  cycle           Int         @default(1)
+  totals          Json
+  validations     Json
+  sourceHash      String      @db.Char(64)
+  createdBy       String      @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime    @default(now())
+  fileName        String?     @db.VarChar(200)
+  fileHash        String?     @db.Char(64)
+  fileContent     Bytes?
+  issuedBy        String?     @db.VarChar(150)
+  issuedAt        DateTime?
+  details         TaxDetail[]
+
+  @@map("dj_declaracion")
+}
+
+model TaxDetail {
+  id            String          @id
+  declarationId String
+  employeeId    String
+  rut           String          @db.VarChar(12)
+  fullName      String          @db.VarChar(200)
+  months        Json
+  totals        Json
+  declaration   TaxDeclaration  @relation(fields: [declarationId], references: [id], onDelete: Restrict)
+  certificate   TaxCertificate?
+
+  @@unique([declarationId, employeeId], map: "dj_detalle_uq")
+  @@map("dj_detalle")
+}
+
+model TaxCertificate {
+  id            String    @id
+  folio         Int       @unique @default(autoincrement())
+  declarationId String
+  detailId      String    @unique
+  certificate   String    @db.VarChar(4)
+  content       Json
+  sha256        String    @db.Char(64)
+  issuedBy      String    @db.VarChar(150)
+  issuedAt      DateTime  @default(now())
+  detail        TaxDetail @relation(fields: [detailId], references: [id], onDelete: Restrict)
+
+  @@map("dj_certificado")
+}
