@@ -34,6 +34,7 @@ const AREA_BY_CONTROLLER: Record<string, Area> = {
   'payroll-periods': 'payroll',
   'payroll-results': 'payroll',
   'payroll-corrections': 'payroll',
+  'payroll-regularizations': 'payroll',
   'cost-centers': 'payroll',
   auth: 'security',
 };
