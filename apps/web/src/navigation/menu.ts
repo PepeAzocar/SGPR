@@ -110,6 +110,7 @@ export const menuTree: NavNode[] = [
     link('/payroll-regularizations', 'Regularizaciones'),
     link('/payroll-mass', 'Correcciones masivas'),
     link('/extra-payments', 'Pagos extraordinarios'),
+    link('/honorarios', 'Honorarios'),
     link('/bank-payments', 'Lotes bancarios'),
     link('/tax-declarations', 'Declaraciones juradas'),
     link('/integration-inbox', 'Bandeja de integración'),

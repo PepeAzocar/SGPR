@@ -1,6 +1,6 @@
 # Especificación técnico-funcional de módulos pendientes
 
-Estado: especificación. Ninguno de estos cuatro módulos está implementado.
+Estado: especificación. Honorarios tiene implementada su etapa 1; los otros tres módulos no están implementados.
 Fecha: 2026-11-08. Base: rama `fase13-base`.
 
 Reglas comunes a los cuatro módulos:
@@ -33,6 +33,8 @@ Reglas comunes a los cuatro módulos:
 **Criterios de aceptación.** Suma de asientos igual a la nómina por concepto; ningún concepto sin cuenta; reversa deja saldo cero; archivo aceptado por el ERP en un ambiente de prueba.
 
 ## 2. Gestión integral de Honorarios
+
+> Etapa 1 implementada; ver `honorarios-matriz-funcional.md`. Quedan pendientes la emisión oficial de DJ 1879 y Certificado N.º 1 y la segunda etapa (turnos APS, servicios tarifados, ausencias y reemplazos).
 
 **Alcance.** Registro de prestadores, contratos a honorarios, boletas, retenciones, aprobación, pago por lote bancario, y origen de datos para la DJ 1879 y el Certificado N.º 1. Hoy GPR tiene el estamento y contratos relacionados, pero no boletas, retenciones ni pagos.
 

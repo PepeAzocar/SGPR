@@ -7,5 +7,6 @@ import { EmployeesController } from './employees.controller.js';
   imports: [PayrollDataModule],
   controllers: [EmployeesController],
   providers: [EmployeesService],
+  exports: [EmployeesService],
 })
 export class EmployeesModule {}

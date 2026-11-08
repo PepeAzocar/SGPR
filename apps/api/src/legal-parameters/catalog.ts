@@ -67,6 +67,7 @@ export interface LegalParameterDefinition {
 
 export const CATEGORY_LABELS: Record<string, string> = {
   INDICADORES: 'Indicadores económicos',
+  IMPUESTOS: 'Impuestos',
   INGRESO_MINIMO: 'Ingreso mínimo mensual',
   TOPES: 'Topes imponibles',
   AFP: 'Cotización AFP',
@@ -107,6 +108,7 @@ export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
   { code: 'TOPE_IMPONIBLE_AFC_UF', name: 'Tope imponible mensual Seguro de Cesantía', category: 'TOPES', unit: 'UF', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 1, max: 1000,
     officialSource: 'Superintendencia de Pensiones', legalBasisHint: 'Ley 19.728', description: 'Tope mensual imponible del Seguro de Cesantía, reajustado anualmente.' },
   // --- AFP ---
+  pct('RETENCION_HONORARIOS', 'Retención de boletas de honorarios', 'IMPUESTOS', 'Servicio de Impuestos Internos', 'Ley sobre Impuesto a la Renta: la tasa y su gradualidad se registran con su fuente', 'Porcentaje retenido del monto bruto de la boleta de honorarios. Rige según la fecha de emisión.'),
   pct('AFP_COTIZACION_OBLIGATORIA_PCT', 'Cotización obligatoria AFP', 'AFP', 'Superintendencia de Pensiones', 'DL 3.500, art. 17', 'Porcentaje de la remuneración imponible destinado a la cuenta individual.'),
   pct('AFP_COMISION_PCT', 'Comisión de la AFP por depósito de cotizaciones', 'AFP', 'Superintendencia de Pensiones', 'DL 3.500, art. 29', 'Comisión de cargo del trabajador, por AFP.', 'AFP'),
   // --- SIS y cotización de cargo del empleador (Ley 21.735) ---

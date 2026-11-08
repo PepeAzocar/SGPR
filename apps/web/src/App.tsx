@@ -46,6 +46,7 @@ import { PayrollRegularizationsPage } from "./pages/PayrollRegularizationsPage";
 import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
 import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
 import { TaxDeclarationsPage } from "./pages/TaxDeclarationsPage";
+import { HonorarioConfigPage, HonorarioExtraPage, HonorarioObligationPage, HonorarioPayrollPage, HonorariosPage } from "./pages/HonorariosPage";
 import { LegalParametersPage } from "./pages/LegalParametersPage";
 import { PayrollCalendarPage } from "./pages/PayrollCalendarPage";
 import { PayrollProcessesPage } from "./pages/PayrollProcessesPage";
@@ -195,6 +196,12 @@ export default function App() {
             <Route path="/payroll-mass/:id" element={<PayrollMassPage />} />
             <Route path="/extra-payments" element={<ExtraPaymentsPage />} />
             <Route path="/extra-payments/:id" element={<ExtraPaymentsPage />} />
+            <Route path="/honorarios" element={<HonorariosPage />} />
+            <Route path="/honorarios/contratos/:id" element={<HonorariosPage />} />
+            <Route path="/honorarios/obligaciones/:id" element={<HonorarioObligationPage />} />
+            <Route path="/honorarios/nomina" element={<HonorarioPayrollPage />} />
+            <Route path="/honorarios/extraordinarios" element={<HonorarioExtraPage />} />
+            <Route path="/honorarios/configuracion" element={<HonorarioConfigPage />} />
             <Route path="/tax-declarations" element={<TaxDeclarationsPage />} />
             <Route path="/tax-declarations/:id" element={<TaxDeclarationsPage />} />
             <Route path="/integration-inbox" element={<IntegrationInboxPage />} />

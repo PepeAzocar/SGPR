@@ -12,6 +12,7 @@ import { renderFile, specErrors, type LayoutSpec, type Values } from '../common/
 import { isValidRut } from '../common/validators/rut.util.js';
 import { todayDay } from '../contracts/agreement-validity.js';
 import { assertNoBlockedResults } from '../payroll-run/blocks.js';
+import { honorariosSources } from '../honorarios/hon-sources.js';
 import { applyOutcome, batchDone, canRetry, IN_FLIGHT, LIVE, maskAccount, sharedAccounts, validAccount, type BankOutcome, type TransferStatus } from './bank-rules.js';
 
 const P = { format: 'payroll.bank.format.manage', publish: 'payroll.bank.format.publish', generate: 'payroll.bank.generate', review: 'payroll.bank.review', approve: 'payroll.bank.approve', download: 'payroll.bank.download', reconcile: 'payroll.bank.reconcile', sensitive: 'payroll.bank.sensitive' };
@@ -98,7 +99,12 @@ export class BankPaymentsService {
   }
 
   private async sources(sourceType: string, sourceId: string): Promise<{ legalEntityId: string; label: string; items: Source[]; excluded: Excluded[]; employeeIds?: string[] }> {
-    if (sourceType === 'HONORARIOS') throw new ConflictException('El pago de honorarios depende del módulo integral de Honorarios, aún no implementado');
+    if (sourceType === 'HONORARIOS') {
+      const h = await honorariosSources(this.prisma, sourceId);
+      if (!h) throw new NotFoundException('Nómina o pago extraordinario de honorarios no encontrado');
+      if ('error' in h && h.error) throw new ConflictException(h.error);
+      return { legalEntityId: h.legalEntityId, label: h.label, items: h.items, excluded: h.excluded };
+    }
     if (sourceType === 'EXTRAORDINARIO') {
       const p = await this.prisma.extraPayment.findUnique({ where: { id: sourceId }, include: { beneficiaries: true } });
       if (!p) throw new NotFoundException('Pago extraordinario no encontrado');
@@ -251,7 +257,7 @@ export class BankPaymentsService {
       await tx.bankBatch.update({ where: { id: batchId }, data: { status: !approve ? 'RECHAZADO' : level === 1 ? 'PENDIENTE_N2' : 'APROBADO', updatedAt: new Date() } });
       if (!approve) await tx.bankTransfer.updateMany({ where: { batchId }, data: { status: 'ANULADA', updatedAt: new Date() } });
       // La aprobación final protege las liquidaciones: desde aquí no se recalculan.
-      if (approve && level === 2 && b.sourceType !== 'EXTRAORDINARIO') await tx.payrollProcess.updateMany({ where: { id: b.sourceId, paymentLockedAt: null }, data: { paymentLockedAt: new Date(), paymentLockedBy: u.email } });
+      if (approve && level === 2 && ['NOMINA', 'CORRECCION'].includes(b.sourceType)) await tx.payrollProcess.updateMany({ where: { id: b.sourceId, paymentLockedAt: null }, data: { paymentLockedAt: new Date(), paymentLockedBy: u.email } });
       await this.event(tx, batchId, approve ? `APROBADO_N${level}` : `RECHAZADO_N${level}`, u.email, { detail: dto.comment ? { comentario: dto.comment } : undefined });
     });
     return this.state(batchId, u);

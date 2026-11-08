@@ -13,7 +13,7 @@ import { consolidate, employeeTotals, factorErrors, hasErrors, validateEmployee,
 
 const P = { manage: 'payroll.tax.manage', publish: 'payroll.tax.design.publish', review: 'payroll.tax.review', approve: 'payroll.tax.approve', issue: 'payroll.tax.issue' };
 const ENTITY = 'TaxDeclaration';
-const HONORARIOS = 'La DJ 1879 depende del módulo integral de Honorarios, que aún no existe: GPR no tiene origen de honorarios y no simula datos. Ver docs/especificacion-modulos-pendientes.md';
+const HONORARIOS = 'La DJ 1879 y el Certificado N.º 1 no se emiten hasta contar con las especificaciones oficiales. Los datos de apoyo por RUN y mes están en Honorarios.';
 type Num = string | number | Prisma.Decimal;
 const D = (v: Num) => new Prisma.Decimal(v);
 type Decl = Prisma.TaxDeclarationGetPayload<{ include: { details: true } }>;

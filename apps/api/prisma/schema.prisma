@@ -6680,3 +6680,170 @@ model TaxCertificate {
 
   @@map("dj_certificado")
 }
+
+/// Honorarios: la persona es siempre la ficha única Employee; estas relaciones son independientes de los contratos laborales.
+model HonConfig {
+  legalEntityId String   @id
+  paymentDay    Int      @default(5)
+  nonBusiness   String   @default("MISMO_DIA") @db.VarChar(10)
+  updatedBy     String   @db.VarChar(150)
+  updatedAt     DateTime @default(now())
+
+  @@map("hon_configuracion")
+}
+
+model HonContract {
+  id                String               @id
+  number            Int                  @unique @default(autoincrement())
+  employeeId        String
+  legalEntityId     String
+  workplaceId       String?
+  departmentId      String
+  responsibleUserId String
+  serviceObject     String               @db.VarChar(500)
+  activities        String               @db.VarChar(2000)
+  deliverables      String               @db.VarChar(2000)
+  startDate         DateTime             @db.Date
+  endDate           DateTime             @db.Date
+  totalAmount       Decimal              @db.Decimal(18, 2)
+  economicTerms     String               @db.VarChar(1000)
+  documentId        String?
+  status            String               @default("BORRADOR") @db.VarChar(10)
+  createdBy         String               @db.VarChar(150)
+  createdByUserId   String
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @default(now())
+  activatedBy       String?              @db.VarChar(150)
+  activatedAt       DateTime?
+  versions          HonContractVersion[]
+  obligations       HonObligation[]
+
+  @@index([legalEntityId, status], map: "hon_contrato_empresa_idx")
+  @@map("hon_contrato")
+}
+
+model HonContractVersion {
+  id          String      @id
+  contractId  String
+  action      String      @db.VarChar(20)
+  snapshot    Json
+  reason      String?     @db.VarChar(500)
+  documentId  String?
+  performedBy String      @db.VarChar(150)
+  performedAt DateTime    @default(now())
+  contract    HonContract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+
+  @@index([contractId, performedAt], map: "hon_contrato_version_idx")
+  @@map("hon_contrato_version")
+}
+
+model HonObligation {
+  id              String         @id
+  number          Int            @unique @default(autoincrement())
+  contractId      String
+  employeeId      String
+  legalEntityId   String
+  periodKey       String         @db.Char(7)
+  status          String         @default("ABIERTA") @db.VarChar(10)
+  grossAmount     Decimal?       @db.Decimal(18, 2)
+  retentionRate   Decimal?       @db.Decimal(9, 4)
+  retentionAmount Decimal?       @db.Decimal(18, 2)
+  netAmount       Decimal?       @db.Decimal(18, 2)
+  parameterId     String?
+  enabledBy       String?        @db.VarChar(150)
+  enabledAt       DateTime?
+  createdBy       String         @db.VarChar(150)
+  createdAt       DateTime       @default(now())
+  contract        HonContract    @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  invoices        HonInvoice[]
+  reports         HonReport[]
+  receptions      HonReception[]
+  extras          HonExtra[]
+
+  @@index([legalEntityId, periodKey], map: "hon_obligacion_empresa_idx")
+  @@map("hon_obligacion")
+}
+
+model HonInvoice {
+  id               String        @id
+  obligationId     String
+  issuerRut        String        @db.VarChar(12)
+  number           String        @db.VarChar(30)
+  issueDate        DateTime      @db.Date
+  grossAmount      Decimal       @db.Decimal(18, 2)
+  retentionAmount  Decimal       @db.Decimal(18, 2)
+  netAmount        Decimal       @db.Decimal(18, 2)
+  documentId       String
+  status           String        @default("ACTIVA") @db.VarChar(10)
+  registeredBy     String        @db.VarChar(150)
+  registeredAt     DateTime      @default(now())
+  validationMethod String?       @db.VarChar(30)
+  validationRef    String?       @db.VarChar(120)
+  validationDocId  String?
+  validatedBy      String?       @db.VarChar(150)
+  validatedAt      DateTime?
+  annulReason      String?       @db.VarChar(500)
+  obligation       HonObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+
+  @@map("hon_boleta")
+}
+
+model HonReport {
+  id           String        @id
+  obligationId String
+  summary      String        @db.VarChar(2000)
+  documentId   String
+  status       String        @default("ACTIVO") @db.VarChar(10)
+  registeredBy String        @db.VarChar(150)
+  registeredAt DateTime      @default(now())
+  annulReason  String?       @db.VarChar(500)
+  obligation   HonObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+
+  @@map("hon_informe")
+}
+
+model HonReception {
+  id                String        @id
+  obligationId      String
+  reportId          String
+  decision          String        @db.VarChar(10)
+  receptionDate     DateTime      @db.Date
+  comment           String?       @db.VarChar(1000)
+  evidenceDocId     String
+  responsibleUserId String
+  responsibleEmail  String        @db.VarChar(150)
+  createdAt         DateTime      @default(now())
+  obligation        HonObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+
+  @@index([obligationId, createdAt], map: "hon_recepcion_idx")
+  @@map("hon_recepcion")
+}
+
+model HonPayroll {
+  id            String   @id
+  number        Int      @unique @default(autoincrement())
+  legalEntityId String
+  periodKey     String   @db.Char(7)
+  paymentDate   DateTime @db.Date
+  generatedBy   String   @db.VarChar(150)
+  generatedAt   DateTime @default(now())
+
+  @@unique([legalEntityId, periodKey], map: "hon_nomina_uq")
+  @@map("hon_nomina")
+}
+
+model HonExtra {
+  id              String        @id
+  number          Int           @unique @default(autoincrement())
+  obligationId    String
+  legalEntityId   String
+  reason          String        @db.VarChar(1000)
+  status          String        @default("PENDIENTE_N1") @db.VarChar(14)
+  cycle           Int           @default(1)
+  createdBy       String        @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime      @default(now())
+  obligation      HonObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+
+  @@map("hon_pago_extra")
+}

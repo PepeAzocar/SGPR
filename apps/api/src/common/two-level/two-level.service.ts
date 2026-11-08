@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { IdentityService, type IdentityRef } from '../identity/identity.service.js';
 import { hasEffectivePermission } from '../security/approval-permissions.js';
 
-export type SubjectType = 'LOTE_BANCO' | 'PAGO_EXTRA' | 'DECLARACION';
+export type SubjectType = 'LOTE_BANCO' | 'PAGO_EXTRA' | 'DECLARACION' | 'HON_EXTRA';
 export interface TwoLevelSubject { type: SubjectType; id: string; cycle: number; level: 1 | 2; permission: string; requesters: IdentityRef[]; employeeIds: string[] }
 
 /** Dos niveles con personas distintas (por RUN), distintas de quien generó y de los beneficiarios. ADMIN no tiene excepción. */
