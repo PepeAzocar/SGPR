@@ -202,7 +202,7 @@ export class EmployeePensionSavingsService {
         if (changed.length) {
           const u = await this.usage(tx, id);
           if (u.closed.length) throw new ConflictException(`El producto se usó en liquidaciones cerradas (${u.closed.join(', ')}): solo se pueden corregir sus observaciones. Un cambio futuro se registra como producto nuevo desde el primer período abierto.`);
-          if (u.approved.length) throw new ConflictException(`El producto se usó en una nómina aprobada (${u.approved.join(', ')}): cambiarlo la dejaría desalineada. Use «Simular régimen» para evaluar el efecto, o devuelva primero esa nómina a revisión.`);
+          if (u.approved.length) throw new ConflictException(`El producto se usó en una nómina aprobada (${u.approved.join(', ')}): cambiarlo la dejaría desalineada. Use «Simular régimen» para evaluar el efecto. Para cambiar ese período, anule la corrección y créela de nuevo después de editar el producto; para cambiarlo a futuro, agregue un producto nuevo desde el primer período abierto.`);
         }
         EmployeePensionSavingsService.overlapError(id, { from: next.effectiveFrom, to: next.effectiveTo }, await this.others(tx, cur, [id]));
         const status = next.effectiveTo ? 'FINISHED' : cur.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
