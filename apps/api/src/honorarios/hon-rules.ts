@@ -28,12 +28,40 @@ export function retention(gross: Num, rate: Num) {
   return { gross: g, retained, net: g.minus(retained) };
 }
 
-/** La boleta prevalece si difiere como máximo en un peso por redondeo; una diferencia mayor bloquea. */
-export function retentionCheck(invoice: { gross: Num; retained: Num; net: Num }, rate: Num): string | null {
-  const c = retention(invoice.gross, rate);
-  if (c.retained.minus(invoice.retained).abs().greaterThan(1)) return `La retención de la boleta (${D(invoice.retained).toFixed(0)}) difiere de la calculada (${c.retained.toFixed(0)})`;
-  if (!D(invoice.gross).equals(D(invoice.retained).plus(invoice.net))) return 'La boleta no cuadra: bruto distinto de retención más líquido';
+/** Aritmética del documento: un bruto que no cuadra no es un documento coherente. */
+export function invoiceSquareError(i: { gross: Num; retained: Num; net: Num }): string | null {
+  return D(i.gross).equals(D(i.retained).plus(i.net)) ? null : 'La boleta no cuadra: bruto distinto de retención más líquido';
+}
+
+/** Diferencia frente a la tasa del año de emisión, sobre un peso de redondeo. GPR nunca reescribe lo consignado. */
+export function retentionDifference(i: { gross: Num; retained: Num }, rate: Num): string | null {
+  const c = retention(i.gross, rate);
+  return c.retained.minus(i.retained).abs().greaterThan(1) ? `La retención consignada (${D(i.retained).toFixed(0)}) difiere de la calculada (${c.retained.toFixed(0)})` : null;
+}
+
+/** Causa que exige revisión tributaria documentada antes de habilitar o liberar. */
+export function taxReviewCause(i: { gross: Num; retained: Num; issueDate: Date }, rateAt: (d: Date) => Num | null, payment: Date | null): string | null {
+  const issueRate = rateAt(i.issueDate);
+  if (issueRate === null) return 'Sin tasa aprobada para la fecha de emisión';
+  const diff = retentionDifference(i, issueRate);
+  if (diff) return diff;
+  if (payment && payment.getUTCFullYear() !== i.issueDate.getUTCFullYear()) {
+    const payRate = rateAt(payment);
+    if (payRate === null) return 'Emitida y pagada en años distintos, sin tasa aprobada para el año de pago';
+    if (!D(payRate).equals(issueRate)) return `Emitida con tasa ${D(issueRate).toString()} % y pagada en un año con tasa ${D(payRate).toString()} %`;
+  }
   return null;
+}
+
+/** Cuatro fechas distintas y sus efectos. El período de retención y el año DJ siguen al pago efectivo. */
+export function taxDates(x: { periodKey: string; issue: Date | null; scheduled: string | null; effective: Date | null }) {
+  const eff = x.effective ? day(x.effective) : null;
+  return { servicePeriod: x.periodKey, issueDate: x.issue ? day(x.issue) : null, scheduledPayment: x.scheduled, effectivePayment: eff, retentionPeriod: eff ? eff.slice(0, 7) : null, dj1879TaxYear: eff ? Number(eff.slice(0, 4)) + 1 : null };
+}
+
+/** Comprobación inmediata: del mismo día y posterior a la generación del lote. */
+export function releaseVerificationOk(last: { verifiedOn: Date; performedAt: Date } | null, today: string, since: Date) {
+  return !!last && day(last.verifiedOn) === today && last.performedAt >= since;
 }
 
 export interface Requirement { code: 'CONTRATO' | 'BOLETA' | 'INFORME' | 'RECEPCION'; ok: boolean; cause: string | null; blocking?: boolean }
@@ -86,5 +114,3 @@ export function verificationMismatches(invoice: { issuerRut: string; number: str
   return out;
 }
 
-/** Tasa publicada por emisión; si el pago cae en otro año, la fuente oficial revisada no define el criterio. */
-export const yearChangeWarning = (issue: Date | null, payment: string | null) => (issue && payment && String(issue.getUTCFullYear()) !== payment.slice(0, 4) ? 'Boleta emitida en un año y pago en otro: confirmar la tasa aplicable con asesoría tributaria' : null);

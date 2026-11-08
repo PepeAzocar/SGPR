@@ -23,12 +23,12 @@ Fecha: 2026-11-08. Pruebas en la copia temporal `gpr_mant_ensayo`, por HTTP con 
 
 | Suite | Resultado |
 |---|---|
-| E2E Honorarios por API, casos A a F, tributaria, documental y concurrencia | 114/114 |
-| Recorrido desde la interfaz, formularios y botones reales | 41/41 |
+| E2E Honorarios por API, casos A a F, tributaria, documental y concurrencia | 129/129 |
+| Recorrido desde la interfaz, formularios y botones reales | 44/44 |
 | E2E pagos, masivas, extraordinarios y DJ | 122/122 |
 | Regresión de regularizaciones | 105/105 |
 | Regresión de mantenedores | 210/210 |
-| Unitarias API | 547/547 |
+| Unitarias API | 556/556 |
 
 ## Certificación en copia temporal (2026-11-08)
 
@@ -46,12 +46,28 @@ Fecha: 2026-11-08. Pruebas en la copia temporal `gpr_mant_ensayo`, por HTTP con 
 
 ## Validaciones pendientes antes de producción
 
-- **Crítica:** ninguna fuente oficial revisada define qué fecha determina la tasa si emisión y pago caen en años distintos. GPR usa la emisión, consistente con el emisor del SII, y advierte el caso. Requiere confirmación de asesoría tributaria.
+- **Crítica:** falta el criterio tributario para boletas emitidas en un año y pagadas en otro cuando la tasa difiere; ver la sección de cambio de año.
 - La validación ante el SII es manual: no hay integración y no se detecta una anulación posterior entre verificaciones.
 - La carga inicial de tasas debe ratificarse con el procedimiento de parámetros legales.
-- Los cinco días de validez de la verificación son un valor inicial configurable, a confirmar.
+- Los cinco días configurables solo habilitan la generación del lote; la autorización final exige una comprobación del mismo día.
 - Falta el formato real del banco pagador y asignar los permisos `honorarios.*` y `documents.manage`.
-- La boleta prevalece si difiere en hasta un peso; no se contemplan boletas sin retención del receptor.
+- Una boleta sin retención del receptor queda bloqueada hasta su revisión tributaria; no tiene un flujo propio.
 - Sin pagos parciales. Sin obligaciones previsionales del prestador. La DJ 1879 y el Certificado N.º 1 dependen de especificaciones oficiales. Falta prueba de carga.
+
+## Cambio de año (2026-11-08)
+
+GPR distingue cuatro fechas: período del servicio, emisión de la boleta, pago programado y pago efectivo. El pago efectivo, informado por el banco, define el período de retención y el año de la DJ 1879.
+
+| Escenario | Comportamiento | ¿Requiere asesoría? |
+|---|---|---|
+| Servicio y boleta de diciembre, pago en diciembre | Tasa del año; sin revisión | No |
+| Servicio de diciembre, boleta y pago en enero | Tasa de enero, por la emisión | Confirmar como regla general |
+| Boleta de diciembre, pago en enero, tasas distintas | Se bloquea hasta revisión documentada; la boleta no cambia | **Sí, antes de operar** |
+| Boleta de diciembre, pago en enero, misma tasa | Sin revisión; retención y DJ en el año de pago | Confirmar |
+| Retención consignada distinta de la tasa | Se registra lo consignado y se bloquea hasta revisión o reemplazo | Según el caso |
+| Boleta sin retención del receptor (PPM del emisor) | Bloqueada hasta revisión | Sí |
+| Ejecución bancaria en un año distinto del programado | La fecha efectiva define retención y DJ | Confirmar |
+
+Fuentes revisadas: el SII publica la [escala por año](https://www.sii.cl/destacados/boletas_honorarios/aumento_gradual.html) y señala la [tasa vigente en el año comercial respectivo](https://www.sii.cl/preguntas_frecuentes/declaracion_renta/001_140_3611.htm). El Oficio SII N.º 593 de 2024, conocido por una [fuente secundaria](https://www.circuloverde.cl/cual-es-el-tratamiento-de-boletas-de-honorarios-emitidas-anticipadamente-al-pago-de-la-remuneracion/), sitúa la retención y la DJ 1879 en el período de pago. No se pudo revisar su texto original ni encontrar una regla sobre la tasa en este caso.
 
 Estado: funciona en copia temporal; **no está listo para producción** mientras siga abierta la validación crítica.

@@ -214,7 +214,7 @@ export class BankPaymentsService {
     return {
       ...head, totalAmount: b.totalAmount.toString(), approvals, events,
       excluded: ((b.excluded as unknown as Excluded[] | null) ?? []).map((e) => ({ ...e, name: names.get(e.employeeId) ?? e.employeeId })),
-      transfers: transfers.map((t) => ({ id: t.id, employeeId: t.employeeId, name: names.get(t.employeeId) ?? t.employeeId, holderName: t.holderName, holderRut: t.holderRut, bankCode: t.bankCode, accountTypeCode: t.accountTypeCode, accountNumber: sensitive ? t.accountNumber : maskAccount(t.accountNumber), amount: t.amount.toString(), status: t.status, confirmedAmount: t.confirmedAmount?.toString() ?? null, bankReference: t.bankReference, retryOfId: t.retryOfId })),
+      transfers: transfers.map((t) => ({ id: t.id, employeeId: t.employeeId, name: names.get(t.employeeId) ?? t.employeeId, holderName: t.holderName, holderRut: t.holderRut, bankCode: t.bankCode, accountTypeCode: t.accountTypeCode, accountNumber: sensitive ? t.accountNumber : maskAccount(t.accountNumber), amount: t.amount.toString(), status: t.status, confirmedAmount: t.confirmedAmount?.toString() ?? null, bankReference: t.bankReference, executedOn: t.executedOn, retryOfId: t.retryOfId })),
       can: {
         submit: b.status === 'BORRADOR' && hasEffectivePermission(u, P.generate), decide: !decideReasons.length, decideReasons,
         file: b.status === 'APROBADO' && hasEffectivePermission(u, P.download), download: !!b.fileHash && hasEffectivePermission(u, P.download),
@@ -236,7 +236,7 @@ export class BankPaymentsService {
   /** Comprueba que cada liquidación siga vigente y con el mismo líquido antes de aprobar. */
   private async assertSourcesIntact(b: Batch) {
     if (b.sourceType === 'HONORARIOS') {
-      const errors = await honorariosReleaseErrors(this.prisma, b.transfers.map((t) => t.sourceKey));
+      const errors = await honorariosReleaseErrors(this.prisma, b.transfers.map((t) => t.sourceKey), b.createdAt, b.paymentDate);
       if (errors.length) throw new ConflictException(`No se puede liberar el pago: ${errors.join('; ')}`);
       const day = todayDay();
       for (const t of b.transfers) { const a = await this.account(t.employeeId, day); if (a?.id !== t.bankAccountId) throw new ConflictException('La cuenta de pago de un beneficiario cambió desde la generación del lote: anúlelo y genere uno nuevo'); }
@@ -333,11 +333,12 @@ export class BankPaymentsService {
   }
 
   /** Registra lo informado por el banco. Cada línea es independiente; las no aplicables se informan sin cambios. */
-  async bankResponse(batchId: string, dto: { evidence: string; lines: Array<{ transferId: string; outcome: BankOutcome; confirmedAmount?: string; bankReference?: string }> }, u: AuthenticatedUser) {
+  async bankResponse(batchId: string, dto: { evidence: string; lines: Array<{ transferId: string; outcome: BankOutcome; confirmedAmount?: string; bankReference?: string; executedOn?: string }> }, u: AuthenticatedUser) {
     this.require(u, P.reconcile, 'Registrar la respuesta del banco');
     const evidence = this.evidence(dto.evidence);
     const b = await this.load(batchId);
     if (!['CARGADO', 'EN_BANCO', 'CONCILIADO'].includes(b.status)) throw new ConflictException('El lote aún no se ha cargado al banco');
+    if (b.sourceType === 'HONORARIOS' && dto.lines.some((l) => l.outcome === 'EJECUTADA' && !l.executedOn)) throw new BadRequestException('Indique la fecha efectiva de pago informada por el banco: define el período de retención');
     const byId = new Map(b.transfers.map((t) => [t.id, t]));
     const skipped: Array<{ transferId: string; reason: string }> = [];
     await this.prisma.$transaction(async (tx) => {
@@ -346,7 +347,7 @@ export class BankPaymentsService {
         if (!t) { skipped.push({ transferId: l.transferId, reason: 'No pertenece al lote' }); continue; }
         const r = applyOutcome(t.status as TransferStatus, l.outcome, t.amount.toString(), l.confirmedAmount);
         if ('error' in r) { skipped.push({ transferId: t.id, reason: r.error }); continue; }
-        await tx.bankTransfer.update({ where: { id: t.id }, data: { status: r.status, confirmedAmount: l.confirmedAmount ? new Prisma.Decimal(l.confirmedAmount) : undefined, bankReference: l.bankReference ?? undefined, updatedAt: new Date() } });
+        await tx.bankTransfer.update({ where: { id: t.id }, data: { status: r.status, confirmedAmount: l.confirmedAmount ? new Prisma.Decimal(l.confirmedAmount) : undefined, bankReference: l.bankReference ?? undefined, executedOn: l.executedOn ? new Date(`${l.executedOn}T00:00:00.000Z`) : undefined, updatedAt: new Date() } });
         await this.event(tx, batchId, `BANCO_${r.status}`, u.email, { transferId: t.id, evidence, detail: { referencia: l.bankReference ?? null, monto: l.confirmedAmount ?? null } });
       }
       if (b.status === 'CARGADO') await tx.bankBatch.update({ where: { id: batchId }, data: { status: 'EN_BANCO', updatedAt: new Date() } });

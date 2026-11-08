@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, paymentDate, requirements, retention, retentionCheck, validPeriod, verificationMismatches, verificationStale, yearChangeWarning } from './hon-rules.js';
+import { classify, paymentDate, requirements, retention, invoiceSquareError, retentionDifference, taxReviewCause, taxDates, releaseVerificationOk, validPeriod, verificationMismatches, verificationStale } from './hon-rules.js';
 
 const none = new Set<string>();
 describe('calendario de honorarios', () => {
@@ -11,8 +11,8 @@ describe('calendario de honorarios', () => {
 describe('retención', () => {
   it('calcula bruto, retención y líquido', () => { const r = retention(1000000, '10'); expect([r.retained.toString(), r.net.toString()]).toEqual(['100000', '900000']); });
   it('redondea al peso', () => expect(retention(1005, '10').retained.toString()).toBe('101'));
-  it('tolera un peso y bloquea más', () => { expect(retentionCheck({ gross: 1005, retained: 100, net: 905 }, 10)).toBeNull(); expect(retentionCheck({ gross: 1000, retained: 50, net: 950 }, 10)).toMatch(/difiere/); });
-  it('exige que la boleta cuadre', () => expect(retentionCheck({ gross: 1000, retained: 100, net: 800 }, 10)).toMatch(/no cuadra/));
+  it('tolera un peso y marca más', () => { expect(retentionDifference({ gross: 1005, retained: 100 }, 10)).toBeNull(); expect(retentionDifference({ gross: 1000, retained: 50 }, 10)).toMatch(/difiere/); });
+  it('exige que la boleta cuadre', () => expect(invoiceSquareError({ gross: 1000, retained: 100, net: 800 })).toMatch(/no cuadra/));
 });
 const contract = { status: 'VIGENTE', startDate: new Date('2026-11-01'), endDate: new Date('2026-11-30') };
 const full = { periodKey: '2026-11', contract, invoice: { validatedAt: new Date() }, report: { id: 'r' }, reception: { decision: 'CONFORME', reportId: 'r' } };
@@ -40,7 +40,6 @@ describe('tasas oficiales y redondeo', () => {
   it('media unidad sube', () => expect(retention(200, '15.25').retained.toString()).toBe('31'));
   it('bajo media unidad baja', () => expect(retention(1000003, '15.25').retained.toString()).toBe('152500'));
   it('líquido + retención = bruto', () => { for (const g of [1, 333, 123457, 9999999]) { const r = retention(g, '15.25'); expect(r.retained.plus(r.net).toString()).toBe(String(g)); } });
-  it('advierte cambio de año', () => { expect(yearChangeWarning(new Date('2026-12-31'), '2027-01-05')).toMatch(/otro/); expect(yearChangeWarning(new Date('2027-01-02'), '2027-01-05')).toBeNull(); });
 });
 describe('verificación manual', () => {
   const today = new Date('2026-11-20T15:00:00Z');
@@ -48,4 +47,21 @@ describe('verificación manual', () => {
   it('vencida', () => expect(verificationStale(new Date('2026-11-14'), 5, today)).toBe(true));
   it('sin verificación', () => expect(verificationStale(null, 5, today)).toBe(true));
   it('detecta datos distintos', () => expect(verificationMismatches({ issuerRut: '1-9', number: '5', issueDate: new Date('2026-11-01'), grossAmount: 100 }, { issuerRut: '2-7', number: '6', issueDate: '2026-11-02', grossAmount: '90' }, (r) => r)).toHaveLength(4));
+});
+describe('cambio de año', () => {
+  const rate = (d: Date) => ({ 2026: 15.25, 2027: 16, 2028: 17 } as Record<number, number>)[d.getUTCFullYear()] ?? null;
+  const dec = { gross: 1000000, retained: 152500, issueDate: new Date('2026-12-31') };
+  it('emitida y pagada el mismo año: sin revisión', () => expect(taxReviewCause(dec, rate, new Date('2026-12-31'))).toBeNull());
+  it('emitida en dic. y pagada en ene. con tasa distinta: revisión', () => expect(taxReviewCause(dec, rate, new Date('2027-01-05'))).toMatch(/15.25 % y pagada.*16 %/));
+  it('sin año de pago conocido: no anticipa', () => expect(taxReviewCause(dec, rate, null)).toBeNull());
+  it('emitida en ene. por servicio de dic.: sin revisión', () => expect(taxReviewCause({ gross: 1000000, retained: 160000, issueDate: new Date('2027-01-05') }, rate, new Date('2027-01-05'))).toBeNull());
+  it('retención distinta: revisión', () => expect(taxReviewCause({ ...dec, retained: 100000 }, rate, null)).toMatch(/difiere/));
+  it('año sin tasa aprobada: revisión', () => expect(taxReviewCause({ ...dec, issueDate: new Date('2025-06-01') }, rate, null)).toMatch(/Sin tasa/));
+  it('separa las fechas y sigue al pago efectivo', () => expect(taxDates({ periodKey: '2026-12', issue: new Date('2026-12-31'), scheduled: '2027-01-05', effective: new Date('2027-01-06') })).toEqual({ servicePeriod: '2026-12', issueDate: '2026-12-31', scheduledPayment: '2027-01-05', effectivePayment: '2027-01-06', retentionPeriod: '2027-01', dj1879TaxYear: 2028 }));
+});
+describe('comprobación inmediata', () => {
+  const since = new Date('2026-11-20T10:00:00Z');
+  it('del día y posterior al lote', () => expect(releaseVerificationOk({ verifiedOn: new Date('2026-11-20'), performedAt: new Date('2026-11-20T11:00:00Z') }, '2026-11-20', since)).toBe(true));
+  it('anterior al lote no sirve', () => expect(releaseVerificationOk({ verifiedOn: new Date('2026-11-20'), performedAt: new Date('2026-11-20T09:00:00Z') }, '2026-11-20', since)).toBe(false));
+  it('de otro día no sirve', () => expect(releaseVerificationOk({ verifiedOn: new Date('2026-11-19'), performedAt: new Date('2026-11-20T11:00:00Z') }, '2026-11-20', since)).toBe(false));
 });

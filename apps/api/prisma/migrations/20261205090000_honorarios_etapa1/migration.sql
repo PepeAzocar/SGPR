@@ -9,6 +9,7 @@ INSERT INTO "AccessPermission" (id, code, name, module, description, "createdAt"
 ('perm_hon_document', 'honorarios.document.register', 'Registrar antecedentes de honorarios', 'PAYROLL', 'Boletas e informes de servicio', CURRENT_TIMESTAMP),
 ('perm_hon_sii', 'honorarios.sii.validate', 'Validar boletas ante el SII', 'PAYROLL', 'Registrar la validación por procedimiento documentado', CURRENT_TIMESTAMP),
 ('perm_hon_reception', 'honorarios.reception', 'Emitir recepción conforme', 'PAYROLL', 'Responsable autorizado del establecimiento', CURRENT_TIMESTAMP),
+('perm_hon_tax_review', 'honorarios.tax.review', 'Revisar retención de honorarios', 'PAYROLL', 'Resolver diferencias de retención y cambios de año', CURRENT_TIMESTAMP),
 ('perm_hon_enable', 'honorarios.enable', 'Habilitar honorarios para pago', 'PAYROLL', 'Habilitar obligaciones con sus cuatro requisitos', CURRENT_TIMESTAMP),
 ('perm_hon_ex_request', 'honorarios.extra.request', 'Solicitar pagos extraordinarios de honorarios', 'PAYROLL', 'Solicitud excepcional fundamentada', CURRENT_TIMESTAMP),
 ('perm_hon_ex_review', 'honorarios.extra.review', 'Autorizar pago extraordinario (nivel 1)', 'PAYROLL', 'Primer nivel de autorización económica', CURRENT_TIMESTAMP),
@@ -202,6 +203,21 @@ CREATE TABLE "hon_boleta_verificacion" (
 );
 CREATE INDEX "hon_boleta_verificacion_idx" ON "hon_boleta_verificacion" ("invoiceId", "verifiedOn");
 CREATE TRIGGER hon_boleta_verificacion_inmutable BEFORE UPDATE OR DELETE ON "hon_boleta_verificacion" FOR EACH ROW EXECUTE FUNCTION gd_inmutable();
+
+-- Fecha efectiva informada por el banco: define el período de retención y el año de la DJ 1879.
+ALTER TABLE "banco_transferencia" ADD COLUMN "executedOn" DATE;
+
+-- Revisión tributaria: acepta lo consignado en la boleta; nunca cambia sus montos.
+CREATE TABLE "hon_revision_tributaria" (
+  "id"          TEXT PRIMARY KEY,
+  "invoiceId"   TEXT NOT NULL REFERENCES "hon_boleta"("id") ON DELETE RESTRICT,
+  "cause"       VARCHAR(300) NOT NULL,
+  "reason"      VARCHAR(1000) NOT NULL,
+  "documentId"  TEXT NOT NULL REFERENCES "gd_documento"("id") ON DELETE RESTRICT,
+  "performedBy" VARCHAR(150) NOT NULL,
+  "performedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TRIGGER hon_revision_tributaria_inmutable BEFORE UPDATE OR DELETE ON "hon_revision_tributaria" FOR EACH ROW EXECUTE FUNCTION gd_inmutable();
 
 -- Los cuatro requisitos se comprueban también en la base: ningún atajo los omite.
 CREATE FUNCTION hon_obligacion_guard() RETURNS trigger LANGUAGE plpgsql AS $$

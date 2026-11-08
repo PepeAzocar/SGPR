@@ -10,7 +10,7 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'payroll.payments.authorize',
   'payroll.bank.generate', 'payroll.bank.review', 'payroll.bank.approve', 'payroll.bank.download', 'payroll.bank.reconcile', 'payroll.bank.sensitive', 'payroll.bank.format.publish',
   'payroll.extra.review', 'payroll.extra.approve', 'payroll.extra.impute',
-  'honorarios.contract.activate', 'honorarios.sii.validate', 'honorarios.reception', 'honorarios.enable', 'honorarios.extra.review', 'honorarios.extra.approve',
+  'honorarios.contract.activate', 'honorarios.sii.validate', 'honorarios.reception', 'honorarios.enable', 'honorarios.tax.review', 'honorarios.extra.review', 'honorarios.extra.approve',
   'payroll.tax.review', 'payroll.tax.approve', 'payroll.tax.issue', 'payroll.tax.design.publish',
   'medical_leaves.economic.approve', 'medical_leaves.economic.reverse', 'medical_leaves.payer_resolution',
   'vacations.adjust.approve', 'vacations.review',

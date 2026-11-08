@@ -1,6 +1,8 @@
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { classify, requirements, verificationStale, yearChangeWarning } from './hon-rules.js';
+import { todayDay } from '../contracts/agreement-validity.js';
+import { classify, releaseVerificationOk, requirements, taxDates, taxReviewCause, verificationStale } from './hon-rules.js';
+import { RETENTION_CODE } from './hon-constants.js';
 
 type Db = PrismaService | Prisma.TransactionClient;
 export const OBLIGATION_INCLUDE = { contract: true, invoices: { where: { status: 'ACTIVA' } }, reports: { where: { status: 'ACTIVO' } }, receptions: { orderBy: { createdAt: 'desc' as const }, take: 1 }, extras: { where: { status: { in: ['PENDIENTE_N1', 'PENDIENTE_N2', 'APROBADO'] } } } } satisfies Prisma.HonObligationInclude;
@@ -9,9 +11,14 @@ export type LoadedObligation = Prisma.HonObligationGetPayload<{ include: typeof 
 const DEAD = ['RECHAZADA', 'DEVUELTA', 'ANULADA'];
 
 /** Estado real de cada obligación: requisitos, transferencias, pago extraordinario, causas y saldo pendiente. */
-export async function describeObligations(db: Db, rows: LoadedObligation[]) {
-  const transfers = rows.length ? await db.bankTransfer.findMany({ where: { sourceKey: { in: rows.map((o) => `HON:${o.id}`) } }, select: { sourceKey: true, status: true, amount: true, batchId: true, id: true, createdAt: true } }) : [];
-  const today = new Date();
+const invoiceIdsOf = (rows: LoadedObligation[]) => rows.flatMap((o) => o.invoices.map((i) => i.id));
+
+export async function describeObligations(db: Db, rows: LoadedObligation[], overridePayment: Date | null = null) {
+  const transfers = rows.length ? await db.bankTransfer.findMany({ where: { sourceKey: { in: rows.map((o) => `HON:${o.id}`) } }, select: { sourceKey: true, status: true, amount: true, batchId: true, id: true, createdAt: true, executedOn: true, batch: { select: { paymentDate: true } } } }) : [];
+  const today = new Date(`${todayDay()}T00:00:00.000Z`);
+  const params = rows.length ? await db.legalParameter.findMany({ where: { parameterCode: RETENTION_CODE, status: 'APPROVED', isExample: false }, select: { numericValue: true, effectiveFrom: true, effectiveTo: true } }) : [];
+  const rateAt = (d: Date) => params.find((p) => p.effectiveFrom <= d && (!p.effectiveTo || p.effectiveTo >= d))?.numericValue ?? null;
+  const reviews = invoiceIdsOf(rows).length ? await db.honTaxReview.findMany({ where: { invoiceId: { in: invoiceIdsOf(rows) } } }) : [];
   const invoices = rows.flatMap((o) => o.invoices.map((i) => i.id));
   const [verifications, configs, payrolls] = rows.length ? await Promise.all([
     db.honInvoiceVerification.findMany({ where: { invoiceId: { in: invoices } }, orderBy: { verifiedOn: 'asc' } }),
@@ -31,7 +38,13 @@ export async function describeObligations(db: Db, rows: LoadedObligation[]) {
     const stale = o.status === 'HABILITADA' && verificationStale(last?.verifiedOn ?? null, days, today);
     const annulled = [o.contract.documentId, inv?.documentId, inv?.validationDocId, o.reports[0]?.documentId, o.receptions[0]?.evidenceDocId].filter((x): x is string => !!x).some((d) => docs.get(d) !== 'VIGENTE');
     const payment = payrolls.find((p) => p.legalEntityId === o.legalEntityId && p.periodKey === o.periodKey)?.paymentDate.toISOString().slice(0, 10) ?? null;
-    const blockCause = annulled ? 'Un documento de respaldo fue anulado o dejó de estar vigente' : stale ? `Debe revalidar la boleta ante el SII (plazo: ${days} días)` : null;
+    const paidT = mine.find((t) => ['EJECUTADA', 'CONCILIADA'].includes(t.status));
+    const effective = paidT ? paidT.executedOn ?? paidT.batch.paymentDate : null;
+    const paymentRef = effective ?? overridePayment ?? (mine.filter((t) => !DEAD.includes(t.status)).at(-1)?.batch.paymentDate) ?? (payment ? new Date(`${payment}T00:00:00.000Z`) : null);
+    const reviewCause = inv ? taxReviewCause({ gross: inv.grossAmount, retained: inv.retentionAmount, issueDate: inv.issueDate }, rateAt, paymentRef) : null;
+    const review = inv ? reviews.find((r) => r.invoiceId === inv.id) ?? null : null;
+    const pendingReview = reviewCause && (!review || review.cause !== reviewCause) && !paidT ? reviewCause : null;
+    const blockCause = pendingReview ? `Requiere revisión tributaria: ${pendingReview}` : annulled ? 'Un documento de respaldo fue anulado o dejó de estar vigente' : stale ? `Debe revalidar la boleta ante el SII (plazo: ${days} días)` : null;
     const extra = o.extras[0] ?? null;
     // Un extraordinario aprobado cuyas transferencias fracasaron deja la obligación disponible otra vez.
     const extraActive = !!extra && !(extra.status === 'APROBADO' && mine.length > 0 && statuses.every((s) => DEAD.includes(s)) && mine.every((t) => t.createdAt >= extra.createdAt));
@@ -39,7 +52,7 @@ export async function describeObligations(db: Db, rows: LoadedObligation[]) {
     const sum = (f: (s: string) => boolean) => mine.filter((t) => f(t.status)).reduce((s, t) => s.plus(t.amount), new Prisma.Decimal(0));
     const paid = sum((s) => s === 'EJECUTADA' || s === 'CONCILIADA');
     const inProcess = sum((s) => ['PENDIENTE', 'EN_ARCHIVO', 'CARGADA', 'ACEPTADA'].includes(s));
-    return { verifications: history, lastVerifiedOn: last?.verifiedOn ?? null, taxWarning: yearChangeWarning(inv?.issueDate ?? null, payment), blockCause, obligation: o, requirements: reqs, state: c.state, causes: c.causes, extra, extraActive, paid, inProcess, balance: o.netAmount ? o.netAmount.minus(paid).minus(inProcess) : null };
+    return { verifications: history, lastVerification: last, lastVerifiedOn: last?.verifiedOn ?? null, reviewCause: pendingReview, review, dates: taxDates({ periodKey: o.periodKey, issue: inv?.issueDate ?? null, scheduled: payment, effective }), blockCause, obligation: o, requirements: reqs, state: c.state, causes: c.causes, extra, extraActive, paid, inProcess, balance: o.netAmount ? o.netAmount.minus(paid).minus(inProcess) : null };
   });
 }
 
@@ -62,9 +75,12 @@ export async function honorariosSources(db: PrismaService, sourceId: string) {
 
 const toItem = (r: Awaited<ReturnType<typeof describeObligations>>[number]) => ({ key: `HON:${r.obligation.id}`, employeeId: r.obligation.employeeId, amount: r.obligation.netAmount!, payrollResultId: null });
 
-/** Revalidación previa a la liberación del lote: requisitos, documentos, plazo y monto siguen vigentes. */
-export async function honorariosReleaseErrors(db: PrismaService, keys: string[]) {
-  const ids = keys.map((k) => k.slice(4));
-  const rows = await describeObligations(db, await loadObligations(db, { id: { in: ids } }));
-  return rows.flatMap((r) => { const e = [...r.requirements.filter((x) => !x.ok).map((x) => x.cause!), ...(r.blockCause ? [r.blockCause] : [])]; return e.map((m) => `Obligación N° ${r.obligation.number}: ${m}`); });
+/** Última barrera antes de autorizar el pago: los cuatro requisitos, documentos, revisión tributaria y comprobación SII del momento. */
+export async function honorariosReleaseErrors(db: PrismaService, keys: string[], since: Date, paymentDate: Date) {
+  const rows = await describeObligations(db, await loadObligations(db, { id: { in: keys.map((k) => k.slice(4)) } }), paymentDate);
+  const today = todayDay();
+  return rows.flatMap((r) => {
+    const e = [...r.requirements.filter((x) => !x.ok).map((x) => x.cause!), ...(r.reviewCause ? [`Requiere revisión tributaria: ${r.reviewCause}`] : []), ...(r.blockCause && !r.reviewCause && !/revalidar/.test(r.blockCause) ? [r.blockCause] : []), ...(releaseVerificationOk(r.lastVerification, today, since) ? [] : ['Falta comprobar hoy la boleta ante el SII, después de generar el lote']), ...(r.obligation.invoices[0] && r.obligation.netAmount?.equals(r.obligation.invoices[0].netAmount) ? [] : ['El líquido no coincide con la boleta'])];
+    return e.map((m) => `Obligación N° ${r.obligation.number}: ${m}`);
+  });
 }

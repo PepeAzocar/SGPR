@@ -25,13 +25,14 @@ class ReasonDto { @IsString() @Length(10, 500) reason: string; }
 class ObligationDto { @IsString() contractId: string; @Matches(PERIOD) periodKey: string; }
 class InvoiceDto { @IsString() issuerRut: string; @IsString() @Length(1, 30) number: string; @Matches(DAY) issueDate: string; @Matches(MONEY) grossAmount: string; @Matches(MONEY) retentionAmount: string; @Matches(MONEY) netAmount: string; @IsString() documentId: string; }
 class ValidateDto { @IsString() @Length(4, 120) validationRef: string; @IsString() documentId: string; @Matches(DAY) verifiedOn: string; @IsString() issuerRut: string; @IsString() number: string; @Matches(DAY) issueDate: string; @Matches(MONEY) grossAmount: string; }
+class TaxReviewDto { @IsString() @Length(20, 1000) reason: string; @IsString() documentId: string; @IsOptional() @Matches(DAY) paymentDate?: string; }
 class ReportDto { @IsString() @Length(10, 2000) summary: string; @IsString() documentId: string; }
 class ReceptionDto { @IsIn(['CONFORME', 'RECHAZADA']) decision: 'CONFORME' | 'RECHAZADA'; @Matches(DAY) receptionDate: string; @IsOptional() @IsString() @MaxLength(1000) comment?: string; @IsString() documentId: string; }
 class PayrollDto { @IsString() legalEntityId: string; @Matches(PERIOD) periodKey: string; }
 class ExtraDto { @IsString() obligationId: string; @IsString() @Length(20, 1000) reason: string; }
 class DecisionDto { @IsIn(['APROBAR', 'RECHAZAR']) decision: 'APROBAR' | 'RECHAZAR'; @IsOptional() @IsString() comment?: string; }
 
-const V = ['honorarios.view', 'honorarios.contract.manage', 'honorarios.contract.activate', 'honorarios.document.register', 'honorarios.sii.validate', 'honorarios.reception', 'honorarios.enable', 'honorarios.extra.request', 'honorarios.extra.review', 'honorarios.extra.approve', 'honorarios.config'];
+const V = ['honorarios.view', 'honorarios.contract.manage', 'honorarios.contract.activate', 'honorarios.document.register', 'honorarios.sii.validate', 'honorarios.reception', 'honorarios.enable', 'honorarios.tax.review', 'honorarios.extra.request', 'honorarios.extra.review', 'honorarios.extra.approve', 'honorarios.config'];
 const M = 'honorarios.contract.manage', Do = 'honorarios.document.register', En = 'honorarios.enable';
 
 /** Cada operación valida además su permiso propio y la segregación por persona en el servicio. */
@@ -58,6 +59,7 @@ export class HonorariosController {
   @AnyPermissions(Do) @Post('obligations/:id/invoice') invoice(@Param('id') id: string, @Body() d: InvoiceDto, @CurrentUser() u: U) { return this.s.registerInvoice(id, d, u); }
   @AnyPermissions('honorarios.sii.validate') @Post('obligations/:id/invoice/validate') validate(@Param('id') id: string, @Body() d: ValidateDto, @CurrentUser() u: U) { return this.s.validateInvoice(id, d, u); }
   @AnyPermissions('honorarios.sii.validate') @Post('obligations/:id/invoice/revalidate') revalidate(@Param('id') id: string, @Body() d: ValidateDto, @CurrentUser() u: U) { return this.s.revalidateInvoice(id, d, u); }
+  @AnyPermissions('honorarios.tax.review') @Post('obligations/:id/tax-review') review(@Param('id') id: string, @Body() d: TaxReviewDto, @CurrentUser() u: U) { return this.s.taxReview(id, d, u); }
   @AnyPermissions(Do) @Post('obligations/:id/invoice/annul') annulInv(@Param('id') id: string, @Body() d: ReasonDto, @CurrentUser() u: U) { return this.s.annulInvoice(id, d.reason, u); }
   @AnyPermissions(Do) @Post('obligations/:id/report') report(@Param('id') id: string, @Body() d: ReportDto, @CurrentUser() u: U) { return this.s.registerReport(id, d, u); }
   @AnyPermissions(Do) @Post('obligations/:id/report/annul') annulRep(@Param('id') id: string, @Body() d: ReasonDto, @CurrentUser() u: U) { return this.s.annulReport(id, d.reason, u); }

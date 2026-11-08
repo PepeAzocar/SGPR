@@ -57,14 +57,14 @@ function Detail({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [comment, setComment] = useState('');
   const [evidence, setEvidence] = useState('');
-  const [outcome, setOutcome] = useState<Record<string, { outcome: string; amount: string; reference: string }>>({});
+  const [outcome, setOutcome] = useState<Record<string, { outcome: string; amount: string; reference: string; executedOn: string }>>({});
   const load = useCallback(() => { api.get<Batch>(`/bank-payments/batches/${id}`).then(setB).catch((e) => setError(msg(e))); }, [id]);
   useEffect(load, [load]);
   const act = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); load(); } catch (e) { setError(msg(e)); } };
   if (!b) return <p>{error ?? 'Cargando…'}</p>;
   const url = `/bank-payments/batches/${id}`;
-  const lines = Object.entries(outcome).filter(([, v]) => v.outcome).map(([transferId, v]) => ({ transferId, outcome: v.outcome, confirmedAmount: v.amount || undefined, bankReference: v.reference || undefined }));
-  const setLine = (t: Transfer, patch: Partial<{ outcome: string; amount: string; reference: string }>) => setOutcome((o) => ({ ...o, [t.id]: { ...(o[t.id] ?? { outcome: '', amount: t.amount, reference: '' }), ...patch } }));
+  const lines = Object.entries(outcome).filter(([, v]) => v.outcome).map(([transferId, v]) => ({ transferId, outcome: v.outcome, confirmedAmount: v.amount || undefined, bankReference: v.reference || undefined, executedOn: v.executedOn || undefined }));
+  const setLine = (t: Transfer, patch: Partial<{ outcome: string; amount: string; reference: string; executedOn: string }>) => setOutcome((o) => ({ ...o, [t.id]: { ...(o[t.id] ?? { outcome: '', amount: t.amount, reference: '', executedOn: '' }), ...patch } }));
   return (
     <div>
       <div className="page-header"><h1>Lote N° {b.number}</h1><Link to="/bank-payments">Volver</Link></div>
@@ -88,7 +88,7 @@ function Detail({ id }: { id: string }) {
           {b.status === 'EN_BANCO' && <button className="secondary" disabled={evidence.length < 5} onClick={() => act(() => api.post(`${url}/reconcile`, { evidence }))}>Conciliar</button>}</div></div>}
       <table className="table"><thead><tr><th>Beneficiario</th><th>RUN</th><th>Banco</th><th>Tipo</th><th>Cuenta</th><th>Monto</th><th>Estado</th><th>Referencia</th>{b.can.respond && <th>Respuesta</th>}</tr></thead>
         <tbody>{b.transfers.map((t) => <tr key={t.id}><td>{t.holderName}</td><td>{t.holderRut}</td><td>{t.bankCode}</td><td>{t.accountTypeCode}</td><td>{t.accountNumber}</td><td>{clp(t.amount)}</td><td>{TRANSFER[t.status]}</td><td>{t.bankReference}</td>
-          {b.can.respond && <td><select aria-label={`Respuesta de ${t.holderName}`} value={outcome[t.id]?.outcome ?? ''} onChange={(e) => setLine(t, { outcome: e.target.value })}><option value="">—</option><option value="ACEPTADA">Aceptada</option><option value="RECHAZADA">Rechazada</option><option value="EJECUTADA">Ejecutada</option><option value="DEVUELTA">Devuelta</option></select>{outcome[t.id]?.outcome === 'EJECUTADA' && <input aria-label="Monto informado" value={outcome[t.id].amount} onChange={(e) => setLine(t, { amount: e.target.value })} />}</td>}</tr>)}</tbody></table>
+          {b.can.respond && <td><select aria-label={`Respuesta de ${t.holderName}`} value={outcome[t.id]?.outcome ?? ''} onChange={(e) => setLine(t, { outcome: e.target.value })}><option value="">—</option><option value="ACEPTADA">Aceptada</option><option value="RECHAZADA">Rechazada</option><option value="EJECUTADA">Ejecutada</option><option value="DEVUELTA">Devuelta</option></select>{outcome[t.id]?.outcome === 'EJECUTADA' && <input aria-label="Monto informado" value={outcome[t.id].amount} onChange={(e) => setLine(t, { amount: e.target.value })} />}{outcome[t.id]?.outcome === 'EJECUTADA' && <input aria-label="Fecha de ejecución" type="date" value={outcome[t.id].executedOn} onChange={(e) => setLine(t, { executedOn: e.target.value })} />}</td>}</tr>)}</tbody></table>
       {!!b.excluded.length && <div className="card"><h3>Excluidos</h3><ul>{b.excluded.map((e) => <li key={e.employeeId}>{e.name}: {e.reason}</li>)}</ul></div>}
       <div className="card"><h3>Aprobaciones</h3><ul>{b.approvals.map((a) => <li key={a.id}>Nivel {a.level}: {a.decision} por {a.userEmail} ({new Date(a.decidedAt).toLocaleString('es-CL')}) {a.comment}</li>)}{!b.approvals.length && <li>Sin decisiones.</li>}</ul>
         <h3>Historial</h3><ul>{b.events.map((e) => <li key={e.id}>{new Date(e.performedAt).toLocaleString('es-CL')} · {e.kind} · {e.performedBy}{e.evidence ? ` · ${e.evidence}` : ''}</li>)}</ul></div>

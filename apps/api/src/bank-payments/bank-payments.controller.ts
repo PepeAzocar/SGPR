@@ -15,7 +15,7 @@ class BatchDto { @IsIn(['NOMINA', 'CORRECCION', 'EXTRAORDINARIO', 'HONORARIOS'])
 class DecisionDto { @IsIn(['APROBAR', 'RECHAZAR']) decision: 'APROBAR' | 'RECHAZAR'; @IsOptional() @IsString() comment?: string; }
 class ReasonDto { @IsString() @Length(10, 500) reason: string; }
 class EvidenceDto { @IsString() @Length(5, 300) evidence: string; }
-class LineDto { @IsString() transferId: string; @IsIn(['ACEPTADA', 'RECHAZADA', 'EJECUTADA', 'DEVUELTA']) outcome: BankOutcome; @IsOptional() @IsString() confirmedAmount?: string; @IsOptional() @IsString() bankReference?: string; }
+class LineDto { @IsString() transferId: string; @IsIn(['ACEPTADA', 'RECHAZADA', 'EJECUTADA', 'DEVUELTA']) outcome: BankOutcome; @IsOptional() @IsString() confirmedAmount?: string; @IsOptional() @IsString() bankReference?: string; @IsOptional() @Matches(DAY) executedOn?: string; }
 class ResponseDto extends EvidenceDto { @IsArray() @ValidateNested({ each: true }) @Type(() => LineDto) lines: LineDto[]; }
 class RetryDto { @IsOptional() @IsArray() @IsString({ each: true }) transferIds?: string[]; @Matches(DAY) paymentDate: string; }
 

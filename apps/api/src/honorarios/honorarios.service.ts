@@ -12,7 +12,8 @@ import { normalizeRut } from '../common/validators/rut.util.js';
 import { EmployeesService } from '../employees/employees.service.js';
 import { LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { DocumentManagementService } from '../document-management/document-management.service.js';
-import { paymentDate, periodBounds, retentionCheck, validPeriod, verificationMismatches, type NonBusiness } from './hon-rules.js';
+import { todayDay } from '../contracts/agreement-validity.js';
+import { invoiceSquareError, paymentDate, periodBounds, validPeriod, verificationMismatches, type NonBusiness } from './hon-rules.js';
 import { describeObligations, loadObligations } from './hon-sources.js';
 
 const P = { config: 'honorarios.config', manage: 'honorarios.contract.manage', activate: 'honorarios.contract.activate', document: 'honorarios.document.register', sii: 'honorarios.sii.validate', reception: 'honorarios.reception', enable: 'honorarios.enable', exRequest: 'honorarios.extra.request', exReview: 'honorarios.extra.review', exApprove: 'honorarios.extra.approve' };
@@ -280,7 +281,7 @@ export class HonorariosService {
   // ── Obligaciones ────────────────────────────────────────────────────────
   private present(r: Awaited<ReturnType<typeof describeObligations>>[number]) {
     const o = r.obligation;
-    return { id: o.id, number: o.number, contractId: o.contractId, employeeId: o.employeeId, periodKey: o.periodKey, status: o.status, state: r.state, causes: r.causes, requirements: r.requirements, gross: o.grossAmount?.toString() ?? null, retentionRate: o.retentionRate?.toString() ?? null, retention: o.retentionAmount?.toString() ?? null, net: o.netAmount?.toString() ?? null, paid: r.paid.toString(), inProcess: r.inProcess.toString(), balance: r.balance?.toString() ?? null, extra: r.extra && { id: r.extra.id, number: r.extra.number, status: r.extra.status }, invoice: o.invoices[0] ? { ...o.invoices[0], grossAmount: o.invoices[0].grossAmount.toString(), retentionAmount: o.invoices[0].retentionAmount.toString(), netAmount: o.invoices[0].netAmount.toString() } : null, report: o.reports[0] ?? null, reception: o.receptions[0] ?? null, responsibleUserId: o.contract.responsibleUserId, verifications: r.verifications.map((v) => ({ id: v.id, kind: v.kind, verifiedOn: v.verifiedOn, reference: v.reference, performedBy: v.performedBy })), lastVerifiedOn: r.lastVerifiedOn, taxWarning: r.taxWarning };
+    return { id: o.id, number: o.number, contractId: o.contractId, employeeId: o.employeeId, periodKey: o.periodKey, status: o.status, state: r.state, causes: r.causes, requirements: r.requirements, gross: o.grossAmount?.toString() ?? null, retentionRate: o.retentionRate?.toString() ?? null, retention: o.retentionAmount?.toString() ?? null, net: o.netAmount?.toString() ?? null, paid: r.paid.toString(), inProcess: r.inProcess.toString(), balance: r.balance?.toString() ?? null, extra: r.extra && { id: r.extra.id, number: r.extra.number, status: r.extra.status }, invoice: o.invoices[0] ? { ...o.invoices[0], grossAmount: o.invoices[0].grossAmount.toString(), retentionAmount: o.invoices[0].retentionAmount.toString(), netAmount: o.invoices[0].netAmount.toString() } : null, report: o.reports[0] ?? null, reception: o.receptions[0] ?? null, responsibleUserId: o.contract.responsibleUserId, verifications: r.verifications.map((v) => ({ id: v.id, kind: v.kind, verifiedOn: v.verifiedOn, reference: v.reference, performedBy: v.performedBy })), lastVerifiedOn: r.lastVerifiedOn, reviewCause: r.reviewCause, review: r.review && { reason: r.review.reason, cause: r.review.cause, performedBy: r.review.performedBy, performedAt: r.review.performedAt }, dates: r.dates };
   }
 
   async createObligation(dto: { contractId: string; periodKey: string }, u: U) {
@@ -315,7 +316,7 @@ export class HonorariosService {
     ]);
     const open = o.status === 'ABIERTA';
     return { ...this.present(r), person: p ? name(p) : '', rut: p?.rut ?? null, documents: docs, audit, history: { invoices: history[0].map((i) => ({ id: i.id, number: i.number, status: i.status, validatedBy: i.validatedBy, annulReason: i.annulReason })), reports: history[1].map((i) => ({ id: i.id, status: i.status, registeredBy: i.registeredBy, annulReason: i.annulReason })), receptions: history[2] },
-      can: { register: open && hasEffectivePermission(u, P.document), validate: open && !!o.invoices[0] && !o.invoices[0].validatedAt && hasEffectivePermission(u, P.sii), receive: open && !!o.reports[0] && hasEffectivePermission(u, P.reception) && u.userId === o.contract.responsibleUserId, enable: open && r.requirements.every((x) => x.ok) && hasEffectivePermission(u, P.enable), disable: o.status === 'HABILITADA' && ['HABILITADA'].includes(r.state) && hasEffectivePermission(u, P.enable), extra: o.status === 'HABILITADA' && r.state === 'HABILITADA' && hasEffectivePermission(u, P.exRequest), revalidate: !!o.invoices[0]?.validatedAt && !['PAGADA', 'EN_PAGO'].includes(r.state) && hasEffectivePermission(u, P.sii) } };
+      can: { register: open && hasEffectivePermission(u, P.document), validate: open && !!o.invoices[0] && !o.invoices[0].validatedAt && hasEffectivePermission(u, P.sii), receive: open && !!o.reports[0] && hasEffectivePermission(u, P.reception) && u.userId === o.contract.responsibleUserId, enable: open && r.requirements.every((x) => x.ok) && hasEffectivePermission(u, P.enable), disable: o.status === 'HABILITADA' && ['HABILITADA'].includes(r.state) && hasEffectivePermission(u, P.enable), extra: o.status === 'HABILITADA' && r.state === 'HABILITADA' && hasEffectivePermission(u, P.exRequest), revalidate: !!o.invoices[0]?.validatedAt && r.state !== 'PAGADA' && hasEffectivePermission(u, P.sii), review: !!r.reviewCause && hasEffectivePermission(u, 'honorarios.tax.review') } };
   }
 
   private assertOpen(o: { status: string }) { if (o.status !== 'ABIERTA') throw new ConflictException('La obligación ya está habilitada: sus antecedentes no se modifican'); }
@@ -337,7 +338,8 @@ export class HonorariosService {
     if (normalizeRut(dto.issuerRut) !== e.rut) throw new BadRequestException('El RUN emisor de la boleta no corresponde al prestador del contrato');
     const issue = date(dto.issueDate), p = await this.rate(issue);
     if (issue < periodBounds(o.periodKey).start) throw new BadRequestException('La boleta no puede ser anterior al inicio del período del servicio');
-    const err = retentionCheck({ gross: dto.grossAmount, retained: dto.retentionAmount, net: dto.netAmount }, p.value);
+    // Se registra lo consignado en el documento. Una diferencia con la tasa bloquea hasta su revisión; GPR no recalcula la boleta.
+    const err = invoiceSquareError({ gross: dto.grossAmount, retained: dto.retentionAmount, net: dto.netAmount });
     if (err) throw new BadRequestException(err);
     const available = o.contract.totalAmount.minus(await this.committed(o.contractId, id));
     if (D(dto.grossAmount).greaterThan(available)) throw new ConflictException('El monto supera el saldo disponible del contrato');
@@ -352,7 +354,7 @@ export class HonorariosService {
   }
 
   private assertVerification(inv: { issuerRut: string; number: string; issueDate: Date; grossAmount: Prisma.Decimal; registeredBy: string }, dto: VerificationDto) {
-    if (dto.verifiedOn > dayOf(new Date())) throw new BadRequestException('La fecha de verificación no puede ser futura');
+    if (dto.verifiedOn > todayDay()) throw new BadRequestException('La fecha de verificación no puede ser futura');
     const diff = verificationMismatches(inv, dto, normalizeRut);
     if (diff.length) throw new ConflictException(`Lo constatado en el SII no coincide con la boleta: ${diff.join(', ')}`);
   }
@@ -392,6 +394,24 @@ export class HonorariosService {
     await this.prisma.$transaction(async (tx) => {
       await tx.honInvoiceVerification.create({ data: { id: randomUUID(), invoiceId: inv.id, kind: 'REVALIDACION', verifiedOn: date(dto.verifiedOn), reference: dto.validationRef.trim(), evidenceDocId: dto.documentId, confirmedData: this.confirmed(dto), performedBy: u.email } });
       await this.audit(tx, 'HonObligation', id, 'BOLETA_REVALIDAR', u, { referencia: dto.validationRef, fecha: dto.verifiedOn }, null, o.employeeId);
+    });
+    return this.obligation(id, u);
+  }
+
+  /** Acepta lo consignado tras revisión documentada. No cambia montos: para corregir, se anula y se registra otra boleta. */
+  async taxReview(id: string, dto: { reason: string; documentId: string; paymentDate?: string }, u: U) {
+    this.require(u, 'honorarios.tax.review');
+    const o = await this.one(id);
+    const inv = o.invoices[0];
+    if (!inv) throw new ConflictException('No hay boleta activa');
+    const [r] = await describeObligations(this.prisma, [o], dto.paymentDate ? date(dto.paymentDate) : null);
+    if (!r.reviewCause) throw new ConflictException('La boleta no requiere revisión tributaria');
+    if (await this.identity.same(ref(u), { email: inv.registeredBy })) throw new ForbiddenException('Segregación de funciones: revisa una persona distinta de quien registró la boleta');
+    await this.notOwn(u, o.employeeId, 'no puede revisar su propia boleta');
+    await this.doc(dto.documentId, o.employeeId, 'Respaldo de la revisión');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.honTaxReview.create({ data: { id: randomUUID(), invoiceId: inv.id, cause: r.reviewCause!, reason: dto.reason.trim(), documentId: dto.documentId, performedBy: u.email } });
+      await this.audit(tx, 'HonObligation', id, 'REVISION_TRIBUTARIA', u, { causa: r.reviewCause, retencion: inv.retentionAmount.toString() }, dto.reason, o.employeeId);
     });
     return this.obligation(id, u);
   }
@@ -448,6 +468,7 @@ export class HonorariosService {
     const o = await this.one(id);
     this.assertOpen(o);
     const [r] = await describeObligations(this.prisma, [o]);
+    if (r.reviewCause) throw new ConflictException(`No se puede habilitar. Requiere revisión tributaria: ${r.reviewCause}`);
     const missing = r.requirements.filter((x) => !x.ok);
     if (missing.length) throw new ConflictException(`No se puede habilitar: ${missing.map((x) => x.cause).join('; ')}`);
     await this.notOwn(u, o.employeeId, 'no puede habilitar su propio pago');
@@ -571,12 +592,13 @@ export class HonorariosService {
     const year = taxYear - 1;
     const obligations = await this.prisma.honObligation.findMany({ where: { legalEntityId, status: 'HABILITADA' }, select: { id: true, employeeId: true, grossAmount: true, retentionAmount: true, netAmount: true } });
     const transfers = await this.prisma.bankTransfer.findMany({ where: { sourceKey: { in: obligations.map((o) => `HON:${o.id}`) }, status: { in: ['EJECUTADA', 'CONCILIADA'] } }, include: { batch: { select: { paymentDate: true } } } });
+    const paidOn = (t: (typeof transfers)[number]) => t.executedOn ?? t.batch.paymentDate;
     const people = await this.prisma.employee.findMany({ where: { id: { in: obligations.map((o) => o.employeeId) } }, select: { id: true, rut: true, firstName: true, lastName: true } });
     const map = new Map<string, { employeeId: string; rut: string | null; name: string; months: Record<number, { gross: Prisma.Decimal; retention: Prisma.Decimal }> }>();
-    for (const t of transfers.filter((x) => x.batch.paymentDate.getUTCFullYear() === year)) {
+    for (const t of transfers.filter((x) => paidOn(x).getUTCFullYear() === year)) {
       const o = obligations.find((x) => `HON:${x.id}` === t.sourceKey)!, p = people.find((x) => x.id === o.employeeId);
       const row = map.get(o.employeeId) ?? { employeeId: o.employeeId, rut: p?.rut ?? null, name: p ? name(p) : '', months: {} };
-      const m = t.batch.paymentDate.getUTCMonth() + 1, c = row.months[m] ?? { gross: D(0), retention: D(0) };
+      const m = paidOn(t).getUTCMonth() + 1, c = row.months[m] ?? { gross: D(0), retention: D(0) };
       row.months[m] = { gross: c.gross.plus(o.grossAmount!), retention: c.retention.plus(o.retentionAmount!) };
       map.set(o.employeeId, row);
     }

@@ -6493,6 +6493,7 @@ model BankTransfer {
   status          String    @default("PENDIENTE") @db.VarChar(12)
   confirmedAmount Decimal?  @db.Decimal(18, 2)
   bankReference   String?   @db.VarChar(100)
+  executedOn      DateTime? @db.Date
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now())
   batch           BankBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
@@ -6862,4 +6863,16 @@ model HonInvoiceVerification {
 
   @@index([invoiceId, verifiedOn], map: "hon_boleta_verificacion_idx")
   @@map("hon_boleta_verificacion")
+}
+
+model HonTaxReview {
+  id          String   @id
+  invoiceId   String
+  cause       String   @db.VarChar(300)
+  reason      String   @db.VarChar(1000)
+  documentId  String
+  performedBy String   @db.VarChar(150)
+  performedAt DateTime @default(now())
+
+  @@map("hon_revision_tributaria")
 }
