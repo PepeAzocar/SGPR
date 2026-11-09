@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { postForm } from '../lib/documentFiles';
 
-const msg = (e: unknown) => {
+export const msg = (e: unknown) => {
   if (!(e instanceof ApiError)) return 'No se pudo completar la operación';
   if (e.status === 0) return 'Problema de conexión: no se pudo contactar la API de GPR.';
   if (e.status === 403) return `Sin permiso para esta operación. ${e.message}`;
@@ -12,7 +12,7 @@ const msg = (e: unknown) => {
 };
 
 /** Ninguna opción se muestra operativa sin confirmar que la API y la base tienen el módulo. */
-function Gate({ children }: { children: ReactNode }) {
+export function Gate({ children }: { children: ReactNode }) {
   const [s, setS] = useState<{ kind: 'loading' | 'ok' | 'notice'; title?: string; text?: string; rate?: string | null; payments?: boolean }>({ kind: 'loading' });
   useEffect(() => {
     api.get<{ available: boolean; ratePercent: string | null; paymentsEnabled: boolean }>('/honorarios/status')
@@ -33,7 +33,7 @@ const clp = (n: string | number | null | undefined) => (n === null || n === unde
 const d10 = (s: string | null | undefined) => (s ? s.slice(0, 10) : '—');
 const STATE: Record<string, string> = { HABILITADA: 'Habilitado', PENDIENTE: 'Pendiente', BLOQUEADA: 'Bloqueado', EN_PAGO: 'En pago', PAGADA: 'Pagado' };
 const REQ: Record<string, string> = { CONTRATO: 'Contrato vigente', BOLETA: 'Boleta validada', INFORME: 'Informe del servicio', RECEPCION: 'Recepción conforme' };
-const Tabs = () => <p className="row-actions"><Link to="/honorarios">Contratos</Link> · <Link to="/honorarios/nomina">Nómina mensual</Link> · <Link to="/honorarios/extraordinarios">Pagos extraordinarios</Link> · <Link to="/honorarios/configuracion">Configuración</Link></p>;
+const Tabs = () => null;
 
 interface Named { id: string; name: string }
 interface Doc { id: string; number: string; title: string }
@@ -46,29 +46,50 @@ function Upload({ employeeId, legalEntityId, categoryId, title, onDone, onError 
   return <label>Cargar {title.toLowerCase()} al expediente<input type="file" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const form = new FormData(); form.append('file', f); form.append('categoryId', categoryId); form.append('legalEntityId', legalEntityId); form.append('title', `${title}: ${f.name}`.slice(0, 250)); try { await postForm(`/document-management/employee-files/${employeeId}/documents`, form); onDone(); } catch (x) { onError(msg(x)); } }} /></label>;
 }
 
+type Minister = { employeeId: string; rut: string | null; name: string; cargo: string; establishment: string | null; department: string; contractFrom: string; contractTo: string | null; canEmit: boolean };
+function MinisterPicker({ legalEntityId, providerId, on, value, onChange }: { legalEntityId: string; providerId: string; on: string; value: string; onChange: (v: string) => void }) {
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState<Minister[]>([]);
+  useEffect(() => { if (!legalEntityId) { setRows([]); return; } const t = setTimeout(() => { api.get<Minister[]>(`/honorarios/ministers?legalEntityId=${legalEntityId}&providerId=${providerId}&on=${on}&q=${encodeURIComponent(q)}`).then(setRows).catch(() => setRows([])); }, 200); return () => clearTimeout(t); }, [legalEntityId, providerId, on, q]);
+  const sel = rows.find((r) => r.employeeId === value);
+  return <><label>Buscar funcionario (RUN, nombre, establecimiento o unidad)<input value={q} onChange={(e) => setQ(e.target.value)} /></label>
+    <label>Ministro de fe<select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Definir después</option>{value && !sel && <option value={value}>Designado</option>}{rows.map((r) => <option key={r.employeeId} value={r.employeeId}>{r.rut} · {r.name} · {r.cargo} · {r.establishment ?? r.department}</option>)}</select></label>
+    {sel && <p className="hint">{sel.cargo} · {sel.establishment ?? 'Sin establecimiento'} · {sel.department} · contrato desde {sel.contractFrom}{sel.contractTo ? ` hasta ${sel.contractTo}` : ' indefinido'}{sel.canEmit ? '' : ' · falta cuenta con permiso de recepción para emitirla'}</p>}
+    {!rows.length && <p className="hint">No hay funcionarios autorizados con contrato laboral vigente en esa fecha. Se autorizan en Configuración y responsables.</p>}</>;
+}
+type Imp = { costCenterId: string; percentage: string };
+function ImputationEditor({ legalEntityId, value, onChange }: { legalEntityId: string; value: Imp[]; onChange: (v: Imp[]) => void }) {
+  const [centers, setCenters] = useState<Array<{ id: string; code: string; name: string; status: string; legalEntityId: string | null }>>([]);
+  useEffect(() => { api.get<typeof centers>('/cost-centers').then(setCenters).catch(() => setCenters([])); }, []);
+  const opts = centers.filter((c) => c.status === 'ACTIVE' && (!c.legalEntityId || c.legalEntityId === legalEntityId));
+  const rows = value.length ? value : [{ costCenterId: '', percentage: '100' }];
+  const set = (i: number, p: Partial<Imp>) => onChange(rows.map((r, n) => (n === i ? { ...r, ...p } : r)));
+  return <>{rows.map((r, i) => <div key={i} className="form-grid"><label>Centro de costos<select value={r.costCenterId} onChange={(e) => set(i, { costCenterId: e.target.value })}><option value="">Definir después</option>{opts.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label><label>Porcentaje<input value={r.percentage} onChange={(e) => set(i, { percentage: e.target.value })} /></label></div>)}<button type="button" className="secondary" onClick={() => onChange([...rows, { costCenterId: '', percentage: '' }])}>Agregar centro</button></>;
+}
+const cleanImp = (v: Imp[]) => v.filter((r) => r.costCenterId);
+
 export function HonorariosPage() {
   const { id } = useParams<{ id: string }>();
   return <Gate>{id ? <ContractDetail id={id} /> : <ContractList />}</Gate>;
 }
 
-const EMPTY = { employeeId: '', legalEntityId: '', workplaceId: '', departmentId: '', responsibleUserId: '', serviceObject: '', activities: '', deliverables: '', startDate: '', endDate: '', totalAmount: '', economicTerms: '' };
+const EMPTY = { employeeId: '', legalEntityId: '', workplaceId: '', departmentId: '', ministerEmployeeId: '', serviceObject: '', activities: '', deliverables: '', startDate: '', endDate: '', totalAmount: '', economicTerms: '' };
 function ContractList() {
   const nav = useNavigate();
   const entities = useEntities();
   const [rows, setRows] = useState<Array<{ id: string; number: number; person: string; rut: string | null; status: string; startDate: string; endDate: string; totalAmount: string; serviceObject: string }>>([]);
   const [deps, setDeps] = useState<Named[]>([]);
   const [places, setPlaces] = useState<Named[]>([]);
-  const [users, setUsers] = useState<Array<{ id: string; email: string }>>([]);
+  const [imp, setImp] = useState<Imp[]>([]);
   const [rut, setRut] = useState('');
   const [p, setP] = useState<{ rut: string; found: boolean; person?: { id: string; firstName: string; lastName: string }; situation?: string; honorariosContracts?: Array<{ id: string; number: number; status: string; startDate: string; endDate: string }> } | null>(null);
   const [np, setNp] = useState({ firstName: '', lastName: '' });
   const [f, setF] = useState(EMPTY);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.get<typeof rows>('/honorarios/contracts').then(setRows).catch((e) => setError(msg(e))); api.get<Named[]>('/departments').then(setDeps).catch(() => setDeps([])); api.get<Named[]>('/position-catalogs/WORKPLACE').then(setPlaces).catch(() => setPlaces([])); }, []);
-  useEffect(() => { if (!f.legalEntityId) { setUsers([]); return; } api.get<typeof users>(`/honorarios/responsibles?legalEntityId=${f.legalEntityId}&employeeId=${f.employeeId}`).then(setUsers).catch(() => setUsers([])); }, [f.legalEntityId, f.employeeId]);
   const search = async () => { setError(null); try { const r = await api.get<NonNullable<typeof p>>(`/honorarios/persons?rut=${encodeURIComponent(rut)}`); setP(r); if (r.person) setF((x) => ({ ...x, employeeId: r.person!.id })); } catch (e) { setP(null); setError(msg(e)); } };
   const create = async () => { setError(null); try { const r = await api.post<{ person: { id: string } }>('/honorarios/persons', { rut, ...np }); setF((x) => ({ ...x, employeeId: r.person.id })); await search(); } catch (e) { setError(msg(e)); } };
-  const save = async () => { setError(null); try { const c = await api.post<{ id: string }>('/honorarios/contracts', Object.fromEntries(Object.entries(f).filter(([, v]) => v))); nav(`/honorarios/contratos/${c.id}`); } catch (e) { setError(msg(e)); } };
+  const save = async () => { setError(null); try { const c = await api.post<{ id: string }>('/honorarios/contracts', { ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), imputations: cleanImp(imp) }); nav(`/honorarios/contratos/${c.id}`); } catch (e) { setError(msg(e)); } };
   const inp = (k: keyof typeof EMPTY, label: string, type = 'text') => <label>{label}<input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
   return (
     <div>
@@ -83,7 +104,8 @@ function ContractList() {
         <label>Empresa<select value={f.legalEntityId} onChange={(e) => setF({ ...f, legalEntityId: e.target.value })}><option value="">Seleccione</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label>Establecimiento<select value={f.workplaceId} onChange={(e) => setF({ ...f, workplaceId: e.target.value })}><option value="">No aplica</option>{places.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label>Unidad organizacional<select value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}><option value="">Seleccione</option>{deps.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label>Responsable autorizado<select value={f.responsibleUserId} onChange={(e) => setF({ ...f, responsibleUserId: e.target.value })}><option value="">Definir después</option>{users.map((x) => <option key={x.id} value={x.id}>{x.email}</option>)}</select></label>
+        <MinisterPicker legalEntityId={f.legalEntityId} providerId={f.employeeId} on={f.startDate || new Date().toISOString().slice(0, 10)} value={f.ministerEmployeeId} onChange={(v) => setF({ ...f, ministerEmployeeId: v })} />
+        {f.legalEntityId && <ImputationEditor legalEntityId={f.legalEntityId} value={imp} onChange={setImp} />}
         {inp('serviceObject', 'Objeto del servicio')}{inp('activities', 'Actividades')}{inp('deliverables', 'Entregables')}{inp('startDate', 'Inicio', 'date')}{inp('endDate', 'Término', 'date')}{inp('totalAmount', 'Valor contratado')}{inp('economicTerms', 'Condiciones económicas')}
         <div className="form-actions"><p className="hint">Para guardar el borrador bastan empresa, inicio y término. Los demás antecedentes se exigen al solicitar la activación.</p><button disabled={!f.legalEntityId || !f.startDate || !f.endDate} onClick={save}>Guardar borrador</button></div></div>}
       <table className="table"><thead><tr><th>N°</th><th>Persona</th><th>RUN</th><th>Servicio</th><th>Período</th><th>Valor</th><th>Estado</th><th></th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td>{r.number}</td><td>{r.person}</td><td>{r.rut}</td><td>{r.serviceObject}</td><td>{d10(r.startDate)} a {d10(r.endDate)}</td><td>{clp(r.totalAmount)}</td><td>{r.status}</td><td><Link to={`/honorarios/contratos/${r.id}`}>Abrir</Link></td></tr>)}{!rows.length && <tr><td colSpan={8} className="empty">Sin contratos.</td></tr>}</tbody></table>
@@ -91,7 +113,7 @@ function ContractList() {
   );
 }
 
-interface ContractView { id: string; number: number; employeeId: string; legalEntityId: string; person: string; rut: string | null; status: string; serviceObject: string | null; activities: string | null; deliverables: string | null; startDate: string; endDate: string; totalAmount: string | null; committed: string; available: string | null; economicTerms: string | null; documentId: string | null; departmentId: string | null; workplaceId: string | null; responsibleUserId: string | null; missing: string[]; activationRequestedAt: string | null; activationRequestedBy: string | null; activatedBy: string | null; createdBy: string; versions: Array<{ id: string; action: string; reason: string | null; performedBy: string; performedAt: string }>; obligations: Ob[] }
+interface ContractView { id: string; number: number; employeeId: string; legalEntityId: string; person: string; rut: string | null; status: string; serviceObject: string | null; activities: string | null; deliverables: string | null; startDate: string; endDate: string; totalAmount: string | null; committed: string; available: string | null; economicTerms: string | null; documentId: string | null; departmentId: string | null; workplaceId: string | null; ministerEmployeeId: string | null; minister: { rut: string | null; name: string } | null; imputations: Array<{ id: string; costCenterId: string; center: { code: string; name: string } | null; percentage: string; createdBy: string; supersededAt: string | null }>; documents: Array<{ id: string; kind: string; periodKey: string | null; document: { number: string; title: string; status: string } | null }>; payments: Array<{ id: string; batchId: string; amount: string; status: string; periodKey: string | null; executedOn: string | null; batch: { number: number; status: string } }>; missing: string[]; activationRequestedAt: string | null; activationRequestedBy: string | null; activatedBy: string | null; createdBy: string; versions: Array<{ id: string; action: string; reason: string | null; performedBy: string; performedAt: string }>; obligations: Ob[] }
 function ContractDetail({ id }: { id: string }) {
   const [c, setC] = useState<ContractView | null>(null);
   const [docs, setDocs] = useState<Doc[]>([]);
@@ -99,19 +121,19 @@ function ContractDetail({ id }: { id: string }) {
   const [period, setPeriod] = useState('');
   const [mod, setMod] = useState({ endDate: '', totalAmount: '', reason: '' });
   const [error, setError] = useState<string | null>(null);
-  const [ed, setEd] = useState({ departmentId: '', responsibleUserId: '', serviceObject: '', activities: '', deliverables: '', totalAmount: '', economicTerms: '', documentId: '' });
+  const [ed, setEd] = useState({ departmentId: '', ministerEmployeeId: '', serviceObject: '', activities: '', deliverables: '', totalAmount: '', economicTerms: '', documentId: '' });
   const [deps, setDeps] = useState<Named[]>([]);
-  const [resp, setResp] = useState<Array<{ id: string; email: string }>>([]);
+  const [imp, setImp] = useState<Imp[]>([]);
   useEffect(() => { api.get<Named[]>('/departments').then(setDeps).catch(() => setDeps([])); }, []);
-  const load = useCallback(() => { api.get<ContractView>(`/honorarios/contracts/${id}`).then((x) => { setC(x); setEd({ departmentId: x.departmentId ?? '', responsibleUserId: x.responsibleUserId ?? '', serviceObject: x.serviceObject ?? '', activities: x.activities ?? '', deliverables: x.deliverables ?? '', totalAmount: x.totalAmount ?? '', economicTerms: x.economicTerms ?? '', documentId: x.documentId ?? '' }); api.get<Doc[]>(`/honorarios/persons/${x.employeeId}/documents`).then(setDocs).catch(() => setDocs([])); api.get<typeof resp>(`/honorarios/responsibles?legalEntityId=${x.legalEntityId}&employeeId=${x.employeeId}`).then(setResp).catch(() => setResp([])); }).catch((e) => setError(msg(e))); }, [id]);
+  const load = useCallback(() => { api.get<ContractView>(`/honorarios/contracts/${id}`).then((x) => { setC(x); setImp(x.imputations.filter((i) => !i.supersededAt).map((i) => ({ costCenterId: i.costCenterId, percentage: i.percentage }))); setEd({ departmentId: x.departmentId ?? '', ministerEmployeeId: x.ministerEmployeeId ?? '', serviceObject: x.serviceObject ?? '', activities: x.activities ?? '', deliverables: x.deliverables ?? '', totalAmount: x.totalAmount ?? '', economicTerms: x.economicTerms ?? '', documentId: x.documentId ?? '' }); api.get<Doc[]>(`/honorarios/persons/${x.employeeId}/documents`).then(setDocs).catch(() => setDocs([])); }).catch((e) => setError(msg(e))); }, [id]);
   useEffect(load, [load]);
   const act = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); load(); } catch (e) { setError(msg(e)); } };
   if (!c) return <p>{error ?? 'Cargando…'}</p>;
   const u = `/honorarios/contracts/${id}`;
-  const saveDraft = () => api.put(u, Object.fromEntries(Object.entries({ employeeId: c.employeeId, legalEntityId: c.legalEntityId, workplaceId: c.workplaceId, startDate: d10(c.startDate), endDate: d10(c.endDate), ...ed }).filter(([, v]) => v)));
+  const saveDraft = () => api.put(u, Object.fromEntries(Object.entries({ employeeId: c.employeeId, legalEntityId: c.legalEntityId, workplaceId: c.workplaceId, startDate: d10(c.startDate), endDate: d10(c.endDate), ...ed, imputations: cleanImp(imp) }).filter(([, v]) => v)));
   return (
     <div>
-      <div className="page-header"><h1>Contrato de honorarios N° {c.number}</h1><Link to="/honorarios">Volver</Link></div>
+      <div className="page-header"><h1>Contrato de honorarios N° {c.number}</h1><span className="row-actions"><Link to={`/honorarios/prestadores/${c.employeeId}`}>Ver prestador</Link> <Link to="/honorarios">Volver</Link></span></div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="card"><p><strong>{c.status}</strong> · {c.person} · {c.rut} · {d10(c.startDate)} a {d10(c.endDate)}</p><p>{c.serviceObject}</p><p className="hint">Valor {clp(c.totalAmount)} · comprometido {clp(c.committed)} · disponible {clp(c.available)} · {c.economicTerms}</p><p className="hint">Actividades: {c.activities}. Entregables: {c.deliverables}.</p>
       </div>
@@ -119,8 +141,8 @@ function ContractDetail({ id }: { id: string }) {
         {c.missing.length ? <p className="hint">Antecedentes faltantes: {c.missing.join('; ')}.</p> : <p className="hint">Antecedentes completos.</p>}
         {c.activationRequestedAt && <p className="success">Activación solicitada por {c.activationRequestedBy}.</p>}
         <label>Unidad organizacional<select value={ed.departmentId} onChange={(e) => setEd({ ...ed, departmentId: e.target.value })}><option value="">Definir después</option>{deps.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label>Responsable autorizado<select value={ed.responsibleUserId} onChange={(e) => setEd({ ...ed, responsibleUserId: e.target.value })}><option value="">Definir después</option>{resp.map((x) => <option key={x.id} value={x.id}>{x.email}</option>)}</select></label>
-        {!resp.length && <p className="hint">No hay usuarios con la función de recepción para esta empresa. Asígnela en Configuración.</p>}
+        <MinisterPicker legalEntityId={c.legalEntityId} providerId={c.employeeId} on={d10(c.startDate)} value={ed.ministerEmployeeId} onChange={(v) => setEd({ ...ed, ministerEmployeeId: v })} />
+        <ImputationEditor legalEntityId={c.legalEntityId} value={imp} onChange={setImp} />
         {(['serviceObject', 'activities', 'deliverables', 'totalAmount', 'economicTerms'] as const).map((k) => <label key={k}>{{ serviceObject: 'Objeto del servicio', activities: 'Actividades', deliverables: 'Entregables', totalAmount: 'Valor contratado', economicTerms: 'Condiciones económicas' }[k]}<input value={ed[k]} onChange={(e) => setEd({ ...ed, [k]: e.target.value })} /></label>)}
         <Upload employeeId={c.employeeId} legalEntityId={c.legalEntityId} categoryId="gdcat_hon_contrato" title="Contrato de honorarios" onDone={() => { api.get<Doc[]>(`/honorarios/persons/${c.employeeId}/documents`).then(setDocs).catch(() => setDocs([])); }} onError={setError} />
         <DocPick docs={docs} value={ed.documentId} onChange={(v) => setEd({ ...ed, documentId: v })} label="Documento original" />
@@ -128,12 +150,15 @@ function ContractDetail({ id }: { id: string }) {
       {c.status === 'VIGENTE' && <div className="card form-grid"><h3>Modificar o finalizar</h3><label>Nuevo término<input type="date" value={mod.endDate} onChange={(e) => setMod({ ...mod, endDate: e.target.value })} /></label><label>Nuevo valor<input value={mod.totalAmount} onChange={(e) => setMod({ ...mod, totalAmount: e.target.value })} /></label><label>Motivo<input value={mod.reason} onChange={(e) => setMod({ ...mod, reason: e.target.value })} /></label><DocPick docs={docs} value={documentId} onChange={setDocumentId} label="Respaldo" /><div className="row-actions"><button disabled={mod.reason.length < 10 || !documentId} onClick={() => act(() => api.post(`${u}/modify`, { endDate: mod.endDate || undefined, totalAmount: mod.totalAmount || undefined, reason: mod.reason, documentId }))}>Modificar</button><button className="secondary" disabled={mod.reason.length < 10 || !mod.endDate} onClick={() => act(() => api.post(`${u}/finalize`, { endDate: mod.endDate, reason: mod.reason }))}>Finalizar</button></div></div>}
       {['VIGENTE', 'FINALIZADO'].includes(c.status) && <div className="card form-grid"><label>Período del servicio (AAAA-MM)<input value={period} onChange={(e) => setPeriod(e.target.value)} /></label><div className="form-actions"><button disabled={!period} onClick={() => act(() => api.post('/honorarios/obligations', { contractId: id, periodKey: period }))}>Crear obligación</button></div></div>}
       <table className="table"><thead><tr><th>Período</th><th>Bruto</th><th>Líquido</th><th>Saldo</th><th>Situación</th><th>Causas</th><th></th></tr></thead><tbody>{c.obligations.map((o) => <tr key={o.id}><td>{o.periodKey}</td><td>{clp(o.gross)}</td><td>{clp(o.net)}</td><td>{clp(o.balance)}</td><td>{STATE[o.state]}</td><td>{o.causes.join('; ')}</td><td><Link to={`/honorarios/obligaciones/${o.id}`}>Abrir</Link></td></tr>)}{!c.obligations.length && <tr><td colSpan={7} className="empty">Sin obligaciones.</td></tr>}</tbody></table>
+      <div className="card"><h3>Responsables e imputaciones</h3><p>Ministro de fe: {c.minister ? `${c.minister.name} (${c.minister.rut})` : 'Sin designar'}</p><ul>{c.imputations.map((i) => <li key={i.id}>{i.center?.code} · {i.center?.name} · {i.percentage} %{i.supersededAt ? ' · reemplazada' : ' · vigente'}</li>)}{!c.imputations.length && <li>Sin centro de costos.</li>}</ul></div>
+      <div className="card"><h3>Documentos del expediente</h3><table className="table compact"><thead><tr><th>Tipo</th><th>Período</th><th>Documento</th><th>Estado</th></tr></thead><tbody>{c.documents.map((d) => <tr key={d.id}><td>{d.kind}</td><td>{d.periodKey ?? '—'}</td><td>{d.document?.number} · {d.document?.title}</td><td>{d.document?.status}</td></tr>)}{!c.documents.length && <tr><td colSpan={4} className="empty">Sin documentos vinculados.</td></tr>}</tbody></table></div>
+      <div className="card"><h3>Pagos</h3><table className="table compact"><thead><tr><th>Período</th><th>Lote</th><th>Monto</th><th>Estado</th><th>Pago efectivo</th></tr></thead><tbody>{c.payments.map((p) => <tr key={p.id}><td>{p.periodKey}</td><td><Link to={`/bank-payments/${p.batchId}`}>N° {p.batch.number}</Link></td><td>{clp(p.amount)}</td><td>{p.status}</td><td>{d10(p.executedOn)}</td></tr>)}{!c.payments.length && <tr><td colSpan={5} className="empty">Sin pagos.</td></tr>}</tbody></table></div>
       <div className="card"><h3>Historial</h3><ul>{c.versions.map((v) => <li key={v.id}>{new Date(v.performedAt).toLocaleString('es-CL')} · {v.action} · {v.performedBy}{v.reason ? ` · ${v.reason}` : ''}</li>)}</ul></div>
     </div>
   );
 }
 
-interface ObView extends Ob { employeeId: string; documents: Doc[]; invoice: { number: string; issueDate: string; validatedAt: string | null; validatedBy: string | null; validationRef: string | null; validationMethod: string | null } | null; report: { summary: string } | null; reception: { decision: string; responsibleEmail: string; receptionDate: string; comment: string | null } | null; verifications: Array<{ id: string; kind: string; verifiedOn: string; reference: string; performedBy: string }>; lastVerifiedOn: string | null; reviewCause: string | null; review: { reason: string; cause: string; performedBy: string } | null; dates: { servicePeriod: string; issueDate: string | null; scheduledPayment: string | null; effectivePayment: string | null; retentionPeriod: string | null; dj1879TaxYear: number | null }; audit: Array<{ id: string; action: string; performedBy: string; performedAt: string; reason: string | null }>; can: { register: boolean; validate: boolean; receive: boolean; enable: boolean; disable: boolean; extra: boolean; revalidate: boolean; review: boolean } }
+interface ObView extends Ob { employeeId: string; documents: Doc[]; invoice: { number: string; issueDate: string; validatedAt: string | null; validatedBy: string | null; validationRef: string | null; validationMethod: string | null } | null; report: { summary: string } | null; reception: { decision: string; responsibleEmail: string; receptionDate: string; comment: string | null; ministerName: string | null; ministerRut: string | null } | null; linkedDocuments: Array<{ id: string; kind: string; document: { number: string; title: string } | null }>; verifications: Array<{ id: string; kind: string; verifiedOn: string; reference: string; performedBy: string }>; lastVerifiedOn: string | null; reviewCause: string | null; review: { reason: string; cause: string; performedBy: string } | null; dates: { servicePeriod: string; issueDate: string | null; scheduledPayment: string | null; effectivePayment: string | null; retentionPeriod: string | null; dj1879TaxYear: number | null }; audit: Array<{ id: string; action: string; performedBy: string; performedAt: string; reason: string | null }>; can: { register: boolean; validate: boolean; receive: boolean; enable: boolean; disable: boolean; extra: boolean; revalidate: boolean; review: boolean } }
 export const HonorarioObligationPage = () => <Gate><ObligationView /></Gate>;
 function ObligationView() {
   const { id = '' } = useParams<{ id: string }>();
@@ -145,6 +170,7 @@ function ObligationView() {
   const [rep, setRep] = useState({ summary: '', documentId: '' });
   const [rec, setRec] = useState({ receptionDate: '', comment: '', documentId: '' });
   const [why, setWhy] = useState('');
+  const [ext, setExt] = useState({ kind: 'ENTREGABLE', documentId: '' });
   const [rev, setRev] = useState({ reason: '', documentId: '' });
   const load = useCallback(() => { api.get<ObView>(`/honorarios/obligations/${id}`).then((x) => { setO(x); api.get<{ legalEntityId: string }>(`/honorarios/contracts/${x.contractId}`).then((c) => setLegal(c.legalEntityId)).catch(() => undefined); }).catch((e) => setError(msg(e))); }, [id]);
   useEffect(load, [load]);
@@ -171,9 +197,10 @@ function ObligationView() {
         {o.can.revalidate && <><h4>Revalidar antes de liberar el pago</h4><p className="hint">Última verificación: {d10(o.lastVerifiedOn)}.</p>{up('gdcat_hon_validacion', 'Revalidación SII')}<label>Referencia de verificación<input value={val.validationRef} onChange={(e) => setVal({ ...val, validationRef: e.target.value })} /></label><label>Fecha de verificación<input type="date" value={val.verifiedOn} onChange={(e) => setVal({ ...val, verifiedOn: e.target.value })} /></label><label>RUN constatado<input value={val.issuerRut} onChange={(e) => setVal({ ...val, issuerRut: e.target.value })} /></label><label>N° constatado<input value={val.number} onChange={(e) => setVal({ ...val, number: e.target.value })} /></label><label>Emisión constatada<input type="date" value={val.issueDate} onChange={(e) => setVal({ ...val, issueDate: e.target.value })} /></label><label>Bruto constatado<input value={val.grossAmount} onChange={(e) => setVal({ ...val, grossAmount: e.target.value })} /></label><DocPick docs={o.documents} value={val.documentId} onChange={(v) => setVal({ ...val, documentId: v })} label="Evidencia de revalidación" /><div className="form-actions"><button onClick={() => act(() => api.post(`${u}/invoice/revalidate`, val))}>Registrar revalidación</button></div></>}
       </div>
       <div className="card form-grid"><h3>Informe del servicio</h3>{o.report ? <p>{o.report.summary}</p> : o.can.register && <>{up('gdcat_hon_informe', 'Informe de servicio')}<label>Resumen<textarea value={rep.summary} onChange={(e) => setRep({ ...rep, summary: e.target.value })} /></label><DocPick docs={o.documents} value={rep.documentId} onChange={(v) => setRep({ ...rep, documentId: v })} label="Documento" /><div className="form-actions"><button onClick={() => act(() => api.post(`${u}/report`, rep))}>Registrar informe</button></div></>}</div>
-      <div className="card form-grid"><h3>Recepción conforme</h3>{o.reception && <p>{o.reception.decision} · {o.reception.responsibleEmail} · {d10(o.reception.receptionDate)} {o.reception.comment}</p>}{o.can.receive && <>{up('gdcat_hon_recepcion', 'Recepción conforme')}<label>Fecha<input type="date" value={rec.receptionDate} onChange={(e) => setRec({ ...rec, receptionDate: e.target.value })} /></label><label>Comentario<textarea value={rec.comment} onChange={(e) => setRec({ ...rec, comment: e.target.value })} /></label><DocPick docs={o.documents} value={rec.documentId} onChange={(v) => setRec({ ...rec, documentId: v })} label="Evidencia" /><div className="row-actions"><button onClick={() => act(() => api.post(`${u}/reception`, { ...rec, decision: 'CONFORME' }))}>Conforme</button><button className="secondary" onClick={() => act(() => api.post(`${u}/reception`, { ...rec, decision: 'RECHAZADA' }))}>Rechazar</button></div></>}</div>
+      <div className="card form-grid"><h3>Recepción conforme</h3>{o.reception && <p>{o.reception.decision} · Ministro de fe {o.reception.ministerName ?? o.reception.responsibleEmail} ({o.reception.ministerRut ?? 's/RUN'}) · {d10(o.reception.receptionDate)} {o.reception.comment}</p>}{o.can.receive && <>{up('gdcat_hon_recepcion', 'Recepción conforme')}<label>Fecha<input type="date" value={rec.receptionDate} onChange={(e) => setRec({ ...rec, receptionDate: e.target.value })} /></label><label>Comentario<textarea value={rec.comment} onChange={(e) => setRec({ ...rec, comment: e.target.value })} /></label><DocPick docs={o.documents} value={rec.documentId} onChange={(v) => setRec({ ...rec, documentId: v })} label="Evidencia" /><div className="row-actions"><button onClick={() => act(() => api.post(`${u}/reception`, { ...rec, decision: 'CONFORME' }))}>Conforme</button><button className="secondary" onClick={() => act(() => api.post(`${u}/reception`, { ...rec, decision: 'RECHAZADA' }))}>Rechazar</button></div></>}</div>
       {o.can.review && <div className="card"><h3>Revisión tributaria</h3><p className="hint">Referencia: Oficio SII N.º 593 de 26-03-2024 (emisión, pago, retención y DJ 1879). El oficio no resuelve por sí solo la tasa si emisión y pago caen en años distintos: se requiere resolución documentada. Aceptar mantiene la retención consignada; para corregirla, anule la boleta y registre otra.</p>{up('gdcat_hon_validacion', 'Respaldo tributario')}<label>Fundamento<textarea value={rev.reason} onChange={(e) => setRev({ ...rev, reason: e.target.value })} /></label><DocPick docs={o.documents} value={rev.documentId} onChange={(v) => setRev({ ...rev, documentId: v })} label="Respaldo" /><button disabled={rev.reason.length < 20 || !rev.documentId} onClick={() => act(() => api.post(`${u}/tax-review`, rev))}>Aceptar retención consignada</button></div>}
       {o.can.extra && <div className="card"><h3>Pago extraordinario</h3><label>Motivo fundamentado<textarea value={why} onChange={(e) => setWhy(e.target.value)} /></label><button disabled={why.length < 20} onClick={() => act(() => api.post('/honorarios/extra', { obligationId: id, reason: why }))}>Solicitar</button></div>}
+      <div className="card form-grid"><h3>Entregables y antecedentes</h3>{o.can.register && <>{up('gdcat_hon_entregable', 'Entregable')}<label>Tipo<select value={ext.kind} onChange={(e) => setExt({ ...ext, kind: e.target.value })}><option value="ENTREGABLE">Entregable</option><option value="AUTORIZACION">Autorización</option><option value="PAGO">Antecedente de pago</option></select></label><DocPick docs={o.documents} value={ext.documentId} onChange={(v) => setExt({ ...ext, documentId: v })} label="Documento vinculado" /><div className="form-actions"><button disabled={!ext.documentId} onClick={() => act(() => api.post(`${u}/documents`, ext))}>Vincular documento</button></div></>}<ul>{o.linkedDocuments.map((d) => <li key={d.id}>{d.kind} · {d.document?.number} · {d.document?.title}</li>)}</ul></div>
       <div className="card"><h3>Trazabilidad</h3><ul>{o.audit.map((a) => <li key={a.id}>{new Date(a.performedAt).toLocaleString('es-CL')} · {a.action} · {a.performedBy}{a.reason ? ` · ${a.reason}` : ''}</li>)}</ul></div>
     </div>
   );
@@ -234,6 +261,18 @@ function ExtraScreen() {
   );
 }
 
+function MinisterAuthorizations({ legalEntityId }: { legalEntityId: string }) {
+  const [rows, setRows] = useState<Array<{ id: string; name: string; rut: string | null; validFrom: string; validTo: string | null; instrument: string; status: string }>>([]);
+  const [cand, setCand] = useState<Minister[]>([]);
+  const [f, setF] = useState({ employeeId: '', validFrom: new Date().toISOString().slice(0, 10), validTo: '', instrument: '' });
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => { api.get<typeof rows>(`/honorarios/minister-authorizations/${legalEntityId}`).then(setRows).catch((e) => setError(msg(e))); api.get<Minister[]>(`/honorarios/ministers?legalEntityId=${legalEntityId}&candidates=true`).then(setCand).catch(() => setCand([])); }, [legalEntityId]);
+  useEffect(load, [load]);
+  const act = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); load(); } catch (e) { setError(msg(e)); } };
+  return <div className="card"><h3>Ministros de fe autorizados</h3>{error && <p className="error" role="alert">{error}</p>}<table className="table compact"><thead><tr><th>Funcionario</th><th>Vigencia</th><th>Instrumento</th><th>Estado</th><th></th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td>{r.name} ({r.rut})</td><td>{d10(r.validFrom)} a {r.validTo ? d10(r.validTo) : 'indefinida'}</td><td>{r.instrument}</td><td>{r.status}</td><td>{r.status === 'ACTIVA' && <button className="secondary" onClick={() => { const reason = window.prompt('Motivo'); if (reason) void act(() => api.post(`/honorarios/minister-authorizations/${r.id}/revoke`, { reason })); }}>Revocar autorización</button>}</td></tr>)}{!rows.length && <tr><td colSpan={5} className="empty">Sin autorizaciones.</td></tr>}</tbody></table>
+    <div className="form-grid"><label>Funcionario con contrato vigente<select value={f.employeeId} onChange={(e) => setF({ ...f, employeeId: e.target.value })}><option value="">Seleccione</option>{cand.map((x) => <option key={x.employeeId} value={x.employeeId}>{x.rut} · {x.name} · {x.cargo}</option>)}</select></label><label>Desde<input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></label><label>Hasta (opcional)<input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></label><label>Instrumento de autorización<input value={f.instrument} onChange={(e) => setF({ ...f, instrument: e.target.value })} /></label><div className="form-actions"><button disabled={!f.employeeId || f.instrument.length < 5} onClick={() => act(() => api.post('/honorarios/minister-authorizations', { ...f, legalEntityId, validTo: f.validTo || undefined }))}>Autorizar</button></div></div></div>;
+}
+
 type Holders = { users: Array<{ id: string; email: string; hasRut: boolean; legalEntityIds: string[] }>; functions: Array<{ key: string; label: string; permission: string; holders: Array<{ id: string; email: string; legalEntityIds: string[] }> }> };
 /** Asigna y revoca por el servicio de roles de Seguridad: mismas reglas, incompatibilidades y bitácora. */
 function RoleHolders() {
@@ -252,18 +291,19 @@ export const HonorarioConfigPage = () => <Gate><ConfigScreen /></Gate>;
 function ConfigScreen() {
   const entities = useEntities();
   const [le, setLe] = useState('');
-  const [c, setC] = useState({ paymentDay: 5, nonBusiness: 'MISMO_DIA', revalidationDays: 5 });
+  const [c, setC] = useState({ paymentDay: 5, nonBusiness: 'MISMO_DIA', revalidationDays: 5, multiCostCenter: false, multiCostRule: '' });
   const [year, setYear] = useState(new Date().getFullYear() + 1);
   const [dj, setDj] = useState<{ note: string; rows: Array<{ rut: string | null; name: string; totalGross: string; totalRetention: string }> } | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { if (le) api.get<typeof c>(`/honorarios/config/${le}`).then((x) => setC({ paymentDay: x.paymentDay, nonBusiness: x.nonBusiness, revalidationDays: x.revalidationDays })).catch((e) => setError(msg(e))); }, [le]);
+  useEffect(() => { if (le) api.get<typeof c & { multiCostRule: string | null }>(`/honorarios/config/${le}`).then((x) => setC({ paymentDay: x.paymentDay, nonBusiness: x.nonBusiness, revalidationDays: x.revalidationDays, multiCostCenter: !!x.multiCostCenter, multiCostRule: x.multiCostRule ?? '' })).catch((e) => setError(msg(e))); }, [le]);
   return (
     <div>
       <div className="page-header"><h1>Configuración de honorarios</h1></div><Tabs />
       {error && <p className="error" role="alert">{error}</p>}{info && <p className="success">{info}</p>}
-      <div className="card form-grid"><label>Empresa<select value={le} onChange={(e) => setLe(e.target.value)}><option value="">Seleccione</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Día de pago (mes siguiente)<input type="number" min={1} max={28} value={c.paymentDay} onChange={(e) => setC({ ...c, paymentDay: Number(e.target.value) })} /></label><label>Si cae en día inhábil<select value={c.nonBusiness} onChange={(e) => setC({ ...c, nonBusiness: e.target.value })}><option value="MISMO_DIA">Mantener la fecha</option><option value="ANTERIOR">Día hábil anterior</option><option value="SIGUIENTE">Día hábil siguiente</option></select></label><label>Días de validez de la verificación SII<input type="number" min={0} max={30} value={c.revalidationDays} onChange={(e) => setC({ ...c, revalidationDays: Number(e.target.value) })} /></label><div className="form-actions"><button disabled={!le} onClick={async () => { setError(null); try { await api.put('/honorarios/config', { legalEntityId: le, ...c }); setInfo('Configuración guardada'); } catch (e) { setError(msg(e)); } }}>Guardar</button></div></div>
+      <div className="card form-grid"><label>Empresa<select value={le} onChange={(e) => setLe(e.target.value)}><option value="">Seleccione</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Día de pago (mes siguiente)<input type="number" min={1} max={28} value={c.paymentDay} onChange={(e) => setC({ ...c, paymentDay: Number(e.target.value) })} /></label><label>Si cae en día inhábil<select value={c.nonBusiness} onChange={(e) => setC({ ...c, nonBusiness: e.target.value })}><option value="MISMO_DIA">Mantener la fecha</option><option value="ANTERIOR">Día hábil anterior</option><option value="SIGUIENTE">Día hábil siguiente</option></select></label><label>Días de validez de la verificación SII<input type="number" min={0} max={30} value={c.revalidationDays} onChange={(e) => setC({ ...c, revalidationDays: Number(e.target.value) })} /></label><label>Permitir varios centros de costos<input type="checkbox" checked={c.multiCostCenter} onChange={(e) => setC({ ...c, multiCostCenter: e.target.checked })} /></label><label>Regla expresa<input value={c.multiCostRule} onChange={(e) => setC({ ...c, multiCostRule: e.target.value })} /></label><div className="form-actions"><button disabled={!le} onClick={async () => { setError(null); try { await api.put('/honorarios/config', { legalEntityId: le, ...c }); setInfo('Configuración guardada'); } catch (e) { setError(msg(e)); } }}>Guardar</button></div></div>
       <p className="hint">La tasa de retención se administra en Parámetros legales (RETENCION_HONORARIOS), con su fuente y vigencia.</p>
+      {le && <MinisterAuthorizations legalEntityId={le} />}
       <RoleHolders />
       <div className="card"><h3>Información para DJ 1879</h3><label>Año tributario<input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} /></label><button disabled={!le} onClick={async () => { setError(null); try { setDj(await api.get(`/honorarios/dj1879/${le}/${year}`)); } catch (e) { setError(msg(e)); } }}>Consultar</button>{dj && <><p className="hint">{dj.note}</p><table className="table compact"><thead><tr><th>RUN</th><th>Nombre</th><th>Bruto pagado</th><th>Retención</th></tr></thead><tbody>{dj.rows.map((r, i) => <tr key={i}><td>{r.rut}</td><td>{r.name}</td><td>{clp(r.totalGross)}</td><td>{clp(r.totalRetention)}</td></tr>)}{!dj.rows.length && <tr><td colSpan={4} className="empty">Sin pagos en el año.</td></tr>}</tbody></table></>}</div>
     </div>

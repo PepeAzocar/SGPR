@@ -71,3 +71,19 @@ GPR distingue cuatro fechas: período del servicio, emisión de la boleta, pago 
 Fuentes revisadas: el SII publica la [escala por año](https://www.sii.cl/destacados/boletas_honorarios/aumento_gradual.html) y señala la [tasa vigente en el año comercial respectivo](https://www.sii.cl/preguntas_frecuentes/declaracion_renta/001_140_3611.htm). El Oficio SII N.º 593 de 2024, conocido por una [fuente secundaria](https://www.circuloverde.cl/cual-es-el-tratamiento-de-boletas-de-honorarios-emitidas-anticipadamente-al-pago-de-la-remuneracion/), sitúa la retención y la DJ 1879 en el período de pago. No se pudo revisar su texto original ni encontrar una regla sobre la tasa en este caso.
 
 Estado: funciona en copia temporal; **no está listo para producción** mientras siga abierta la validación crítica.
+
+## Reorganización integral (2026-11-08)
+
+Honorarios es un grupo de primer nivel con 11 opciones. Migración `20261207090000_honorarios_integral`, probada solo en copia.
+
+| Requisito | Implementación | Evidencia |
+|---|---|---|
+| Ministro de fe | Selector desde Gestión de Personas; contrato laboral dependiente vigente, autorización formal en `hon_ministro_autorizacion` y distinto del prestador; se revalida al emitir | Sin contrato, sin autorización, vencido, revocado y autoaprobación rechazados |
+| Centros de costos | `hon_imputacion` con historial; varios centros solo con regla expresa y suma 100 % | Inexistente, no vigente, suma distinta y sin regla rechazados |
+| Expediente Digital | `hon_documento` vincula `gd_documento` a contrato, obligación, período y tipo; no duplica archivos | Documento ajeno o de otro contrato rechazado |
+| Vista integral | Ficha del prestador y contrato con documentos, ministro, imputaciones, pagos e historial | API e interfaz |
+| Pagos reales | Interruptor apagado | Lote y autorización rechazados |
+
+Resultados: API 187/187; interfaz 59/60 automáticas y el menú confirmado por inspección directa; pagos 122/122; regularizaciones 105/105; mantenedores 210/210; unitarias 565/565.
+
+Los contratos sin ministro deben designarlo antes de solicitar activación. Para emitir la recepción, el ministro necesita una cuenta vinculada a su ficha, el permiso `honorarios.reception` y su autorización formal.

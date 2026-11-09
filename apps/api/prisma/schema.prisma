@@ -6688,6 +6688,8 @@ model HonConfig {
   paymentDay    Int      @default(5)
   nonBusiness   String   @default("MISMO_DIA") @db.VarChar(10)
   revalidationDays Int   @default(5)
+  multiCostCenter Boolean @default(false)
+  multiCostRule String? @db.VarChar(300)
   updatedBy     String   @db.VarChar(150)
   updatedAt     DateTime @default(now())
 
@@ -6717,6 +6719,7 @@ model HonContract {
   updatedAt         DateTime             @default(now())
   activatedBy       String?              @db.VarChar(150)
   activatedAt       DateTime?
+  ministerEmployeeId String?
   activationRequestedBy String?  @db.VarChar(150)
   activationRequestedAt DateTime?
   versions          HonContractVersion[]
@@ -6816,6 +6819,10 @@ model HonReception {
   evidenceDocId     String
   responsibleUserId String
   responsibleEmail  String        @db.VarChar(150)
+  ministerEmployeeId String?
+  ministerRut       String?       @db.VarChar(12)
+  ministerName      String?       @db.VarChar(200)
+  authorizationId   String?
   createdAt         DateTime      @default(now())
   obligation        HonObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
 
@@ -6877,4 +6884,52 @@ model HonTaxReview {
   performedAt DateTime @default(now())
 
   @@map("hon_revision_tributaria")
+}
+
+model HonMinisterAuthorization {
+  id            String    @id
+  employeeId    String
+  legalEntityId String
+  workplaceId   String?
+  departmentId  String?
+  validFrom     DateTime  @db.Date
+  validTo       DateTime? @db.Date
+  instrument    String    @db.VarChar(300)
+  status        String    @default("ACTIVA") @db.VarChar(10)
+  grantedBy     String    @db.VarChar(150)
+  grantedAt     DateTime  @default(now())
+  revokedBy     String?   @db.VarChar(150)
+  revokedAt     DateTime?
+  revokeReason  String?   @db.VarChar(500)
+
+  @@index([legalEntityId, employeeId, status], map: "hon_ministro_idx")
+  @@map("hon_ministro_autorizacion")
+}
+
+model HonImputation {
+  id           String    @id
+  contractId   String
+  costCenterId String
+  percentage   Decimal   @db.Decimal(5, 2)
+  createdBy    String    @db.VarChar(150)
+  createdAt    DateTime  @default(now())
+  supersededAt DateTime?
+  supersededBy String?   @db.VarChar(150)
+
+  @@index([contractId, supersededAt], map: "hon_imputacion_idx")
+  @@map("hon_imputacion")
+}
+
+model HonDocumentLink {
+  id           String   @id
+  documentId   String
+  contractId   String
+  obligationId String?
+  periodKey    String?  @db.Char(7)
+  kind         String   @db.VarChar(16)
+  linkedBy     String   @db.VarChar(150)
+  linkedAt     DateTime @default(now())
+
+  @@index([contractId], map: "hon_documento_contrato_idx")
+  @@map("hon_documento")
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, paymentDate, requirements, retention, activationMissing, invoiceSquareError, retentionDifference, taxReviewCause, taxDates, releaseVerificationOk, validPeriod, verificationMismatches, verificationStale } from './hon-rules.js';
+import { classify, paymentDate, requirements, retention, activationMissing, functionDate, imputationErrors, invoiceSquareError, retentionDifference, taxReviewCause, taxDates, releaseVerificationOk, validPeriod, verificationMismatches, verificationStale } from './hon-rules.js';
 
 const none = new Set<string>();
 describe('calendario de honorarios', () => {
@@ -66,8 +66,16 @@ describe('comprobación inmediata', () => {
   it('de otro día no sirve', () => expect(releaseVerificationOk({ verifiedOn: new Date('2026-11-19'), performedAt: new Date('2026-11-20T11:00:00Z') }, '2026-11-20', since)).toBe(false));
 });
 describe('antecedentes para activar', () => {
-  const full = { departmentId: 'd', responsibleUserId: 'r', serviceObject: 'o', activities: 'a', deliverables: 'e', totalAmount: 1, economicTerms: 't', documentId: 'x' };
+  const full = { departmentId: 'd', ministerEmployeeId: 'r', imputationOk: true, serviceObject: 'o', activities: 'a', deliverables: 'e', totalAmount: 1, economicTerms: 't', documentId: 'x' };
   it('completo', () => expect(activationMissing(full)).toEqual([]));
-  it('lista lo que falta', () => expect(activationMissing({ ...full, responsibleUserId: null, documentId: null })).toEqual(['Responsable de recepción', 'Documento original del contrato']));
-  it('todo vacío', () => expect(activationMissing({ departmentId: null, responsibleUserId: null, serviceObject: null, activities: null, deliverables: null, totalAmount: null, economicTerms: null, documentId: null })).toHaveLength(8));
+  it('lista lo que falta', () => expect(activationMissing({ ...full, ministerEmployeeId: null, documentId: null })).toEqual(['Ministro de fe', 'Documento original del contrato']));
+  it('todo vacío', () => expect(activationMissing({ departmentId: null, ministerEmployeeId: null, serviceObject: null, activities: null, deliverables: null, totalAmount: null, economicTerms: null, documentId: null })).toHaveLength(9));
+});
+describe('imputaciones y ministro', () => {
+  it('una al 100', () => expect(imputationErrors([{ costCenterId: 'a', percentage: 100 }], false)).toEqual([]));
+  it('debe sumar 100', () => expect(imputationErrors([{ costCenterId: 'a', percentage: 90 }], false)[0]).toMatch(/100/));
+  it('varias exigen regla', () => expect(imputationErrors([{ costCenterId: 'a', percentage: 50 }, { costCenterId: 'b', percentage: 50 }], false)[0]).toMatch(/regla/));
+  it('varias con regla', () => expect(imputationErrors([{ costCenterId: 'a', percentage: 33.33 }, { costCenterId: 'b', percentage: 66.67 }], true)).toEqual([]));
+  it('sin repetidos', () => expect(imputationErrors([{ costCenterId: 'a', percentage: 50 }, { costCenterId: 'a', percentage: 50 }], true)[0]).toMatch(/repetidos/));
+  it('fecha de la función', () => { const s = new Date('2026-01-01'), e = new Date('2026-12-31'); expect(functionDate(s, e, new Date('2025-06-01'))).toBe(s); expect(functionDate(s, e, new Date('2027-06-01'))).toBe(e); expect(functionDate(s, e, new Date('2026-06-01')).toISOString().slice(0, 7)).toBe('2026-06'); });
 });

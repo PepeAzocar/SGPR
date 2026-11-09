@@ -13,7 +13,7 @@
 | 5 | Registro de antecedentes | `honorarios.document.register`, `documents.manage` | Boletas, informes y nómina mensual | _Por definir_ | Operador Honorarios | Operativa |
 | 6 | Verificación SII | `honorarios.sii.validate`, `documents.manage` | Validar y revalidar la boleta el día de la autorización | _Por definir_ | Verificador SII | Control |
 | 7 | Revisión tributaria | `honorarios.tax.review`, `documents.manage` | Aceptar lo consignado con resolución documentada | _Por definir_ | Revisor tributario | Control |
-| 8 | Recepción conforme | `honorarios.reception`, `documents.manage` | Recibir servicios; solo el responsable designado en cada contrato | _Por definir, por establecimiento_ | Responsable de servicio | Control |
+| 8 | Recepción conforme / Ministro de fe | `honorarios.reception`, `documents.manage` | Solo el funcionario designado, con contrato laboral vigente y autorización formal | _Por definir, por establecimiento_ | Responsable de servicio | Control |
 | 9 | Habilitación | `honorarios.enable` | Habilitar con los cuatro requisitos | _Por definir_ | Habilitador pagos | Control |
 | 10 | Solicitud extraordinaria | `honorarios.extra.request` | Solicitar pago fuera de calendario | _Por definir_ | Solicitante | Operativa |
 | 11 | Autorización extraordinaria N1 | `honorarios.extra.review` | Primer nivel económico | _Por definir_ | Autorizador N1 | Control |
@@ -27,6 +27,8 @@
 | 19 | Tasa de retención | Parámetros legales, circuito existente | Registrar y ratificar | _Por definir_ | Admin. parámetros | Control |
 
 Además, cada usuario necesita tener asignada su empresa (alcance por empleador) y un RUN registrado. El rol legado ADMIN no ejerce los permisos de control por sí solo.
+
+| 20 | Autorización de ministros de fe | `honorarios.minister.manage` | Autorizar y revocar funcionarios | _Por definir_ | Admin. Honorarios | Control |
 
 ## Administración
 

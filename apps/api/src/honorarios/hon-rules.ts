@@ -115,9 +115,24 @@ export function verificationMismatches(invoice: { issuerRut: string; number: str
 }
 
 
-export interface ContractDraftFields { departmentId: string | null; responsibleUserId: string | null; serviceObject: string | null; activities: string | null; deliverables: string | null; totalAmount: unknown; economicTerms: string | null; documentId: string | null }
+export interface ContractDraftFields { departmentId: string | null; ministerEmployeeId: string | null; imputationOk?: boolean; serviceObject: string | null; activities: string | null; deliverables: string | null; totalAmount: unknown; economicTerms: string | null; documentId: string | null }
 /** Antecedentes exigidos solo al solicitar la activación; un borrador puede guardarse sin ellos. */
 export function activationMissing(c: ContractDraftFields): string[] {
-  const labels: Array<[unknown, string]> = [[c.departmentId, 'Unidad organizacional'], [c.responsibleUserId, 'Responsable de recepción'], [c.serviceObject, 'Objeto del servicio'], [c.activities, 'Actividades'], [c.deliverables, 'Entregables'], [c.totalAmount, 'Valor contratado'], [c.economicTerms, 'Condiciones económicas'], [c.documentId, 'Documento original del contrato']];
+  const labels: Array<[unknown, string]> = [[c.departmentId, 'Unidad organizacional'], [c.ministerEmployeeId, 'Ministro de fe'], [c.imputationOk ? true : null, 'Centro de costos'], [c.serviceObject, 'Objeto del servicio'], [c.activities, 'Actividades'], [c.deliverables, 'Entregables'], [c.totalAmount, 'Valor contratado'], [c.economicTerms, 'Condiciones económicas'], [c.documentId, 'Documento original del contrato']];
   return labels.filter(([v]) => v === null || v === undefined || v === '').map(([, l]) => l);
+}
+
+/** Fecha en que debe estar vigente el ministro: hoy si cae dentro del contrato; si no, el extremo más cercano. */
+export function functionDate(start: Date, end: Date, today: Date): Date {
+  return today < start ? start : today > end ? end : today;
+}
+
+/** Una sola imputación al 100 %, o varias solo si la empresa tiene una regla expresa. Deben sumar exactamente 100. */
+export function imputationErrors(rows: Array<{ costCenterId: string; percentage: Num }>, multiAllowed: boolean): string[] {
+  const e: string[] = [];
+  if (!rows.length) return ['Indique el centro de costos'];
+  if (new Set(rows.map((r) => r.costCenterId)).size !== rows.length) e.push('Hay centros de costos repetidos');
+  if (rows.length > 1 && !multiAllowed) e.push('La empresa no tiene una regla expresa para imputar a varios centros de costos');
+  if (!rows.reduce<Prisma.Decimal>((t, r) => t.plus(r.percentage), D(0)).equals(100)) e.push('Los porcentajes deben sumar 100 %');
+  return e;
 }

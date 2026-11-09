@@ -47,6 +47,7 @@ import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
 import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
 import { TaxDeclarationsPage } from "./pages/TaxDeclarationsPage";
 import { HonorarioConfigPage, HonorarioExtraPage, HonorarioObligationPage, HonorarioPayrollPage, HonorariosPage } from "./pages/HonorariosPage";
+import { HonorarioHistoryPage, HonorarioImputationsPage, HonorarioProviderPage, HonorarioProvidersPage, HonorarioQueuePage, HonorarioTransfersPage } from "./pages/HonorariosViews";
 import { LegalParametersPage } from "./pages/LegalParametersPage";
 import { PayrollCalendarPage } from "./pages/PayrollCalendarPage";
 import { PayrollProcessesPage } from "./pages/PayrollProcessesPage";
@@ -199,6 +200,14 @@ export default function App() {
             <Route path="/honorarios" element={<HonorariosPage />} />
             <Route path="/honorarios/contratos/:id" element={<HonorariosPage />} />
             <Route path="/honorarios/obligaciones/:id" element={<HonorarioObligationPage />} />
+            <Route path="/honorarios/prestadores" element={<HonorarioProvidersPage />} />
+            <Route path="/honorarios/prestadores/:id" element={<HonorarioProviderPage />} />
+            <Route path="/honorarios/boletas" element={<HonorarioQueuePage kind="boletas" />} />
+            <Route path="/honorarios/informes" element={<HonorarioQueuePage kind="informes" />} />
+            <Route path="/honorarios/recepcion" element={<HonorarioQueuePage kind="recepcion" />} />
+            <Route path="/honorarios/imputaciones" element={<HonorarioImputationsPage />} />
+            <Route path="/honorarios/transferencias" element={<HonorarioTransfersPage />} />
+            <Route path="/honorarios/historial" element={<HonorarioHistoryPage />} />
             <Route path="/honorarios/nomina" element={<HonorarioPayrollPage />} />
             <Route path="/honorarios/extraordinarios" element={<HonorarioExtraPage />} />
             <Route path="/honorarios/configuracion" element={<HonorarioConfigPage />} />

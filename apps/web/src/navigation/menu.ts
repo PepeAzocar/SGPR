@@ -110,7 +110,6 @@ export const menuTree: NavNode[] = [
     link('/payroll-regularizations', 'Regularizaciones'),
     link('/payroll-mass', 'Correcciones masivas'),
     link('/extra-payments', 'Pagos extraordinarios'),
-    link('/honorarios', 'Honorarios'),
     link('/bank-payments', 'Lotes bancarios'),
     link('/tax-declarations', 'Declaraciones juradas'),
     link('/integration-inbox', 'Bandeja de integración'),
@@ -121,6 +120,19 @@ export const menuTree: NavNode[] = [
     link('/previred-file', 'Arch. Previred', PAYROLL_ADMIN),
     pending('Centralización Contable'),
   ], 'payroll.view', 'payroll'),
+  group('Honorarios', [
+    link('/honorarios/prestadores', 'Prestadores de servicios', { permission: 'honorarios.view' }),
+    link('/honorarios', 'Contratos de honorarios', { permission: 'honorarios.view', end: true }),
+    link('/honorarios/boletas', 'Boletas de honorarios', { permission: 'honorarios.view' }),
+    link('/honorarios/informes', 'Informes y entregables', { permission: 'honorarios.view' }),
+    link('/honorarios/recepcion', 'Recepción conforme / Ministro de fe', { permission: 'honorarios.view' }),
+    link('/honorarios/imputaciones', 'Centros de costos e imputaciones', { permission: 'honorarios.view' }),
+    link('/honorarios/nomina', 'Nómina mensual de honorarios', { permission: 'honorarios.view' }),
+    link('/honorarios/extraordinarios', 'Pagos extraordinarios', { permission: 'honorarios.view' }),
+    link('/honorarios/transferencias', 'Transferencias y conciliación', { permission: 'honorarios.view' }),
+    link('/honorarios/historial', 'Historial y reportes', { permission: 'honorarios.view' }),
+    link('/honorarios/configuracion', 'Configuración y responsables', { permission: 'honorarios.view' }),
+  ], 'honorarios.view'),
   group('Utilidades', [
     group('Define compañía', [
       link('/legal-entities', 'Entidades legales', PEOPLE_ADMIN),
