@@ -12,8 +12,9 @@ import { normalizeRut } from '../common/validators/rut.util.js';
 import { EmployeesService } from '../employees/employees.service.js';
 import { LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { DocumentManagementService } from '../document-management/document-management.service.js';
+import { SecurityService } from '../security/security.service.js';
 import { todayDay } from '../contracts/agreement-validity.js';
-import { invoiceSquareError, paymentDate, periodBounds, validPeriod, verificationMismatches, type NonBusiness } from './hon-rules.js';
+import { activationMissing, invoiceSquareError, paymentDate, periodBounds, validPeriod, verificationMismatches, type NonBusiness } from './hon-rules.js';
 import { describeObligations, loadObligations } from './hon-sources.js';
 import { honorariosPaymentsEnabled } from './hon-constants.js';
 
@@ -29,7 +30,8 @@ type Tx = Prisma.TransactionClient;
 type Contract = Prisma.HonContractGetPayload<object>;
 
 export interface VerificationDto { validationRef: string; documentId: string; verifiedOn: string; issuerRut: string; number: string; issueDate: string; grossAmount: string }
-export interface ContractDto { employeeId: string; legalEntityId: string; workplaceId?: string; departmentId: string; responsibleUserId: string; serviceObject: string; activities: string; deliverables: string; startDate: string; endDate: string; totalAmount: string; economicTerms: string; documentId?: string }
+export interface ContractDto { employeeId: string; legalEntityId: string; workplaceId?: string; departmentId?: string; responsibleUserId?: string; serviceObject?: string; activities?: string; deliverables?: string; startDate: string; endDate: string; totalAmount?: string; economicTerms?: string; documentId?: string }
+export type ResponsibleFunction = 'reception' | 'activation';
 
 /** Honorarios: contratos, antecedentes, nómina separada y pagos por el motor bancario existente. Ningún pago sin sus cuatro requisitos. */
 @Injectable()
@@ -42,6 +44,7 @@ export class HonorariosService {
     private readonly employees: EmployeesService,
     private readonly parameters: LegalParameterResolverService,
     private readonly documents_: DocumentManagementService,
+    private readonly security: SecurityService,
   ) {}
 
   private require(u: U, code: string) { if (!hasEffectivePermission(u, code)) throw new ForbiddenException(`Requiere el permiso ${code}`); }
@@ -103,9 +106,35 @@ export class HonorariosService {
     return { rut, found: true as const, person: e, laborContracts: labor, honorariosContracts: honorarios, situation: labor.length ? 'Trabajador con contrato laboral vigente' : 'Sin contrato laboral vigente' };
   }
 
-  /** Usuarios habilitados para emitir recepción conforme. */
-  responsibles() {
-    return this.prisma.user.findMany({ where: { accessRoles: { some: { role: { isActive: true, permissions: { some: { permission: { code: P.reception } } } } } } }, select: { id: true, email: true }, orderBy: { email: 'asc' } });
+  /** Solo usuarios con la función, cuenta activa, RUN y alcance en la empresa; nunca el propio prestador. */
+  async responsibles(q: { legalEntityId: string; employeeId?: string; fn?: ResponsibleFunction }) {
+    if (!q.legalEntityId) return [];
+    await this.scope.assert([q.legalEntityId]);
+    const rows = await this.prisma.user.findMany({ where: this.eligibleWhere(q.fn ?? 'reception', q.legalEntityId), select: { id: true, email: true }, orderBy: { email: 'asc' } });
+    if (!q.employeeId) return rows;
+    const out: typeof rows = [];
+    for (const r of rows) if (!(await this.identity.same({ userId: r.id, email: r.email }, { employeeId: q.employeeId }))) out.push(r);
+    return out;
+  }
+
+  // ── Administración de responsables (usa la asignación de roles de Seguridad) ──
+  private roleOf(fn: ResponsibleFunction) { return fn === 'reception' ? 'HON_RECEPTION' : 'HON_CONTRACT_ACTIVATION'; }
+
+  async roleHolders() {
+    const rows = await this.prisma.user.findMany({ where: { isActive: true }, select: { id: true, email: true, personRut: true, accessRoles: { select: { role: { select: { code: true } } } }, legalEntityScopes: { select: { legalEntityId: true } } }, orderBy: { email: 'asc' } });
+    const users = rows.map((r) => ({ id: r.id, email: r.email, hasRut: !!r.personRut, legalEntityIds: r.legalEntityScopes.map((s) => s.legalEntityId), roles: r.accessRoles.map((a) => a.role.code) }));
+    return { users, functions: (['reception', 'activation'] as const).map((fn) => ({ key: fn, label: fn === 'reception' ? 'Recepción conforme' : 'Activación de contratos', permission: fn === 'reception' ? P.reception : P.activate, holders: users.filter((x) => x.roles.includes(this.roleOf(fn))) })) };
+  }
+
+  async setRoleHolder(dto: { userId: string; fn: ResponsibleFunction; grant: boolean }, u: U) {
+    const code = this.roleOf(dto.fn);
+    const user = await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { personRut: true, accessRoles: { select: { role: { select: { code: true } } } } } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    if (dto.grant && !user.personRut) throw new BadRequestException('El usuario debe tener RUN registrado');
+    const current = user.accessRoles.map((a) => a.role.code);
+    if (dto.grant === current.includes(code)) throw new ConflictException(dto.grant ? 'El usuario ya tiene esta función' : 'El usuario no tiene esta función');
+    await this.security.setUserRoles(dto.userId, dto.grant ? [...current, code] : current.filter((c) => c !== code), u);
+    return this.roleHolders();
   }
 
   documents(employeeId: string) {
@@ -125,13 +154,25 @@ export class HonorariosService {
   }
 
   // ── Contratos ───────────────────────────────────────────────────────────
+  /** Mínimos para guardar: persona, empresa, período y que lo informado exista y sea coherente. */
   private async refs(dto: ContractDto) {
-    const [e, le, dep, resp, wp] = await Promise.all([this.prisma.employee.findUnique({ where: { id: dto.employeeId } }), this.prisma.legalEntity.findUnique({ where: { id: dto.legalEntityId } }), this.prisma.department.findUnique({ where: { id: dto.departmentId } }), this.prisma.user.findUnique({ where: { id: dto.responsibleUserId } }), dto.workplaceId ? this.prisma.positionCatalogItem.findUnique({ where: { id: dto.workplaceId } }) : Promise.resolve(true)]);
+    const [e, le, dep, resp, wp] = await Promise.all([this.prisma.employee.findUnique({ where: { id: dto.employeeId } }), this.prisma.legalEntity.findUnique({ where: { id: dto.legalEntityId } }), dto.departmentId ? this.prisma.department.findUnique({ where: { id: dto.departmentId } }) : Promise.resolve(true), dto.responsibleUserId ? this.prisma.user.findUnique({ where: { id: dto.responsibleUserId } }) : Promise.resolve(null), dto.workplaceId ? this.prisma.positionCatalogItem.findUnique({ where: { id: dto.workplaceId } }) : Promise.resolve(true)]);
     if (!e?.rut || !normalizeRut(e.rut)) throw new BadRequestException('La persona debe tener RUN válido');
-    if (!le || !dep || !resp || !wp) throw new BadRequestException('Empresa, unidad, establecimiento o responsable no existen');
-    if (await this.identity.same({ userId: resp.id, email: resp.email }, { employeeId: dto.employeeId })) throw new BadRequestException('El responsable de la recepción no puede ser el propio prestador');
+    if (!le || !dep || !wp || (dto.responsibleUserId && !resp)) throw new BadRequestException('Empresa, unidad, establecimiento o responsable no existen');
+    if (resp && (await this.identity.same({ userId: resp.id, email: resp.email }, { employeeId: dto.employeeId }))) throw new BadRequestException('El responsable de la recepción no puede ser el propio prestador');
     if (dto.endDate < dto.startDate) throw new BadRequestException('El término no puede ser anterior al inicio');
-    if (D(dto.totalAmount).lessThanOrEqualTo(0)) throw new BadRequestException('El valor contratado debe ser positivo');
+    if (dto.totalAmount && D(dto.totalAmount).lessThanOrEqualTo(0)) throw new BadRequestException('El valor contratado debe ser positivo');
+  }
+
+  private eligibleWhere(fn: ResponsibleFunction, legalEntityId: string): Prisma.UserWhereInput {
+    const code = fn === 'reception' ? P.reception : P.activate;
+    return { isActive: true, personRut: { not: null }, accessRoles: { some: { role: { isActive: true, permissions: { some: { permission: { code } } } } } }, OR: [{ legalEntityScopes: { some: { legalEntityId } } }, { accessRoles: { some: { role: { isActive: true, permissions: { some: { permission: { code: 'payroll.scope.global' } } } } } } }] };
+  }
+
+  private async assertEligible(userId: string, legalEntityId: string, employeeId: string) {
+    const u = await this.prisma.user.findFirst({ where: { id: userId, ...this.eligibleWhere('reception', legalEntityId) }, select: { id: true, email: true } });
+    if (!u) throw new BadRequestException('El responsable no tiene el permiso de recepción para esta empresa, o su cuenta no está activa o no tiene RUN');
+    if (await this.identity.same({ userId: u.id, email: u.email }, { employeeId })) throw new BadRequestException('El responsable de la recepción no puede ser el propio prestador');
   }
 
   private overlap<T>(fn: () => Promise<T>): Promise<T> {
@@ -143,11 +184,12 @@ export class HonorariosService {
 
   private snapshot(db: Tx, c: Contract, action: string, u: U, reason?: string | null, documentId?: string | null) {
     const { totalAmount, ...rest } = c;
-    return db.honContractVersion.create({ data: { id: randomUUID(), contractId: c.id, action, snapshot: { ...rest, totalAmount: totalAmount.toString() } as unknown as Prisma.InputJsonValue, reason: reason ?? null, documentId: documentId ?? null, performedBy: u.email } });
+    return db.honContractVersion.create({ data: { id: randomUUID(), contractId: c.id, action, snapshot: { ...rest, totalAmount: totalAmount?.toString() ?? null } as unknown as Prisma.InputJsonValue, reason: reason ?? null, documentId: documentId ?? null, performedBy: u.email } });
   }
 
   private fields(dto: ContractDto) {
-    return { employeeId: dto.employeeId, legalEntityId: dto.legalEntityId, workplaceId: dto.workplaceId || null, departmentId: dto.departmentId, responsibleUserId: dto.responsibleUserId, serviceObject: dto.serviceObject.trim(), activities: dto.activities.trim(), deliverables: dto.deliverables.trim(), startDate: date(dto.startDate), endDate: date(dto.endDate), totalAmount: D(dto.totalAmount), economicTerms: dto.economicTerms.trim(), documentId: dto.documentId || null };
+    const text = (v?: string) => v?.trim() || null;
+    return { employeeId: dto.employeeId, legalEntityId: dto.legalEntityId, workplaceId: dto.workplaceId || null, departmentId: dto.departmentId || null, responsibleUserId: dto.responsibleUserId || null, serviceObject: text(dto.serviceObject), activities: text(dto.activities), deliverables: text(dto.deliverables), startDate: date(dto.startDate), endDate: date(dto.endDate), totalAmount: dto.totalAmount ? D(dto.totalAmount) : null, economicTerms: text(dto.economicTerms), documentId: dto.documentId || null };
   }
 
   async createContract(dto: ContractDto, u: U) {
@@ -180,9 +222,32 @@ export class HonorariosService {
     await this.refs(dto);
     if (dto.documentId) await this.doc(dto.documentId, dto.employeeId, 'Contrato');
     await this.overlap(() => this.prisma.$transaction(async (tx) => {
-      const n = await tx.honContract.update({ where: { id }, data: { ...this.fields(dto), updatedAt: new Date() } });
+      // Cambiar un borrador retira la solicitud anterior: lo que se activa es lo último revisado.
+      const n = await tx.honContract.update({ where: { id }, data: { ...this.fields(dto), activationRequestedAt: null, activationRequestedBy: null, updatedAt: new Date() } });
       await this.snapshot(tx, n, 'EDITAR_BORRADOR', u);
     }));
+    return this.contract(id);
+  }
+
+  private async readiness(c: Contract) {
+    const missing = activationMissing(c);
+    if (c.documentId) { const d = await this.prisma.employeeDocument.findUnique({ where: { id: c.documentId }, select: { status: true, employeeId: true, isSimulation: true } }); if (!d || d.status !== 'VIGENTE' || d.isSimulation || d.employeeId !== c.employeeId) missing.push('Documento original vigente de la persona'); }
+    if (c.responsibleUserId && !missing.includes('Responsable de recepción')) { try { await this.assertEligible(c.responsibleUserId, c.legalEntityId, c.employeeId); } catch (e) { missing.push((e as Error).message); } }
+    return missing;
+  }
+
+  /** Único punto que exige todos los antecedentes antes de pasar el contrato a quien lo activa. */
+  async requestActivation(id: string, u: U) {
+    this.require(u, P.manage);
+    const c = await this.loadContract(id);
+    if (c.status !== 'BORRADOR') throw new ConflictException('Solo se solicita la activación de un borrador');
+    const missing = await this.readiness(c);
+    if (missing.length) throw new BadRequestException(`Faltan antecedentes para solicitar la activación: ${missing.join('; ')}`);
+    await this.prisma.$transaction(async (tx) => {
+      const n = await tx.honContract.update({ where: { id }, data: { activationRequestedBy: u.email, activationRequestedAt: new Date(), updatedAt: new Date() } });
+      await this.snapshot(tx, n, 'SOLICITAR_ACTIVACION', u);
+      await this.audit(tx, 'HonContract', id, 'SOLICITAR_ACTIVACION', u, null, null, c.employeeId);
+    });
     return this.contract(id);
   }
 
@@ -190,7 +255,10 @@ export class HonorariosService {
     this.require(u, P.activate);
     const c = await this.loadContract(id);
     if (c.status !== 'BORRADOR') throw new ConflictException('Solo se activa un borrador');
-    await this.doc(c.documentId ?? undefined, c.employeeId, 'Contrato original');
+    if (!c.activationRequestedAt) throw new ConflictException('Primero debe solicitarse la activación');
+    const missing = await this.readiness(c);
+    if (missing.length) throw new BadRequestException(`Faltan antecedentes: ${missing.join('; ')}`);
+    if (await this.identity.same(ref(u), { email: c.activationRequestedBy! })) throw new ForbiddenException('Segregación de funciones: activa una persona distinta de quien solicitó la activación');
     if (await this.identity.same(ref(u), { userId: c.createdByUserId, email: c.createdBy })) throw new ForbiddenException('Segregación de funciones: activa una persona distinta de quien registró el contrato');
     await this.notOwn(u, c.employeeId, 'no puede activar su propio contrato');
     await this.prisma.$transaction(async (tx) => {
@@ -220,19 +288,17 @@ export class HonorariosService {
       data.endDate = date(dto.endDate);
     }
     if (dto.totalAmount) { if (D(dto.totalAmount).lessThan(await this.committed(id))) throw new ConflictException('El valor no puede quedar bajo lo ya comprometido'); data.totalAmount = D(dto.totalAmount); }
-    if (dto.responsibleUserId) await this.refs({ ...this.asDto(c), responsibleUserId: dto.responsibleUserId });
+    if (dto.responsibleUserId) await this.assertEligible(dto.responsibleUserId, c.legalEntityId, c.employeeId);
     if (dto.responsibleUserId) data.responsibleUserId = dto.responsibleUserId;
     for (const k of ['economicTerms', 'activities', 'deliverables'] as const) if (dto[k]) data[k] = dto[k]!.trim();
     await this.overlap(() => this.prisma.$transaction(async (tx) => {
       await this.snapshot(tx, c, 'ANTES_DE_MODIFICAR', u, dto.reason, dto.documentId);
       const n = await tx.honContract.update({ where: { id }, data });
       await this.snapshot(tx, n, 'MODIFICAR', u, dto.reason, dto.documentId);
-      await recordMaintainerAudit(tx, { entity: 'HonContract', entityId: id, employeeId: c.employeeId, action: 'MODIFICAR', before: { endDate: dayOf(c.startDate) && dayOf(c.endDate), totalAmount: c.totalAmount.toString() }, after: { ...dto }, reason: dto.reason, performedBy: u.email });
+      await recordMaintainerAudit(tx, { entity: 'HonContract', entityId: id, employeeId: c.employeeId, action: 'MODIFICAR', before: { endDate: dayOf(c.endDate), totalAmount: c.totalAmount?.toString() ?? null }, after: { ...dto }, reason: dto.reason, performedBy: u.email });
     }));
     return this.contract(id);
   }
-
-  private asDto(c: Contract): ContractDto { return { employeeId: c.employeeId, legalEntityId: c.legalEntityId, workplaceId: c.workplaceId ?? undefined, departmentId: c.departmentId, responsibleUserId: c.responsibleUserId, serviceObject: c.serviceObject, activities: c.activities, deliverables: c.deliverables, startDate: dayOf(c.startDate), endDate: dayOf(c.endDate), totalAmount: c.totalAmount.toString(), economicTerms: c.economicTerms }; }
 
   async finalize(id: string, dto: { endDate: string; reason: string }, u: U) {
     this.require(u, P.manage);
@@ -264,7 +330,7 @@ export class HonorariosService {
   async contracts(q: { status?: string; employeeId?: string }) {
     const rows = await this.prisma.honContract.findMany({ where: { ...(q.status ? { status: q.status } : {}), ...(q.employeeId ? { employeeId: q.employeeId } : {}), ...(await this.scope.where('legalEntityId')) }, orderBy: { number: 'desc' }, take: 300 });
     const people = await this.prisma.employee.findMany({ where: { id: { in: rows.map((r) => r.employeeId) } }, select: { id: true, rut: true, firstName: true, lastName: true } });
-    return rows.map((r) => { const p = people.find((x) => x.id === r.employeeId); return { ...r, totalAmount: r.totalAmount.toString(), rut: p?.rut ?? null, person: p ? name(p) : '' }; });
+    return rows.map((r) => { const p = people.find((x) => x.id === r.employeeId); return { ...r, totalAmount: r.totalAmount?.toString() ?? null, rut: p?.rut ?? null, person: p ? name(p) : '' }; });
   }
 
   async contract(id: string) {
@@ -276,7 +342,7 @@ export class HonorariosService {
       this.committed(id),
       this.prisma.maintainerAudit.findMany({ where: { entity: 'HonContract', entityId: id }, orderBy: { performedAt: 'asc' } }),
     ]);
-    return { ...c, totalAmount: c.totalAmount.toString(), rut: p?.rut ?? null, person: p ? name(p) : '', versions, audit, committed: committed.toString(), available: c.totalAmount.minus(committed).toString(), obligations: obligations.map((o) => this.present(o)) };
+    return { ...c, totalAmount: c.totalAmount?.toString() ?? null, missing: c.status === 'BORRADOR' ? await this.readiness(c) : [], rut: p?.rut ?? null, person: p ? name(p) : '', versions, audit, committed: committed.toString(), available: c.totalAmount?.minus(committed).toString() ?? null, obligations: obligations.map((o) => this.present(o)) };
   }
 
   // ── Obligaciones ────────────────────────────────────────────────────────
@@ -342,7 +408,7 @@ export class HonorariosService {
     // Se registra lo consignado en el documento. Una diferencia con la tasa bloquea hasta su revisión; GPR no recalcula la boleta.
     const err = invoiceSquareError({ gross: dto.grossAmount, retained: dto.retentionAmount, net: dto.netAmount });
     if (err) throw new BadRequestException(err);
-    const available = o.contract.totalAmount.minus(await this.committed(o.contractId, id));
+    const available = o.contract.totalAmount!.minus(await this.committed(o.contractId, id));
     if (D(dto.grossAmount).greaterThan(available)) throw new ConflictException('El monto supera el saldo disponible del contrato');
     try {
       await this.prisma.$transaction(async (tx) => {

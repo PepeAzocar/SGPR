@@ -114,3 +114,10 @@ export function verificationMismatches(invoice: { issuerRut: string; number: str
   return out;
 }
 
+
+export interface ContractDraftFields { departmentId: string | null; responsibleUserId: string | null; serviceObject: string | null; activities: string | null; deliverables: string | null; totalAmount: unknown; economicTerms: string | null; documentId: string | null }
+/** Antecedentes exigidos solo al solicitar la activación; un borrador puede guardarse sin ellos. */
+export function activationMissing(c: ContractDraftFields): string[] {
+  const labels: Array<[unknown, string]> = [[c.departmentId, 'Unidad organizacional'], [c.responsibleUserId, 'Responsable de recepción'], [c.serviceObject, 'Objeto del servicio'], [c.activities, 'Actividades'], [c.deliverables, 'Entregables'], [c.totalAmount, 'Valor contratado'], [c.economicTerms, 'Condiciones económicas'], [c.documentId, 'Documento original del contrato']];
+  return labels.filter(([v]) => v === null || v === undefined || v === '').map(([, l]) => l);
+}

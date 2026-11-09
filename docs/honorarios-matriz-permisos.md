@@ -28,6 +28,10 @@
 
 Además, cada usuario necesita tener asignada su empresa (alcance por empleador) y un RUN registrado. El rol legado ADMIN no ejerce los permisos de control por sí solo.
 
+## Administración
+
+Las funciones de recepción y activación se asignan y revocan en Honorarios → Configuración → Responsables, con los roles `HON_RECEPTION` y `HON_CONTRACT_ACTIVATION`. Usan el servicio de roles de Seguridad: requieren `security.manage`, aplican incompatibilidades y quedan en la bitácora. Ambos roles se crean sin usuarios.
+
 ## Reglas ya exigidas por el sistema
 
 | Regla | Control |

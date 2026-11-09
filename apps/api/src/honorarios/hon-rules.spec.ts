@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, paymentDate, requirements, retention, invoiceSquareError, retentionDifference, taxReviewCause, taxDates, releaseVerificationOk, validPeriod, verificationMismatches, verificationStale } from './hon-rules.js';
+import { classify, paymentDate, requirements, retention, activationMissing, invoiceSquareError, retentionDifference, taxReviewCause, taxDates, releaseVerificationOk, validPeriod, verificationMismatches, verificationStale } from './hon-rules.js';
 
 const none = new Set<string>();
 describe('calendario de honorarios', () => {
@@ -64,4 +64,10 @@ describe('comprobación inmediata', () => {
   it('del día y posterior al lote', () => expect(releaseVerificationOk({ verifiedOn: new Date('2026-11-20'), performedAt: new Date('2026-11-20T11:00:00Z') }, '2026-11-20', since)).toBe(true));
   it('anterior al lote no sirve', () => expect(releaseVerificationOk({ verifiedOn: new Date('2026-11-20'), performedAt: new Date('2026-11-20T09:00:00Z') }, '2026-11-20', since)).toBe(false));
   it('de otro día no sirve', () => expect(releaseVerificationOk({ verifiedOn: new Date('2026-11-19'), performedAt: new Date('2026-11-20T11:00:00Z') }, '2026-11-20', since)).toBe(false));
+});
+describe('antecedentes para activar', () => {
+  const full = { departmentId: 'd', responsibleUserId: 'r', serviceObject: 'o', activities: 'a', deliverables: 'e', totalAmount: 1, economicTerms: 't', documentId: 'x' };
+  it('completo', () => expect(activationMissing(full)).toEqual([]));
+  it('lista lo que falta', () => expect(activationMissing({ ...full, responsibleUserId: null, documentId: null })).toEqual(['Responsable de recepción', 'Documento original del contrato']));
+  it('todo vacío', () => expect(activationMissing({ departmentId: null, responsibleUserId: null, serviceObject: null, activities: null, deliverables: null, totalAmount: null, economicTerms: null, documentId: null })).toHaveLength(8));
 });

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Module, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { AnyPermissions } from '../common/decorators/permissions.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -7,7 +7,8 @@ import { TwoLevelModule } from '../common/two-level/two-level.module.js';
 import { EmployeesModule } from '../employees/employees.module.js';
 import { LegalParametersModule } from '../legal-parameters/legal-parameters.module.js';
 import { DocumentManagementModule } from '../document-management/document-management.module.js';
-import { HonorariosService, type ContractDto } from './honorarios.service.js';
+import { SecurityModule } from '../security/security.module.js';
+import { HonorariosService, type ContractDto, type ResponsibleFunction } from './honorarios.service.js';
 import type { NonBusiness } from './hon-rules.js';
 
 type U = AuthenticatedUser;
@@ -15,10 +16,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/, MONEY = /^\d+(\.\d{1,2})?$/, PERIOD = /^\d{4}
 class ConfigDto { @IsString() legalEntityId: string; @IsInt() @Min(1) @Max(28) paymentDay: number; @IsIn(['MISMO_DIA', 'ANTERIOR', 'SIGUIENTE']) nonBusiness: NonBusiness; @IsInt() @Min(0) @Max(30) revalidationDays: number; }
 class PersonDto { @IsString() rut: string; @IsString() @Length(1, 100) firstName: string; @IsString() @Length(1, 100) lastName: string; @IsOptional() @IsString() secondLastName?: string; @IsOptional() @IsEmail() email?: string; }
 class CreateContractDto implements ContractDto {
-  @IsString() employeeId: string; @IsString() legalEntityId: string; @IsOptional() @IsString() workplaceId?: string; @IsString() departmentId: string; @IsString() responsibleUserId: string;
-  @IsString() @Length(5, 500) serviceObject: string; @IsString() @Length(5, 2000) activities: string; @IsString() @Length(5, 2000) deliverables: string;
-  @Matches(DAY) startDate: string; @Matches(DAY) endDate: string; @Matches(MONEY) totalAmount: string; @IsString() @Length(3, 1000) economicTerms: string; @IsOptional() @IsString() documentId?: string;
+  @IsString() employeeId: string; @IsString() legalEntityId: string; @IsOptional() @IsString() workplaceId?: string; @IsOptional() @IsString() departmentId?: string; @IsOptional() @IsString() responsibleUserId?: string;
+  @IsOptional() @IsString() @Length(5, 500) serviceObject?: string; @IsOptional() @IsString() @Length(5, 2000) activities?: string; @IsOptional() @IsString() @Length(5, 2000) deliverables?: string;
+  @Matches(DAY) startDate: string; @Matches(DAY) endDate: string; @IsOptional() @Matches(MONEY) totalAmount?: string; @IsOptional() @IsString() @Length(3, 1000) economicTerms?: string; @IsOptional() @IsString() documentId?: string;
 }
+class RoleHolderDto { @IsString() userId: string; @IsIn(['reception', 'activation']) fn: ResponsibleFunction; @IsBoolean() grant: boolean; }
 class ModifyDto { @IsOptional() @Matches(DAY) endDate?: string; @IsOptional() @Matches(MONEY) totalAmount?: string; @IsOptional() @IsString() responsibleUserId?: string; @IsOptional() @IsString() economicTerms?: string; @IsOptional() @IsString() activities?: string; @IsOptional() @IsString() deliverables?: string; @IsString() @Length(10, 500) reason: string; @IsString() documentId: string; }
 class FinalizeDto { @Matches(DAY) endDate: string; @IsString() @Length(10, 500) reason: string; }
 class ReasonDto { @IsString() @Length(10, 500) reason: string; }
@@ -44,12 +46,15 @@ export class HonorariosController {
   @AnyPermissions('honorarios.config') @Put('config') saveConfig(@Body() d: ConfigDto, @CurrentUser() u: U) { return this.s.saveConfig(d, u); }
   @AnyPermissions(...V) @Get('persons') person(@Query('rut') rut: string) { return this.s.person(rut ?? ''); }
   @AnyPermissions(...V) @Get('persons/:id/documents') documents(@Param('id') id: string) { return this.s.documents(id); }
-  @AnyPermissions(...V) @Get('responsibles') responsibles() { return this.s.responsibles(); }
+  @AnyPermissions(...V) @Get('responsibles') responsibles(@Query('legalEntityId') legalEntityId: string, @Query('employeeId') employeeId?: string, @Query('fn') fn?: ResponsibleFunction) { return this.s.responsibles({ legalEntityId, employeeId, fn }); }
+  @AnyPermissions('security.manage') @Get('role-holders') holders() { return this.s.roleHolders(); }
+  @AnyPermissions('security.manage') @Post('role-holders') setHolder(@Body() d: RoleHolderDto, @CurrentUser() u: U) { return this.s.setRoleHolder(d, u); }
   @AnyPermissions(M) @Post('persons') register(@Body() d: PersonDto, @CurrentUser() u: U) { return this.s.registerPerson(d, u); }
   @AnyPermissions(...V) @Get('contracts') contracts(@Query('status') status?: string, @Query('employeeId') employeeId?: string) { return this.s.contracts({ status, employeeId }); }
   @AnyPermissions(M) @Post('contracts') create(@Body() d: CreateContractDto, @CurrentUser() u: U) { return this.s.createContract(d, u); }
   @AnyPermissions(...V) @Get('contracts/:id') contract(@Param('id') id: string) { return this.s.contract(id); }
   @AnyPermissions(M) @Put('contracts/:id') update(@Param('id') id: string, @Body() d: CreateContractDto, @CurrentUser() u: U) { return this.s.updateDraft(id, d, u); }
+  @AnyPermissions(M) @Post('contracts/:id/request-activation') requestActivation(@Param('id') id: string, @CurrentUser() u: U) { return this.s.requestActivation(id, u); }
   @AnyPermissions('honorarios.contract.activate') @Post('contracts/:id/activate') activate(@Param('id') id: string, @CurrentUser() u: U) { return this.s.activate(id, u); }
   @AnyPermissions(M) @Post('contracts/:id/modify') modify(@Param('id') id: string, @Body() d: ModifyDto, @CurrentUser() u: U) { return this.s.modify(id, d, u); }
   @AnyPermissions(M) @Post('contracts/:id/finalize') finalize(@Param('id') id: string, @Body() d: FinalizeDto, @CurrentUser() u: U) { return this.s.finalize(id, d, u); }
@@ -75,5 +80,5 @@ export class HonorariosController {
   @AnyPermissions(...V) @Get('dj1879/:legalEntityId/:year') dj(@Param('legalEntityId') id: string, @Param('year', ParseIntPipe) y: number) { return this.s.dj1879(id, y); }
 }
 
-@Module({ imports: [TwoLevelModule, EmployeesModule, LegalParametersModule, DocumentManagementModule], controllers: [HonorariosController], providers: [HonorariosService] })
+@Module({ imports: [TwoLevelModule, EmployeesModule, LegalParametersModule, DocumentManagementModule, SecurityModule], controllers: [HonorariosController], providers: [HonorariosService] })
 export class HonorariosModule {}
