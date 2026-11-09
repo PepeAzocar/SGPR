@@ -7271,3 +7271,268 @@ model RjIncident {
 
   @@map("rj_incidencia")
 }
+
+// FIN-01 — Desvinculaciones y Finiquitos. Nada se elimina físicamente.
+model FinRule {
+  id String @id @default(cuid())
+  code String @db.VarChar(40)
+  version Int @default(1)
+  regime String @db.VarChar(30)
+  category String @db.VarChar(12)
+  title String @db.VarChar(200)
+  article String @db.VarChar(200)
+  source String @db.VarChar(300)
+  effectiveFrom DateTime @db.Date
+  effectiveTo DateTime? @db.Date
+  params Json @default("{}")
+  status String @default("POR_VALIDAR") @db.VarChar(12)
+  notes String? @db.VarChar(500)
+  validatedBy String? @db.VarChar(150)
+  validatedByUserId String?
+  validatedAt DateTime?
+  evidence String? @db.VarChar(500)
+  createdAt DateTime @default(now())
+  @@unique([code, version], map: "fin_regla_uq")
+  @@map("fin_regla")
+}
+
+model FinRegime {
+  regime String @id @db.VarChar(30)
+  active Boolean @default(false)
+  activatedBy String? @db.VarChar(150)
+  activatedByUserId String?
+  activatedAt DateTime?
+  notes String? @db.VarChar(500)
+  @@map("fin_regimen")
+}
+
+model FinConfig {
+  legalEntityId String @id
+  levels Json
+  financeRequired Boolean @default(true)
+  updatedBy String @db.VarChar(150)
+  updatedAt DateTime @default(now())
+  @@map("fin_config")
+}
+
+model FinCase {
+  id String @id @default(cuid())
+  number Int @unique @default(autoincrement())
+  legalEntityId String
+  employeeId String
+  contractId String
+  regime String @db.VarChar(30)
+  establishment String? @db.VarChar(200)
+  costCenterId String?
+  snapshot Json
+  hiredOn DateTime @db.Date
+  recognizedFrom DateTime @db.Date
+  proposedEnd DateTime @db.Date
+  causeCode String @db.VarChar(40)
+  grounds String @db.VarChar(4000)
+  legalNotes String? @db.VarChar(2000)
+  noticeGivenOn DateTime? @db.Date
+  status String @default("SOLICITADO") @db.VarChar(24)
+  cycle Int @default(1)
+  exceptionalClose String? @db.VarChar(1000)
+  terminationAppliedAt DateTime?
+  requestedBy String @db.VarChar(150)
+  requestedByUserId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("fin_expediente")
+}
+
+model FinEvent {
+  id String @id @default(cuid())
+  caseId String
+  cycle Int
+  action String @db.VarChar(40)
+  fromStatus String? @db.VarChar(24)
+  toStatus String? @db.VarChar(24)
+  detail Json?
+  performedBy String @db.VarChar(150)
+  performedAt DateTime @default(now())
+  @@map("fin_evento")
+}
+
+model FinControl {
+  id String @id @default(cuid())
+  caseId String
+  code String @db.VarChar(30)
+  outcome String @default("SIN_REVISAR") @db.VarChar(12)
+  detail String? @db.VarChar(1000)
+  automatic Boolean @default(false)
+  documentId String?
+  reviewedBy String? @db.VarChar(150)
+  reviewedAt DateTime?
+  @@unique([caseId, code], map: "fin_control_uq")
+  @@map("fin_control")
+}
+
+model FinApproval {
+  id String @id @default(cuid())
+  caseId String
+  stage String @db.VarChar(10)
+  cycle Int
+  level Int
+  levelName String @db.VarChar(80)
+  decision String @db.VarChar(10)
+  comment String? @db.VarChar(1000)
+  calculationId String?
+  userId String
+  userEmail String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  @@map("fin_aprobacion")
+}
+
+model FinTask {
+  id String @id @default(cuid())
+  caseId String
+  cycle Int
+  kind String @db.VarChar(30)
+  dueDate DateTime? @db.Date
+  status String @default("PENDIENTE") @db.VarChar(12)
+  doneOn DateTime? @db.Date
+  externalRef String? @db.VarChar(120)
+  responsible String? @db.VarChar(150)
+  documentId String?
+  documentSha256 String? @db.Char(64)
+  notes String? @db.VarChar(500)
+  @@unique([caseId, cycle, kind], map: "fin_tramite_uq")
+  @@map("fin_tramite")
+}
+
+model FinCalculation {
+  id String @id @default(cuid())
+  number Int @unique @default(autoincrement())
+  caseId String
+  cycle Int
+  kind String @db.VarChar(12)
+  input Json
+  result Json
+  sha256 String @db.Char(64)
+  createdBy String @db.VarChar(150)
+  createdByUserId String
+  createdAt DateTime @default(now())
+  @@map("fin_calculo")
+}
+
+model FinPension {
+  id String @id @default(cuid())
+  caseId String
+  institution String @db.VarChar(30)
+  periodKey String @db.VarChar(7)
+  declared Boolean?
+  paid Boolean?
+  difference Decimal? @db.Decimal(18, 2)
+  certificateId String?
+  certificateSha256 String? @db.Char(64)
+  state String @db.VarChar(18)
+  registeredBy String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  @@map("fin_previsional")
+}
+
+model FinRetention {
+  id String @id @default(cuid())
+  caseId String
+  cycle Int
+  orderId String
+  component String @db.VarChar(14)
+  amount Decimal @db.Decimal(18, 2)
+  basis String @db.VarChar(500)
+  registeredBy String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  @@map("fin_retencion")
+}
+
+model FinRatification {
+  id String @id @default(cuid())
+  caseId String
+  cycle Int
+  mode String @db.VarChar(16)
+  result String @db.VarChar(14)
+  ratifiedOn DateTime @db.Date
+  officerName String? @db.VarChar(150)
+  officerKind String? @db.VarChar(30)
+  office String? @db.VarChar(150)
+  reference String @db.VarChar(120)
+  reservation String? @db.VarChar(2000)
+  paymentDue DateTime? @db.Date
+  documentId String
+  documentSha256 String @db.Char(64)
+  registeredBy String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  @@map("fin_ratificacion")
+}
+
+model FinDocument {
+  id String @id @default(cuid())
+  caseId String
+  cycle Int
+  kind String @db.VarChar(20)
+  documentId String
+  version Int
+  sha256 String @db.Char(64)
+  createdBy String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  @@map("fin_documento")
+}
+
+model FinPayment {
+  id String @id @default(cuid())
+  number Int @unique @default(autoincrement())
+  caseId String
+  cycle Int
+  calculationId String
+  kind String @db.VarChar(12)
+  orderId String?
+  accountId String?
+  method String @db.VarChar(14)
+  accountMask String? @db.VarChar(20)
+  installment Int @default(1)
+  dueDate DateTime? @db.Date
+  interest Decimal? @db.Decimal(18, 2)
+  readjustment String? @db.VarChar(200)
+  accelerationClause String? @db.VarChar(500)
+  amount Decimal @db.Decimal(18, 2)
+  paidAmount Decimal @default(0) @db.Decimal(18, 2)
+  conciliatedAmount Decimal @default(0) @db.Decimal(18, 2)
+  status String @default("PREPARADO") @db.VarChar(12)
+  preparedBy String @db.VarChar(150)
+  preparedByUserId String
+  reviewedByUserId String?
+  authorizedByUserId String?
+  reason String? @db.VarChar(500)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("fin_pago")
+}
+
+model FinPaymentMovement {
+  id String @id @default(cuid())
+  paymentId String
+  kind String @db.VarChar(22)
+  amount Decimal @db.Decimal(18, 2)
+  movementDate DateTime @db.Date
+  operationId String? @db.VarChar(100)
+  documentId String?
+  documentSha256 String? @db.Char(64)
+  evidence String? @db.VarChar(500)
+  performedBy String @db.VarChar(150)
+  performedByUserId String
+  createdAt DateTime @default(now())
+  @@map("fin_pago_movimiento")
+}
+
+model FinAuditRun {
+  id String @id @default(cuid())
+  ranBy String @db.VarChar(150)
+  ranAt DateTime @default(now())
+  findingsCount Int
+  findings Json
+  sha256 String @db.Char(64)
+  @@map("fin_auditor_ejecucion")
+}
+

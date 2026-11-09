@@ -80,6 +80,15 @@ export const menuTree: NavNode[] = [
     link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
     link('/leaves', 'Ausencias'),
     link('/hr-supplemental', 'Antecedentes complementarios'),
+    group('Desvinculaciones y Finiquitos', [
+      link('/separations/solicitudes', 'Solicitudes de Desvinculación', { permission: 'finiquito.view' }),
+      link('/separations/evaluacion', 'Evaluación Legal y Previsional', { permission: 'finiquito.view' }),
+      link('/separations/calculo', 'Simulación y Cálculo de Finiquitos', { permission: 'finiquito.view' }),
+      link('/separations/cartas', 'Cartas y Notificaciones', { permission: 'finiquito.view' }),
+      link('/separations/ratificacion', 'Documentos y Ratificación', { permission: 'finiquito.view' }),
+      link('/separations/pagos', 'Pagos y Conciliación', { permission: 'finiquito.view' }),
+      link('/separations/auditoria', 'Auditoría e Informes', { permission: 'finiquito.view' }),
+    ], 'finiquito.view'),
     group('Retenciones Judiciales', [
       link('/judicial-retentions/expedientes', 'Expedientes Judiciales', { permission: 'judicial.view', end: true }),
       link('/judicial-retentions/resoluciones', 'Órdenes y Resoluciones', { permission: 'judicial.view' }),

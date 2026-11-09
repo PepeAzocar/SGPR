@@ -10,5 +10,6 @@ import { PositionsModule } from '../positions/positions.module.js';
   imports: [ContractDocumentsModule, PayrollDataModule, PositionsModule],
   controllers: [ContractsController, TeacherProfilesController],
   providers: [ContractsService, TeacherProfilesService],
+  exports: [ContractsService],
 })
 export class ContractsModule {}

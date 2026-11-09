@@ -46,6 +46,7 @@ import { PayrollRegularizationsPage } from "./pages/PayrollRegularizationsPage";
 import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
 import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
 import { TaxDeclarationsPage } from "./pages/TaxDeclarationsPage";
+import { SeparationAuditPage, SeparationCalcPage, SeparationDetailPage, SeparationLegalPage, SeparationNoticesPage, SeparationPaymentsPage, SeparationRatificationPage, SeparationRequestsPage } from "./pages/SeparationsPage";
 import { JudicialAuditPage, JudicialControlPage, JudicialDestinationsPage, JudicialOrderPage, JudicialOrdersPage, JudicialPaymentsPage, JudicialResolutionsPage } from "./pages/JudicialRetentionsPage";
 import { HonorarioConfigPage, HonorarioExtraPage, HonorarioObligationPage, HonorarioPayrollPage, HonorariosPage } from "./pages/HonorariosPage";
 import { HonorarioHistoryPage, HonorarioImputationsPage, HonorarioProviderPage, HonorarioProvidersPage, HonorarioQueuePage, HonorarioReadinessPage, HonorarioTransfersPage } from "./pages/HonorariosViews";
@@ -198,6 +199,18 @@ export default function App() {
             <Route path="/payroll-mass/:id" element={<PayrollMassPage />} />
             <Route path="/extra-payments" element={<ExtraPaymentsPage />} />
             <Route path="/extra-payments/:id" element={<ExtraPaymentsPage />} />
+            <Route path="/separations/solicitudes" element={<SeparationRequestsPage />} />
+            <Route path="/separations/detalle/:id" element={<SeparationDetailPage />} />
+            <Route path="/separations/evaluacion" element={<SeparationLegalPage />} />
+            <Route path="/separations/evaluacion/:id" element={<SeparationLegalPage />} />
+            <Route path="/separations/calculo" element={<SeparationCalcPage />} />
+            <Route path="/separations/calculo/:id" element={<SeparationCalcPage />} />
+            <Route path="/separations/cartas" element={<SeparationNoticesPage />} />
+            <Route path="/separations/cartas/:id" element={<SeparationNoticesPage />} />
+            <Route path="/separations/ratificacion" element={<SeparationRatificationPage />} />
+            <Route path="/separations/ratificacion/:id" element={<SeparationRatificationPage />} />
+            <Route path="/separations/pagos" element={<SeparationPaymentsPage />} />
+            <Route path="/separations/auditoria" element={<SeparationAuditPage />} />
             <Route path="/judicial-retentions/expedientes" element={<JudicialOrdersPage />} />
             <Route path="/judicial-retentions/expedientes/:id" element={<JudicialOrderPage />} />
             <Route path="/judicial-retentions/resoluciones" element={<JudicialResolutionsPage />} />

@@ -6,6 +6,7 @@ import { AddressesMaintainer } from './person-related/AddressesMaintainer';
 import { PhonesMaintainer } from './person-related/PhonesMaintainer';
 import { EmployeeBankAccountsPage } from '../pages/EmployeeBankAccountsPage';
 import { JudicialRetentionsTab } from '../pages/JudicialRetentionsPage';
+import { SeparationTab } from '../pages/SeparationsPage';
 
 // Registro bancario existente (mismo componente, API y permisos que /bank-accounts),
 // fijado a la persona de la ficha.
@@ -38,6 +39,7 @@ const PERSON_RELATED_ACCESSES: PersonRelatedAccessDef[] = [
   { key: 'phones', label: 'Teléfonos', icon: 'phone', description: 'Teléfonos y contacto telefónico', Maintainer: PhonesMaintainer },
   { key: 'bankAccounts', label: 'Registro Bancario', icon: 'bank', description: 'Cuentas bancarias y forma de pago', Maintainer: BankAccountsMaintainer },
   { key: 'judicialRetentions', label: 'Retenciones Judiciales', icon: 'bank', description: 'Órdenes judiciales del colaborador', permission: 'judicial.view', Maintainer: JudicialRetentionsTab },
+  { key: 'separation', label: 'Desvinculación', icon: 'bank', description: 'Expediente, cálculos, documentos, estado y cierre', permission: 'finiquito.view', Maintainer: SeparationTab },
 ];
 
 export function PersonRelatedAccess({

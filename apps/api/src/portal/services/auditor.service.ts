@@ -9,6 +9,7 @@ import { sha256Hex } from '../security/portal-crypto.js';
 import { todayDay, VacationService } from './vacation.service.js';
 import type { Actor } from './absence-requests.service.js';
 import { judicialFindings } from '../../judicial-retentions/rj-findings.js';
+import { separationFindings } from '../../separations/fin-findings.js';
 
 export interface Finding { code: string; severity: 'ALTA' | 'MEDIA' | 'BAJA' | 'INFO'; title: string; detail: string; employeeId?: string | null; reference?: string | null; recommendation: string }
 
@@ -32,6 +33,7 @@ export class PortalAuditorService {
 
     // Retenciones judiciales: mismos hallazgos que su Agente Auditor (solo lectura).
     f.push(...await judicialFindings(this.prisma, legalEntityId ?? null));
+    f.push(...await separationFindings(this.prisma, legalEntityId ?? null));
 
     // 1. Normas y calendario
     const norms = await this.prisma.legalNorm.findMany({ where: { status: 'POR_VALIDAR' } });
