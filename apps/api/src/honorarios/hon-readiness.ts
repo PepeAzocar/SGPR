@@ -22,6 +22,8 @@ const CIRCUITS: Array<[string, string, string[]]> = [
   ['CIRCUITO_LOTE', 'Lote bancario: generación y dos niveles', ['payroll.bank.generate', 'payroll.bank.review', 'payroll.bank.approve']],
   ['CIRCUITO_FORMATO', 'Configurar y publicar formatos', ['payroll.bank.format.manage', 'payroll.bank.format.publish']],
 ];
+const OPEN_BATCHES = ['BORRADOR', 'PENDIENTE_N1', 'PENDIENTE_N2', 'APROBADO', 'ARCHIVO_GENERADO'];
+const PROTECTED_OPERATIONS = ['Crear un lote bancario', 'Reintentar pagos rechazados', 'Enviar un lote a aprobación', 'Aprobar un lote, niveles 1 y 2', 'Generar el archivo bancario', 'Descargar el archivo bancario', 'Registrar la carga al banco'];
 const CATEGORIES = ['gdcat_hon_contrato', 'gdcat_hon_boleta', 'gdcat_hon_validacion', 'gdcat_hon_informe', 'gdcat_hon_recepcion', 'gdcat_hon_entregable', 'gdcat_hon_autorizacion'];
 
 /** Las funciones deben poder recaer en personas distintas: se asigna una persona por función, sin repetir. */
@@ -82,9 +84,11 @@ export async function paymentReadiness(db: PrismaService, legalEntityId: string,
     ...CIRCUITS.map(([code, label, perms]) => { const ok = distinctPersons(perms.map(holders)); return item(FLOW, code, label, ok, ok ? 'Puede operar con personas distintas' : 'No hay personas distintas suficientes para cada función', `Designar personas distintas para: ${perms.join(', ')}`); }),
     item(FLOW, 'INCOMPATIBILIDADES', 'Roles incompatibles configurados', incompat.some((r) => controlRoles.has(r.roleAId) || controlRoles.has(r.roleBId)), 'Se revisan los roles que verifican, habilitan o aprueban', 'Aprobar y registrar la matriz de incompatibilidades en Seguridad'),
   ];
+  const openBatches = await db.bankBatch.count({ where: { legalEntityId, sourceType: 'HONORARIOS', status: { in: OPEN_BATCHES } } });
   const count = (s: ReadinessStatus) => items.filter((i) => i.status === s).length;
   return {
     paymentsEnabled: enabled, legalEntityId, items,
+    bankBlocks: { active: !enabled, cause: enabled ? null : 'Interruptor de pagos reales de Honorarios apagado', operations: PROTECTED_OPERATIONS, openBatches },
     summary: { total: items.length, done: count('CUMPLIDO'), pending: count('PENDIENTE'), toConfirm: count('POR_CONFIRMAR') },
     automatic: [
       'Exigir contrato vigente, boleta validada, informe y recepción conforme antes de habilitar',

@@ -129,6 +129,7 @@ export const menuTree: NavNode[] = [
     link('/honorarios/imputaciones', 'Centros de costos e imputaciones', { permission: 'honorarios.view' }),
     link('/honorarios/nomina', 'Nómina mensual de honorarios', { permission: 'honorarios.view' }),
     link('/honorarios/extraordinarios', 'Pagos extraordinarios', { permission: 'honorarios.view' }),
+    link('/honorarios/preparacion-pagos', 'Preparación y validación de pagos', { permission: 'honorarios.view' }),
     link('/honorarios/transferencias', 'Transferencias y conciliación', { permission: 'honorarios.view' }),
     link('/honorarios/historial', 'Historial y reportes', { permission: 'honorarios.view' }),
     link('/honorarios/configuracion', 'Configuración y responsables', { permission: 'honorarios.view' }),

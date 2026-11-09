@@ -38,7 +38,7 @@ El aviso aparece solo donde se llega a un pago: inicio del módulo, nómina, pag
 
 ## Preparación de pagos
 
-La pantalla `/honorarios/preparacion-pagos`, a la que se llega desde el aviso, muestra por empresa el diagnóstico y las simulaciones. Cada requisito indica su estado, situación, acción necesaria y responsable. Solo muestra cantidades, nunca identidades ni datos bancarios.
+La opción **Honorarios → Preparación y validación de pagos** (`/honorarios/preparacion-pagos`) muestra por empresa el diagnóstico, los bloqueos bancarios y las simulaciones. Cada requisito indica su estado, situación, acción necesaria y responsable. Solo muestra cantidades, nunca identidades ni datos bancarios.
 
 | Estado | Significado |
 |---|---|
