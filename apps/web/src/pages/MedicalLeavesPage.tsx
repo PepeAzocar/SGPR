@@ -4,6 +4,7 @@ import type { Employee, LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
 import { InstitutionalReimbursementsPanel } from '../components/InstitutionalReimbursements';
+import { PersonField } from '../components/PersonSearch';
 
 interface LeaveType { code: string; name: string }
 interface Row {
@@ -356,7 +357,7 @@ export function MedicalLeavesPage() {
   const can = (p: string) => user?.role === 'ADMIN' || (user?.permissions ?? []).includes(p);
   const [types, setTypes] = useState<LeaveType[]>([]);
   const [entities, setEntities] = useState<LegalEntity[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previous, setPrevious] = useState<Row[]>([]);
   const [panel, setPanel] = useState<'policies' | 'reports' | 'reimbursements' | null>(null);
@@ -546,7 +547,7 @@ export function MedicalLeavesPage() {
         <div className="card">
           <h2>{editing ? `Modificar licencia ${form.leaveNumber}` : 'Registrar licencia médica'}</h2>
           <div className="form-grid">
-            <label>Colaborador *<select disabled={!!editing} value={form.employeeId} onChange={(e) => setForm((f) => (f ? { ...f, employeeId: e.target.value, contractId: '' } : f))}><option value="">Seleccione</option>{employees.map((x) => <option key={x.id} value={x.id}>{x.rut} · {x.firstName} {x.lastName}</option>)}</select></label>
+            <label>Colaborador *<PersonField value={form.employeeId} onChange={(e) => setForm((f) => (f ? { ...f, employeeId: e.target.value, contractId: '' } : f))} disabled={!!editing} /></label>
             <label>N° de licencia *<input value={form.leaveNumber} onChange={set('leaveNumber')} /></label>
             <label>Tipo *<select value={form.leaveTypeCode} onChange={set('leaveTypeCode')}><option value="">Seleccione</option>{types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></label>
             <label>Modalidad *<select value={form.modality} onChange={set('modality')}><option value="ELECTRONICA">Electrónica</option><option value="PAPEL">Papel</option></select></label>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ORG_TYPES, typeLabel } from './UnionOrganizationsPage';
+import { PersonField } from '../components/PersonSearch';
 
 /**
  * SG-01 — Gestión de Personas: afiliaciones y desafiliaciones sindicales/gremiales (eventos con historial),
@@ -24,7 +25,7 @@ type Aff = {
 };
 const name = (e?: Emp | null) => (e ? `${[e.firstName, e.lastName, e.secondLastName].filter(Boolean).join(' ')}${e.rut ? ` (${e.rut})` : ''}` : '—');
 
-function Affiliations({ canWrite, entities, orgs, employees }: { canWrite: boolean; entities: Ref[]; orgs: Array<Ref & { organizationType: string }>; employees: Emp[] }) {
+function Affiliations({ canWrite, entities, orgs }: { canWrite: boolean; entities: Ref[]; orgs: Array<Ref & { organizationType: string }>; employees: Emp[] }) {
   const [rows, setRows] = useState<Aff[]>([]);
   const [f, setF] = useState({ legalEntityId: '', organizationId: '', status: '', eventType: '', employeeId: '' });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -72,14 +73,14 @@ function Affiliations({ canWrite, entities, orgs, employees }: { canWrite: boole
       <div className="form-grid">
         <label>Empresa<select value={f.legalEntityId} onChange={(e) => setF({ ...f, legalEntityId: e.target.value })}><option value="">Todas</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label>Organización<select value={f.organizationId} onChange={(e) => setF({ ...f, organizationId: e.target.value })}><option value="">Todas</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}</select></label>
-        <label>Colaborador<select value={f.employeeId} onChange={(e) => setF({ ...f, employeeId: e.target.value })}><option value="">Todos</option>{employees.map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}</select></label>
+        <label>Colaborador<PersonField value={f.employeeId} onChange={(e) => setF({ ...f, employeeId: e.target.value })} emptyLabel="Todos" /></label>
         <label>Evento<select value={f.eventType} onChange={(e) => setF({ ...f, eventType: e.target.value })}><option value="">Todos</option><option value="AFILIACION">Afiliación</option><option value="DESAFILIACION">Desafiliación</option></select></label>
         <label>Estado<select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="">Todos</option><option value="VIGENTE">Vigente</option><option value="FINALIZADA">Finalizada</option><option value="ANULADA">Anulada</option></select></label>
       </div>
       {canWrite && <button className="btn" onClick={() => setForm({ employeeId: '', contractId: '', organizationId: '', effectiveFrom: today(), effectiveTo: '', reason: '', notes: '' })}>Nueva afiliación</button>}
       {form && (
         <div className="form-grid">
-          <label>Colaborador<select value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value, contractId: '' })}><option value="">—</option>{employees.map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}</select></label>
+          <label>Colaborador<PersonField value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value, contractId: '' })} emptyLabel="sin asignar" /></label>
           <label>Contrato (relación laboral)<select value={form.contractId} onChange={(e) => setForm({ ...form, contractId: e.target.value })}><option value="">—</option>{contracts.map((c) => <option key={c.id} value={c.id}>{c.contractNumber} · {c.legalEntity?.name ?? ''} · {c.laborRegime?.code ?? c.laborRegime?.name ?? ''} · desde {day(c.startDate)}</option>)}</select></label>
           <label>Organización<select value={form.organizationId} onChange={(e) => setForm({ ...form, organizationId: e.target.value })}><option value="">—</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.code} · {o.name} ({typeLabel(o.organizationType)})</option>)}</select></label>
           <label>Fecha de afiliación<input type="date" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} /></label>
@@ -132,7 +133,7 @@ function Affiliations({ canWrite, entities, orgs, employees }: { canWrite: boole
 }
 
 type Sen = { evaluationDate: string; organizations: Array<{ organization: Ref; firstAffiliationDate: string | null; activeAtDate: boolean; continuousSince: string | null; accumulated: { months: number; days: number }; continuous: { months: number; days: number }; interruptions: number; gaps: Array<{ from: string; to: string }>; requirements: Array<{ code: string; name: string; requiredMonths: number; seniorityMode: string; months: number; complies: boolean; missingMonths: number }> }> };
-function Seniority({ employees }: { employees: Emp[] }) {
+function Seniority(_: { employees: Emp[] }) {
   const [employeeId, setEmployeeId] = useState('');
   const [date, setDate] = useState(today());
   const [r, setR] = useState<Sen | null>(null);
@@ -143,7 +144,7 @@ function Seniority({ employees }: { employees: Emp[] }) {
       <h2>Antigüedad y carencias a una fecha</h2>
       {err && <div className="alert alert-error">{err}</div>}
       <div className="form-grid">
-        <label>Colaborador<select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}><option value="">—</option>{employees.map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}</select></label>
+        <label>Colaborador<PersonField value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} emptyLabel="sin asignar" /></label>
         <label>Fecha de evaluación<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <div><button className="btn btn-primary" disabled={!employeeId} onClick={run}>Calcular</button></div>
       </div>
@@ -198,7 +199,7 @@ const REPORTS = [
   { value: 'AFILIADOS', label: 'Afiliados vigentes' }, { value: 'HISTORIAL', label: 'Historial de afiliaciones' }, { value: 'DESAFILIACIONES', label: 'Desafiliaciones por período' },
   { value: 'ANTIGUEDAD', label: 'Antigüedad y carencias' }, { value: 'CUOTAS', label: 'Cuotas descontadas (mensual)' }, { value: 'TOTALES', label: 'Totales por organización' }, { value: 'CONCILIACION', label: 'Conciliación Nómina vs. remesado' },
 ];
-function Reports({ entities, orgs, employees, regimes }: { entities: Ref[]; orgs: Ref[]; employees: Emp[]; regimes: Ref[] }) {
+function Reports({ entities, orgs, regimes }: { entities: Ref[]; orgs: Ref[]; employees: Emp[]; regimes: Ref[] }) {
   const d = new Date();
   const [q, setQ] = useState<Record<string, string>>({ report: 'AFILIADOS', legalEntityId: '', organizationId: '', organizationType: '', employeeId: '', laborRegimeId: '', status: '', date: today(), year: String(d.getFullYear()), month: String(d.getMonth() + 1), minMonths: '', maxMonths: '', waiting: '', minAmount: '', maxAmount: '' });
   const [r, setR] = useState<{ title: string; rows: Array<Record<string, unknown>> } | null>(null);
@@ -224,7 +225,7 @@ function Reports({ entities, orgs, employees, regimes }: { entities: Ref[]; orgs
         <label>Empresa<select value={q.legalEntityId} onChange={set('legalEntityId')}><option value="">Todas</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label>Organización<select value={q.organizationId} onChange={set('organizationId')}><option value="">Todas</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}</select></label>
         <label>Tipo<select value={q.organizationType} onChange={set('organizationType')}><option value="">Todos</option>{ORG_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
-        <label>Colaborador<select value={q.employeeId} onChange={set('employeeId')}><option value="">Todos</option>{employees.map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}</select></label>
+        <label>Colaborador<PersonField value={q.employeeId} onChange={set('employeeId')} emptyLabel="Todos" /></label>
         <label>Régimen<select value={q.laborRegimeId} onChange={set('laborRegimeId')}><option value="">Todos</option>{regimes.map((x) => <option key={x.id} value={x.id}>{x.code ?? x.name}</option>)}</select></label>
         {q.report === 'HISTORIAL' && <label>Estado<select value={q.status} onChange={set('status')}><option value="">Todos</option><option value="VIGENTE">Vigente</option><option value="FINALIZADA">Finalizada</option><option value="ANULADA">Anulada</option></select></label>}
         {atDate && <label>Fecha<input type="date" value={q.date} onChange={set('date')} /></label>}

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Contract, CostCenter, Employee, LegalEntity } from '../api/types';
+import { SearchSelect } from '../components/SearchSelect';
 
 interface SupplementalItem {
   code: string; name: string; description: string | null; valueType: string; scope: 'CONTRACT' | 'EMPLOYEE' | 'LEGAL_ENTITY'; multiInstance: boolean; allowedValues: string[];
@@ -100,10 +101,10 @@ export function HrSupplementalPage() {
       <div className="card form-grid">
         <label>
           {mode === 'employee' ? 'Colaborador' : 'Empleador'}
-          <select value={subject} onChange={(e) => setSubject(e.target.value)}>
+          <SearchSelect value={subject} onChange={(e) => setSubject(e.target.value)}>
             <option value="">Seleccionar...</option>
             {mode === 'employee' ? employees.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>) : entities.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          </SearchSelect>
         </label>
       </div>
 

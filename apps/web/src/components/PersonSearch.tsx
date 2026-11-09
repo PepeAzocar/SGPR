@@ -15,7 +15,9 @@ export function moveIndex(current: number, delta: number, size: number) {
  * mientras se escribe, teclado y paginación. Entrega el identificador interno: el texto escrito
  * nunca se guarda. `name` agrega un campo oculto para formularios que leen FormData.
  */
-export function PersonSearch({ label = 'Colaborador', value, onChange, name, legalEntityId, onlyActive = false, required = false, disabled = false }: {
+export function PersonSearch({ label = 'Colaborador', value, onChange, name, legalEntityId, onlyActive = false, required = false, disabled = false, bare = false }: {
+  /** bare: sin rótulo propio, para usarlo dentro de un <label> existente. */
+  bare?: boolean;
   label?: string; value: PersonHit | null; onChange: (p: PersonHit | null) => void; name?: string; legalEntityId?: string; onlyActive?: boolean; required?: boolean; disabled?: boolean;
 }) {
   const id = useId();
@@ -49,7 +51,7 @@ export function PersonSearch({ label = 'Colaborador', value, onChange, name, leg
   const optionId = (i: number) => `${id}-op-${i}`;
 
   if (value) {
-    return <div className="person-search"><span className="person-search-label">{label}</span>
+    return <div className="person-search">{!bare && <span className="person-search-label">{label}</span>}
       <div className="person-search-selected" role="status" aria-label={`${label} seleccionado`}>
         <strong>{value.fullName}</strong> · {value.rut ?? 'sin RUT'} · {SITUATION[value.situation]}{value.companies.length ? ` · ${value.companies.join(', ')}` : ''}
         {!disabled && <button type="button" className="btn" onClick={() => onChange(null)}>Cambiar</button>}
@@ -58,8 +60,8 @@ export function PersonSearch({ label = 'Colaborador', value, onChange, name, leg
     </div>;
   }
   return <div className="person-search" style={{ position: 'relative' }}>
-    <label htmlFor={id}>{label}</label>
-    <input id={id} type="search" autoComplete="off" disabled={disabled} required={required} placeholder="Buscar por RUT o nombre…" value={text}
+    {!bare && <label htmlFor={id}>{label}</label>}
+    <input id={id} aria-label={bare ? label : undefined} type="search" autoComplete="off" disabled={disabled} required={required} placeholder="Buscar por RUT o nombre…" value={text}
       role="combobox" aria-expanded={open && items.length > 0} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={active >= 0 ? optionId(active) : undefined}
       onChange={(e) => { setText(e.target.value); setPage(0); }} onFocus={() => items.length && setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
       onKeyDown={(e) => {
@@ -81,4 +83,26 @@ export function PersonSearch({ label = 'Colaborador', value, onChange, name, leg
     </ul>}
     {required && name && <input type="hidden" name={name} value="" />}
   </div>;
+}
+
+const UNKNOWN = (id: string): PersonHit => ({ id, fullName: 'Persona fuera de su alcance', rut: null, situation: 'SIN_CONTRATO', companies: [], establishments: [], similarName: false });
+
+/**
+ * Reemplazo directo de un <select> de colaboradores: guarda el identificador interno y entrega a
+ * onChange un objeto con target.value, igual que el <select> que sustituye. Busca en el servidor con
+ * alcance por empresa; emptyLabel indica qué significa dejarlo vacío (p. ej. «Todos»).
+ */
+export function PersonField({ value, onChange, emptyLabel, required = false, disabled = false, onlyActive = false, legalEntityId, label = 'Colaborador' }: {
+  value: string | null | undefined; onChange: (e: { target: { value: string } }) => void; emptyLabel?: string; required?: boolean; disabled?: boolean; onlyActive?: boolean; legalEntityId?: string; label?: string;
+}) {
+  const [hit, setHit] = useState<PersonHit | null>(null);
+  useEffect(() => {
+    if (!value) { setHit(null); return; }
+    if (hit?.id === value) return;
+    api.get<PersonHit[]>(`/people/brief?ids=${encodeURIComponent(value)}`).then((r) => setHit(r[0] ?? UNKNOWN(value))).catch(() => setHit(UNKNOWN(value)));
+  }, [value, hit?.id]);
+  return <span style={{ display: 'block' }}>
+    <PersonSearch bare label={label} value={value ? hit : null} required={required} disabled={disabled} onlyActive={onlyActive} legalEntityId={legalEntityId} onChange={(p) => { setHit(p); onChange({ target: { value: p?.id ?? '' } }); }} />
+    {!value && emptyLabel && <small className="hint">Vacío: {emptyLabel}</small>}
+  </span>;
 }

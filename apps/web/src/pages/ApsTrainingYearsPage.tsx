@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { ApsEmployeeTrainingYear, ApsTrainingActivity, Employee } from '../api/types';
+import { PersonField } from '../components/PersonSearch';
 
 function fmtDate(v?: string | null): string {
   return v ? new Date(v).toLocaleDateString('es-CL') : '-';
@@ -15,7 +16,7 @@ const emptyTrainingForm = { trainingActivityId: '', registrationDate: '', career
 
 export function ApsTrainingYearsPage() {
   const [years, setYears] = useState<ApsEmployeeTrainingYear[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [activities, setActivities] = useState<ApsTrainingActivity[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -136,14 +137,7 @@ export function ApsTrainingYearsPage() {
         <form className="card form-grid" onSubmit={handleCreate}>
           <label>
             Funcionario
-            <select value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} required>
-              <option value="">Seleccionar...</option>
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.firstName} {emp.lastName} ({emp.documentNumber})
-                </option>
-              ))}
-            </select>
+            <PersonField value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} required />
           </label>
           <label>
             Año

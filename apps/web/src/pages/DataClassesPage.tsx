@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Employee, LegalEntity } from '../api/types';
+import { SearchSelect } from '../components/SearchSelect';
 
 interface CatalogItem {
   code: string; name: string; description: string | null; valueType: string; scope: string; storage: string; nature: string;
@@ -110,12 +111,12 @@ export function DataClassesPage() {
           <div className="card form-grid">
             <label>
               {tab === 'employee' ? 'Colaborador' : 'Empleador'}
-              <select value={subject} onChange={(e) => setSubject(e.target.value)}>
+              <SearchSelect value={subject} onChange={(e) => setSubject(e.target.value)}>
                 <option value="">Seleccionar...</option>
                 {tab === 'employee'
                   ? employees.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)
                   : entities.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+              </SearchSelect>
             </label>
             <label>
               <span><input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} /> Incluir historia (registros superados)</span>

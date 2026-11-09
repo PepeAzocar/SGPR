@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { CostCenter, Department, Employee, StaffCategory } from '../api/types';
 import { EligibilityDetail, type ConfigurableEvaluation } from './CalculationAudit';
+import { SearchSelect } from './SearchSelect';
 
 interface Process { id: string; type: string; status: string; payrollPeriod: { code: string | null; year: number; month: number }; legalEntity: { name: string }; laborRegime: { name: string } }
 interface Group { key: string; beneficiaries: number; total: string }
@@ -93,9 +94,9 @@ export function ConceptSimulationPanel({ formula, concept, onClose }: { formula:
         )}
         {req.scope === 'GLOBAL' && (
           <label>Colaboradores (opcional)
-            <select multiple size={4} value={req.employeeIds} onChange={(e) => setReq({ ...req, employeeIds: [...e.target.selectedOptions].map((o) => o.value) })}>
+            <SearchSelect multiple size={4} value={req.employeeIds} onChange={(e) => setReq({ ...req, employeeIds: [...e.target.selectedOptions].map((o) => o.value) })}>
               {employees.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)}
-            </select>
+            </SearchSelect>
           </label>
         )}
         <div className="form-actions"><button type="button" onClick={run} disabled={!req.processId || busy}>{busy ? 'Simulando…' : 'Simular'}</button></div>

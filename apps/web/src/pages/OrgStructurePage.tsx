@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
+import { PersonField } from '../components/PersonSearch';
 
 /**
  * ORG-01 — Mantenedor de la estructura organizacional (N1/N2/N3 con denominaciones por empresa).
@@ -27,7 +28,7 @@ const empty = { level: '1', parentId: '', code: '', name: '', description: '', c
 export function OrgStructurePage() {
   const [entities, setEntities] = useState<LegalEntity[]>([]);
   const [costCenters, setCostCenters] = useState<Opt[]>([]);
-  const [employees, setEmployees] = useState<Opt[]>([]);
+  const [, setEmployees] = useState<Opt[]>([]);
   const [f, setF] = useState({ legalEntityId: '', level: '', parentId: '', costCenterId: '', status: '', on: '', q: '' });
   const [units, setUnits] = useState<Unit[]>([]);
   const [levels, setLevels] = useState<Level[]>([]);
@@ -148,7 +149,7 @@ export function OrgStructurePage() {
             <label>Denominación<input value={form.name} maxLength={150} onChange={set('name')} /></label>
             <label>Descripción<input value={form.description} maxLength={500} onChange={set('description')} /></label>
             <label>Centro de costo principal<select value={form.costCenterId} onChange={set('costCenterId')}><option value="">—</option>{costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}</select></label>
-            <label>Responsable<select value={form.responsibleEmployeeId} onChange={set('responsibleEmployeeId')}><option value="">—</option>{employees.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)}</select></label>
+            <label>Responsable<PersonField value={form.responsibleEmployeeId} onChange={set('responsibleEmployeeId')} emptyLabel="sin asignar" /></label>
             <label>Ubicación o establecimiento<input value={form.location} maxLength={200} onChange={set('location')} /></label>
             <label>Vigencia desde<input type="date" value={form.effectiveFrom} onChange={set('effectiveFrom')} /></label>
             <label>Vigencia hasta<input type="date" value={form.effectiveTo} onChange={set('effectiveTo')} /></label>

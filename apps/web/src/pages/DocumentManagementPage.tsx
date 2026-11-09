@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import { EmployeeFileTab, type DocRow } from '../components/EmployeeFileTab';
 import { DOCUMENT_MANAGEMENT } from '../navigation/documentModules';
 import { fmtDate, fmtDateTime, label, useCan } from '../lib/documentFiles';
+import { PersonField } from '../components/PersonSearch';
 
 /** Gestión de Personas → Gestión Documental (GPR-GD). */
 export function DocumentManagementPage({ view }: { view: string }) {
@@ -34,15 +35,11 @@ function useLoad<T>(path: string | null, deps: unknown[] = []) {
 }
 
 function FilesView() {
-  const [q, setQ] = useState('');
   const [employeeId, setEmployeeId] = useState<string | null>(null);
-  const { data: employees } = useLoad<Array<{ id: string; rut: string | null; firstName: string; lastName: string }>>('/employees');
-  const list = (employees ?? []).filter((e) => `${e.firstName} ${e.lastName} ${e.rut ?? ''}`.toLowerCase().includes(q.toLowerCase())).slice(0, 50);
   return (
     <div className="card">
       <div className="form-grid">
-        <label>Buscar colaborador<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o RUT" /></label>
-        <label>Colaborador<select value={employeeId ?? ''} onChange={(e) => setEmployeeId(e.target.value || null)}><option value="">—</option>{list.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName} {e.rut ?? ''}</option>)}</select></label>
+        <label>Colaborador<PersonField value={employeeId ?? ''} onChange={(e) => setEmployeeId(e.target.value || null)} emptyLabel="sin asignar" /></label>
       </div>
       {employeeId ? <EmployeeFileTab employeeId={employeeId} /> : <p className="hint">Seleccione un colaborador para abrir su Expediente Digital (también disponible en Ficha Persona → Expediente Digital).</p>}
     </div>

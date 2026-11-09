@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { ApsBiennium, ApsLaborInstitution, ApsRecognizedService, Employee } from '../api/types';
+import { PersonField } from '../components/PersonSearch';
 
 const STATUS_LABEL: Record<string, string> = {
   IN_PROGRESS: 'En curso',
@@ -30,7 +31,7 @@ const emptyServiceForm = {
 
 export function ApsBienniumsPage() {
   const [bienniums, setBienniums] = useState<ApsBiennium[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [institutions, setInstitutions] = useState<ApsLaborInstitution[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -178,14 +179,7 @@ export function ApsBienniumsPage() {
         <form className="card form-grid" onSubmit={handleCreate}>
           <label>
             Funcionario
-            <select value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} required>
-              <option value="">Seleccionar...</option>
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.firstName} {emp.lastName} ({emp.documentNumber})
-                </option>
-              ))}
-            </select>
+            <PersonField value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} required />
           </label>
           <label>
             N° de bienio

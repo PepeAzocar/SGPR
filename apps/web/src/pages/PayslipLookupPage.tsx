@@ -5,6 +5,7 @@ import type { Employee, PayrollPeriod, PayrollResult } from '../api/types';
 import { CalculationAudit, type CalculationAuditData } from '../components/CalculationAudit';
 import { PayslipDocument, type PayslipField } from '../components/PayslipDocument';
 import { CalculationReconstruction, type ReconstructionData } from '../components/CalculationReconstruction';
+import { PersonField } from '../components/PersonSearch';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -109,7 +110,7 @@ function printPayslip() {
 
 export function PayslipLookupPage() {
   const [searchParams] = useSearchParams();
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
   const [employeeId, setEmployeeId] = useState(searchParams.get('employeeId') ?? '');
   const [payrollPeriodId, setPayrollPeriodId] = useState(searchParams.get('payrollPeriodId') ?? '');
@@ -209,14 +210,7 @@ export function PayslipLookupPage() {
       <div className="card form-grid no-print">
         <label>
           Colaborador
-          <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">Seleccionar...</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.firstName} {e.lastName}
-              </option>
-            ))}
-          </select>
+          <PersonField value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} />
         </label>
         <label>
           Período

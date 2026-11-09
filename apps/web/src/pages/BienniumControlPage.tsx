@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { ApsLaborInstitution, Employee } from '../api/types';
+import { PersonField } from '../components/PersonSearch';
 
 type RecordStatus = 'REGISTERED' | 'CERTIFIED' | 'APPROVED' | 'REJECTED';
 interface ExperienceDocument { id: string; documentType: string; name: string; number: string | null; issueDate: string | null; reference: string | null; createdBy: string | null }
@@ -39,7 +40,7 @@ const emptyDoc = () => ({ documentType: 'CERTIFICADO', name: '', number: '', iss
  */
 export function BienniumControlPage() {
   const [tab, setTab] = useState<'employee' | 'policies'>('employee');
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [institutions, setInstitutions] = useState<ApsLaborInstitution[]>([]);
   const [employeeId, setEmployeeId] = useState('');
   const [data, setData] = useState<Overview | null>(null);
@@ -148,10 +149,7 @@ export function BienniumControlPage() {
         <>
           <div className="form-grid">
             <label>Colaborador
-              <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-                <option value="">Seleccione…</option>
-                {employees.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)}
-              </select>
+              <PersonField value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} />
             </label>
           </div>
 

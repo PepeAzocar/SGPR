@@ -1,3 +1,4 @@
+import { PersonField } from '../components/PersonSearch';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -1001,7 +1002,7 @@ function currentContractOf(employeeId: string, contracts: Contract[]): Contract 
 const today = new Date().toISOString().slice(0, 10);
 
 function DocumentsTab() {
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [matrices, setMatrices] = useState<ContractMatrix[]>([]);
   const [documents, setDocuments] = useState<GeneratedDocument[]>([]);
@@ -1089,14 +1090,7 @@ function DocumentsTab() {
       <form className="card form-grid" onSubmit={handleGenerate}>
         <label>
           Colaborador
-          <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
-            <option value="">Seleccionar...</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.firstName} {e.lastName}
-              </option>
-            ))}
-          </select>
+          <PersonField value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required />
         </label>
         <label>
           Matriz

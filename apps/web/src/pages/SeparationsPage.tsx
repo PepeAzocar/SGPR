@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { PersonSearch, type PersonHit } from '../components/PersonSearch';
+import { SearchSelect } from '../components/SearchSelect';
 import { downloadFile, upload as sendFile } from './familyAllowanceShared';
 
 const BASE = '/separations';
@@ -48,6 +49,8 @@ export function SeparationRequestsPage({ employeeId }: { employeeId?: string } =
   const contract = (contracts ?? []).find((k) => k.id === contractId) ?? (contracts ?? [])[0];
   const { data: matrix } = useLoad<{ rules: Array<{ code: string; regime: string; title: string; category: string; status: string }> }>(`${BASE}/matrix`);
   const [created, setCreated] = useState<string | null>(null);
+  const [establishment, setEstablishment] = useState('');
+  const { data: places } = useLoad<Array<{ id: string; name: string }>>('/position-catalogs/WORKPLACE');
   const { error, busy, run } = useAction(() => undefined);
   const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); if (!emp || !contract) return; const b = fields(e); run(async () => setCreated((await api.post<{ id: string }>(`${BASE}/cases`, { ...b, employeeId: emp, contractId: contract.id, legalEntityId: contract.legalEntityId })).id)); };
   return <Page title="Solicitudes de Desvinculación" hint="El expediente no autoriza nada por sí solo: requiere controles, matriz normativa validada y dos niveles de aprobación.">
@@ -57,7 +60,7 @@ export function SeparationRequestsPage({ employeeId }: { employeeId?: string } =
         {!employeeId && <PersonSearch label="Colaborador" value={person} onChange={(p) => { setPerson(p); setContractId(''); }} required />}
         {emp && <label>Contrato<select value={contract?.id ?? ''} onChange={(e) => setContractId(e.target.value)} required>{(contracts ?? []).map((k) => <option key={k.id} value={k.id}>{k.contractNumber} · {k.legalEntity?.name ?? ''} · desde {day(k.startDate)}{k.endDate ? ` hasta ${day(k.endDate)}` : ''}</option>)}</select></label>}
         {emp && contracts && !contracts.length && <p className="hint">La persona no tiene contratos registrados.</p>}
-        <label>Establecimiento<input name="establishment" /></label>
+        <label>Establecimiento<SearchSelect name="establishment" value={establishment} onChange={(e) => setEstablishment(e.target.value)}><option value="">Sin establecimiento</option>{(places ?? []).map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}</SearchSelect></label>
         <label>Causal<select name="causeCode" required>{(matrix?.rules ?? []).filter((r) => r.category === 'CAUSAL').map((r) => <option key={r.code + r.regime} value={r.code.replace('CAUSAL:', '')}>{r.regime} · {r.title}{r.status !== 'VALIDADA' ? ' (por validar)' : ''}</option>)}</select></label>
         <label>Fecha propuesta de término<input type="date" name="proposedEnd" required /></label>
         <label>Antigüedad reconocida desde<input type="date" name="recognizedFrom" /></label>

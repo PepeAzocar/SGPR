@@ -19,6 +19,15 @@ export interface PersonHit { id: string; fullName: string; rut: string | null; s
 export class PeopleSearchService {
   constructor(private readonly prisma: PrismaService, private readonly scope: EmployerScopeService) {}
 
+  /** Personas ya seleccionadas (por identificador interno), con el mismo alcance por empresa. */
+  async brief(ids: string[], scopeOverride?: string[] | null) {
+    const unique = [...new Set(ids.filter(Boolean))].slice(0, 50);
+    if (!unique.length) return [] as PersonHit[];
+    const allowed = scopeOverride !== undefined ? scopeOverride : await this.scope.current();
+    const people = await this.prisma.employee.findMany({ where: { id: { in: unique }, ...(allowed ? { contracts: { some: { legalEntityId: { in: allowed } } } } : {}) }, select: { id: true } });
+    return people.length ? (await this.hydrate(people.map((p) => p.id), allowed)).map((p) => ({ ...p, similarName: false })) : [];
+  }
+
   async search(q: { q?: string; page?: string; legalEntityId?: string; situation?: string }, scopeOverride?: string[] | null) {
     const terms = parseQuery(q.q ?? '');
     if (!searchable(terms)) return { items: [] as PersonHit[], page: 0, hasMore: false };
@@ -37,19 +46,23 @@ export class PeopleSearchService {
       ORDER BY ${Prisma.raw(sqlNormalize('e."lastName"'))}, ${Prisma.raw(sqlNormalize('e."firstName"'))}, e."id"
       LIMIT ${PAGE * 5 + 1} OFFSET ${page * PAGE}`;
     if (!rows.length) return { items: [], page, hasMore: false };
+    let items = await this.hydrate(rows.map((r) => r.id), entities);
+    if (q.situation === 'ACTIVO') items = items.filter((i) => i.situation === 'ACTIVO' || i.situation === 'FUTURO_INGRESO');
+    const hasMore = items.length > PAGE;
+    return { items: markHomonyms(items.slice(0, PAGE)), page, hasMore };
+  }
+
+  private async hydrate(ids: string[], entities: string[] | null) {
     const people = await this.prisma.employee.findMany({
-      where: { id: { in: rows.map((r) => r.id) } },
+      where: { id: { in: ids } },
       select: { id: true, firstName: true, lastName: true, secondLastName: true, socialName: true, rut: true, contracts: { where: entities ? { legalEntityId: { in: entities } } : {}, select: { startDate: true, endDate: true, legalEntity: { select: { name: true } }, position: { select: { workplace: { select: { name: true } } } } } } },
     });
     const today = dayOf(new Date());
-    let items = rows.map((r) => people.find((p) => p.id === r.id)!).filter(Boolean).map((p) => ({
+    return ids.map((id) => people.find((p) => p.id === id)!).filter(Boolean).map((p) => ({
       id: p.id, rut: formatRut(p.rut), fullName: [p.socialName ? `${p.socialName} (${p.firstName})` : p.firstName, p.lastName, p.secondLastName].filter(Boolean).join(' '),
       situation: situation(p.contracts.map((c) => ({ startDate: dayOf(c.startDate), endDate: c.endDate ? dayOf(c.endDate) : null })), today),
       companies: [...new Set(p.contracts.map((c) => c.legalEntity.name))], establishments: [...new Set(p.contracts.map((c) => c.position?.workplace?.name).filter((x): x is string => !!x))],
     }));
-    if (q.situation === 'ACTIVO') items = items.filter((i) => i.situation === 'ACTIVO' || i.situation === 'FUTURO_INGRESO');
-    const hasMore = items.length > PAGE;
-    return { items: markHomonyms(items.slice(0, PAGE)), page, hasMore };
   }
 }
 
@@ -58,6 +71,9 @@ const VIEW = ['people.view', 'people.manage', 'payroll.view', 'judicial.view', '
 @Controller('people')
 export class PeopleSearchController {
   constructor(private readonly s: PeopleSearchService) {}
+  @AnyPermissions(...VIEW) @Get('brief')
+  brief(@Query('ids') ids?: string) { return this.s.brief((ids ?? '').split(',')); }
+
   @AnyPermissions(...VIEW) @Get('search')
   search(@Query('q') q?: string, @Query('page') page?: string, @Query('legalEntityId') legalEntityId?: string, @Query('situation') sit?: string) {
     if ((q ?? '').length > 80) throw new BadRequestException('Búsqueda demasiado larga');

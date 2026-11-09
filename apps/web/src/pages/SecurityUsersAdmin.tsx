@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { SearchSelect } from '../components/SearchSelect';
 
 type Role = { id:string; code:string; name:string; description:string|null; isActive:boolean; permissions:string[] };
 type LegalEntity = { id:string; code:string; name:string; status:string };
@@ -204,7 +205,7 @@ export function SecurityUsersAdmin() {
         </label>
         <label>RUN de la persona (identidad)<input value={draft.personRut} disabled={draft.lockedRut} placeholder="12345678-K" maxLength={14} onChange={(e)=>setDraft({ ...draft, personRut:e.target.value })} /><span className="subtitle">{draft.lockedRut ? 'Registrado: la identidad de una cuenta no se modifica.' : 'Obligatorio para operadores. Todas las cuentas de una misma persona comparten su RUN: así se impide que apruebe o modifique lo propio con otra cuenta. Si vincula un colaborador, se toma de su ficha.'}</span></label>
         <label>Clasificación<select value={draft.userType} onChange={(e)=>setDraft({ ...draft, userType:e.target.value as UserType })}><option value="OPERADOR">Operador</option><option value="COLABORADOR">Colaborador</option></select></label>
-        <label>Colaborador vinculado (Portal del Colaborador)<select value={draft.employeeId} onChange={(e)=>setDraft({ ...draft, employeeId:e.target.value })}><option value="">Sin vincular</option>{employees.filter(x=>!x.linkedUserId || x.linkedUserId===draft.id).map(x=><option key={x.id} value={x.id}>{x.name} · {x.rut ?? 's/RUT'}</option>)}</select><span className="subtitle">Necesario para ingresar al portal: la cuenta solo verá los datos de esta persona.</span></label>
+        <label>Colaborador vinculado (Portal del Colaborador)<SearchSelect value={draft.employeeId} onChange={(e)=>setDraft({ ...draft, employeeId:e.target.value })}><option value="">Sin vincular</option>{employees.filter(x=>!x.linkedUserId || x.linkedUserId===draft.id).map(x=><option key={x.id} value={x.id}>{x.name} · {x.rut ?? 's/RUT'}</option>)}</SearchSelect><span className="subtitle">Necesario para ingresar al portal: la cuenta solo verá los datos de esta persona.</span></label>
         {!isEdit && <label style={{ flexDirection:'row', alignItems:'center' }}><input type="checkbox" checked={draft.isActive} onChange={(e)=>setDraft({ ...draft, isActive:e.target.checked })} /> Usuario activo al crearlo</label>}
       </div>
 

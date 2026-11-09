@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { SearchSelect } from '../components/SearchSelect';
 
 /**
  * Feriados, descansos y certificados — administración interna (RR.HH.). Cada acción exige su permiso
@@ -49,7 +50,7 @@ export function VacationsAdminPage() {
 function Box({ title, children }: { title: string; children: ReactNode }) { return <div className="card"><h2>{title}</h2>{children}</div>; }
 function Msg({ ok, error }: { ok?: string; error?: string }) { return <>{ok && <div className="card" style={{ borderColor: '#bfe3cf' }}><strong>{ok}</strong></div>}{error && <div className="card" style={{ borderColor: '#f4c7c1', color: '#7a1b13' }}><strong>{error}</strong></div>}</>; }
 function EmpSelect({ employees, value, onChange }: { employees: Emp[]; value: string; onChange: (v: string) => void }) {
-  return <select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Seleccione colaborador…</option>{employees.map((e) => <option key={`${e.employeeId}:${e.legalEntityId}`} value={`${e.employeeId}:${e.legalEntityId}`}>{e.name} · {e.rut ?? 's/RUT'} · {e.company}</option>)}</select>;
+  return <SearchSelect value={value} onChange={(e) => onChange(e.target.value)}><option value="">Seleccione colaborador…</option>{employees.map((e) => <option key={`${e.employeeId}:${e.legalEntityId}`} value={`${e.employeeId}:${e.legalEntityId}`}>{e.name} · {e.rut ?? 's/RUT'} · {e.company}</option>)}</SearchSelect>;
 }
 
 function RequestsTab({ can }: { can: (p: string) => boolean }) {

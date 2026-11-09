@@ -1,3 +1,4 @@
+import { PersonField } from '../components/PersonSearch';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
@@ -293,14 +294,7 @@ export function EmployeeMovementsPage() {
 
       <label>
         Colaborador
-        <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-          <option value="">Seleccionar...</option>
-          {employees.map((emp) => (
-            <option key={emp.id} value={emp.id}>
-              {emp.firstName} {emp.lastName} ({emp.documentNumber})
-            </option>
-          ))}
-        </select>
+        <PersonField value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} />
       </label>
 
       {employee && (

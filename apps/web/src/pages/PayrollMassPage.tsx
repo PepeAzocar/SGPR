@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
+import { SearchSelect } from '../components/SearchSelect';
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : 'No se pudo completar la operación');
 const clp = (n: string | number | null | undefined) => (n === null || n === undefined ? '—' : `$${Math.round(Number(n)).toLocaleString('es-CL')}`);
@@ -35,7 +36,7 @@ function MassList() {
     const criteria = { ...Object.fromEntries(Object.entries(crit).filter(([, v]) => v).map(([k, v]) => [k, k === 'targetGroupVersionId' ? v : [v]])), ...(selected.length ? { employeeIds: selected } : {}) };
     try { const m = await api.post<Mass>('/payroll-mass', { ...f, value: f.mode === 'DIFERENCIADO' ? undefined : f.value, baseConceptCode: f.mode === 'PORCENTAJE' ? f.baseConceptCode : undefined, criteria, rows: f.mode === 'DIFERENCIADO' ? imp?.rows.filter((r) => !r.error).map((r) => ({ rut: r.rut, amount: r.amount, row: r.row })) : undefined }); window.location.assign(`/payroll-mass/${m.id}`); } catch (e) { setError(msg(e)); }
   };
-  const pick = (k: keyof typeof crit, label: string, items: Named[]) => <label>{label}<select value={crit[k]} onChange={(e) => setCrit({ ...crit, [k]: e.target.value })}><option value="">Todos</option>{items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>;
+  const pick = (k: keyof typeof crit, label: string, items: Named[]) => <label>{label}<SearchSelect value={crit[k]} onChange={(e) => setCrit({ ...crit, [k]: e.target.value })}><option value="">Todos</option>{items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</SearchSelect></label>;
   return (
     <div>
       <div className="page-header"><h1>Correcciones masivas</h1></div>
@@ -51,7 +52,7 @@ function MassList() {
         {f.mode === 'DIFERENCIADO' && <label>Planilla (.xlsx o .csv, columnas RUT y MONTO)<input type="file" accept=".xlsx,.csv" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>}
         {pick('laborRegimeIds', 'Régimen', cat.regimes)}{pick('establishmentIds', 'Establecimiento', cat.establishments)}{pick('departmentIds', 'Área', cat.departments)}{pick('costCenterIds', 'Centro de costo', cat.centers)}{pick('cargoIds', 'Cargo', cat.cargos)}{pick('staffCategoryIds', 'Estamento', cat.staff)}
         <label>Grupo definido<select value={crit.targetGroupVersionId} onChange={(e) => setCrit({ ...crit, targetGroupVersionId: e.target.value })}><option value="">Todos</option>{cat.groups.flatMap((g) => (g.versions ?? []).filter((v) => v.status === 'ACTIVE').map((v) => <option key={v.id} value={v.id}>{g.name}</option>))}</select></label>
-        <label>Colaboradores seleccionados<select multiple value={selected} onChange={(e) => setSelected([...e.target.selectedOptions].map((o) => o.value))}>{cat.employees.map((x) => <option key={x.id} value={x.id}>{x.firstName} {x.lastName}</option>)}</select></label>
+        <label>Colaboradores seleccionados<SearchSelect multiple value={selected} onChange={(e) => setSelected([...e.target.selectedOptions].map((o) => o.value))}>{cat.employees.map((x) => <option key={x.id} value={x.id}>{x.firstName} {x.lastName}</option>)}</SearchSelect></label>
         <label>Motivo<textarea value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
         <div className="form-actions"><button disabled={!f.legalEntityId || !f.payrollPeriodId || !f.conceptId || f.reason.length < 10} onClick={create}>Crear y evaluar</button></div>
       </div>

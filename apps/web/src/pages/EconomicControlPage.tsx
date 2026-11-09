@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { InstitutionalReimbursementsPanel, LeaveAccount } from '../components/InstitutionalReimbursements';
+import { SearchSelect } from '../components/SearchSelect';
 
 /**
  * LM-8 — Gestión de Personas → Licencias Médicas → Control Económico y Reembolsos.
@@ -70,8 +71,8 @@ function FilterBar({ f, setF, entities, rows, onRun, extra }: { f: Filters; setF
       <label>Nombre de la entidad<input value={f.payerName} onChange={(e) => setF({ ...f, payerName: e.target.value })} /></label>
       <label>Estamento<select value={f.staffCategoryId} onChange={(e) => setF({ ...f, staffCategoryId: e.target.value })}><option value="">Todos</option>{opts((r) => r.staffCategory).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
       <label>Unidad organizacional<select value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}><option value="">Todas</option>{opts((r) => r.area).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
-      <label>Centro de costo<select value={f.costCenterId} onChange={(e) => setF({ ...f, costCenterId: e.target.value })}><option value="">Todos</option>{opts((r) => r.costCenter).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
-      <label>Trabajador<select value={f.employeeId} onChange={(e) => setF({ ...f, employeeId: e.target.value })}><option value="">Todos</option>{workers.map((r) => <option key={r.leaveId} value={r.employeeId}>{r.rut} · {r.worker}</option>)}</select></label>
+      <label>Centro de costo<SearchSelect value={f.costCenterId} onChange={(e) => setF({ ...f, costCenterId: e.target.value })}><option value="">Todos</option>{opts((r) => r.costCenter).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</SearchSelect></label>
+      <label>Trabajador<SearchSelect value={f.employeeId} onChange={(e) => setF({ ...f, employeeId: e.target.value })}><option value="">Todos</option>{workers.map((r) => <option key={r.leaveId} value={r.employeeId}>{r.rut} · {r.worker}</option>)}</SearchSelect></label>
       <label>Estado de recuperación<select value={f.financialStatus} onChange={(e) => setF({ ...f, financialStatus: e.target.value })}><option value="">Todos</option>{Object.entries(FIN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <div><button className="btn btn-primary" onClick={onRun}>Consultar</button> <button className="btn" onClick={() => setF(EMPTY)}>Limpiar</button> {extra}</div>
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Employee } from '../api/types';
+import { PersonField } from './PersonSearch';
 
 export interface DataFunctionDef {
   code: string; description: string; dataClass: string; params: Array<{ name: string; type: string }>; result: string; temporal: string; validations: string; missing: string;
@@ -14,7 +15,7 @@ interface EvalResult {
 /** Fase 14 — Catálogo de consultas especializadas a Clases de Datos, con prueba por colaborador. */
 export function FunctionCatalogTab() {
   const [catalog, setCatalog] = useState<FunctionCatalog | null>(null);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [employeeId, setEmployeeId] = useState('');
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [expression, setExpression] = useState('CONTRATO_VIGENTE(FIN_PERIODO)');
@@ -66,10 +67,7 @@ export function FunctionCatalogTab() {
         <h3 style={{ gridColumn: '1 / -1', margin: 0 }}>Probar con un colaborador</h3>
         <label>
           Colaborador
-          <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">Seleccionar...</option>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)}
-          </select>
+          <PersonField value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} />
         </label>
         <label>Período<input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></label>
         <label style={{ gridColumn: '1 / -1' }}>Expresión<input value={expression} onChange={(e) => setExpression(e.target.value)} style={{ fontFamily: 'monospace' }} /></label>

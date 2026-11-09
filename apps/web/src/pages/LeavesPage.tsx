@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Employee, Leave } from '../api/types';
+import { PersonField } from '../components/PersonSearch';
 
 const LEAVE_TYPES: Leave['type'][] = ['VACATION', 'SICK_LEAVE', 'PARENTAL', 'UNPAID', 'OTHER'];
 
@@ -15,7 +16,7 @@ const emptyForm = {
 
 export function LeavesPage() {
   const [leaves, setLeaves] = useState<Leave[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [, setEmployees] = useState<Employee[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -74,14 +75,7 @@ export function LeavesPage() {
         <form className="card form-grid" onSubmit={handleSubmit}>
           <label>
             Empleado
-            <select value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} required>
-              <option value="">Seleccionar...</option>
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.firstName} {emp.lastName}
-                </option>
-              ))}
-            </select>
+            <PersonField value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} required />
           </label>
           <label>
             Tipo

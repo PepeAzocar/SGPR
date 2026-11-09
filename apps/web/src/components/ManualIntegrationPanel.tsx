@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { CostCenter, Department, Employee, LaborRegime, LegalEntity, StaffCategory } from '../api/types';
+import { SearchSelect } from './SearchSelect';
 
 interface ManualReport {
   batch: string;
@@ -91,9 +92,9 @@ export function ManualIntegrationPanel({ onDone }: { onDone: () => void }) {
       <div className="form-grid">
         <label>
           Colaboradores (selección múltiple)
-          <select multiple size={5} value={sel.employeeIds} onChange={(e) => setSel({ ...sel, employeeIds: [...e.target.selectedOptions].map((o) => o.value) })}>
+          <SearchSelect multiple size={5} value={sel.employeeIds} onChange={(e) => setSel({ ...sel, employeeIds: [...e.target.selectedOptions].map((o) => o.value) })}>
             {employees.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)}
-          </select>
+          </SearchSelect>
         </label>
         {select('Empleador', 'legalEntityId', entities.map((l) => ({ id: l.id, label: l.name })))}
         {select('Régimen jurídico', 'laborRegimeId', regimes.map((r) => ({ id: r.id, label: r.name })))}
