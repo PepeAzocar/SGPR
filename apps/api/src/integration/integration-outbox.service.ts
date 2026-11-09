@@ -24,7 +24,8 @@ export type IntegrationSourceType =
   | 'BIENNIUM_POLICY'
   | 'MEDICAL_LEAVE'
   | 'UNION_AFFILIATION'
-  | 'FAMILY_ALLOWANCE';
+  | 'FAMILY_ALLOWANCE'
+  | 'JUDICIAL_RETENTION';
 
 export interface OutboxEntry {
   aggregateType?: DataAggregateType;

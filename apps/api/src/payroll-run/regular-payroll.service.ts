@@ -5,6 +5,7 @@ import { DataClassReader, type DataReading } from '../payroll-data/data-class-re
 import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
 import { NOT_CALCULATED_REGIME } from '../payroll/regime-resolver.js';
 import { ensureSystemConcepts } from './system-concepts.js';
+import { recordJudicialApplications } from '../judicial-retentions/rj-engine.js';
 import { EMPLOYEE_CALCULATOR, ref, type CalcContext, type CalcContract, type EmployeeCalculator, type Outcome } from './calculation-types.js';
 
 type Db = Prisma.TransactionClient;
@@ -184,7 +185,7 @@ export class RegularPayrollService {
             const concept = l.conceptId ? byId.get(l.conceptId)! : conceptIds.get(l.conceptCode)!;
             if (!concept) throw new Error(`Concepto ${l.conceptCode} no existe`);
             return {
-              conceptId: concept.id, conceptCode: concept.code, conceptName: concept.name, conceptType: concept.type, sequence: (i + 1) * 10,
+              conceptId: concept.id, conceptCode: concept.code, conceptName: l.displayName ?? concept.name, conceptType: concept.type, sequence: (i + 1) * 10,
               amount: l.amount, taxable: l.taxable ?? false, pensionable: l.pensionable ?? false, healthTaxable: l.healthTaxable ?? false,
               unemploymentTaxable: l.unemploymentTaxable ?? false, incomeTaxable: l.incomeTaxable ?? false, origin: l.origin,
               sourceRecordId: l.sourceRecordId ?? null, contractId: l.contractId, employerCost: l.employerCost ?? false, informative: l.informative ?? false,
@@ -217,6 +218,7 @@ export class RegularPayrollService {
       },
       select: { id: true },
     });
+    await recordJudicialApplications(tx, { payrollResultId: created.id, resultType: args.resultType, periodStart: args.period.start, lines: outcome.lines });
     return created.id;
   }
 

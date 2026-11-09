@@ -174,7 +174,7 @@ export const PROCEDURE_MANIFESTS: Record<string, ProcedureManifest> = {
     functional: 'Cotizaciones de cargo del empleador (no afectan el líquido).', normativeBasis: ['DL 3.500 (SIS)', 'Ley 21.735 (aporte del empleador)', 'Ley 16.744 (seguro de accidentes del trabajo)', 'Ley 19.578 art. 6° transitorio (cotización extraordinaria hasta 31-12-2019)', 'Ley 21.010 y Ley 21.063 (SANNA)'],
   },
   'CT-09': {
-    code: 'CT-09', version: 1, granularity: 'LIQUIDACION',
+    code: 'CT-09', version: 2, granularity: 'LIQUIDACION',
     inputs: [{ kind: 'LINEAS', ref: 'Todas las líneas del trabajador', description: 'Haberes y descuentos' }, v('BASE_TRIBUTABLE', 'CT-08'), v('IMPONIBLE_TOPADO', 'CT-03'), v('SALUD_BASE', 'CT-03')],
     operations: ['Totales de haberes, descuentos legales y otros', 'Líquido = haberes − descuentos', 'Costo del empleador = Σ aportes del empleador'],
     conditions: [], exceptions: ['Líquido negativo: bloquea'],

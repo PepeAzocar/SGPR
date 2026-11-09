@@ -46,6 +46,7 @@ import { PayrollRegularizationsPage } from "./pages/PayrollRegularizationsPage";
 import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
 import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
 import { TaxDeclarationsPage } from "./pages/TaxDeclarationsPage";
+import { JudicialAuditPage, JudicialControlPage, JudicialOrderPage, JudicialOrdersPage, JudicialPaymentsPage, JudicialResolutionsPage } from "./pages/JudicialRetentionsPage";
 import { HonorarioConfigPage, HonorarioExtraPage, HonorarioObligationPage, HonorarioPayrollPage, HonorariosPage } from "./pages/HonorariosPage";
 import { HonorarioHistoryPage, HonorarioImputationsPage, HonorarioProviderPage, HonorarioProvidersPage, HonorarioQueuePage, HonorarioReadinessPage, HonorarioTransfersPage } from "./pages/HonorariosViews";
 import { LegalParametersPage } from "./pages/LegalParametersPage";
@@ -197,6 +198,12 @@ export default function App() {
             <Route path="/payroll-mass/:id" element={<PayrollMassPage />} />
             <Route path="/extra-payments" element={<ExtraPaymentsPage />} />
             <Route path="/extra-payments/:id" element={<ExtraPaymentsPage />} />
+            <Route path="/judicial-retentions/expedientes" element={<JudicialOrdersPage />} />
+            <Route path="/judicial-retentions/expedientes/:id" element={<JudicialOrderPage />} />
+            <Route path="/judicial-retentions/resoluciones" element={<JudicialResolutionsPage />} />
+            <Route path="/judicial-retentions/control" element={<JudicialControlPage />} />
+            <Route path="/judicial-retentions/pagos" element={<JudicialPaymentsPage />} />
+            <Route path="/judicial-retentions/auditoria" element={<JudicialAuditPage />} />
             <Route path="/honorarios" element={<HonorariosPage />} />
             <Route path="/honorarios/contratos/:id" element={<HonorariosPage />} />
             <Route path="/honorarios/obligaciones/:id" element={<HonorarioObligationPage />} />

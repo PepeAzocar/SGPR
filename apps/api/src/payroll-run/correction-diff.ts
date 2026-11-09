@@ -11,6 +11,9 @@ export interface PriorLine {
   conceptId: string;
   contractId: string | null;
   amount: Decimal;
+  /** Retención judicial: cada obligación se compara por separado. */
+  sourceRecordId?: string | null;
+  conceptName?: string;
   employerCost?: boolean;
   informative?: boolean;
 }
@@ -20,7 +23,7 @@ export const TOTAL_KEYS: Array<keyof Totals> = [
   'totalOtherDeductions', 'totalTaxable', 'totalPensionable', 'totalHealthBase', 'netAmount',
 ];
 
-const key = (l: { conceptCode: string; contractId: string | null }) => `${l.conceptCode}|${l.contractId ?? ''}`;
+const key = (l: { conceptCode: string; contractId: string | null; sourceRecordId?: string | null }) => `${l.conceptCode}|${l.contractId ?? ''}${l.conceptCode.startsWith('RJ_') ? `|${l.sourceRecordId ?? ''}` : ''}`;
 
 export function diffLines(should: OutLine[], prior: PriorLine[]): OutLine[] {
   const acc = new Map<string, { line: OutLine; amount: Decimal }>();
@@ -32,7 +35,7 @@ export function diffLines(should: OutLine[], prior: PriorLine[]): OutLine[] {
   for (const p of prior) {
     const k = key(p);
     const cur = acc.get(k);
-    const line: OutLine = cur?.line ?? { conceptCode: p.conceptCode, conceptId: p.conceptId, amount: new Dec(0), contractId: p.contractId, origin: 'CORRECTION', employerCost: p.employerCost, informative: p.informative };
+    const line: OutLine = cur?.line ?? { conceptCode: p.conceptCode, conceptId: p.conceptId, amount: new Dec(0), contractId: p.contractId, origin: 'CORRECTION', ...(p.conceptCode.startsWith('RJ_') ? { sourceRecordId: p.sourceRecordId, displayName: p.conceptName } : {}), employerCost: p.employerCost, informative: p.informative };
     acc.set(k, { line, amount: (cur?.amount ?? new Dec(0)).minus(p.amount) });
   }
   return [...acc.values()]

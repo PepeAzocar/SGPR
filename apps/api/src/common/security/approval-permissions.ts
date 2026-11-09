@@ -15,6 +15,7 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'medical_leaves.economic.approve', 'medical_leaves.economic.reverse', 'medical_leaves.payer_resolution',
   'vacations.adjust.approve', 'vacations.review',
   'signature.approve',
+  'judicial.verify', 'judicial.approve', 'judicial.payment.review', 'judicial.payment.authorize', 'judicial.payment.register', 'judicial.legal.review',
   'family_allowance.approve',
   'requests.review', 'requests.team.review',
   // SEG-CRIT: el alcance global de nómina es un privilegio explícito (nunca implícito por rol legado).

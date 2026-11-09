@@ -80,6 +80,13 @@ export const menuTree: NavNode[] = [
     link('/work-requests?tipo=SCHEDULE_EXTENSION', 'Extensiones Horarias'),
     link('/leaves', 'Ausencias'),
     link('/hr-supplemental', 'Antecedentes complementarios'),
+    group('Retenciones Judiciales', [
+      link('/judicial-retentions/expedientes', 'Expedientes Judiciales', { permission: 'judicial.view', end: true }),
+      link('/judicial-retentions/resoluciones', 'Órdenes y Resoluciones', { permission: 'judicial.view' }),
+      link('/judicial-retentions/control', 'Control de Retenciones', { permission: 'judicial.view' }),
+      link('/judicial-retentions/pagos', 'Pagos y Conciliación', { permission: 'judicial.view' }),
+      link('/judicial-retentions/auditoria', 'Auditoría e Informes', { permission: 'judicial.view' }),
+    ], 'judicial.view'),
     // Ingreso operativo (como Contratos): visible con Gestión de Personas; registrar exige people.manage (API).
     link('/family-group', 'Grupo Familiar'),
     group('Asignación Familiar', [

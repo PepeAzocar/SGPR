@@ -63,7 +63,8 @@ export async function honorariosSources(db: PrismaService, sourceId: string) {
   const nomina = await db.honPayroll.findUnique({ where: { id: sourceId } });
   if (nomina) {
     const rows = await describeObligations(db, await loadObligations(db, { legalEntityId: nomina.legalEntityId, periodKey: nomina.periodKey, status: { not: 'ANULADA' } }));
-    return { legalEntityId: nomina.legalEntityId, label: `HON${nomina.number}`, items: rows.filter((r) => r.state === 'HABILITADA').map(toItem), excluded: rows.filter((r) => r.state !== 'HABILITADA' && r.state !== 'PAGADA').map((r) => ({ employeeId: r.obligation.employeeId, reason: `${r.state}: ${r.causes.join('; ')}`.slice(0, 300) })) };
+    const judicial = new Set((await db.rjOrder.findMany({ where: { appliesToFees: true, status: 'VIGENTE', employeeId: { in: rows.map((r) => r.obligation.employeeId) } }, select: { employeeId: true } })).map((o) => o.employeeId));
+    return { legalEntityId: nomina.legalEntityId, label: `HON${nomina.number}`, items: rows.filter((r) => r.state === 'HABILITADA' && !judicial.has(r.obligation.employeeId)).map(toItem), excluded: [...rows.filter((r) => r.state !== 'HABILITADA' && r.state !== 'PAGADA').map((r) => ({ employeeId: r.obligation.employeeId, reason: `${r.state}: ${r.causes.join('; ')}`.slice(0, 300) })), ...rows.filter((r) => r.state === 'HABILITADA' && judicial.has(r.obligation.employeeId)).map((r) => ({ employeeId: r.obligation.employeeId, reason: 'Retención judicial sobre honorarios: pago detenido hasta la revisión jurídica' }))] };
   }
   const extra = await db.honExtra.findUnique({ where: { id: sourceId } });
   if (!extra) return null;

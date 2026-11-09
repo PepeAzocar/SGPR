@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { bienniumPlan } from '../bienniums/biennium-policy.js';
+import { effectiveSegments, type ResolutionKind } from '../judicial-retentions/rj-rules.js';
 import { employmentRelationship, type RelationshipContract } from './employment-relationship.js';
 import {
   canonicalNumber,
@@ -266,6 +267,27 @@ export class PayrollDataSourcesService {
       add('AFA.PAGO_TIPOS', { kind: 'text', value: [p.chargesSimple, p.chargesDouble, p.chargesMaternal, p.chargesUnknown].join('|') });
       add('AFA.PAGO_CLASIFICACION', p.classification && Object.keys(p.classification as object).length ? { kind: 'text', value: JSON.stringify(p.classification) } : null);
       add('AFA.PAGO_ORIGEN', { kind: 'text', value: [p.originPeriod, p.movementType, p.source, p.entity ?? '-', p.folio ?? '-', p.batchId ?? '-'].join('|').slice(0, 300) });
+    }
+    // RJ: resoluciones judiciales APROBADAS. Instancia = obligación; cada versión rige hasta la siguiente.
+    const rjOrders = await db.rjOrder.findMany({ where: { employeeId }, include: { resolutions: { where: { status: 'APROBADA' } }, payees: { where: { status: 'VERIFICADA' }, select: { id: true } } } });
+    for (const o of rjOrders) {
+      const start = (r: { firstPayrollPeriod: string; legalEffectDate: Date }) => { const first = `${r.firstPayrollPeriod}-01`, effect = dayOf(r.legalEffectDate); return first > effect ? first : effect; };
+      const windows = o.resolutions.map((r) => ({ id: r.id, version: r.version, kind: r.kind as ResolutionKind, from: start(r), to: r.validTo ? dayOf(r.validTo) : null }));
+      for (const seg of effectiveSegments(windows)) {
+        const r = o.resolutions.find((x) => x.id === seg.resolutionId)!;
+        const subj: Subject = { ...subject, instanceKey: o.id };
+        const pv = prov('JUDICIAL_RETENTION', 'rj_resolucion', r.id);
+        const add = (code: string, value: DataValue | null) => segs.push(...rowSegment(code, subj, seg.from, seg.to, value, pv));
+        add('RJU.VALOR', { kind: 'numeric', value: canonicalNumber(r.value!.toString()) ?? '0' });
+        add('RJU.TIPO', { kind: 'text', value: o.type });
+        add('RJU.MODALIDAD', { kind: 'text', value: r.modality! });
+        add('RJU.BASE', { kind: 'text', value: r.baseCode ?? '-' });
+        add('RJU.RESOLUCION', { kind: 'text', value: [r.id, r.version, dayOf(r.resolutionDate), o.number].join('|') });
+        add('RJU.EMPRESA', { kind: 'text', value: o.legalEntityId });
+        add('RJU.CONTRATO', { kind: 'text', value: o.contractId ?? '-' });
+        add('RJU.DESTINATARIO', { kind: 'text', value: o.payees[0]?.id ?? '-' });
+        add('RJU.CUOTAS', { kind: 'text', value: `${r.installments ?? '-'}|${r.firstPayrollPeriod}` });
+      }
     }
     // CD-001: antecedentes complementarios vigentes (no anulados) del colaborador y de sus contratos.
     const supplemental = await db.hrSupplementalRecord.findMany({ where: { employeeId, status: 'ACTIVE' }, include: { dataItem: true } });

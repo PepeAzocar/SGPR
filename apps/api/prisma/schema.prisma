@@ -1193,7 +1193,7 @@ model PayrollProcess {
 /// Clase de Datos de Nómina (B4, D6): agrupación lógica de antecedentes.
 model PayrollDataClass {
   id        String            @id @default(cuid())
-  code      String            @unique @db.VarChar(10)
+  code      String            @unique @db.VarChar(20)
   name      String            @db.VarChar(150)
   nature    String            @db.VarChar(300)
   /// CD-001: módulo de Gestión de Personas que alimenta la clase (para el mantenedor).
@@ -1547,7 +1547,7 @@ model PayrollConcept {
   category               ConceptCategory
   isSystem               Boolean                       @default(false)
   /// CD-001: Clase de Datos relacionada (código), p. ej. ASI para un bono de asistencia.
-  dataClassCode          String?                       @db.VarChar(10)
+  dataClassCode          String?                       @db.VarChar(20)
   description            String?                       @db.VarChar(300)
   isActive               Boolean                       @default(true)
   inputMode              PayrollConceptInputMode       @default(NONE)
@@ -3494,6 +3494,7 @@ enum PayrollDataOrigin {
   SUPPLEMENTAL
   BIENNIUM
   MEDICAL_LEAVE
+  JUDICIAL_RETENTION
   UNION_AFFILIATION
   FAMILY_ALLOWANCE
 }
@@ -6932,4 +6933,213 @@ model HonDocumentLink {
 
   @@index([contractId], map: "hon_documento_contrato_idx")
   @@map("hon_documento")
+}
+
+// ---------------------------------------------------------------------------
+// RJ — Gestión de Retenciones Judiciales. Nada se elimina físicamente.
+// ---------------------------------------------------------------------------
+/// RJ: obligación judicial de un colaborador, identificada por causa y resolución.
+model RjOrder {
+  id              String         @id @default(cuid())
+  number          Int            @unique @default(autoincrement())
+  legalEntityId   String
+  employeeId      String
+  contractId      String?
+  type            String         @db.VarChar(20)
+  court           String         @db.VarChar(200)
+  rit             String?        @db.VarChar(40)
+  ruc             String?        @db.VarChar(40)
+  status          String         @default("RECIBIDA") @db.VarChar(22)
+  appliesToFees   Boolean        @default(false)
+  replacesOrderId String?
+  createdBy       String         @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  resolutions     RjResolution[]
+  payees          RjPayee[]
+
+  @@index([employeeId, status])
+  @@index([legalEntityId, status])
+  @@map("rj_obligacion")
+}
+
+/// RJ: versión jurídica de la obligación. Aprobada, sus términos son inalterables (trigger).
+model RjResolution {
+  id                       String    @id @default(cuid())
+  orderId                  String
+  version                  Int
+  kind                     String    @db.VarChar(20)
+  resolutionNumber         String    @db.VarChar(60)
+  resolutionDate           DateTime  @db.Date
+  notificationDate         DateTime  @db.Date
+  legalEffectDate          DateTime  @db.Date
+  firstPayrollPeriod       String    @db.VarChar(7)
+  validTo                  DateTime? @db.Date
+  modality                 String?   @db.VarChar(24)
+  value                    Decimal?  @db.Decimal(18, 4)
+  baseCode                 String?   @db.VarChar(16)
+  installments             Int?
+  conditions               String?   @db.VarChar(1000)
+  documentId               String?
+  documentVersion          Int?
+  documentSha256           String?   @db.Char(64)
+  documentVerifiedBy       String?   @db.VarChar(150)
+  documentVerifiedByUserId String?
+  documentVerifiedAt       DateTime?
+  status                   String    @default("REGISTRADA") @db.VarChar(12)
+  registeredBy             String    @db.VarChar(150)
+  registeredByUserId       String
+  approvedBy               String?   @db.VarChar(150)
+  approvedByUserId         String?
+  approvedAt               DateTime?
+  createdAt                DateTime  @default(now())
+  order                    RjOrder   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, version], map: "rj_resolucion_uq")
+  @@map("rj_resolucion")
+}
+
+/// RJ: destinatario judicialmente establecido. Un cambio de cuenta es una fila nueva por verificar.
+model RjPayee {
+  id                 String    @id @default(cuid())
+  orderId            String
+  holderName         String    @db.VarChar(150)
+  holderRut          String    @db.VarChar(12)
+  bankId             String
+  accountType        String    @db.VarChar(30)
+  accountNumber      String    @db.VarChar(30)
+  status             String    @default("PENDIENTE") @db.VarChar(12)
+  evidence           String    @db.VarChar(300)
+  registeredBy       String    @db.VarChar(150)
+  registeredByUserId String
+  verifiedBy         String?   @db.VarChar(150)
+  verifiedByUserId   String?
+  verifiedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  order              RjOrder   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, status])
+  @@map("rj_destinatario")
+}
+
+/// RJ: fotografía inalterable del descuento en una liquidación (regular o diferencia de corrección).
+model RjApplication {
+  id              String   @id @default(cuid())
+  payrollResultId String
+  orderId         String
+  resolutionId    String?
+  version         Int?
+  periodKey       String   @db.VarChar(7)
+  resultType      String   @db.VarChar(12)
+  ordered         Decimal? @db.Decimal(18, 2)
+  applied         Decimal  @db.Decimal(18, 2)
+  shortfall       Decimal? @db.Decimal(18, 2)
+  baseAmount      Decimal? @db.Decimal(18, 2)
+  rate            Decimal? @db.Decimal(18, 6)
+  formula         String?  @db.VarChar(300)
+  parameters      Json?
+  createdAt       DateTime @default(now())
+
+  @@index([orderId, periodKey])
+  @@index([payrollResultId])
+  @@map("rj_aplicacion")
+}
+
+/// RJ: registro de la obligación «Retenciones Judiciales por Pagar» (GPR aún no tiene contabilidad general).
+model RjAccrual {
+  id              String   @id @default(cuid())
+  orderId         String
+  periodKey       String   @db.VarChar(7)
+  amount          Decimal  @db.Decimal(18, 2)
+  debitAccount    String   @db.VarChar(50)
+  creditAccount   String   @db.VarChar(50)
+  evidence        String   @db.VarChar(300)
+  createdBy       String   @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@index([orderId, periodKey])
+  @@map("rj_contabilizacion")
+}
+
+/// RJ: pago al destinatario. GPR nunca transfiere: registra lo que Tesorería ejecutó en el banco.
+model RjPayment {
+  id                   String    @id @default(cuid())
+  number               Int       @unique @default(autoincrement())
+  orderId              String
+  periodKey            String    @db.VarChar(7)
+  payeeId              String
+  amount               Decimal   @db.Decimal(18, 2)
+  status               String    @default("PREPARADO") @db.VarChar(12)
+  preparedBy           String    @db.VarChar(150)
+  preparedByUserId     String
+  reviewedBy           String?   @db.VarChar(150)
+  reviewedByUserId     String?
+  authorizedBy         String?   @db.VarChar(150)
+  authorizedByUserId   String?
+  registeredBy         String?   @db.VarChar(150)
+  registeredByUserId   String?
+  bankReference        String?   @db.VarChar(100)
+  transferDate         DateTime? @db.Date
+  receiptDocumentId    String?
+  conciliatedBy        String?   @db.VarChar(150)
+  conciliatedByUserId  String?
+  conciliatedAt        DateTime?
+  conciliationEvidence String?   @db.VarChar(300)
+  cancelReason         String?   @db.VarChar(500)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([orderId, periodKey])
+  @@map("rj_pago")
+}
+
+/// RJ: asunto derivado a revisión jurídica (prelación, art. 36, finiquito, honorarios, subsidios).
+model RjLegalReview {
+  id         String    @id @default(cuid())
+  employeeId String
+  orderId    String?
+  kind       String    @db.VarChar(12)
+  detail     String    @db.VarChar(1000)
+  status     String    @default("ABIERTA") @db.VarChar(10)
+  resolution String?   @db.VarChar(1000)
+  createdBy  String    @db.VarChar(150)
+  createdAt  DateTime  @default(now())
+  resolvedBy String?   @db.VarChar(150)
+  resolvedAt DateTime?
+
+  @@index([status])
+  @@map("rj_revision_juridica")
+}
+
+/// RJ: traza append-only de registro, consulta, modificación, aprobación, cálculo y pago.
+model RjEvent {
+  id          String   @id @default(cuid())
+  orderId     String?
+  employeeId  String?
+  entity      String   @db.VarChar(20)
+  entityId    String
+  action      String   @db.VarChar(30)
+  fromStatus  String?  @db.VarChar(22)
+  toStatus    String?  @db.VarChar(22)
+  detail      Json?
+  performedBy String   @db.VarChar(150)
+  performedAt DateTime @default(now())
+
+  @@index([orderId, performedAt])
+  @@map("rj_evento")
+}
+
+/// RJ: ejecución del Agente Auditor (solo lectura; hallazgos con huella).
+model RjAuditRun {
+  id            String   @id @default(cuid())
+  ranBy         String   @db.VarChar(150)
+  ranAt         DateTime @default(now())
+  legalEntityId String?
+  findingsCount Int
+  findings      Json
+  sha256        String   @db.Char(64)
+
+  @@map("rj_auditor_ejecucion")
 }

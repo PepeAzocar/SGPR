@@ -47,6 +47,9 @@ export interface OutLine {
   contractId: string | null;
   origin: PayrollDetailOrigin;
   sourceRecordId?: string | null;
+  /** Retención judicial: denominación del recibo y fotografía de la versión aplicada. */
+  displayName?: string;
+  judicial?: { resolutionId: string; version: number; ordered: Decimal; shortfall: Decimal };
   taxable?: boolean;
   pensionable?: boolean;
   healthTaxable?: boolean;

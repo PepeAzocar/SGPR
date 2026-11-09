@@ -25,6 +25,7 @@ import type { PayrollAlgorithm } from './algorithm.js';
 import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTaxFromTable, monthlyTaxTable, peso, prorate } from './ct-rules.js';
 import { rangeParts, runsOf, splitterAlgorithm } from './splitter.js';
 import { LEGAL_DEDUCTIONS } from './accumulators.js';
+import { applyJudicialRetentions } from '../judicial-retentions/rj-engine.js';
 
 /** Último día de la cotización extraordinaria de la Ley 16.744 (Ley 19.578, art. 6° transitorio). */
 export const EXTRAORDINARY_CONTRIBUTION_UNTIL = '2019-12-31';
@@ -710,11 +711,12 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
   };
 
   const ct09: PayrollAlgorithm = {
-    code: 'CT-09', version: 1, regimes: CT, dependsOn: ['CT-08', 'CT-10', 'CORE-FORMULAS-POST'],
-    description: 'Totales y remuneración líquida (Decimal); el costo empleador no afecta el líquido',
-    async run({ state, params }) {
+    code: 'CT-09', version: 2, regimes: CT, dependsOn: ['CT-08', 'CT-10', 'CORE-FORMULAS-POST'],
+    description: 'Retenciones judiciales sobre la base posterior a cotizaciones e impuesto; totales y remuneración líquida (Decimal); el costo empleador no afecta el líquido',
+    async run({ ctx, state, params }) {
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
       const LEGAL = LEGAL_DEDUCTIONS;
+      await applyJudicialRetentions(deps, { ctx, state, params }, codes);
       const worker = state.lines.filter((l) => !l.employerCost && !l.informative);
       const sum = (ls: OutLine[]) => ls.reduce((s, l) => s.plus(l.amount), ZERO());
       const earnings = worker.filter((l) => codes.has(l.conceptCode));
