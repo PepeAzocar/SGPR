@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
+import { PersonSearch } from '../components/PersonSearch';
 import { postForm } from '../lib/documentFiles';
 
 export const msg = (e: unknown) => {
@@ -102,7 +103,7 @@ function ContractList() {
   const [f, setF] = useState(EMPTY);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.get<typeof rows>('/honorarios/contracts').then(setRows).catch((e) => setError(msg(e))); api.get<Named[]>('/departments').then(setDeps).catch(() => setDeps([])); api.get<Named[]>('/position-catalogs/WORKPLACE').then(setPlaces).catch(() => setPlaces([])); }, []);
-  const search = async () => { setError(null); try { const r = await api.get<NonNullable<typeof p>>(`/honorarios/persons?rut=${encodeURIComponent(rut)}`); setP(r); if (r.person) setF((x) => ({ ...x, employeeId: r.person!.id })); } catch (e) { setP(null); setError(msg(e)); } };
+  const search = async (value = rut) => { setError(null); try { const r = await api.get<NonNullable<typeof p>>(`/honorarios/persons?rut=${encodeURIComponent(value)}`); setP(r); if (r.person) setF((x) => ({ ...x, employeeId: r.person!.id })); } catch (e) { setP(null); setError(msg(e)); } };
   const create = async () => { setError(null); try { const r = await api.post<{ person: { id: string } }>('/honorarios/persons', { rut, ...np }); setF((x) => ({ ...x, employeeId: r.person.id })); await search(); } catch (e) { setError(msg(e)); } };
   const save = async () => { setError(null); try { const c = await api.post<{ id: string }>('/honorarios/contracts', { ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), imputations: cleanImp(imp) }); nav(`/honorarios/contratos/${c.id}`); } catch (e) { setError(msg(e)); } };
   const inp = (k: keyof typeof EMPTY, label: string, type = 'text') => <label>{label}<input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
@@ -111,7 +112,7 @@ function ContractList() {
       <div className="page-header"><h1>Honorarios</h1></div><Tabs /><PaymentsNotice />
       <p className="hint">Una persona tiene una sola ficha por RUN. El contrato de honorarios es independiente de su contrato laboral y su incorporación a la estructura no implica subordinación.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="card"><div className="form-grid"><label>RUN<input value={rut} onChange={(e) => setRut(e.target.value)} /></label><div className="form-actions"><button onClick={search} disabled={!rut}>Buscar persona</button></div></div>
+      <div className="card"><div className="form-grid"><PersonSearch label="Persona registrada" value={null} onChange={(x: { rut: string | null } | null) => { if (x?.rut) { setRut(x.rut); void search(x.rut); } }} /><label>RUN de una persona sin ficha<input value={rut} onChange={(e) => setRut(e.target.value)} /></label><div className="form-actions"><button onClick={() => search()} disabled={!rut}>Buscar persona</button></div></div>
         {p?.found && <p><strong>{p.person!.firstName} {p.person!.lastName}</strong> · {p.situation} · {p.honorariosContracts!.length} contrato(s) de honorarios</p>}
         {p && !p.found && <div className="form-grid"><p className="hint">RUN {p.rut} sin ficha. Se creará una única ficha personal.</p><label>Nombres<input value={np.firstName} onChange={(e) => setNp({ ...np, firstName: e.target.value })} /></label><label>Apellido<input value={np.lastName} onChange={(e) => setNp({ ...np, lastName: e.target.value })} /></label><div className="form-actions"><button disabled={!np.firstName || !np.lastName} onClick={create}>Crear ficha</button></div></div>}
       </div>

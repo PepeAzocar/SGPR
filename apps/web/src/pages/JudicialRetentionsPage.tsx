@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
+import { PersonSearch, type PersonHit } from '../components/PersonSearch';
 import { downloadFile, upload as sendFile } from './familyAllowanceShared';
 
 const BASE = '/judicial-retentions';
@@ -79,16 +80,17 @@ function resolutionOf(f: FormData) {
 function NewOrder({ employeeId }: { employeeId?: string }) {
   const { data: entities } = useLoad<Array<{ id: string; name: string }>>('/legal-entities');
   const [created, setCreated] = useState<string | null>(null);
+  const [person, setPerson] = useState<PersonHit | null>(null);
   const { error, busy, run } = useAction(() => undefined);
-  const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); run(async () => {
-    const o = await api.post<{ id: string; number: number }>(`${BASE}/orders`, { legalEntityId: f.get('legalEntityId'), employeeId: employeeId ?? f.get('employeeId'), type: f.get('type'), court: f.get('court'), rit: String(f.get('rit') ?? '') || undefined, ruc: String(f.get('ruc') ?? '') || undefined, appliesToFees: f.get('appliesToFees') === 'on', resolution: resolutionOf(f) });
+  const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (!employeeId && !person) return; run(async () => {
+    const o = await api.post<{ id: string; number: number }>(`${BASE}/orders`, { legalEntityId: f.get('legalEntityId'), employeeId: employeeId ?? person!.id, type: f.get('type'), court: f.get('court'), rit: String(f.get('rit') ?? '') || undefined, ruc: String(f.get('ruc') ?? '') || undefined, appliesToFees: f.get('appliesToFees') === 'on', resolution: resolutionOf(f) });
     setCreated(o.id);
   }); };
   if (created) return <div className="card"><p>Obligación registrada en estado Recibida.</p><Link to={`/judicial-retentions/expedientes/${created}`}>Adjuntar la resolución judicial</Link></div>;
   return <form className="card" onSubmit={submit}><h3>Registrar obligación</h3><p className="hint">Solo se aceptan órdenes judiciales; una instrucción privada no habilita un descuento.</p>
     <div className="form-grid">
       <label>Empresa<select name="legalEntityId" required>{(entities ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-      {!employeeId && <label>Colaborador (identificador)<input name="employeeId" required /></label>}
+      {!employeeId && <PersonSearch label="Colaborador" value={person} onChange={setPerson} required />}
       <label>Tipo<select name="type">{Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label>Tribunal<input name="court" required minLength={3} maxLength={200} /></label>
       <label>RIT<input name="rit" maxLength={40} /></label><label>RUC<input name="ruc" maxLength={40} /></label>

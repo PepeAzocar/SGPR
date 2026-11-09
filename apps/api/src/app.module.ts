@@ -3,6 +3,7 @@ import { PayrollMassModule } from './payroll-mass/payroll-mass.module.js';
 import { HonorariosModule } from './honorarios/honorarios.module.js';
 import { JudicialRetentionsModule } from './judicial-retentions/judicial-retentions.module.js';
 import { SeparationsModule } from './separations/separations.module.js';
+import { PeopleSearchModule } from './people-search/people-search.module.js';
 import { TaxDeclarationsModule } from './tax-declarations/tax-declarations.module.js';
 import { PayrollRegularizationsModule } from './payroll-regularizations/payroll-regularizations.module.js';
 import { MaintainerAuditModule } from './common/maintainer-audit/maintainer-audit.module.js';
@@ -104,6 +105,7 @@ import { PortalModule } from './portal/portal.module.js';
     HonorariosModule,
     JudicialRetentionsModule,
     SeparationsModule,
+    PeopleSearchModule,
     AuthModule,
     EmployeesModule,
     DepartmentsModule,

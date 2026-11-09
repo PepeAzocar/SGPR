@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
+import { PersonSearch, type PersonHit } from '../components/PersonSearch';
 import { downloadFile, upload as sendFile } from './familyAllowanceShared';
 
 const BASE = '/separations';
@@ -40,27 +41,29 @@ function CasesTable({ query = '', link = 'detalle' }: { query?: string; link?: s
 }
 
 export function SeparationRequestsPage({ employeeId }: { employeeId?: string } = {}) {
-  const { data: entities } = useLoad<Array<{ id: string; name: string }>>('/legal-entities');
-  const [emp, setEmp] = useState(employeeId ?? '');
-  const { data: contracts } = useLoad<Array<{ id: string; contractNumber: string; legalEntityId: string; endDate: string | null }>>(emp ? `/contracts?employeeId=${emp}` : null);
+  const [person, setPerson] = useState<PersonHit | null>(null);
+  const emp = employeeId ?? person?.id ?? '';
+  const { data: contracts } = useLoad<Array<{ id: string; contractNumber: string; legalEntityId: string; startDate: string; endDate: string | null; legalEntity?: { name: string } }>>(emp ? `/contracts?employeeId=${emp}` : null);
+  const [contractId, setContractId] = useState('');
+  const contract = (contracts ?? []).find((k) => k.id === contractId) ?? (contracts ?? [])[0];
   const { data: matrix } = useLoad<{ rules: Array<{ code: string; regime: string; title: string; category: string; status: string }> }>(`${BASE}/matrix`);
   const [created, setCreated] = useState<string | null>(null);
   const { error, busy, run } = useAction(() => undefined);
-  const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const b = fields(e); run(async () => setCreated((await api.post<{ id: string }>(`${BASE}/cases`, { ...b, employeeId: emp })).id)); };
+  const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); if (!emp || !contract) return; const b = fields(e); run(async () => setCreated((await api.post<{ id: string }>(`${BASE}/cases`, { ...b, employeeId: emp, contractId: contract.id, legalEntityId: contract.legalEntityId })).id)); };
   return <Page title="Solicitudes de Desvinculación" hint="El expediente no autoriza nada por sí solo: requiere controles, matriz normativa validada y dos niveles de aprobación.">
     {!employeeId && <CasesTable />}
     {created ? <div className="card"><p>Expediente creado.</p><Link to={`/separations/detalle/${created}`}>Abrir expediente</Link></div> :
       <form className="card form-grid" onSubmit={submit}><h3>Nueva solicitud</h3>
-        <label>Empresa<select name="legalEntityId" required>{(entities ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        {!employeeId && <label>Colaborador (identificador)<input value={emp} onChange={(e) => setEmp(e.target.value)} required /></label>}
-        <label>Contrato<select name="contractId" required>{(contracts ?? []).map((c) => <option key={c.id} value={c.id}>{c.contractNumber}</option>)}</select></label>
+        {!employeeId && <PersonSearch label="Colaborador" value={person} onChange={(p) => { setPerson(p); setContractId(''); }} required />}
+        {emp && <label>Contrato<select value={contract?.id ?? ''} onChange={(e) => setContractId(e.target.value)} required>{(contracts ?? []).map((k) => <option key={k.id} value={k.id}>{k.contractNumber} · {k.legalEntity?.name ?? ''} · desde {day(k.startDate)}{k.endDate ? ` hasta ${day(k.endDate)}` : ''}</option>)}</select></label>}
+        {emp && contracts && !contracts.length && <p className="hint">La persona no tiene contratos registrados.</p>}
         <label>Establecimiento<input name="establishment" /></label>
         <label>Causal<select name="causeCode" required>{(matrix?.rules ?? []).filter((r) => r.category === 'CAUSAL').map((r) => <option key={r.code + r.regime} value={r.code.replace('CAUSAL:', '')}>{r.regime} · {r.title}{r.status !== 'VALIDADA' ? ' (por validar)' : ''}</option>)}</select></label>
         <label>Fecha propuesta de término<input type="date" name="proposedEnd" required /></label>
         <label>Antigüedad reconocida desde<input type="date" name="recognizedFrom" /></label>
         <label>Hechos y fundamentos<textarea name="grounds" required minLength={1} /></label>
         <label>Observaciones jurídicas<textarea name="legalNotes" /></label>
-        <Err text={error} /><button className="btn" disabled={busy}>Crear expediente</button></form>}
+        <Err text={error} /><button className="btn" disabled={busy || !emp || !contract}>Crear expediente</button></form>}
   </Page>;
 }
 
@@ -106,7 +109,7 @@ export const SeparationLegalPage = () => <CasePicker title="Evaluación Legal y 
   <div className="card"><h3>Cotizaciones previsionales</h3><table className="table"><tbody>{c.pensions.map((p) => <tr key={p.id}><td>{p.institution}</td><td>{p.periodKey}</td><td><strong>{p.state}</strong></td></tr>)}</tbody></table>
     <form className="form-grid" onSubmit={(e) => { e.preventDefault(); act(`/cases/${c.id}/pensions`, fields(e), fileOf(e)); }}><label>Institución<select name="institution">{['AFP', 'SALUD', 'AFC', 'MUTUAL', 'IPS'].map((x) => <option key={x}>{x}</option>)}</select></label><label>Período<input name="periodKey" placeholder="2026-10" required /></label><label>Declarada<select name="declared"><option value="">—</option><option value="true">Sí</option><option value="false">No</option></select></label><label>Pagada<select name="paid"><option value="">Sin evidencia</option><option value="true">Sí</option><option value="false">No</option></select></label><label>Certificado<input type="file" name="file" /></label><button className="btn" disabled={busy}>Registrar</button></form></div>
   <div className="card"><h3>Retenciones judiciales sobre el finiquito</h3><p className="hint">Determine monto y base por componente según la resolución; no se aplica un porcentaje universal.</p><table className="table"><tbody>{c.retentions.map((r) => <tr key={r.id}><td>{r.component}</td><td>{clp(r.amount)}</td></tr>)}</tbody></table>
-    <form className="form-grid" onSubmit={(e) => { e.preventDefault(); act(`/cases/${c.id}/retentions`, fields(e)); }}><label>Obligación (identificador)<input name="orderId" required /></label><label>Componente<select name="component">{['INDEMNIZACION', 'REMUNERACION', 'FERIADO'].map((x) => <option key={x}>{x}</option>)}</select></label><label>Monto<input name="amount" required /></label><label>Base legal o judicial<input name="basis" required /></label><button className="btn" disabled={busy}>Registrar</button></form>
+    <form className="form-grid" onSubmit={(e) => { e.preventDefault(); act(`/cases/${c.id}/retentions`, fields(e)); }}><OrderSelect employeeId={c.employeeId} /><label>Componente<select name="component">{['INDEMNIZACION', 'REMUNERACION', 'FERIADO'].map((x) => <option key={x}>{x}</option>)}</select></label><label>Monto<input name="amount" required /></label><label>Base legal o judicial<input name="basis" required /></label><button className="btn" disabled={busy}>Registrar</button></form>
     <button className="btn" disabled={busy} onClick={() => act(`/cases/${c.id}/judicial-declaration`)}>Generar declaración sobre retenciones alimenticias</button></div></>}</CasePicker>;
 
 export const SeparationCalcPage = () => <CasePicker title="Simulación y Cálculo de Finiquitos" hint="Cotizaciones e impuesto del mes de término los determina Nómina. Lo pendiente de validación jurídica bloquea el definitivo.">{(c, act, busy) => {
@@ -133,7 +136,7 @@ export function SeparationPaymentsPage() {
   const act = (p: Payment) => p.status === 'PREPARADO' ? step(p, 'review', 'Revisar') : p.status === 'REVISADO' ? step(p, 'authorize', 'Autorizar') : ['AUTORIZADO', 'PARCIAL', 'PAGADO'].includes(p.status) ? <>{p.status !== 'PAGADO' && pay(p)}{p.movements.filter((m) => m.kind === 'PAGO' && !p.movements.some((x) => x.kind === 'CONCILIACION' && x.operationId === m.operationId)).map((m) => <button key={m.id} className="btn" disabled={busy} onClick={() => { const bankAmount = window.prompt(`Importe en cartola de ${m.operationId}`); const evidence = bankAmount ? window.prompt('Referencia de la cartola') : null; if (bankAmount && evidence) run(() => api.post(`${BASE}/payments/${p.id}/conciliate`, { operationId: m.operationId, bankAmount, evidence })); }}>Conciliar {m.operationId}</button>)}{p.status !== 'PAGADO' && <button className="btn" disabled={busy} onClick={() => { const reason = window.prompt('Motivo del rechazo'); if (reason) run(() => api.post(`${BASE}/payments/${p.id}/reject`, { reason })); }}>Rechazado</button>}</> : null;
   const prepare = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const b = fields(e); run(() => api.post(`${BASE}/cases/${b.caseId}/payments`, { method: b.method })); };
   return <Page title="Pagos y Conciliación" hint="GPR no ejecuta transferencias. El dinero del trabajador y el del destinatario judicial se instruyen por separado.">
-    <form className="card form-grid" onSubmit={prepare}><label>Expediente (identificador)<input name="caseId" required /></label><label>Medio<select name="method"><option>TRANSFERENCIA</option><option>VALE_VISTA</option><option>OTRO</option></select></label><button className="btn" disabled={busy}>Preparar pagos</button></form><Err text={error ?? e2} />
+    <form className="card form-grid" onSubmit={prepare}><CaseSelect /><label>Medio<select name="method"><option>TRANSFERENCIA</option><option>VALE_VISTA</option><option>OTRO</option></select></label><button className="btn" disabled={busy}>Preparar pagos</button></form><Err text={error ?? e2} />
     <table className="table"><thead><tr><th>Pago</th><th>Expediente</th><th>Tipo</th><th>Cuota</th><th>Monto</th><th>Pagado</th><th>Conciliado</th><th>Saldo</th><th>Estado</th><th></th></tr></thead><tbody>{(data ?? []).map((p) => <tr key={p.id}><td>{p.number}</td><td>{p.caseNumber}</td><td>{p.kind}{p.accountMask ? ` ${p.accountMask}` : ''}</td><td>{p.installment} {day(p.dueDate)}</td><td>{clp(p.amount)}</td><td>{clp(p.paidAmount)}</td><td>{clp(p.conciliatedAmount)}</td><td>{clp(p.balance)}</td><td>{p.status}</td><td>{act(p)}</td></tr>)}</tbody></table></Page>;
 }
 
@@ -152,6 +155,18 @@ export function SeparationAuditPage() {
     <div className="card"><h3>Agente Auditor</h3><button className="btn" disabled={busy} onClick={() => run(() => api.post(`${BASE}/audit/run`, {}))}>Ejecutar</button>{last && <><p>{last.ranAt.slice(0, 16).replace('T', ' ')} · {last.findingsCount} hallazgo(s) · {last.sha256.slice(0, 16)}…</p><table className="table"><tbody>{last.findings.map((f, i) => <tr key={i}><td>{f.severity}</td><td>{f.title}</td><td>{f.detail}</td><td>{f.recommendation}</td></tr>)}</tbody></table></>}</div>
     <div className="card"><h3>Matriz normativa</h3><p>{(matrix?.regimes ?? []).map((r) => `${r.regime}: ${r.active ? 'activo' : 'inactivo'}`).join(' · ')}</p><table className="table"><thead><tr><th>Régimen</th><th>Código</th><th>Regla</th><th>Artículo</th><th>Fuente</th><th>Estado</th><th></th></tr></thead><tbody>{(matrix?.rules ?? []).map((r) => <tr key={r.id}><td>{r.regime}</td><td>{r.code}</td><td>{r.title}{r.notes ? <small> · {r.notes}</small> : null}</td><td>{r.article}</td><td>{r.source}</td><td>{r.status}</td><td>{r.status === 'POR_VALIDAR' && <button className="btn" disabled={busy} onClick={() => { const evidence = window.prompt('Respaldo de la validación jurídica'); if (evidence) run(() => api.post(`${BASE}/matrix/${r.id}/validate`, { evidence })); }}>Validar</button>}</td></tr>)}</tbody></table></div>
   </Page>;
+}
+
+/** Obligaciones judiciales vigentes de la persona del expediente (sin identificadores manuales). */
+function OrderSelect({ employeeId }: { employeeId: string }) {
+  const { data } = useLoad<Array<{ id: string; number: number; type: string; court: string; rit: string | null; ruc: string | null }>>(`/judicial-retentions/orders?employeeId=${employeeId}&status=VIGENTE`);
+  return <label>Obligación vigente<select name="orderId" required>{(data ?? []).map((o) => <option key={o.id} value={o.id}>RJ-{o.number} · {o.type} · {o.court} · {o.rit ?? o.ruc}</option>)}</select>{data && !data.length && <small className="hint"> Sin obligaciones vigentes</small>}</label>;
+}
+/** Expedientes listos para pago, identificados por número y colaborador. */
+function CaseSelect() {
+  const { data } = useLoad<Case[]>(`${BASE}/cases`);
+  const ready = (data ?? []).filter((c) => ['RATIFICADO', 'EN_PAGO'].includes(c.status));
+  return <label>Expediente<select name="caseId" required>{ready.map((c) => <option key={c.id} value={c.id}>{c.number} · {c.employee ? `${c.employee.firstName} ${c.employee.lastName} · ${c.employee.rut}` : ''} · {STATUS[c.status]}</option>)}</select>{data && !ready.length && <small className="hint"> Sin expedientes ratificados</small>}</label>;
 }
 
 /** Pestaña de la Ficha del Colaborador. */
