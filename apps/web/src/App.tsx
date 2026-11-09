@@ -46,6 +46,7 @@ import { PayrollRegularizationsPage } from "./pages/PayrollRegularizationsPage";
 import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
 import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
 import { TaxDeclarationsPage } from "./pages/TaxDeclarationsPage";
+import { PrivacyAssessmentsPage, PrivacyAuditPage, PrivacyIncidentsPage, PrivacyPoliciesPage, PrivacyRequestsPage, PrivacySecurityPage, PrivacyTreatmentsPage } from "./pages/PrivacyPage";
 import { SeparationAuditPage, SeparationCalcPage, SeparationDetailPage, SeparationLegalPage, SeparationNoticesPage, SeparationPaymentsPage, SeparationRatificationPage, SeparationRequestsPage } from "./pages/SeparationsPage";
 import { JudicialAuditPage, JudicialControlPage, JudicialDestinationsPage, JudicialOrderPage, JudicialOrdersPage, JudicialPaymentsPage, JudicialResolutionsPage } from "./pages/JudicialRetentionsPage";
 import { HonorarioConfigPage, HonorarioExtraPage, HonorarioObligationPage, HonorarioPayrollPage, HonorariosPage } from "./pages/HonorariosPage";
@@ -199,6 +200,13 @@ export default function App() {
             <Route path="/payroll-mass/:id" element={<PayrollMassPage />} />
             <Route path="/extra-payments" element={<ExtraPaymentsPage />} />
             <Route path="/extra-payments/:id" element={<ExtraPaymentsPage />} />
+            <Route path="/privacy/tratamientos" element={<PrivacyTreatmentsPage />} />
+            <Route path="/privacy/politicas" element={<PrivacyPoliciesPage />} />
+            <Route path="/privacy/derechos" element={<PrivacyRequestsPage />} />
+            <Route path="/privacy/seguridad" element={<PrivacySecurityPage />} />
+            <Route path="/privacy/incidentes" element={<PrivacyIncidentsPage />} />
+            <Route path="/privacy/evaluaciones" element={<PrivacyAssessmentsPage />} />
+            <Route path="/privacy/auditoria" element={<PrivacyAuditPage />} />
             <Route path="/separations/solicitudes" element={<SeparationRequestsPage />} />
             <Route path="/separations/detalle/:id" element={<SeparationDetailPage />} />
             <Route path="/separations/evaluacion" element={<SeparationLegalPage />} />

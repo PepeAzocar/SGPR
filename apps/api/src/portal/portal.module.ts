@@ -1,3 +1,5 @@
+import { PortalPrivacyController } from '../privacy/portal-privacy.controller.js';
+import { PrivacyModule } from '../privacy/privacy.module.js';
 import { Module } from '@nestjs/common';
 import { DocumentManagementModule } from '../document-management/document-management.module.js';
 import { PortalAuthController, PortalController, PortalSessionController, PublicCertificatesController } from './portal.controller.js';
@@ -23,8 +25,8 @@ import { EmployeeRecordsService } from './services/employee-records.service.js';
  * por empresa. No modifica el motor de remuneraciones.
  */
 @Module({
-  imports: [DocumentManagementModule],
-  controllers: [PortalAuthController, PortalSessionController, PortalController, PublicCertificatesController, VacationsAdminController, PortalAssistController],
+  imports: [PrivacyModule, DocumentManagementModule],
+  controllers: [PortalAuthController, PortalSessionController, PortalController, PortalPrivacyController, PublicCertificatesController, VacationsAdminController, PortalAssistController],
   providers: [PortalSessionGuard, PortalAuditService, PortalMailService, PortalNotificationsService, PortalAuthService, VacationService, AbsenceRequestsService, CompensatoryService, VacationProposalsService, CertificatesService, VacationValuationService, PortalAuditorService, EmployeeRecordsService, PortalAssistService],
   exports: [VacationService, VacationValuationService, PortalAuditService],
 })

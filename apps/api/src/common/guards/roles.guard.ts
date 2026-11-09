@@ -41,6 +41,27 @@ const AREA_BY_CONTROLLER: Record<string, Area> = {
 
 const VIEW_PERMISSIONS = ['people.view', 'payroll.view', 'utilities.view'];
 
+/**
+ * Ley 21.719: datos sensibles o de terceros (cuentas bancarias, cargas familiares). Sin el atajo del
+ * rol legado RRHH: se exige el permiso granular (consulta o registro). ADMIN conserva su acceso.
+ */
+export const SENSITIVE_CONTROLLERS: Record<string, { view: string; manage: string }> = {
+  'employee-bank-accounts': { view: 'people.bank.view', manage: 'people.bank.manage' },
+  'family-group': { view: 'people.family.view', manage: 'people.family.manage' },
+  'family-allowance': { view: 'people.family.view', manage: 'people.family.manage' },
+};
+
+/** Decisión para controladores sensibles: null si la ruta no es sensible. */
+export function sensitiveDecision(controllerPath: string, method: string, requiredRoles: string[], user: { role?: string | null; permissions?: string[] | null } | null | undefined): boolean | null {
+  const rule = SENSITIVE_CONTROLLERS[controllerPath.split('/')[0]];
+  if (!rule) return null;
+  if (user?.role === 'ADMIN' && requiredRoles.includes('ADMIN')) return true;
+  const perms = user?.permissions ?? [];
+  const onlyAdmin = !requiredRoles.includes('RRHH');
+  if (method === 'GET' && !onlyAdmin) return perms.includes(rule.view) || perms.includes(rule.manage);
+  return perms.includes(rule.manage);
+}
+
 // Lecturas compartidas con otra área (solo GET): los Centros de Costo son
 // obligatorios en los contratos, por eso Gestión de Personas puede consultarlos.
 // Crear/modificar/eliminar sigue exigiendo el permiso administrativo del área.
@@ -72,6 +93,9 @@ export class RolesGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const user = request.user;
+    const path = String(Reflect.getMetadata(PATH_METADATA, context.getClass()) ?? '').replace(/^\//, '');
+    const sensitive = sensitiveDecision(path, request.method, requiredRoles, user);
+    if (sensitive !== null) return sensitive;
     if (requiredRoles.includes(user?.role)) return true; // compatibilidad con roles legados
 
     const permissions: string[] = user?.permissions ?? [];

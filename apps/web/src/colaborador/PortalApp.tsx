@@ -12,6 +12,7 @@ import { TeamPage } from './pages/TeamPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { MyDocumentsPage } from './pages/MyDocumentsPage';
+import { MyPrivacyPage } from './pages/MyPrivacyPage';
 import { MyContractPage, MyMedicalLeavesPage, MyPayslipsPage, MyPersonalDataPage } from './pages/MyRecordsPages';
 import { PortalModeCtx, usePortalMode, type AssistInfo } from './portalMode';
 
@@ -65,6 +66,7 @@ const NAV = [
   { to: '/documentos', label: 'Mis documentos', icon: '▤' },
   { to: '/notificaciones', label: 'Mis notificaciones', icon: '✉', personal: true },
   { to: '/perfil', label: 'Mi perfil y seguridad', icon: '⚙', personal: true },
+  { to: '/privacidad', label: 'Privacidad / Mis Datos', icon: '◈' },
 ];
 
 /** Banda visible del modo asistencia: operador, colaborador atendido, motivo y vencimiento. */
@@ -106,6 +108,7 @@ export function PortalShell({ onEndAssist }: { onEndAssist?: () => void } = {}) 
           <Routes>
             <Route index element={<PortalHomePage />} />
             <Route path="datos" element={<MyPersonalDataPage />} />
+            <Route path="privacidad" element={<MyPrivacyPage />} />
             <Route path="contrato" element={<MyContractPage />} />
             <Route path="liquidaciones" element={<MyPayslipsPage />} />
             <Route path="licencias" element={<MyMedicalLeavesPage />} />

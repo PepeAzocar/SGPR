@@ -6,6 +6,7 @@ import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js'
 import { NOT_CALCULATED_REGIME } from '../payroll/regime-resolver.js';
 import { ensureSystemConcepts } from './system-concepts.js';
 import { recordJudicialApplications } from '../judicial-retentions/rj-engine.js';
+import { recordAutomatedDecision } from '../privacy/automated-decisions.js';
 import { EMPLOYEE_CALCULATOR, ref, type CalcContext, type CalcContract, type EmployeeCalculator, type Outcome } from './calculation-types.js';
 
 type Db = Prisma.TransactionClient;
@@ -218,6 +219,8 @@ export class RegularPayrollService {
       },
       select: { id: true },
     });
+    // Ley 21.719 art. 8° bis: una liquidación bloqueada por el motor queda registrada con su explicación.
+    await recordAutomatedDecision(tx, { employeeId, kind: 'BLOQUEO_LIQUIDACION', referenceId: created.id, reasons: outcome.blocks ?? [] });
     await recordJudicialApplications(tx, { payrollResultId: created.id, payrollRunId: args.runId, employeeId, resultType: args.resultType, periodStart: args.period.start, lines: outcome.lines });
     return created.id;
   }

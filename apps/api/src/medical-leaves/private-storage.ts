@@ -1,7 +1,9 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { dirname, join, resolve, sep } from 'node:path';
+import { openStored, sealStored } from '../common/security/file-crypto.js';
 
 /**
  * LM-1 — Almacenamiento privado de respaldos (fuera de cualquier directorio público de la web
@@ -36,7 +38,8 @@ export function saveFile(area: string, buffer: Buffer) {
   const key = `${area}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}`;
   const path = pathOf(key);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, buffer, { flag: 'wx' });
+  // Cifrado en reposo cuando la clave de almacenamiento está configurada (ver common/security/file-crypto).
+  writeFileSync(path, sealStored(buffer), { flag: 'wx' });
   return key;
 }
 
@@ -50,14 +53,16 @@ function pathOf(key: string) {
 export function openFile(key: string) {
   const path = pathOf(key);
   if (!existsSync(path)) throw new NotFoundException('El archivo del documento no está disponible en el almacenamiento');
-  return createReadStream(path);
+  const raw = readFileSync(path);
+  // Los archivos cifrados se descifran en memoria; los históricos en claro se transmiten como siempre.
+  return raw.subarray(0, 8).toString('latin1') === 'GPRENC01' ? Readable.from(openStored(raw)) : createReadStream(path);
 }
 
 /** GPR-GD: contenido completo de un archivo almacenado (para verificar su SHA-256 antes de entregarlo). */
 export function readStoredFile(key: string): Buffer {
   const path = pathOf(key);
   if (!existsSync(path)) throw new NotFoundException('El archivo del documento no está disponible en el almacenamiento');
-  return readFileSync(path);
+  return openStored(readFileSync(path));
 }
 
 export const sha256Of = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex');

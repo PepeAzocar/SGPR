@@ -7536,3 +7536,222 @@ model FinAuditRun {
   @@map("fin_auditor_ejecucion")
 }
 
+
+// Protección de datos personales (Ley 21.719). Registros de auditoría inalterables.
+model DpCompany {
+  legalEntityId String @id
+  regime String @db.VarChar(10)
+  controllerName String @db.VarChar(200)
+  legalRepresentative String? @db.VarChar(200)
+  dpoName String? @db.VarChar(200)
+  contactChannel String @db.VarChar(300)
+  processorName String? @db.VarChar(200)
+  processorContractRef String? @db.VarChar(300)
+  updatedBy String @db.VarChar(150)
+  updatedAt DateTime @default(now())
+  @@map("dp_empresa")
+}
+
+model DpTreatment {
+  id String @id @default(cuid())
+  code String @db.VarChar(20)
+  version Int @default(1)
+  legalEntityId String?
+  name String @db.VarChar(200)
+  module String @db.VarChar(60)
+  purpose String @db.VarChar(1000)
+  legalBasis String @db.VarChar(200)
+  legalReference String @db.VarChar(500)
+  dataCategories String @db.VarChar(1000)
+  sensitivity String @db.VarChar(12)
+  dataSubjects String @db.VarChar(300)
+  recipients String @db.VarChar(1000)
+  transfers String? @db.VarChar(500)
+  retentionYears Int?
+  retentionBasis String @db.VarChar(500)
+  status String @default("POR_VALIDAR") @db.VarChar(12)
+  validatedBy String? @db.VarChar(150)
+  validatedByUserId String?
+  validatedAt DateTime?
+  evidence String? @db.VarChar(500)
+  createdBy String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  @@map("dp_tratamiento")
+}
+
+model DpPolicy {
+  id String @id @default(cuid())
+  legalEntityId String
+  kind String @db.VarChar(30)
+  version Int
+  title String @db.VarChar(200)
+  content String
+  sha256 String @db.Char(64)
+  status String @default("BORRADOR") @db.VarChar(10)
+  publishedBy String? @db.VarChar(150)
+  publishedAt DateTime?
+  createdBy String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  @@map("dp_politica")
+}
+
+model DpRequest {
+  id String @id @default(cuid())
+  number Int @unique @default(autoincrement())
+  legalEntityId String
+  employeeId String
+  kind String @db.VarChar(20)
+  channel String @db.VarChar(12)
+  description String @db.VarChar(2000)
+  receivedAt DateTime @default(now())
+  dueAt DateTime
+  extendedAt DateTime?
+  extensionReason String? @db.VarChar(500)
+  identityMethod String @db.VarChar(200)
+  status String @default("RECIBIDA") @db.VarChar(16)
+  proposedByUserId String?
+  response String?
+  grounds String? @db.VarChar(2000)
+  decidedBy String? @db.VarChar(150)
+  decidedByUserId String?
+  decidedAt DateTime?
+  requiresCorrection Boolean @default(false)
+  correctionRef String? @db.VarChar(200)
+  decisionRefId String?
+  copy Json?
+  createdBy String @db.VarChar(150)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("dp_solicitud")
+}
+
+model DpRequestEvent {
+  id String @id @default(cuid())
+  requestId String
+  action String @db.VarChar(30)
+  fromStatus String? @db.VarChar(16)
+  toStatus String? @db.VarChar(16)
+  detail Json?
+  performedBy String @db.VarChar(150)
+  performedAt DateTime @default(now())
+  @@map("dp_solicitud_evento")
+}
+
+model DpIncident {
+  id String @id @default(cuid())
+  number Int @unique @default(autoincrement())
+  legalEntityId String
+  title String @db.VarChar(200)
+  description String @db.VarChar(4000)
+  detectedAt DateTime
+  categories String @db.VarChar(500)
+  titularesCount Int?
+  sensitive Boolean @default(false)
+  minors Boolean @default(false)
+  financial Boolean @default(false)
+  riskReasonable Boolean @default(false)
+  reportedAgencyAt DateTime?
+  agencyReference String? @db.VarChar(200)
+  notifiedTitularesAt DateTime?
+  notificationEvidence String? @db.VarChar(500)
+  measures String? @db.VarChar(4000)
+  status String @default("ABIERTO") @db.VarChar(10)
+  createdBy String @db.VarChar(150)
+  closedBy String? @db.VarChar(150)
+  closedAt DateTime?
+  createdAt DateTime @default(now())
+  @@map("dp_incidente")
+}
+
+model DpIncidentEvent {
+  id String @id @default(cuid())
+  incidentId String
+  action String @db.VarChar(30)
+  detail Json?
+  performedBy String @db.VarChar(150)
+  performedAt DateTime @default(now())
+  @@map("dp_incidente_evento")
+}
+
+model DpImpactAssessment {
+  id String @id @default(cuid())
+  legalEntityId String
+  treatmentId String
+  status String @default("BORRADOR") @db.VarChar(12)
+  description String @db.VarChar(4000)
+  risks String @db.VarChar(4000)
+  measures String @db.VarChar(4000)
+  residualRisk String @db.VarChar(10)
+  preparedBy String @db.VarChar(150)
+  preparedByUserId String
+  approvedBy String? @db.VarChar(150)
+  approvedByUserId String?
+  approvedAt DateTime?
+  createdAt DateTime @default(now())
+  @@map("dp_eipd")
+}
+
+model DpMeasure {
+  id String @id @default(cuid())
+  legalEntityId String?
+  source String @db.VarChar(60)
+  title String @db.VarChar(300)
+  owner String @db.VarChar(150)
+  dueOn DateTime? @db.Date
+  status String @default("PENDIENTE") @db.VarChar(10)
+  evidence String? @db.VarChar(500)
+  updatedBy String @db.VarChar(150)
+  updatedAt DateTime @updatedAt
+  @@map("dp_medida")
+}
+
+model DpAccess {
+  id String @id @default(cuid())
+  userId String
+  userEmail String @db.VarChar(150)
+  category String @db.VarChar(20)
+  kind String @db.VarChar(12)
+  route String @db.VarChar(200)
+  resourceId String?
+  employeeId String?
+  ip String? @db.VarChar(64)
+  createdAt DateTime @default(now())
+  @@map("dp_acceso")
+}
+
+model DpAutomatedDecision {
+  id String @id @default(cuid())
+  employeeId String
+  legalEntityId String?
+  kind String @db.VarChar(30)
+  referenceId String
+  explanation String @db.VarChar(4000)
+  createdAt DateTime @default(now())
+  reviewRequestedAt DateTime?
+  reviewRequestId String?
+  reviewedBy String? @db.VarChar(150)
+  reviewedAt DateTime?
+  reviewOutcome String? @db.VarChar(2000)
+  @@map("dp_decision_auto")
+}
+
+model DpDataClass {
+  classCode String @id @db.VarChar(20)
+  treatmentCode String @db.VarChar(20)
+  confidentiality String @db.VarChar(12)
+  permission String @db.VarChar(120)
+  retentionNote String @db.VarChar(300)
+  @@map("dp_clase")
+}
+
+model DpAuditRun {
+  id String @id @default(cuid())
+  ranBy String @db.VarChar(150)
+  ranAt DateTime @default(now())
+  legalEntityId String?
+  findingsCount Int
+  findings Json
+  sha256 String @db.Char(64)
+  @@map("dp_auditor_ejecucion")
+}
+

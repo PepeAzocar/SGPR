@@ -169,6 +169,17 @@ export const menuTree: NavNode[] = [
     link('/contract-documents', 'Matrices de contrato'),
     link('/aps-catalogs', 'Cursos e Institución'),
   ], 'utilities.view', 'tools'),
+  group('Administración del Sistema', [
+    group('Protección de Datos Personales', [
+      link('/privacy/tratamientos', 'Inventario de Tratamientos', { permission: 'privacy.view' }),
+      link('/privacy/politicas', 'Políticas de Privacidad', { permission: 'privacy.view' }),
+      link('/privacy/derechos', 'Derechos de los Titulares', { permission: 'privacy.view' }),
+      link('/privacy/seguridad', 'Seguridad y Accesos', { permission: 'privacy.audit' }),
+      link('/privacy/incidentes', 'Incidentes de Seguridad', { permission: 'privacy.view' }),
+      link('/privacy/evaluaciones', 'Evaluaciones de Impacto', { permission: 'privacy.view' }),
+      link('/privacy/auditoria', 'Auditoría de Cumplimiento', { permission: 'privacy.view' }),
+    ], 'privacy.view'),
+  ], 'privacy.view', 'shield'),
   group('Seguridad', [
     link('/security/roles', 'Define Roles y perfiles', { permission: 'security.view' }),
     link('/security/users', 'Definición y control de usuarios', { permission: 'security.view' }),
@@ -210,7 +221,7 @@ export function isVisible(node: NavNode, user?: AuthUser | null, gated = false):
 
 /** null: grupo oculto; true/false: si sus hijos se evalúan en modo restringido. */
 export function childGating(node: NavGroupNode, user: AuthUser | null | undefined, gated: boolean): boolean | null {
-  const legacyEmployee = user?.role === 'EMPLOYEE' && !user?.accessRoles?.length && ['Gestión de Personas', 'Nómina', 'Utilidades', 'Seguridad'].includes(node.label);
+  const legacyEmployee = user?.role === 'EMPLOYEE' && !user?.accessRoles?.length && ['Gestión de Personas', 'Nómina', 'Utilidades', 'Seguridad', 'Honorarios', 'Administración del Sistema'].includes(node.label);
   const own = !legacyEmployee && (gated ? grants(user, node.permission) : hasPermission(user, node.permission));
   if (own) return false;
   // Sin acceso al grupo: se recorre solo para encontrar módulos con permiso propio (nunca para usuarios legados sin roles).
