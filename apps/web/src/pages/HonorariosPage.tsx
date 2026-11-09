@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { postForm } from '../lib/documentFiles';
@@ -10,6 +10,21 @@ export const msg = (e: unknown) => {
   if (e.status === 404 && /^Cannot /.test(e.message)) return 'Esta función no existe en la API en ejecución.';
   return e.message;
 };
+
+const PaymentsContext = createContext(false);
+export const usePaymentsEnabled = () => useContext(PaymentsContext);
+const READINESS = '/honorarios/preparacion-pagos';
+
+/** Aviso único: solo en las pantallas desde donde se llega a un pago. El resto del módulo opera sin él. */
+export function PaymentsNotice() {
+  if (usePaymentsEnabled()) return null;
+  return <div className="card" role="status"><p>Módulo de Honorarios operativo. Las transferencias bancarias reales permanecen deshabilitadas hasta completar su configuración y autorización.</p><Link to={READINESS}>Ver causa y requisitos pendientes</Link></div>;
+}
+
+/** Operación protegida: se ve, no se puede pulsar y explica por qué. */
+export function BlockedPayment({ label }: { label: string }) {
+  return <div className="form-actions"><button disabled>{label}</button><details><summary>¿Por qué no está disponible?</summary><p className="hint">El interruptor de pagos reales de Honorarios está apagado. Se enciende solo con autorización expresa y con la configuración completa. El registro, la consulta y la simulación siguen disponibles.</p><Link to={READINESS}>Ver requisitos pendientes</Link></details></div>;
+}
 
 /** Ninguna opción se muestra operativa sin confirmar que la API y la base tienen el módulo. */
 export function Gate({ children }: { children: ReactNode }) {
@@ -27,7 +42,7 @@ export function Gate({ children }: { children: ReactNode }) {
   }, []);
   if (s.kind === 'loading') return <p>Comprobando disponibilidad…</p>;
   if (s.kind === 'notice') return <div><div className="page-header"><h1>Honorarios</h1></div><div className="card" role="alert"><h3>{s.title}</h3><p>{s.text}</p></div></div>;
-  return <>{s.rate === null && <p className="error" role="alert">No hay una tasa de retención aprobada vigente hoy: no se podrán registrar boletas.</p>}{s.payments === false && <p className="badge pending" role="status">Pagos bancarios de Honorarios inhabilitados en esta instalación.</p>}{children}</>;
+  return <>{s.rate === null && <p className="error" role="alert">No hay una tasa de retención aprobada vigente hoy: no se podrán registrar boletas.</p>}<PaymentsContext.Provider value={!!s.payments}>{children}</PaymentsContext.Provider></>;
 }
 const clp = (n: string | number | null | undefined) => (n === null || n === undefined ? '—' : `$${Math.round(Number(n)).toLocaleString('es-CL')}`);
 const d10 = (s: string | null | undefined) => (s ? s.slice(0, 10) : '—');
@@ -93,7 +108,7 @@ function ContractList() {
   const inp = (k: keyof typeof EMPTY, label: string, type = 'text') => <label>{label}<input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
   return (
     <div>
-      <div className="page-header"><h1>Honorarios</h1></div><Tabs />
+      <div className="page-header"><h1>Honorarios</h1></div><Tabs /><PaymentsNotice />
       <p className="hint">Una persona tiene una sola ficha por RUN. El contrato de honorarios es independiente de su contrato laboral y su incorporación a la estructura no implica subordinación.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="card"><div className="form-grid"><label>RUN<input value={rut} onChange={(e) => setRut(e.target.value)} /></label><div className="form-actions"><button onClick={search} disabled={!rut}>Buscar persona</button></div></div>
@@ -209,6 +224,7 @@ function ObligationView() {
 type PayrollView = { id: string | null; number: number | null; paymentDate: string; calendarWarning: string | null; config: { paymentDay: number; nonBusiness: string }; items: Ob[]; summary: Record<string, { count: number; net: string }> };
 export const HonorarioPayrollPage = () => <Gate><PayrollScreen /></Gate>;
 function PayrollScreen() {
+  const enabled = usePaymentsEnabled();
   const entities = useEntities();
   const [le, setLe] = useState('');
   const [period, setPeriod] = useState('');
@@ -223,12 +239,12 @@ function PayrollScreen() {
   const lot = async () => { setError(null); try { const b = await api.post<{ id: string }>('/bank-payments/batches', { sourceType: 'HONORARIOS', sourceId: v!.id, formatId, paymentDate: v!.paymentDate }); nav(`/bank-payments/${b.id}`); } catch (e) { setError(msg(e)); } };
   return (
     <div>
-      <div className="page-header"><h1>Nómina mensual de honorarios</h1></div><Tabs />
-      <p className="hint">Separada de las remuneraciones. Solo los honorarios habilitados entran al lote bancario.</p>
+      <div className="page-header"><h1>Nómina mensual de honorarios</h1></div><Tabs /><PaymentsNotice />
+      <p className="hint">Separada de las remuneraciones. Solo los honorarios habilitados entran al lote bancario. Generar la nómina o habilitar un honorario no mueve dinero.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="card form-grid"><label>Empresa<select value={le} onChange={(e) => setLe(e.target.value)}><option value="">Seleccione</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Mes del servicio (AAAA-MM)<input value={period} onChange={(e) => setPeriod(e.target.value)} /></label><div className="row-actions"><button className="secondary" disabled={!le || !period} onClick={load}>Consultar</button><button disabled={!le || !period} onClick={generate}>Generar o actualizar</button></div></div>
       {v && <><div className="card"><p>Fecha de pago: <strong>{v.paymentDate}</strong> (día {v.config.paymentDay}; inhábil: {v.config.nonBusiness}){v.calendarWarning ? ` · ${v.calendarWarning}` : ''}</p><p>{Object.entries(v.summary).map(([k, s]) => `${STATE[k]}: ${s.count} (${clp(s.net)})`).join(' · ')}</p>
-        {v.id && !!v.summary.HABILITADA?.count && <div className="form-grid"><label>Formato bancario<select value={formatId} onChange={(e) => setFormatId(e.target.value)}><option value="">Seleccione</option>{formats.filter((x) => x.versions.some((y) => y.status === 'VIGENTE')).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><div className="form-actions"><button disabled={!formatId} onClick={lot}>Generar lote bancario</button></div></div>}</div>
+        {v.id && !!v.summary.HABILITADA?.count && (!enabled ? <BlockedPayment label="Generar lote bancario" /> : <div className="form-grid">{!formats.some((x) => x.versions.some((y) => y.status === 'VIGENTE')) && <p className="hint">No hay formatos bancarios publicados.</p>}<label>Formato bancario<select value={formatId} onChange={(e) => setFormatId(e.target.value)}><option value="">Seleccione</option>{formats.filter((x) => x.versions.some((y) => y.status === 'VIGENTE')).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><div className="form-actions"><button disabled={!formatId} onClick={lot}>Generar lote bancario</button></div></div>)}</div>
         <table className="table"><thead><tr><th>Persona</th><th>RUN</th><th>Bruto</th><th>Retención</th><th>Líquido</th><th>Situación</th><th>Causas</th><th></th></tr></thead><tbody>{v.items.map((o) => <tr key={o.id}><td>{o.person}</td><td>{o.rut}</td><td>{clp(o.gross)}</td><td>{clp(o.retention)}</td><td>{clp(o.net)}</td><td>{STATE[o.state]}</td><td>{o.causes.join('; ')}</td><td><Link to={`/honorarios/obligaciones/${o.id}`}>Abrir</Link></td></tr>)}{!v.items.length && <tr><td colSpan={8} className="empty">Sin honorarios en el mes.</td></tr>}</tbody></table></>}
     </div>
   );
@@ -237,6 +253,7 @@ function PayrollScreen() {
 type ExtraRow = { id: string; number: number; status: string; reason: string; periodKey: string; net: string | null; person: string; createdBy: string };
 export const HonorarioExtraPage = () => <Gate><ExtraScreen /></Gate>;
 function ExtraScreen() {
+  const enabled = usePaymentsEnabled();
   const nav = useNavigate();
   const [rows, setRows] = useState<ExtraRow[]>([]);
   const [sel, setSel] = useState<{ id: string; number: number; status: string; can: { decide: boolean; decideReasons: string[] } } | null>(null);
@@ -251,12 +268,12 @@ function ExtraScreen() {
   const lot = async () => { setError(null); try { const b = await api.post<{ id: string }>('/bank-payments/batches', { sourceType: 'HONORARIOS', sourceId: sel!.id, ...f }); nav(`/bank-payments/${b.id}`); } catch (e) { setError(msg(e)); } };
   return (
     <div>
-      <div className="page-header"><h1>Pagos extraordinarios de honorarios</h1></div><Tabs />
+      <div className="page-header"><h1>Pagos extraordinarios de honorarios</h1></div><Tabs /><PaymentsNotice />
       <p className="hint">Se solicitan desde el honorario habilitado. Requieren dos autorizaciones y se pagan por lote bancario; el proceso mensual ya no los incluye.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <table className="table"><thead><tr><th>N°</th><th>Persona</th><th>Período</th><th>Líquido</th><th>Motivo</th><th>Estado</th><th></th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td>{r.number}</td><td>{r.person}</td><td>{r.periodKey}</td><td>{clp(r.net)}</td><td>{r.reason}</td><td>{r.status}</td><td><button className="secondary" onClick={() => open(r.id)}>Abrir</button></td></tr>)}{!rows.length && <tr><td colSpan={7} className="empty">Sin solicitudes.</td></tr>}</tbody></table>
       {sel && <div className="card"><h3>Solicitud N° {sel.number}: {sel.status}</h3>{sel.can.decide ? <><label>Comentario<textarea value={comment} onChange={(e) => setComment(e.target.value)} /></label><div className="row-actions"><button onClick={() => decide('APROBAR')}>Autorizar</button><button className="secondary" onClick={() => decide('RECHAZAR')}>Rechazar</button></div></> : <p className="hint">{sel.can.decideReasons.join('; ')}</p>}
-        {sel.status === 'APROBADO' && <div className="form-grid"><label>Formato bancario<select value={f.formatId} onChange={(e) => setF({ ...f, formatId: e.target.value })}><option value="">Seleccione</option>{formats.filter((x) => x.versions.some((y) => y.status === 'VIGENTE')).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Fecha de pago<input type="date" value={f.paymentDate} onChange={(e) => setF({ ...f, paymentDate: e.target.value })} /></label><div className="form-actions"><button disabled={!f.formatId || !f.paymentDate} onClick={lot}>Generar lote bancario</button></div></div>}</div>}
+        {sel.status === 'APROBADO' && !enabled && <BlockedPayment label="Generar lote bancario" />}{sel.status === 'APROBADO' && enabled && <div className="form-grid">{!formats.some((x) => x.versions.some((y) => y.status === 'VIGENTE')) && <p className="hint">No hay formatos bancarios publicados.</p>}<label>Formato bancario<select value={f.formatId} onChange={(e) => setF({ ...f, formatId: e.target.value })}><option value="">Seleccione</option>{formats.filter((x) => x.versions.some((y) => y.status === 'VIGENTE')).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Fecha de pago<input type="date" value={f.paymentDate} onChange={(e) => setF({ ...f, paymentDate: e.target.value })} /></label><div className="form-actions"><button disabled={!f.formatId || !f.paymentDate} onClick={lot}>Generar lote bancario</button></div></div>}</div>}
     </div>
   );
 }

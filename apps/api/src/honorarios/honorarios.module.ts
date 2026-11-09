@@ -9,6 +9,7 @@ import { EmployeesModule } from '../employees/employees.module.js';
 import { LegalParametersModule } from '../legal-parameters/legal-parameters.module.js';
 import { DocumentManagementModule } from '../document-management/document-management.module.js';
 import { SecurityModule } from '../security/security.module.js';
+import { PayrollDataModule } from '../payroll-data/payroll-data.module.js';
 import { HonorariosService, type ContractDto, type ResponsibleFunction } from './honorarios.service.js';
 import type { NonBusiness } from './hon-rules.js';
 
@@ -46,6 +47,9 @@ const MM = 'honorarios.minister.manage', M = 'honorarios.contract.manage', Do = 
 export class HonorariosController {
   constructor(private readonly s: HonorariosService) {}
   @AnyPermissions(...V) @Get('status') status() { return this.s.status(); }
+  @AnyPermissions(...V) @Get('payment-readiness/:legalEntityId') readiness(@Param('legalEntityId') id: string) { return this.s.paymentReadiness(id); }
+  @AnyPermissions(...V) @Get('simulation/retention') simRetention(@Query('gross') gross: string, @Query('on') on: string) { return this.s.simulateRetention(gross, on); }
+  @AnyPermissions(...V) @Get('simulation/:legalEntityId/:periodKey') simulate(@Param('legalEntityId') id: string, @Param('periodKey') p: string) { return this.s.simulatePayment(id, p); }
   @AnyPermissions(...V) @Get('config/:legalEntityId') config(@Param('legalEntityId') id: string) { return this.s.config(id); }
   @AnyPermissions('honorarios.config') @Put('config') saveConfig(@Body() d: ConfigDto, @CurrentUser() u: U) { return this.s.saveConfig(d, u); }
   @AnyPermissions(...V) @Get('persons') person(@Query('rut') rut: string) { return this.s.person(rut ?? ''); }
@@ -94,5 +98,5 @@ export class HonorariosController {
   @AnyPermissions(...V) @Get('dj1879/:legalEntityId/:year') dj(@Param('legalEntityId') id: string, @Param('year', ParseIntPipe) y: number) { return this.s.dj1879(id, y); }
 }
 
-@Module({ imports: [TwoLevelModule, EmployeesModule, LegalParametersModule, DocumentManagementModule, SecurityModule], controllers: [HonorariosController], providers: [HonorariosService] })
+@Module({ imports: [TwoLevelModule, EmployeesModule, LegalParametersModule, DocumentManagementModule, SecurityModule, PayrollDataModule], controllers: [HonorariosController], providers: [HonorariosService] })
 export class HonorariosModule {}

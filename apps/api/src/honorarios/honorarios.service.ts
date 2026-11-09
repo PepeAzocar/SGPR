@@ -14,9 +14,13 @@ import { LegalParameterResolverService } from '../legal-parameters/legal-paramet
 import { DocumentManagementService } from '../document-management/document-management.service.js';
 import { SecurityService } from '../security/security.service.js';
 import { todayDay } from '../contracts/agreement-validity.js';
-import { activationMissing, functionDate, imputationErrors, invoiceSquareError, paymentDate, periodBounds, validPeriod, verificationMismatches, type NonBusiness } from './hon-rules.js';
+import { activationMissing, functionDate, imputationErrors, invoiceSquareError, paymentDate, periodBounds, validPeriod, verificationMismatches, type NonBusiness, retention as hypotheticalRetention } from './hon-rules.js';
 import { describeObligations, loadObligations, OBLIGATION_INCLUDE } from './hon-sources.js';
 import { honorariosPaymentsEnabled } from './hon-constants.js';
+import { paymentReadiness } from './hon-readiness.js';
+import { DataClassReader } from '../payroll-data/data-class-reader.service.js';
+import { isValidRut } from '../common/validators/rut.util.js';
+import { validAccount } from '../bank-payments/bank-rules.js';
 
 const P = { config: 'honorarios.config', manage: 'honorarios.contract.manage', activate: 'honorarios.contract.activate', document: 'honorarios.document.register', sii: 'honorarios.sii.validate', reception: 'honorarios.reception', enable: 'honorarios.enable', minister: 'honorarios.minister.manage', exRequest: 'honorarios.extra.request', exReview: 'honorarios.extra.review', exApprove: 'honorarios.extra.approve' };
 export const RETENTION_PARAMETER = 'RETENCION_HONORARIOS';
@@ -28,6 +32,7 @@ const name = (e: { firstName: string; lastName: string }) => `${e.firstName} ${e
 type U = AuthenticatedUser;
 type Tx = Prisma.TransactionClient;
 type Contract = Prisma.HonContractGetPayload<object>;
+const STATE_LABEL: Record<string, string> = { PAGADA: 'Ya pagado', EN_PAGO: 'Con pago en curso' };
 
 export interface VerificationDto { validationRef: string; documentId: string; verifiedOn: string; issuerRut: string; number: string; issueDate: string; grossAmount: string }
 export interface ContractDto { employeeId: string; legalEntityId: string; workplaceId?: string; departmentId?: string; ministerEmployeeId?: string; imputations?: Array<{ costCenterId: string; percentage: string }>; serviceObject?: string; activities?: string; deliverables?: string; startDate: string; endDate: string; totalAmount?: string; economicTerms?: string; documentId?: string }
@@ -45,6 +50,7 @@ export class HonorariosService {
     private readonly parameters: LegalParameterResolverService,
     private readonly documents_: DocumentManagementService,
     private readonly security: SecurityService,
+    private readonly reader: DataClassReader,
   ) {}
 
   private require(u: U, code: string) { if (!hasEffectivePermission(u, code)) throw new ForbiddenException(`Requiere el permiso ${code}`); }
@@ -65,6 +71,47 @@ export class HonorariosService {
     const [r] = await this.prisma.$queryRaw<Array<{ ok: boolean }>>`SELECT to_regclass('public.hon_boleta_verificacion') IS NOT NULL AS ok`;
     const rate = r.ok ? await this.parameters.resolveNumber(RETENTION_PARAMETER, new Date()).catch(() => null) : null;
     return { available: r.ok, ratePercent: rate ? String(rate.value) : null, paymentsEnabled: honorariosPaymentsEnabled() };
+  }
+
+  private async rateAt(on: Date) {
+    const rate = await this.parameters.resolveNumber(RETENTION_PARAMETER, on).catch(() => null);
+    return rate ? String(rate.value) : null;
+  }
+
+  /** Mismos criterios de cuenta que el motor bancario. Nunca devuelve el número de cuenta. */
+  private async accountIssue(employeeId: string, day: string): Promise<string | null> {
+    const reading = await this.reader.value('BAN.CUENTA_PAGO', { employeeId }, day);
+    if (!reading || reading.value.kind !== 'ref') return 'Sin cuenta de pago vigente';
+    const a = await this.prisma.employeeBankAccount.findUnique({ where: { id: reading.value.value }, select: { accountNumber: true, accountHolderRut: true } });
+    if (!a) return 'Sin cuenta de pago vigente';
+    if (!isValidRut(a.accountHolderRut)) return 'RUN del titular inválido';
+    return validAccount(a.accountNumber) ? null : 'Número de cuenta inválido';
+  }
+
+  async paymentReadiness(legalEntityId: string) {
+    await this.scope.assert([legalEntityId]);
+    return paymentReadiness(this.prisma, legalEntityId, (d) => this.rateAt(d), (e, day) => this.accountIssue(e, day));
+  }
+
+  /** Solo lee: no crea nómina, lote, transferencia ni registro de auditoría, y funciona con el interruptor apagado. */
+  async simulatePayment(legalEntityId: string, periodKey: string) {
+    const v = await this.payroll(legalEntityId, periodKey);
+    const day = todayDay();
+    const items = await Promise.all(v.items.map(async (o) => {
+      const cause = o.state === 'HABILITADA' ? await this.accountIssue(o.employeeId, day) : o.causes.join('; ') || STATE_LABEL[o.state] || o.state;
+      return { id: o.id, person: o.person, rut: o.rut, gross: o.gross, retention: o.retention, retentionRate: o.retentionRate, net: o.net, state: o.state, included: !cause, cause };
+    }));
+    const included = items.filter((i) => i.included);
+    const total = (f: (i: (typeof items)[number]) => string | null) => included.reduce((t, i) => t.plus(f(i) ?? 0), D(0)).toString();
+    return { simulated: true, legalEntityId, periodKey, paymentDate: v.paymentDate, calendarWarning: v.calendarWarning, items, totals: { count: included.length, excluded: items.length - included.length, gross: total((i) => i.gross), retention: total((i) => i.retention), net: total((i) => i.net) } };
+  }
+
+  async simulateRetention(gross: string, on: string) {
+    if (!/^\d+(\.\d{1,2})?$/.test(gross ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(on ?? '')) throw new BadRequestException('Indique un monto bruto y una fecha válidos');
+    const rate = await this.rateAt(date(on));
+    if (!rate) throw new BadRequestException('No hay una tasa de retención aprobada vigente en esa fecha');
+    const r = hypotheticalRetention(gross, rate);
+    return { simulated: true, on, ratePercent: rate, gross: r.gross.toString(), retention: r.retained.toString(), net: r.net.toString() };
   }
 
   private async assertIntegrity(ids: Array<string | null | undefined>, u: U) {

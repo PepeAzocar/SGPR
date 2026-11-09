@@ -47,7 +47,7 @@ import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
 import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
 import { TaxDeclarationsPage } from "./pages/TaxDeclarationsPage";
 import { HonorarioConfigPage, HonorarioExtraPage, HonorarioObligationPage, HonorarioPayrollPage, HonorariosPage } from "./pages/HonorariosPage";
-import { HonorarioHistoryPage, HonorarioImputationsPage, HonorarioProviderPage, HonorarioProvidersPage, HonorarioQueuePage, HonorarioTransfersPage } from "./pages/HonorariosViews";
+import { HonorarioHistoryPage, HonorarioImputationsPage, HonorarioProviderPage, HonorarioProvidersPage, HonorarioQueuePage, HonorarioReadinessPage, HonorarioTransfersPage } from "./pages/HonorariosViews";
 import { LegalParametersPage } from "./pages/LegalParametersPage";
 import { PayrollCalendarPage } from "./pages/PayrollCalendarPage";
 import { PayrollProcessesPage } from "./pages/PayrollProcessesPage";
@@ -207,6 +207,7 @@ export default function App() {
             <Route path="/honorarios/recepcion" element={<HonorarioQueuePage kind="recepcion" />} />
             <Route path="/honorarios/imputaciones" element={<HonorarioImputationsPage />} />
             <Route path="/honorarios/transferencias" element={<HonorarioTransfersPage />} />
+            <Route path="/honorarios/preparacion-pagos" element={<HonorarioReadinessPage />} />
             <Route path="/honorarios/historial" element={<HonorarioHistoryPage />} />
             <Route path="/honorarios/nomina" element={<HonorarioPayrollPage />} />
             <Route path="/honorarios/extraordinarios" element={<HonorarioExtraPage />} />

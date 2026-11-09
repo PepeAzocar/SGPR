@@ -10,7 +10,7 @@ const TRANSFER: Record<string, string> = { PENDIENTE: 'Pendiente', EN_ARCHIVO: '
 interface Named { id: string; name: string }
 interface BatchRow { id: string; number: number; sourceType: string; paymentDate: string; status: string; totalAmount: string; transferCount: number; createdBy: string }
 interface Transfer { id: string; name: string; holderName: string; holderRut: string; bankCode: string; accountTypeCode: string; accountNumber: string; amount: string; status: string; confirmedAmount: string | null; bankReference: string | null; retryOfId: string | null }
-interface Batch extends BatchRow { fileName: string | null; fileHash: string | null; excluded: Array<{ employeeId: string; name: string; reason: string }>; transfers: Transfer[]; approvals: Array<{ id: string; level: number; decision: string; userEmail: string; comment: string | null; decidedAt: string }>; events: Array<{ id: string; kind: string; evidence: string | null; performedBy: string; performedAt: string }>; retryOfBatchId: string | null; can: { submit: boolean; decide: boolean; decideReasons: string[]; file: boolean; download: boolean; upload: boolean; respond: boolean; retry: boolean; cancel: boolean } }
+interface Batch extends BatchRow { fileName: string | null; fileHash: string | null; excluded: Array<{ employeeId: string; name: string; reason: string }>; transfers: Transfer[]; approvals: Array<{ id: string; level: number; decision: string; userEmail: string; comment: string | null; decidedAt: string }>; events: Array<{ id: string; kind: string; evidence: string | null; performedBy: string; performedAt: string }>; retryOfBatchId: string | null; paymentsBlocked?: boolean; can: { approve?: boolean;  submit: boolean; decide: boolean; decideReasons: string[]; file: boolean; download: boolean; upload: boolean; respond: boolean; retry: boolean; cancel: boolean } }
 
 export function BankPaymentsPage() {
   const { id } = useParams<{ id: string }>();
@@ -69,6 +69,7 @@ function Detail({ id }: { id: string }) {
     <div>
       <div className="page-header"><h1>Lote N° {b.number}</h1><Link to="/bank-payments">Volver</Link></div>
       {error && <p className="error" role="alert">{error}</p>}
+      {b.paymentsBlocked && <div className="card" role="status"><p>Las transferencias bancarias reales de Honorarios están deshabilitadas: este lote no puede enviarse, aprobarse, generar o descargar su archivo, cargarse al banco ni reintentarse. Puede consultarlo, rechazarlo o anularlo.</p><Link to="/honorarios/preparacion-pagos">Ver causa y requisitos pendientes</Link></div>}
       <div className="card"><p><strong>{BATCH[b.status]}</strong> · {b.sourceType} · pago {b.paymentDate.slice(0, 10)} · {b.transferCount} transferencias · {clp(b.totalAmount)}</p>
         <p className="hint">Generó {b.createdBy}{b.retryOfBatchId ? ' · reintento de pagos rechazados' : ''}{b.fileHash ? ` · archivo ${b.fileName} · SHA-256 ${b.fileHash}` : ''}</p>
         <div className="row-actions">
@@ -80,7 +81,7 @@ function Detail({ id }: { id: string }) {
         </div>
       </div>
       {['PENDIENTE_N1', 'PENDIENTE_N2'].includes(b.status) && <div className="card"><h3>Aprobación nivel {b.status.slice(-1)}</h3>
-        {b.can.decide ? <><label>Comentario<textarea value={comment} onChange={(e) => setComment(e.target.value)} /></label><div className="row-actions"><button onClick={() => act(() => api.post(`${url}/decision`, { decision: 'APROBAR', comment }))}>Aprobar</button><button className="secondary" onClick={() => act(() => api.post(`${url}/decision`, { decision: 'RECHAZAR', comment }))}>Rechazar</button></div></> : <p className="hint">No puede decidir: {b.can.decideReasons.join('; ')}</p>}
+        {b.can.decide ? <><label>Comentario<textarea value={comment} onChange={(e) => setComment(e.target.value)} /></label><div className="row-actions">{b.can.approve !== false && <button onClick={() => act(() => api.post(`${url}/decision`, { decision: 'APROBAR', comment }))}>Aprobar</button>}<button className="secondary" onClick={() => act(() => api.post(`${url}/decision`, { decision: 'RECHAZAR', comment }))}>Rechazar</button></div></> : <p className="hint">No puede decidir: {b.can.decideReasons.join('; ')}</p>}
       </div>}
       {(b.can.upload || b.can.respond) && <div className="card"><label>Evidencia bancaria (comprobante, cartola o número de carga)<input value={evidence} onChange={(e) => setEvidence(e.target.value)} /></label>
         <div className="row-actions">{b.can.upload && <button disabled={evidence.length < 5} onClick={() => act(() => api.post(`${url}/uploaded`, { evidence }))}>Registrar carga al banco</button>}

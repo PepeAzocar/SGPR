@@ -214,18 +214,19 @@ export class BankPaymentsService {
     ]);
     const names = new Map(employees.map((e) => [e.id, `${e.firstName} ${e.lastName}`.trim()]));
     const sensitive = hasEffectivePermission(u, P.sensitive);
+    const paymentsBlocked = b.sourceType === 'HONORARIOS' && !honorariosPaymentsEnabled();
     const level = b.status === 'PENDIENTE_N1' ? 1 : b.status === 'PENDIENTE_N2' ? 2 : null;
     const decideReasons = level ? await this.approvals.reasons(this.subject(b, level), u) : ['El lote no está pendiente de aprobación'];
     const { fileContent: _omit, transfers, ...head } = b;
     return {
-      ...head, totalAmount: b.totalAmount.toString(), approvals, events,
+      ...head, totalAmount: b.totalAmount.toString(), approvals, events, paymentsBlocked,
       excluded: ((b.excluded as unknown as Excluded[] | null) ?? []).map((e) => ({ ...e, name: names.get(e.employeeId) ?? e.employeeId })),
       transfers: transfers.map((t) => ({ id: t.id, employeeId: t.employeeId, name: names.get(t.employeeId) ?? t.employeeId, holderName: t.holderName, holderRut: t.holderRut, bankCode: t.bankCode, accountTypeCode: t.accountTypeCode, accountNumber: sensitive ? t.accountNumber : maskAccount(t.accountNumber), amount: t.amount.toString(), status: t.status, confirmedAmount: t.confirmedAmount?.toString() ?? null, bankReference: t.bankReference, executedOn: t.executedOn, retryOfId: t.retryOfId })),
       can: {
-        submit: b.status === 'BORRADOR' && hasEffectivePermission(u, P.generate), decide: !decideReasons.length, decideReasons,
-        file: b.status === 'APROBADO' && hasEffectivePermission(u, P.download), download: !!b.fileHash && hasEffectivePermission(u, P.download),
-        upload: b.status === 'ARCHIVO_GENERADO' && hasEffectivePermission(u, P.reconcile), respond: ['CARGADO', 'EN_BANCO', 'CONCILIADO'].includes(b.status) && hasEffectivePermission(u, P.reconcile),
-        retry: transfers.some((t) => canRetry(t.status)) && hasEffectivePermission(u, P.generate), cancel: ['BORRADOR', 'PENDIENTE_N1', 'PENDIENTE_N2', 'APROBADO', 'ARCHIVO_GENERADO'].includes(b.status) && hasEffectivePermission(u, P.generate),
+        submit: !paymentsBlocked && b.status === 'BORRADOR' && hasEffectivePermission(u, P.generate), decide: !decideReasons.length, approve: !paymentsBlocked, decideReasons,
+        file: !paymentsBlocked && b.status === 'APROBADO' && hasEffectivePermission(u, P.download), download: !paymentsBlocked && !!b.fileHash && hasEffectivePermission(u, P.download),
+        upload: !paymentsBlocked && b.status === 'ARCHIVO_GENERADO' && hasEffectivePermission(u, P.reconcile), respond: ['CARGADO', 'EN_BANCO', 'CONCILIADO'].includes(b.status) && hasEffectivePermission(u, P.reconcile),
+        retry: !paymentsBlocked && transfers.some((t) => canRetry(t.status)) && hasEffectivePermission(u, P.generate), cancel: ['BORRADOR', 'PENDIENTE_N1', 'PENDIENTE_N2', 'APROBADO', 'ARCHIVO_GENERADO'].includes(b.status) && hasEffectivePermission(u, P.generate),
       },
     };
   }
@@ -234,6 +235,7 @@ export class BankPaymentsService {
   async submit(batchId: string, u: AuthenticatedUser) {
     this.require(u, P.generate, 'Enviar a aprobación');
     const b = await this.load(batchId);
+    this.assertHonorariosEnabled(b.sourceType);
     if (b.status !== 'BORRADOR') throw new ConflictException('Solo se envía un lote en borrador');
     await this.prisma.$transaction(async (tx) => { await tx.bankBatch.update({ where: { id: batchId }, data: { status: 'PENDIENTE_N1', updatedAt: new Date() } }); await this.event(tx, batchId, 'ENVIADO_APROBACION', u.email); });
     return this.state(batchId, u);
@@ -260,6 +262,8 @@ export class BankPaymentsService {
   async decide(batchId: string, dto: { decision: 'APROBAR' | 'RECHAZAR'; comment?: string }, u: AuthenticatedUser) {
     const b = await this.load(batchId);
     if (b.status !== 'PENDIENTE_N1' && b.status !== 'PENDIENTE_N2') throw new ConflictException('El lote no está pendiente de aprobación');
+    // Rechazar sigue disponible: retira el lote y no acerca ningún pago.
+    if (dto.decision === 'APROBAR') this.assertHonorariosEnabled(b.sourceType);
     const level = b.status === 'PENDIENTE_N1' ? 1 : 2;
     const s = this.subject(b, level);
     await this.approvals.assert(s, u, dto.decision, dto.comment);
@@ -314,6 +318,7 @@ export class BankPaymentsService {
     const b = await this.prisma.bankBatch.findUnique({ where: { id: batchId } });
     if (!b) throw new NotFoundException('Lote no encontrado');
     await this.scope.assert([b.legalEntityId]);
+    this.assertHonorariosEnabled(b.sourceType);
     if (!b.fileContent || !b.fileHash) throw new ConflictException('El lote aún no tiene archivo generado');
     const content = Buffer.from(b.fileContent);
     if (createHash('sha256').update(content).digest('hex') !== b.fileHash) throw new ConflictException('El archivo no coincide con su huella: no se entrega');
@@ -331,6 +336,7 @@ export class BankPaymentsService {
     this.require(u, P.reconcile, 'Registrar la carga');
     const evidence = this.evidence(dto.evidence);
     const b = await this.load(batchId);
+    this.assertHonorariosEnabled(b.sourceType);
     if (b.status !== 'ARCHIVO_GENERADO') throw new ConflictException('El lote no tiene archivo pendiente de carga');
     await this.prisma.$transaction(async (tx) => {
       await tx.bankBatch.update({ where: { id: batchId }, data: { status: 'CARGADO', updatedAt: new Date() } });
@@ -382,6 +388,7 @@ export class BankPaymentsService {
   async retry(batchId: string, dto: { transferIds?: string[]; paymentDate: string }, u: AuthenticatedUser) {
     this.require(u, P.generate, 'Reintentar pagos');
     const b = await this.load(batchId);
+    this.assertHonorariosEnabled(b.sourceType);
     const chosen = b.transfers.filter((t) => canRetry(t.status) && (!dto.transferIds?.length || dto.transferIds.includes(t.id)));
     const already = await this.prisma.bankTransfer.findMany({ where: { retryOfId: { in: chosen.map((t) => t.id) } }, select: { retryOfId: true, status: true } });
     const pending = chosen.filter((t) => !already.some((a) => a.retryOfId === t.id));
