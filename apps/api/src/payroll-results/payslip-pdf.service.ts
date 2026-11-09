@@ -44,12 +44,17 @@ export class PayslipPdfService {
   }
 
   async render(data: PayslipData): Promise<Buffer> {
+    return this.renderHtml(renderPayslipDocument(data, { logoSrc: this.logo(data) }));
+  }
+
+  /** Imprime un documento HTML completo con el mismo motor local (sin servicios externos). */
+  async renderHtml(document: string): Promise<Buffer> {
     const browser = this.browser();
     const dir = mkdtempSync(join(tmpdir(), 'gpr-liq-'));
     try {
       const html = join(dir, 'liquidacion.html');
       const out = join(dir, 'liquidacion.pdf');
-      writeFileSync(html, renderPayslipDocument(data, { logoSrc: this.logo(data) }), 'utf8');
+      writeFileSync(html, document, 'utf8');
       await run(browser, [
         '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
         `--user-data-dir=${join(dir, 'perfil')}`, '--no-pdf-header-footer', `--print-to-pdf=${out}`, pathToFileURL(html).href,

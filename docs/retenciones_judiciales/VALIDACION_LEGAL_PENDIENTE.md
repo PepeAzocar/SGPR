@@ -16,3 +16,13 @@ Estos criterios no se resolvieron como supuestos silenciosos. Requieren confirma
 | 10 | Finiquitos | GPR no tiene módulo de finiquitos; solo alerta el término de contrato con obligación vigente. | Indemnizaciones afectas y comunicación al tribunal. |
 | 11 | Registro Nacional de Deudores (art. 36) | Solo derivación manual a revisión jurídica. | Entidades y situaciones legalmente comprendidas. |
 | 12 | Plazo de pago al destinatario | No se controla un plazo legal. | Plazo y forma de cumplimiento. |
+
+## RJ-02: destinatarios, cuentas y pagos
+
+| N.º | Materia | Comportamiento actual de GPR | Qué debe confirmarse |
+|---|---|---|---|
+| 13 | Cuenta exclusiva de alimentos (Ley 14.908) | La pensión por transferencia exige el producto «cuenta exclusiva de alimentos» o un instrumento equivalente citado de la resolución. | Denominación legal, productos admitidos y excepciones. |
+| 14 | Reparto entre varios destinatarios | Solo con porcentajes registrados que sumen 100; si no, no se genera pago. | Si existen repartos por monto fijo u otras reglas. |
+| 15 | Plazo judicial de pago | Si la resolución fija un día, vence ese día del mes siguiente al período. Sin día fijado no hay alerta. | Regla legal aplicable y fecha de cómputo. |
+| 16 | Certificado de Cumplimiento | Informe institucional del empleador; no es certificación del tribunal. | Si su contenido sirve para acreditar el cumplimiento ante el tribunal. |
+| 17 | Sustitución de destinatario | Lo ya instruido al anterior no se vuelve a pagar al sustituto. | Tratamiento de saldos devengados antes de la sustitución. |

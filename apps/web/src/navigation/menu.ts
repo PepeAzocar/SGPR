@@ -83,6 +83,7 @@ export const menuTree: NavNode[] = [
     group('Retenciones Judiciales', [
       link('/judicial-retentions/expedientes', 'Expedientes Judiciales', { permission: 'judicial.view', end: true }),
       link('/judicial-retentions/resoluciones', 'Órdenes y Resoluciones', { permission: 'judicial.view' }),
+      link('/judicial-retentions/destinatarios', 'Destinatarios y Cuentas Judiciales', { permission: 'judicial.view' }),
       link('/judicial-retentions/control', 'Control de Retenciones', { permission: 'judicial.view' }),
       link('/judicial-retentions/pagos', 'Pagos y Conciliación', { permission: 'judicial.view' }),
       link('/judicial-retentions/auditoria', 'Auditoría e Informes', { permission: 'judicial.view' }),

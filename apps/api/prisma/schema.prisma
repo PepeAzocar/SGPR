@@ -6980,6 +6980,7 @@ model RjResolution {
   value                    Decimal?  @db.Decimal(18, 4)
   baseCode                 String?   @db.VarChar(16)
   installments             Int?
+  paymentDueDay            Int?
   conditions               String?   @db.VarChar(1000)
   documentId               String?
   documentVersion          Int?
@@ -7039,6 +7040,9 @@ model RjApplication {
   rate            Decimal? @db.Decimal(18, 6)
   formula         String?  @db.VarChar(300)
   parameters      Json?
+  payrollRunId    String?
+  employeeId      String?
+  destination     Json?
   createdAt       DateTime @default(now())
 
   @@index([orderId, periodKey])
@@ -7069,11 +7073,11 @@ model RjPayment {
   number               Int       @unique @default(autoincrement())
   orderId              String
   periodKey            String    @db.VarChar(7)
-  payeeId              String
+  payeeId              String?
   amount               Decimal   @db.Decimal(18, 2)
-  status               String    @default("PREPARADO") @db.VarChar(12)
-  preparedBy           String    @db.VarChar(150)
-  preparedByUserId     String
+  status               String    @default("PENDIENTE") @db.VarChar(12)
+  preparedBy           String?    @db.VarChar(150)
+  preparedByUserId     String?
   reviewedBy           String?   @db.VarChar(150)
   reviewedByUserId     String?
   authorizedBy         String?   @db.VarChar(150)
@@ -7088,6 +7092,22 @@ model RjPayment {
   conciliatedAt        DateTime?
   conciliationEvidence String?   @db.VarChar(300)
   cancelReason         String?   @db.VarChar(500)
+  beneficiaryId        String?
+  accountId            String?
+  resolutionId         String?
+  accountMask          String?   @db.VarChar(20)
+  bankName             String?   @db.VarChar(100)
+  dueDate              DateTime? @db.Date
+  paidAmount           Decimal   @default(0) @db.Decimal(18, 2)
+  conciliatedAmount    Decimal   @default(0) @db.Decimal(18, 2)
+  generatedBy          String?   @db.VarChar(150)
+  sentBy               String?   @db.VarChar(150)
+  sentByUserId         String?
+  sentAt               DateTime?
+  rejectReason         String?   @db.VarChar(500)
+  closedBy             String?   @db.VarChar(150)
+  closedByUserId       String?
+  closedAt             DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -7142,4 +7162,112 @@ model RjAuditRun {
   sha256        String   @db.Char(64)
 
   @@map("rj_auditor_ejecucion")
+}
+
+/// RJ-02: alimentario y receptor autorizado. Datos personales cifrados; un cambio es una fila nueva.
+model RjBeneficiary {
+  id                 String    @id @default(cuid())
+  number             Int       @unique @default(autoincrement())
+  orderId            String
+  resolutionId       String
+  relation           String    @db.VarChar(60)
+  dataEnc            String
+  personHash         String    @db.Char(64)
+  maskedName         String    @db.VarChar(60)
+  maskedRun          String    @db.VarChar(20)
+  sharePct           Decimal?  @db.Decimal(5, 2)
+  validFrom          DateTime  @db.Date
+  validTo            DateTime? @db.Date
+  replacesId         String?
+  documentId         String?
+  documentVersion    Int?
+  documentSha256     String?   @db.Char(64)
+  status             String    @default("REGISTRADO") @db.VarChar(12)
+  registeredBy       String    @db.VarChar(150)
+  registeredByUserId String
+  reviewedBy         String?   @db.VarChar(150)
+  reviewedByUserId   String?
+  reviewedAt         DateTime?
+  approvedBy         String?   @db.VarChar(150)
+  approvedByUserId   String?
+  approvedAt         DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([orderId, status])
+  @@map("rj_beneficiario")
+}
+
+/// RJ-02: medio de pago autorizado. Número y titular cifrados; nunca se elimina ni se reescribe.
+model RjAccount {
+  id                   String    @id @default(cuid())
+  number               Int       @unique @default(autoincrement())
+  orderId              String
+  beneficiaryId        String
+  resolutionId         String
+  modality             String    @db.VarChar(20)
+  productType          String?   @db.VarChar(20)
+  bankId               String?
+  dataEnc              String
+  accountHash          String    @db.Char(64)
+  accountLast4         String?   @db.VarChar(4)
+  maskedHolder         String    @db.VarChar(60)
+  equivalentInstrument String?   @db.VarChar(500)
+  authorizedOn         DateTime  @db.Date
+  validFrom            DateTime  @db.Date
+  validTo              DateTime? @db.Date
+  replacesId           String?
+  documentId           String?
+  documentVersion      Int?
+  documentSha256       String?   @db.Char(64)
+  status               String    @default("REGISTRADA") @db.VarChar(12)
+  registeredBy         String    @db.VarChar(150)
+  registeredByUserId   String
+  reviewedBy           String?   @db.VarChar(150)
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  approvedBy           String?   @db.VarChar(150)
+  approvedByUserId     String?
+  approvedAt           DateTime?
+  createdAt            DateTime  @default(now())
+
+  @@map("rj_cuenta")
+}
+
+/// RJ-02: hechos del pago (envío, pago, rechazo, conciliación). Solo se agregan filas.
+model RjPaymentMovement {
+  id                String   @id @default(cuid())
+  paymentId         String
+  kind              String   @db.VarChar(22)
+  amount            Decimal  @db.Decimal(18, 2)
+  movementDate      DateTime @db.Date
+  bankName          String?  @db.VarChar(100)
+  accountMask       String?  @db.VarChar(20)
+  operationId       String?  @db.VarChar(100)
+  documentId        String?
+  documentSha256    String?  @db.Char(64)
+  evidence          String?  @db.VarChar(500)
+  performedBy       String   @db.VarChar(150)
+  performedByUserId String
+  createdAt         DateTime @default(now())
+
+  @@index([paymentId])
+  @@map("rj_pago_movimiento")
+}
+
+/// RJ-02: incidencia operativa (p. ej. retención vigente sin medio de pago autorizado).
+model RjIncident {
+  id         String    @id @default(cuid())
+  orderId    String
+  periodKey  String?   @db.VarChar(7)
+  kind       String    @db.VarChar(24)
+  severity   String    @default("URGENTE") @db.VarChar(10)
+  detail     String    @db.VarChar(500)
+  status     String    @default("ABIERTA") @db.VarChar(10)
+  createdBy  String    @db.VarChar(150)
+  createdAt  DateTime  @default(now())
+  resolvedBy String?   @db.VarChar(150)
+  resolvedAt DateTime?
+  resolution String?   @db.VarChar(500)
+
+  @@map("rj_incidencia")
 }

@@ -89,12 +89,18 @@ export async function applyJudicialRetentions(deps: { prisma: PrismaService; rea
 }
 
 /** Fotografía inalterable por liquidación: una fila por línea judicial, regular o diferencia de corrección. */
-export async function recordJudicialApplications(tx: Prisma.TransactionClient, args: { payrollResultId: string; resultType: string; periodStart: string; lines: OutLine[] }) {
+export async function recordJudicialApplications(tx: Prisma.TransactionClient, args: { payrollResultId: string; resultType: string; periodStart: string; lines: OutLine[]; payrollRunId?: string; employeeId?: string }) {
   const lines = args.lines.filter((l) => isJudicialConcept(l.conceptCode) && l.sourceRecordId);
   if (!lines.length) return;
+  const orderIds = [...new Set(lines.map((l) => l.sourceRecordId!))];
+  const [beneficiaries, accounts] = await Promise.all([
+    tx.rjBeneficiary.findMany({ where: { orderId: { in: orderIds }, status: 'ACTIVO' }, select: { id: true, orderId: true, number: true, sharePct: true } }),
+    tx.rjAccount.findMany({ where: { orderId: { in: orderIds }, status: 'ACTIVA' }, select: { id: true, beneficiaryId: true, modality: true, accountLast4: true } }),
+  ]);
+  const destination = (orderId: string) => beneficiaries.filter((b) => b.orderId === orderId).map((b) => { const a = accounts.find((x) => x.beneficiaryId === b.id); return { beneficiaryId: b.id, beneficiary: `D-${b.number}`, sharePct: b.sharePct?.toString() ?? null, accountId: a?.id ?? null, modality: a?.modality ?? null, accountMask: a?.accountLast4 ? `•••• ${a.accountLast4}` : null }; });
   await tx.rjApplication.createMany({
     data: lines.map((l) => ({
-      payrollResultId: args.payrollResultId, orderId: l.sourceRecordId!, resolutionId: l.judicial?.resolutionId ?? null, version: l.judicial?.version ?? null, periodKey: args.periodStart.slice(0, 7), resultType: args.resultType,
+      payrollResultId: args.payrollResultId, payrollRunId: args.payrollRunId ?? null, employeeId: args.employeeId ?? null, destination: destination(l.sourceRecordId!) as unknown as Prisma.InputJsonValue, orderId: l.sourceRecordId!, resolutionId: l.judicial?.resolutionId ?? null, version: l.judicial?.version ?? null, periodKey: args.periodStart.slice(0, 7), resultType: args.resultType,
       ordered: args.resultType === 'REGULAR' ? l.judicial?.ordered ?? null : null, applied: l.amount, shortfall: args.resultType === 'REGULAR' ? l.judicial?.shortfall ?? null : null,
       baseAmount: l.base ?? null, rate: l.rate ?? null, formula: l.formula?.slice(0, 300) ?? null, parameters: l.parameters?.length ? (l.parameters as unknown as Prisma.InputJsonValue) : undefined,
     })),

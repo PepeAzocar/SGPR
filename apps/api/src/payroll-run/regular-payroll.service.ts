@@ -218,7 +218,7 @@ export class RegularPayrollService {
       },
       select: { id: true },
     });
-    await recordJudicialApplications(tx, { payrollResultId: created.id, resultType: args.resultType, periodStart: args.period.start, lines: outcome.lines });
+    await recordJudicialApplications(tx, { payrollResultId: created.id, payrollRunId: args.runId, employeeId, resultType: args.resultType, periodStart: args.period.start, lines: outcome.lines });
     return created.id;
   }
 

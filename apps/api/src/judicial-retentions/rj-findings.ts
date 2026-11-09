@@ -17,13 +17,16 @@ export async function currentApplications(db: PrismaService, where: Prisma.RjApp
 
 export async function judicialFindings(db: PrismaService, legalEntityId: string | null): Promise<JudicialFinding[]> {
   const out: JudicialFinding[] = [];
-  const orders = await db.rjOrder.findMany({ where: legalEntityId ? { legalEntityId } : {}, include: { resolutions: true, payees: true } });
+  const orders = await db.rjOrder.findMany({ where: legalEntityId ? { legalEntityId } : {}, include: { resolutions: true } });
   if (!orders.length) return out;
   const ref = (o: { number: number }) => `RJ-${o.number}`;
   const orderIds = orders.map((o) => o.id);
-  const [apps, payments, accruals] = await Promise.all([
+  const [apps, payments, beneficiaries, accounts, allMoves, accruals] = await Promise.all([
     currentApplications(db, { orderId: { in: orderIds } }),
-    db.rjPayment.findMany({ where: { orderId: { in: orderIds }, status: { not: 'ANULADO' } } }),
+    db.rjPayment.findMany({ where: { orderId: { in: orderIds } } }),
+    db.rjBeneficiary.findMany({ where: { orderId: { in: orderIds } } }),
+    db.rjAccount.findMany({ where: { orderId: { in: orderIds } } }),
+    db.rjPaymentMovement.findMany({ where: { paymentId: { in: (await db.rjPayment.findMany({ where: { orderId: { in: orderIds } }, select: { id: true } })).map((x) => x.id) } } }),
     db.rjAccrual.findMany({ where: { orderId: { in: orderIds } } }),
   ]);
   const add = (o: { number: number; employeeId: string }, code: string, severity: JudicialFinding['severity'], title: string, detail: string, recommendation: string) =>
@@ -31,6 +34,8 @@ export async function judicialFindings(db: PrismaService, legalEntityId: string 
   const current = period();
   const contracts = await db.contract.findMany({ where: { employeeId: { in: orders.map((o) => o.employeeId) } }, select: { employeeId: true, endDate: true } });
   const today = new Date();
+  const closed = await db.payrollProcess.findMany({ where: { status: 'CLOSED', ...(legalEntityId ? { legalEntityId } : {}) }, select: { payrollPeriod: { select: { year: true, month: true } } } });
+  const closedPeriods = new Set(closed.map((c) => `${c.payrollPeriod.year}-${String(c.payrollPeriod.month).padStart(2, '0')}`));
 
   for (const o of orders) {
     const mine = apps.filter((a) => a.orderId === o.id);
@@ -51,7 +56,12 @@ export async function judicialFindings(db: PrismaService, legalEntityId: string 
       if (version && version.modality === 'MONTO_FIJO' && ordered && !D(version.value!).toDecimalPlaces(0).equals(ordered)) add(o, 'RJ_MONTO_INCONSISTENTE', 'ALTA', 'monto inconsistente', `${p}: ordenado en cálculo ${ordered.toFixed(0)}, resolución ${version.value!.toString()}.`, 'Revisar la versión integrada.');
       const finalApplied = list.filter((a) => a.resultStatus === 'FINAL').reduce((s, a) => s.plus(a.applied), D(0));
       if (finalApplied.greaterThan(0)) {
-        const paid = payments.filter((x) => x.periodKey === p && x.orderId === o.id && ['TRANSFERIDO', 'CONCILIADO'].includes(x.status)).reduce((s, x) => s.plus(x.amount), D(0));
+        const periodPayments = payments.filter((x) => x.periodKey === p && x.orderId === o.id);
+        const paid = periodPayments.reduce((s, x) => s.plus(x.paidAmount), D(0));
+        const conciliated = periodPayments.reduce((s, x) => s.plus(x.conciliatedAmount), D(0));
+        if (paid.greaterThan(finalApplied)) add(o, 'RJ_PAGO_DUPLICADO', 'ALTA', 'pagos superiores a lo descontado', `${p}: pagado ${paid.toFixed(0)}, descontado ${finalApplied.toFixed(0)}.`, 'Revisar posible pago duplicado y gestionar su recuperación.');
+        if (paid.greaterThan(0) && !conciliated.equals(finalApplied)) add(o, 'RJ_DIFERENCIA_CONCILIADO', 'ALTA', 'diferencia entre descontado y conciliado', `${p}: descontado ${finalApplied.toFixed(0)}, conciliado ${conciliated.toFixed(0)}.`, 'Completar el pago y conciliarlo contra cartola.');
+        if (paid.lessThan(finalApplied) && closedPeriods.has(p)) add(o, 'RJ_PENDIENTE_CIERRE', 'ALTA', 'obligación pendiente con nómina cerrada', `${p}: saldo sin pagar ${finalApplied.minus(paid).toFixed(0)}.`, 'Gestionar el pago pendiente.');
         const booked = accruals.filter((x) => x.periodKey === p && x.orderId === o.id).reduce((s, x) => s.plus(x.amount), D(0));
         if (paid.lessThan(finalApplied)) add(o, 'RJ_RETENCION_SIN_PAGO', 'ALTA', 'retención sin pago', `${p}: descontado ${finalApplied.toFixed(0)}, transferido ${paid.toFixed(0)}.`, 'Preparar el pago al destinatario; descontar no cumple la orden.');
         if (!booked.equals(finalApplied) || (paid.greaterThan(0) && !paid.equals(finalApplied))) add(o, 'RJ_DIFERENCIA_AREAS', 'ALTA', 'diferencia entre Nómina, Tesorería y Contabilidad', `${p}: nómina ${finalApplied.toFixed(0)}, registro contable ${booked.toFixed(0)}, tesorería ${paid.toFixed(0)}.`, 'Conciliar las tres fuentes.');
@@ -63,7 +73,20 @@ export async function judicialFindings(db: PrismaService, legalEntityId: string 
       const v = approved.find((r) => r.id === a.resolutionId);
       if (v?.validTo && `${a.periodKey}-01` > v.validTo.toISOString().slice(0, 10)) add(o, 'RJ_APLICADA_VENCIDA', 'ALTA', 'orden vencida aplicada', `${a.periodKey}: versión ${v.version} venció.`, 'Revisar vigencia y corregir si corresponde.');
     }
-    for (const payee of o.payees.filter((x) => x.status === 'PENDIENTE')) add(o, 'RJ_CUENTA_SIN_VERIFICAR', 'ALTA', 'cuenta bancaria modificada sin verificación', `Registrada por ${payee.registeredBy} el ${payee.createdAt.toISOString().slice(0, 10)}.`, 'Verificar con el respaldo judicial antes de pagar.');
+    const myBeneficiaries = beneficiaries.filter((b) => b.orderId === o.id), myAccounts = accounts.filter((a) => a.orderId === o.id), myPayments = payments.filter((x) => x.orderId === o.id);
+    if (o.status === 'VIGENTE' && !myBeneficiaries.some((b) => b.status === 'ACTIVO')) add(o, 'RJ_SIN_DESTINATARIO', 'ALTA', 'obligación sin destinatario autorizado', 'No hay destinatario aprobado.', 'Registrar y aprobar el destinatario según la resolución.');
+    for (const a of myAccounts) {
+      if (['REGISTRADA', 'REVISADA', 'ACTIVA'].includes(a.status) && !a.documentId) add(o, 'RJ_CUENTA_SIN_RESPALDO', 'ALTA', 'cuenta sin respaldo suficiente', `Medio C-${a.number} sin documento.`, 'Adjuntar el respaldo judicial.');
+      if (['REGISTRADA', 'REVISADA'].includes(a.status)) add(o, a.replacesId ? 'RJ_CUENTA_MODIFICADA_SIN_APROBAR' : 'RJ_CUENTA_SIN_APROBAR', 'ALTA', a.replacesId ? 'modificación de cuenta sin aprobación' : 'cuenta sin aprobación', `Medio C-${a.number} en estado ${a.status}.`, 'Completar revisión y aprobación por personas distintas.');
+    }
+    for (const x of myPayments) {
+      const moves = allMoves.filter((m) => m.paymentId === x.id);
+      if (x.status === 'RECHAZADA') add(o, 'RJ_TRANSFERENCIA_RECHAZADA', 'ALTA', 'transferencia rechazada', `Pago ${x.number} (${x.periodKey}): saldo ${x.amount.minus(x.paidAmount).toFixed(0)}.`, 'Corregir la causa y generar una nueva instrucción.');
+      const acc = myAccounts.find((a) => a.id === x.accountId);
+      if (acc && acc.status !== 'ACTIVA' && ['PREPARADA', 'REVISADA', 'AUTORIZADA', 'ENVIADA', 'PARCIAL'].includes(x.status)) add(o, 'RJ_PAGO_CUENTA_INACTIVA', 'ALTA', 'pago a cuenta sustituida o inactiva', `Pago ${x.number} apunta al medio C-${acc.number} (${acc.status}).`, 'Anular y preparar el pago con el medio vigente.');
+      if (['PAGADA', 'PARCIAL', 'CONCILIADA'].includes(x.status) && moves.some((m) => m.kind === 'PAGO' && !m.documentId)) add(o, 'RJ_SIN_COMPROBANTE', 'ALTA', 'comprobante bancario inexistente', `Pago ${x.number} sin comprobante.`, 'Incorporar el comprobante.');
+      if (x.dueDate && x.dueDate < today && !['CONCILIADA', 'ANULADA'].includes(x.status)) add(o, 'RJ_PLAZO_VENCIDO', 'ALTA', 'vencimiento del plazo judicial de pago', `Pago ${x.number} venció el ${x.dueDate.toISOString().slice(0, 10)}.`, 'Regularizar el pago e informar según corresponda.');
+    }
     if (['VIGENTE', 'SUSPENDIDA'].includes(o.status)) {
       const own = contracts.filter((c) => c.employeeId === o.employeeId);
       if (own.length && own.every((c) => c.endDate && c.endDate < today)) add(o, 'RJ_FINIQUITO_PENDIENTE', 'ALTA', 'término de contrato con obligación pendiente', 'Todos los contratos terminaron y la obligación sigue vigente. GPR no tiene módulo de finiquitos.', 'Revisar retención sobre indemnizaciones y comunicar al tribunal; la obligación no cesa automáticamente.');
