@@ -1,4 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
+import { revealNullable } from '../common/security/bank-crypto.js';
 import { IdentityService } from '../common/identity/identity.service.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -102,7 +103,8 @@ export class PaymentsService {
   private async account(employeeId: string, day: string) {
     const reading = await this.reader.value('BAN.CUENTA_PAGO', { employeeId }, day);
     if (!reading || reading.value.kind !== 'ref') return null;
-    return this.prisma.employeeBankAccount.findUnique({ where: { id: reading.value.value }, include: { bank: true, accountType: true } });
+    // DP-02: número completo para validar y copiar en la instrucción (descifra si está cifrado).
+    return revealNullable(await this.prisma.employeeBankAccount.findUnique({ where: { id: reading.value.value }, include: { bank: true, accountType: true } }));
   }
 
   async list(processId: string) {

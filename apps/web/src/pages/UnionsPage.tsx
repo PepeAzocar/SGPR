@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { authInit } from '../api/session';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ORG_TYPES, typeLabel } from './UnionOrganizationsPage';
@@ -53,7 +54,7 @@ function Affiliations({ canWrite, entities, orgs }: { canWrite: boolean; entitie
       if (kind === 'DOC') {
         if (!action.file) throw new ApiError(400, 'Adjunte un archivo PDF, JPG o PNG');
         const fd = new FormData(); fd.append('file', action.file);
-        const res = await fetch(`${API_URL}/unions/affiliations/${a.id}/document`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` }, body: fd });
+        const res = await fetch(`${API_URL}/unions/affiliations/${a.id}/document`, { method: 'POST', ...authInit(), body: fd });
         if (!res.ok) { let m = `Error ${res.status}`; try { const b = await res.json(); m = Array.isArray(b.message) ? b.message.join(', ') : b.message ?? m; } catch { /* */ } throw new ApiError(res.status, m); }
       }
       done({ DIS: 'Desafiliación registrada: el descuento deja de aplicarse desde su fecha efectiva', ANNUL: 'Evento anulado', CORRECT: 'Corrección registrada (el evento original queda anulado y referenciado)', DOC: 'Documento incorporado' }[kind]);
@@ -61,7 +62,7 @@ function Affiliations({ canWrite, entities, orgs }: { canWrite: boolean; entitie
   };
   const download = async (a: Aff) => {
     try {
-      const res = await fetch(`${API_URL}/unions/affiliations/${a.id}/document`, { headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` } });
+      const res = await fetch(`${API_URL}/unions/affiliations/${a.id}/document`, { ...authInit() });
       if (!res.ok) throw new ApiError(res.status, `Error ${res.status}`);
       const url = URL.createObjectURL(await res.blob()); const l = document.createElement('a'); l.href = url; l.download = a.documentName ?? 'documento'; l.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) { fail(e); }
@@ -208,7 +209,7 @@ function Reports({ entities, orgs, regimes }: { entities: Ref[]; orgs: Ref[]; em
   const run = () => api.get<typeof r>(`/unions/reports?${params()}`).then((x) => { setR(x); setErr(null); }).catch((e) => setErr(errText(e, 'No se pudo generar')));
   const xlsx = async () => {
     try {
-      const res = await fetch(`${API_URL}/unions/reports?${params()}&format=xlsx`, { headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` } });
+      const res = await fetch(`${API_URL}/unions/reports?${params()}&format=xlsx`, { ...authInit() });
       if (!res.ok) throw new ApiError(res.status, `Error ${res.status}`);
       const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = `sindicatos_${q.report.toLowerCase()}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) { setErr(errText(e, 'No se pudo exportar')); }

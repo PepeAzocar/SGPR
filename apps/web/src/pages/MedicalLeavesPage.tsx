@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { authInit } from '../api/session';
 import { api, ApiError } from '../api/client';
 import type { Employee, LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -464,7 +465,7 @@ export function MedicalLeavesPage() {
     if (!upload.file) throw new ApiError(400, 'Seleccione un archivo PDF, JPG o PNG');
     const fd = new FormData(); fd.append('documentType', upload.documentType); fd.append('file', upload.file);
     const path = upload.replaceId ? `/medical-leaves/${d.id}/documents/${upload.replaceId}/replace` : `/medical-leaves/${d.id}/documents`;
-    const res = await fetch(`${API_URL}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` }, body: fd });
+    const res = await fetch(`${API_URL}${path}`, { method: 'POST', ...authInit(), body: fd });
     if (!res.ok) { let m = `Error ${res.status}`; try { const b = await res.json(); m = Array.isArray(b.message) ? b.message.join(', ') : b.message ?? m; } catch { /* */ } throw new ApiError(res.status, m); }
     setUpload({ documentType: 'LICENCIA', file: null, replaceId: null });
   }, upload.replaceId ? 'Documento reemplazado (el anterior se conserva)' : 'Documento incorporado', d.id);
@@ -472,7 +473,7 @@ export function MedicalLeavesPage() {
   async function openDoc(doc: Doc, mode: 'view' | 'download') {
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/medical-leaves/documents/${doc.id}/${mode}`, { headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` } });
+      const res = await fetch(`${API_URL}/medical-leaves/documents/${doc.id}/${mode}`, { ...authInit() });
       if (!res.ok) throw new ApiError(res.status, res.status === 403 ? 'Sin permiso para acceder a documentos clínicos' : `Error ${res.status}`);
       const url = URL.createObjectURL(await res.blob());
       if (mode === 'view') window.open(url, '_blank', 'noopener');

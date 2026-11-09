@@ -6,8 +6,8 @@ import { hkdfSync } from 'node:crypto';
  * carpeta del proyecto), las claves se leen de allí; si no, de variables de entorno. Una clave ausente
  * devuelve null: cada uso decide si opera sin cifrado (compatibilidad) o se rechaza (datos nuevos).
  */
-type KeyName = 'storage' | 'backup';
-const ENV: Record<KeyName, string> = { storage: 'GPR_STORAGE_KEY', backup: 'GPR_BACKUP_KEY' };
+type KeyName = 'storage' | 'backup' | 'bank';
+const ENV: Record<KeyName, string> = { storage: 'GPR_STORAGE_KEY', backup: 'GPR_BACKUP_KEY', bank: 'GPR_BANK_KEY' };
 let cache: Record<string, string> | null = null;
 
 function fileKeys(): Record<string, string> {

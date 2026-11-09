@@ -9,6 +9,7 @@ import { dayOfDate } from '../common/utils/date-only.js';
 import { CreateEmployeeBankAccountDto } from './dto/create-employee-bank-account.dto.js';
 import { UpdateEmployeeBankAccountDto } from './dto/update-employee-bank-account.dto.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
+import { protectAccount, revealRow } from '../common/security/bank-crypto.js';
 
 const include = { bank: true, accountType: true, paymentMethod: true, employeeEvent: true };
 type Tx = Prisma.TransactionClient;
@@ -102,7 +103,8 @@ export class EmployeeBankAccountsService {
         }
         const status = dto.effectiveTo ? 'FINISHED' : 'ACTIVE';
         await this.assertNoPrimaryOverlap(tx, dto.employeeId, { id: '__new', isPrimary, status, effectiveFrom: dto.effectiveFrom, effectiveTo: dto.effectiveTo ?? null, createdAt: new Date() });
-        const created = await tx.employeeBankAccount.create({ data: { ...dto, effectiveTo: dto.effectiveTo ?? null, status, isPrimary }, include });
+        // DP-02: con GPR_BANK_ENCRYPTION=on el número se guarda cifrado; aquí se trabaja con el número completo.
+        const created = revealRow(await tx.employeeBankAccount.create({ data: { ...dto, ...protectAccount(dto.accountNumber), effectiveTo: dto.effectiveTo ?? null, status, isPrimary }, include }));
         await this.audit(tx, created, 'ACCOUNT_CHANGE', snapshot(created), null, user, dto.notes ?? null);
         await this.emit(tx, created, 'CREATE');
         return created;
@@ -112,12 +114,13 @@ export class EmployeeBankAccountsService {
     }
   }
 
-  findAll(employeeId?: string) {
-    return this.prisma.employeeBankAccount.findMany({
+  async findAll(employeeId?: string) {
+    const rows = await this.prisma.employeeBankAccount.findMany({
       where: employeeId ? { employeeId } : undefined,
       include,
       orderBy: { effectiveFrom: 'desc' },
     });
+    return rows.map(revealRow);
   }
 
   /** Bitácora del registro bancario de un colaborador (más reciente primero). */
@@ -128,7 +131,7 @@ export class EmployeeBankAccountsService {
   async findOne(id: string) {
     const account = await this.prisma.employeeBankAccount.findUnique({ where: { id }, include });
     if (!account) throw new NotFoundException('Cuenta bancaria no encontrada');
-    return account;
+    return revealRow(account);
   }
 
   /**
@@ -144,7 +147,7 @@ export class EmployeeBankAccountsService {
         const pre = await tx.employeeBankAccount.findUnique({ where: { id }, select: { employeeId: true } });
         if (!pre) throw new NotFoundException('Cuenta bancaria no encontrada');
         await lockAggregate(tx, 'EMPLOYEE', pre.employeeId);
-        const current = (await tx.employeeBankAccount.findUnique({ where: { id } }))!;
+        const current = revealRow((await tx.employeeBankAccount.findUnique({ where: { id } }))!);
         const next = { ...current };
         const changed: Editable[] = [];
         for (const f of EDITABLE) {
@@ -170,7 +173,8 @@ export class EmployeeBankAccountsService {
         }
         await this.assertNoPrimaryOverlap(tx, current.employeeId, next);
 
-        const updated = await tx.employeeBankAccount.update({ where: { id }, data: { ...Object.fromEntries(changed.map((f) => [f, next[f]])), status: next.status }, include });
+        const data = { ...Object.fromEntries(changed.map((f) => [f, next[f]])), ...(changed.includes('accountNumber') ? protectAccount(next.accountNumber) : {}), status: next.status };
+        const updated = revealRow(await tx.employeeBankAccount.update({ where: { id }, data, include }));
         const touched = [...changed, ...(next.status !== current.status ? ['status'] : [])];
         await this.audit(tx, current, 'CORRECTION', snapshot(updated, touched), snapshot(current, touched), user, reason);
         // El evento abarca la vigencia anterior y la nueva (lo que deja de regir también se reintegra).
@@ -196,7 +200,7 @@ export class EmployeeBankAccountsService {
     }
     return this.prisma.$transaction(async (tx) => {
       await this.emit(tx, current, 'DELETE');
-      return tx.employeeBankAccount.delete({ where: { id } });
+      return revealRow(await tx.employeeBankAccount.delete({ where: { id } }));
     });
   }
 }

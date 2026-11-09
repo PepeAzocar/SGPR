@@ -1,5 +1,6 @@
 import { requiresMfa } from './auth.service.js';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { adminCookieToken, csrfProblem } from './admin-session.js';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -19,10 +20,13 @@ export interface AuthenticatedUser {
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(config: ConfigService, private prisma: PrismaService) {
-    super({ jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(), ignoreExpiration: false, secretOrKey: config.get<string>('JWT_SECRET', 'change-me-in-production') });
+    // DP-02: además del Bearer, la cookie HttpOnly de sesión cuando ADMIN_COOKIE_AUTH=on (ver admin-session.ts).
+    super({ jwtFromRequest: ExtractJwt.fromExtractors([ExtractJwt.fromAuthHeaderAsBearerToken(), adminCookieToken]), ignoreExpiration: false, secretOrKey: config.get<string>('JWT_SECRET', 'change-me-in-production'), passReqToCallback: true });
   }
 
-  async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+  async validate(req: Parameters<typeof csrfProblem>[0], payload: JwtPayload): Promise<AuthenticatedUser> {
+    const csrf = csrfProblem(req);
+    if (csrf) throw new ForbiddenException(csrf);
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user?.isActive) throw new UnauthorizedException('Usuario inactivo o inexistente');
     // SEG-CIERRE: un token de verificación (segundo factor) nunca es un token de acceso.

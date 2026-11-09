@@ -1,8 +1,8 @@
 import { ApiError } from '../api/client';
+import { authInit } from '../api/session';
 import { useAuth } from '../auth/AuthContext';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
-const auth = () => ({ Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` });
 
 async function failOf(res: Response) {
   let m = `Error ${res.status}`;
@@ -12,14 +12,14 @@ async function failOf(res: Response) {
 
 /** Envía un formulario con archivo (multipart) a la API. */
 export async function postForm<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { method: 'POST', headers: auth(), body: form });
+  const res = await fetch(`${API_URL}${path}`, { method: 'POST', ...authInit(), body: form });
   if (!res.ok) throw await failOf(res);
   return res.json() as Promise<T>;
 }
 
 /** Descarga un archivo de la API (la API verifica su SHA-256 antes de entregarlo). */
 export async function downloadFile(path: string, fallbackName: string) {
-  const res = await fetch(`${API_URL}${path}`, { headers: auth() });
+  const res = await fetch(`${API_URL}${path}`, { ...authInit() });
   if (!res.ok) throw await failOf(res);
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
   const url = URL.createObjectURL(await res.blob());

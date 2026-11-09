@@ -1,3 +1,4 @@
+import { authInit } from '../api/session';
 /**
  * Cliente del Portal del Colaborador. Separado del cliente administrativo: no usa el token Bearer de
  * localStorage; la sesión viaja en una cookie HttpOnly y cada operación que modifica datos envía el
@@ -34,8 +35,7 @@ export const isAssistMode = () => assistId !== null;
 function target(path: string): { url: string; init: RequestInit } {
   if (!assistId) return { url: `${API_URL}${path}`, init: { credentials: 'include' } };
   if (!path.startsWith('/portal/') || path.startsWith('/portal/auth/') && path !== '/portal/auth/session') throw new PortalError(403, ['No disponible en modo asistencia']);
-  const token = localStorage.getItem('gpr_token');
-  return { url: `${API_URL}/portal-assist/s/${assistId}/${path.slice('/portal/'.length).replace(/^auth\//, '')}`, init: { headers: token ? { Authorization: `Bearer ${token}` } : {} } };
+  return { url: `${API_URL}/portal-assist/s/${assistId}/${path.slice('/portal/'.length).replace(/^auth\//, '')}`, init: authInit() };
 }
 export const setUnauthorizedHandler = (fn: (() => void) | null) => { onUnauthorized = fn; };
 

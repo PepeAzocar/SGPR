@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { plainAccount } from '../common/security/bank-crypto.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -82,10 +83,10 @@ export class HonorariosService {
   private async accountIssue(employeeId: string, day: string): Promise<string | null> {
     const reading = await this.reader.value('BAN.CUENTA_PAGO', { employeeId }, day);
     if (!reading || reading.value.kind !== 'ref') return 'Sin cuenta de pago vigente';
-    const a = await this.prisma.employeeBankAccount.findUnique({ where: { id: reading.value.value }, select: { accountNumber: true, accountHolderRut: true } });
+    const a = await this.prisma.employeeBankAccount.findUnique({ where: { id: reading.value.value }, select: { accountNumber: true, accountNumberEnc: true, accountHolderRut: true } });
     if (!a) return 'Sin cuenta de pago vigente';
     if (!isValidRut(a.accountHolderRut)) return 'RUN del titular inválido';
-    return validAccount(a.accountNumber) ? null : 'Número de cuenta inválido';
+    return validAccount(plainAccount(a)) ? null : 'Número de cuenta inválido';
   }
 
   async paymentReadiness(legalEntityId: string) {

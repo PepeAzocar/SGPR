@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { api } from '../api/client';
+import { clearSession, cookieMode, storeSession } from '../api/session';
 
 export interface AuthUser {
   id: string;
@@ -11,7 +12,9 @@ export interface AuthUser {
 }
 
 interface LoginResponse {
-  accessToken: string;
+  /** Ausente en modo cookie (DP-02): el token queda solo en la cookie HttpOnly. */
+  accessToken?: string;
+  cookieSession?: boolean;
   user: AuthUser;
 }
 /** SEG-CIERRE: el primer factor puede exigir verificar o enrolar el segundo factor. */
@@ -38,14 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(readStoredUser);
 
   function store(res: LoginResponse) {
-    localStorage.setItem('gpr_token', res.accessToken);
-    localStorage.setItem('gpr_user', JSON.stringify(res.user));
+    storeSession(res);
     setUser(res.user);
   }
 
   async function login(email: string, password: string): Promise<LoginStep> {
     const res = await api.post<LoginResult>('/auth/login', { email, password });
-    if ('accessToken' in res) { store(res); return { done: true }; }
+    if ('user' in res) { store(res); return { done: true }; }
     return { done: false, kind: res.mfaRequired ? 'verify' : 'enroll', mfaToken: res.mfaToken };
   }
 
@@ -56,8 +58,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
-    localStorage.removeItem('gpr_token');
-    localStorage.removeItem('gpr_user');
+    // DP-02: en modo cookie, el servidor borra la cookie HttpOnly (la página no puede hacerlo).
+    if (cookieMode()) void api.post('/auth/logout').catch(() => undefined);
+    clearSession();
     setUser(null);
   }
 

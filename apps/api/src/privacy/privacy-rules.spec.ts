@@ -10,8 +10,9 @@ describe('derechos de los titulares', () => {
   it('prórroga única de hasta 30 días', () => { expect(extend('2026-12-10', false)).toEqual({ ok: true, due: '2027-01-09' }); expect(extend('2026-12-10', true).ok).toBe(false); expect(extend('2026-12-10', false, 31).ok).toBe(false); });
   it('denegación fundada e informa la Agencia', () => {
     expect(responseIssues('RECHAZADA', 'Respuesta escrita suficientemente completa', null).length).toBe(2);
-    expect(responseIssues('RECHAZADA', 'Se rechaza. Puede reclamar ante la Agencia de Protección de Datos Personales.', 'Obligación legal de conservación de la liquidación')).toEqual([]);
+    expect(responseIssues('RECHAZADA', 'Se rechaza. Puede reclamar ante la Agencia de Protección de Datos Personales dentro de 30 días hábiles.', 'Obligación legal de conservación de la liquidación')).toEqual([]);
     expect(responseIssues('ACOGIDA', 'Se acoge y se entrega la copia de sus datos.', null)).toEqual([]);
+    expect(responseIssues('RECHAZADA', 'Se rechaza. Puede reclamar ante la Agencia de Protección de Datos Personales.', 'Obligación legal de conservación de la liquidación').length).toBe(1);
   });
   it('flujo sin saltos', () => { expect(canMove('RECIBIDA', 'ACOGIDA')).toBe(false); expect(canMove('PROPUESTA', 'RECHAZADA')).toBe(true); expect(canMove('CERRADA', 'EN_ANALISIS')).toBe(false); });
   it('supresión respeta obligaciones legales', () => expect(suppressionScope([{ category: 'Liquidaciones', legalHold: true }, { category: 'Teléfono personal', legalHold: false }])).toEqual({ suppressible: ['Teléfono personal'], retained: ['Liquidaciones'] }));
@@ -37,7 +38,15 @@ describe('registro de accesos', () => {
     expect(classifyAccess('/api/separations/report', 'GET')).toEqual({ category: 'DESVINCULACION', kind: 'EXPORTACION' });
     expect(classifyAccess('/api/payroll-results/r1/official-pdf', 'GET')?.kind).toBe('DESCARGA');
   });
-  it('no registra escrituras, el portal ni catálogos', () => { expect(classifyAccess('/api/employees', 'POST')).toBeNull(); expect(classifyAccess('/api/portal/payslips', 'GET')).toBeNull(); expect(classifyAccess('/api/banks', 'GET')).toBeNull(); });
+  it('registra modificaciones y la exportación del archivo bancario; no el portal ni catálogos', () => {
+    expect(classifyAccess('/api/employees', 'POST')).toEqual({ category: 'IDENTIFICACION', kind: 'MODIFICACION' });
+    expect(classifyAccess('/api/employee-bank-accounts/x', 'PATCH')).toEqual({ category: 'BANCARIO', kind: 'MODIFICACION' });
+    expect(classifyAccess('/api/bank-payments/batches/b1/file', 'POST')).toEqual({ category: 'BANCARIO', kind: 'EXPORTACION' });
+    expect(classifyAccess('/api/bank-payments/batches/b1/download', 'GET')).toEqual({ category: 'BANCARIO', kind: 'EXPORTACION' });
+    expect(classifyAccess('/api/bank-payments/formats', 'GET')).toBeNull();
+    expect(classifyAccess('/api/employees', 'OPTIONS')).toBeNull();
+    expect(classifyAccess('/api/portal/payslips', 'GET')).toBeNull(); expect(classifyAccess('/api/banks', 'GET')).toBeNull();
+  });
   it('conservación vencida solo con plazo determinado', () => { expect(retentionExpired('2018-01-31', 6, '2026-11-10')).toBe(true); expect(retentionExpired('2018-01-31', null, '2026-11-10')).toBe(false); expect(retentionExpired('2022-01-31', 6, '2026-11-10')).toBe(false); });
 });
 

@@ -865,6 +865,10 @@ model EmployeeBankAccount {
   accountNumber     String                      @db.VarChar(30)
   accountHolderName String                      @db.VarChar(150)
   accountHolderRut  String                      @db.VarChar(12)
+  /// DP-02: número cifrado (AES-256-GCM), índice ciego y últimos 4 dígitos. Con cifrado activo, accountNumber guarda solo «•••• 1234».
+  accountNumberEnc  String?
+  accountNumberHash String?                     @db.VarChar(64)
+  accountLast4      String?                     @db.VarChar(4)
   currencyCode      String                      @default("CLP") @db.VarChar(3)
   isPrimary         Boolean                     @default(true)
   effectiveFrom     DateTime
@@ -880,6 +884,8 @@ model EmployeeBankAccount {
   employee          Employee                    @relation(fields: [employeeId], references: [id])
   paymentMethod     PaymentMethod               @relation(fields: [paymentMethodId], references: [id])
   changes           EmployeeBankAccountChange[]
+
+  @@index([accountNumberHash])
 }
 
 /// Bitácora de cambios del registro bancario (append-only): alta por cambio real de

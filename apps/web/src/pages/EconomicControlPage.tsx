@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { authInit } from '../api/session';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -47,7 +48,7 @@ const KPIS: Array<{ key: string; label: string; color: string; hint: string }> =
 ];
 
 async function download(path: string, name: string) {
-  const res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` } });
+  const res = await fetch(`${API_URL}${path}`, { ...authInit() });
   if (!res.ok) throw new ApiError(res.status, `Error ${res.status}`);
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a'); a.href = url; a.download = name; a.click();

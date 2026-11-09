@@ -35,7 +35,8 @@ export function responseIssues(decision: DsrState, response: string, grounds: st
   const out: string[] = [];
   if (response.trim().length < 20) out.push('La respuesta debe ser escrita y completa');
   if ((decision === 'RECHAZADA' || decision === 'ACOGIDA_PARCIAL') && (!grounds || grounds.trim().length < 20)) out.push('Una denegación total o parcial debe fundarse');
-  if ((decision === 'RECHAZADA' || decision === 'ACOGIDA_PARCIAL') && !/agencia/i.test(response)) out.push('La respuesta debe informar el derecho a reclamar ante la Agencia de Protección de Datos Personales');
+  // Art. 11 (verificado en el texto oficial): se informa el derecho a reclamar ante la Agencia y su plazo de 30 días hábiles.
+  if ((decision === 'RECHAZADA' || decision === 'ACOGIDA_PARCIAL') && (!/agencia/i.test(response) || !/(30|treinta)\s+d[ií]as\s+h[áa]biles/i.test(response))) out.push('La respuesta debe informar el derecho a reclamar ante la Agencia de Protección de Datos Personales dentro de 30 días hábiles');
   return out;
 }
 
@@ -58,17 +59,24 @@ export function incidentCloseIssues(i: { riskReasonable: boolean; sensitive: boo
 
 /** Clasificación de accesos administrativos a datos personales (sin guardar valores). */
 const CATEGORY: Array<[RegExp, string]> = [
-  [/^employee-bank-accounts/, 'BANCARIO'], [/^(family-group|family-allowance)/, 'FAMILIAR'], [/^medical-leaves|^institutional-reimbursements/, 'SALUD'],
+  [/^(employee-bank-accounts|bank-payments\/batches)/, 'BANCARIO'], [/^(family-group|family-allowance)/, 'FAMILIAR'], [/^medical-leaves|^institutional-reimbursements/, 'SALUD'],
   [/^unions/, 'SINDICAL'], [/^judicial-retentions/, 'JUDICIAL'], [/^(payroll-results|payslip|payroll-processes\/[^/]+\/payments)/, 'REMUNERACIONES'],
   [/^(document-management|documents|generated-documents)/, 'DOCUMENTO'], [/^separations/, 'DESVINCULACION'], [/^employees|^contracts|^honorarios\/persons/, 'IDENTIFICACION'],
   [/^people\/search/, 'BUSQUEDA'], [/^privacy/, 'PRIVACIDAD'], [/^tax-declarations/, 'TRIBUTARIO'],
 ];
-export function classifyAccess(path: string, method: string): { category: string; kind: 'CONSULTA' | 'DESCARGA' | 'EXPORTACION' } | null {
-  if (method !== 'GET') return null;
+export type AccessKind = 'CONSULTA' | 'DESCARGA' | 'EXPORTACION' | 'MODIFICACION' | 'REVELACION';
+/**
+ * Clasifica un acceso a datos personales: consultas, descargas y exportaciones (GET) y, desde DP-02,
+ * modificaciones (POST/PUT/PATCH/DELETE). Generar o bajar el archivo de un lote bancario es EXPORTACION.
+ */
+export function classifyAccess(path: string, method: string): { category: string; kind: AccessKind } | null {
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return null;
   const p = path.replace(/^\/?api\//, '').replace(/^\//, '');
   if (p.startsWith('portal') || p.startsWith('public') || p.startsWith('auth')) return null;
   const hit = CATEGORY.find(([re]) => re.test(p));
   if (!hit) return null;
+  if (/^bank-payments\/batches\/[^/]+\/(file|download)$/.test(p)) return { category: hit[1], kind: 'EXPORTACION' };
+  if (method !== 'GET') return { category: hit[1], kind: 'MODIFICACION' };
   const kind = /(\/pdf|\/download|\/file|official-pdf|\/descarga)(\/|$|\?)/.test(p) ? 'DESCARGA' : /(report|export|xlsx|csv|informe)/.test(p) ? 'EXPORTACION' : 'CONSULTA';
   return { category: hit[1], kind };
 }
@@ -85,6 +93,7 @@ export const THRESHOLDS = {
   massPeoplePerDay: Number(process.env.DP_MASS_ACCESS ?? 150),
   downloadsPerDay: Number(process.env.DP_DOWNLOADS_PER_DAY ?? 40),
   exportsPerDay: Number(process.env.DP_EXPORTS_PER_DAY ?? 10),
+  revealsPerDay: Number(process.env.DP_REVEALS_PER_DAY ?? 20),
   dueSoonDays: 5,
   incidentOpenDays: 3,
 };

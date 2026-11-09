@@ -26,6 +26,8 @@ export async function privacyFindings(db: PrismaService, legalEntityId: string |
     if (dl > THRESHOLDS.downloadsPerDay) add('DP_DESCARGAS_SENSIBLES', 'ALTA', `Descargas de documentos: ${who}`, `${dl} descargas en 24 h.`, 'Revisar si corresponden a su función.');
     const ex = list.filter((x) => x.kind === 'EXPORTACION').length;
     if (ex > THRESHOLDS.exportsPerDay) add('DP_EXPORTACIONES', 'ALTA', `Exportaciones: ${who}`, `${ex} exportaciones en 24 h.`, 'Confirmar autorización de las exportaciones.');
+    const rv = list.filter((x) => x.kind === 'REVELACION').length;
+    if (rv > THRESHOLDS.revealsPerDay) add('DP_REVELACIONES_CUENTA', 'ALTA', `Números de cuenta completos: ${who}`, `${rv} cuentas reveladas en 24 h.`, 'Confirmar que corresponden a pagos o verificaciones propias de su función.');
   }
 
   // Accesos cruzados entre empresas: el usuario consultó personas fuera de su alcance asignado

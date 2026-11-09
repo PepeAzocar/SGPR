@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type ReactElement } from 'react';
+import { authInit } from '../api/session';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 
@@ -37,7 +38,7 @@ type Account = { leaveNumber: string; financialStatus: string; reimbursementRigh
 type LeaveOption = { id: string; leaveNumber: string; startDate: string; endDate: string; payerType: string | null; employee: { firstName: string; lastName: string; rut: string } };
 
 async function fetchFile(path: string, name: string) {
-  const res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` } });
+  const res = await fetch(`${API_URL}${path}`, { ...authInit() });
   if (!res.ok) throw new ApiError(res.status, `Error ${res.status}`);
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a'); a.href = url; a.download = name; a.click();
@@ -114,7 +115,7 @@ export function HeaderPanel({ id, onChanged }: { id: string; onChanged: () => vo
   const options = leaves.filter((l) => !term || `${l.leaveNumber} ${l.employee.firstName} ${l.employee.lastName} ${l.employee.rut}`.toLowerCase().includes(term));
   const uploadDoc = () => act(async () => {
     const fd = new FormData(); fd.append('documentType', 'COMPROBANTE_PAGO'); fd.append('file', file!);
-    const res = await fetch(`${API_URL}/institutional-reimbursements/${id}/documents`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('gpr_token') ?? ''}` }, body: fd });
+    const res = await fetch(`${API_URL}/institutional-reimbursements/${id}/documents`, { method: 'POST', ...authInit(), body: fd });
     if (!res.ok) { let m = `Error ${res.status}`; try { const b = await res.json(); m = b.message ?? m; } catch { /* */ } throw new ApiError(res.status, m); }
     setFile(null);
   }, 'Comprobante incorporado');

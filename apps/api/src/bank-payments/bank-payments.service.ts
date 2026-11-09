@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { revealNullable } from '../common/security/bank-crypto.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -100,7 +101,8 @@ export class BankPaymentsService {
   private async account(employeeId: string, day: string) {
     const reading = await this.reader.value('BAN.CUENTA_PAGO', { employeeId }, day);
     if (!reading || reading.value.kind !== 'ref') return null;
-    return this.prisma.employeeBankAccount.findUnique({ where: { id: reading.value.value }, include: { bank: true, accountType: true } });
+    // DP-02: número completo para validar y copiar en la instrucción (descifra si está cifrado).
+    return revealNullable(await this.prisma.employeeBankAccount.findUnique({ where: { id: reading.value.value }, include: { bank: true, accountType: true } }));
   }
 
   private async sources(sourceType: string, sourceId: string): Promise<{ legalEntityId: string; label: string; items: Source[]; excluded: Excluded[]; employeeIds?: string[] }> {

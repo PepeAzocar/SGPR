@@ -1,3 +1,4 @@
+import { authInit, clearSession, hasSession } from './session';
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
 export class ApiError extends Error {
@@ -8,30 +9,27 @@ export class ApiError extends Error {
   }
 }
 
-function getToken(): string | null {
-  return localStorage.getItem('gpr_token');
-}
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
+  const session = hasSession();
+  const auth = authInit();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
+    ...auth.headers,
   };
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    res = await fetch(`${API_URL}${path}`, { ...options, headers, ...(auth.credentials ? { credentials: auth.credentials } : {}) });
   } catch {
     throw new ApiError(0, 'No se pudo conectar con el servidor de GPR');
   }
 
   if (!res.ok) {
     // SEG-CIERRE: sesión no válida (p. ej., anterior a la verificación en dos pasos): volver a ingresar.
-    if (res.status === 401 && token && !path.startsWith('/auth/')) {
-      localStorage.removeItem('gpr_token');
-      localStorage.removeItem('gpr_user');
+    if (res.status === 401 && session && !path.startsWith('/auth/')) {
+      clearSession();
       if (window.location.pathname !== '/login') window.location.assign('/login');
     }
     let message = `Error ${res.status}`;
@@ -50,8 +48,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 
 /** LIQ-OFICIAL: archivo binario autenticado (p. ej., el PDF oficial emitido). */
 export async function apiFile(path: string): Promise<{ blob: Blob; name: string | null }> {
-  const token = localStorage.getItem('gpr_token');
-  const res = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(`${API_URL}${path}`, authInit());
   if (!res.ok) {
     let message = `Error ${res.status}`;
     try { const b = await res.json(); message = Array.isArray(b.message) ? b.message.join(', ') : b.message ?? message; } catch { /* sin cuerpo */ }
