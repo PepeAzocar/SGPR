@@ -15,7 +15,7 @@ Estos criterios no se resolvieron como supuestos silenciosos. Requieren confirma
 | 9 | Honorarios | No se calcula descuento: el pago queda excluido del lote hasta la revisión jurídica. | Procedencia y base de la retención sobre honorarios. |
 | 10 | Finiquitos | GPR no tiene módulo de finiquitos; solo alerta el término de contrato con obligación vigente. | Indemnizaciones afectas y comunicación al tribunal. |
 | 11 | Registro Nacional de Deudores (art. 36) | Solo derivación manual a revisión jurídica. | Entidades y situaciones legalmente comprendidas. |
-| 12 | Plazo de pago al destinatario | No se controla un plazo legal. | Plazo y forma de cumplimiento. |
+| 12 | Plazo de pago al destinatario | Se controla solo el día que registre la resolución (ver punto 15). | Plazo y forma de cumplimiento. |
 
 ## RJ-02: destinatarios, cuentas y pagos
 
