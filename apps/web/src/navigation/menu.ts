@@ -134,6 +134,11 @@ export const menuTree: NavNode[] = [
     link('/payroll-periods', 'Control de Nómina'),
     link('/calculation-process', 'Proceso de cálculo', PAYROLL_ADMIN),
     link('/payslip-lookup', 'Recibos de liquidación'),
+    // LRE-01: libros legales de nómina. Honorarios queda visible, deshabilitado, hasta su habilitación.
+    group('Libros', [
+      link('/payroll-books/remuneraciones', 'Libro de Remuneraciones', { permission: 'payroll.books.view' }),
+      pending('Libro de Honorarios (pendiente de habilitación)'),
+    ]),
     link('/previred-file', 'Arch. Previred', PAYROLL_ADMIN),
     pending('Centralización Contable'),
   ], 'payroll.view', 'payroll'),

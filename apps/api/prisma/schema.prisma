@@ -7761,3 +7761,100 @@ model DpAuditRun {
   @@map("dp_auditor_ejecucion")
 }
 
+
+// ── LRE-01: Libros de Nómina (Libro de Remuneraciones Electrónico DT) ──
+model LreCatalog {
+  id       String   @id @db.VarChar(40)
+  label    String   @db.VarChar(200)
+  content  Json
+  sha256   String   @db.Char(64)
+  status   String   @default("VIGENTE") @db.VarChar(10)
+  loadedBy String   @db.VarChar(150)
+  loadedAt DateTime @default(now())
+  mappings LreMapping[]
+  emissions LreEmission[]
+  @@map("lre_catalogo")
+}
+model LreMapping {
+  id               String    @id @default(cuid())
+  catalogId        String    @db.VarChar(40)
+  version          Int       @unique
+  status           String    @default("BORRADOR") @db.VarChar(10)
+  entries          Json
+  sha256           String    @db.Char(64)
+  notes            String?   @db.VarChar(1000)
+  createdBy        String    @db.VarChar(150)
+  createdByUserId  String
+  createdAt        DateTime  @default(now())
+  approvedBy       String?   @db.VarChar(150)
+  approvedByUserId String?
+  approvedAt       DateTime?
+  catalog          LreCatalog @relation(fields: [catalogId], references: [id], onDelete: Restrict)
+  emissions        LreEmission[]
+  @@map("lre_mapeo")
+}
+model LreEmployerConfig {
+  id              String   @id @default(cuid())
+  legalEntityId   String
+  version         Int
+  regionCode      Int?
+  communeCode     Int?
+  ccafCode        Int      @default(0)
+  mutualCode      Int
+  taxType         Int      @default(1)
+  regimes         Json
+  basis           String   @db.VarChar(2000)
+  createdBy       String   @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  @@unique([legalEntityId, version])
+  @@map("lre_empleador")
+}
+model LreEmission {
+  id              String   @id @default(cuid())
+  number          Int      @unique @default(autoincrement())
+  kind            String   @db.VarChar(16)
+  legalEntityId   String
+  year            Int
+  month           Int
+  toYear          Int?
+  toMonth         Int?
+  scope           String   @db.VarChar(8)
+  mode            String   @default("DETALLE") @db.VarChar(10)
+  filters         Json
+  catalogId       String   @db.VarChar(40)
+  mappingId       String?
+  mappingStatus   String?  @db.VarChar(10)
+  rowCount        Int
+  totals          Json
+  issues          Json
+  status          String   @db.VarChar(10)
+  fileName        String?  @db.VarChar(120)
+  fileKey         String?  @db.VarChar(300)
+  sha256          String   @db.Char(64)
+  rectifies       String?
+  createdBy       String   @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  catalog         LreCatalog  @relation(fields: [catalogId], references: [id], onDelete: Restrict)
+  mapping         LreMapping? @relation(fields: [mappingId], references: [id], onDelete: Restrict)
+  submissions     LreSubmission[]
+  @@index([legalEntityId, year, month, kind], map: "lre_emision_periodo_idx")
+  @@map("lre_emision")
+}
+model LreSubmission {
+  id                 String   @id @default(cuid())
+  emissionId         String
+  status             String   @db.VarChar(30)
+  occurredOn         DateTime @db.Date
+  folio              String?  @db.VarChar(100)
+  notes              String   @db.VarChar(2000)
+  evidenceKey        String?  @db.VarChar(300)
+  evidenceName       String?  @db.VarChar(255)
+  evidenceSha256     String?  @db.Char(64)
+  registeredBy       String   @db.VarChar(150)
+  registeredByUserId String
+  createdAt          DateTime @default(now())
+  emission           LreEmission @relation(fields: [emissionId], references: [id], onDelete: Restrict)
+  @@map("lre_presentacion")
+}

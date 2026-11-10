@@ -60,6 +60,7 @@ import { PayrollFormulasPage } from "./pages/PayrollFormulasPage";
 import { ContractDocumentsPage } from "./pages/ContractDocumentsPage";
 import { GeneratedDocumentPreviewPage } from "./pages/GeneratedDocumentPreviewPage";
 import { PayslipLookupPage } from "./pages/PayslipLookupPage";
+import { HonorariosBookPage, LreConfigPage, LreExportPage, PayrollBookPage } from "./pages/PayrollBooksPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { ApsCatalogsPage } from "./pages/ApsCatalogsPage";
 import { ApsBienniumsPage } from "./pages/ApsBienniumsPage";
@@ -334,6 +335,10 @@ export default function App() {
               }
             />
             <Route path="/payslip-lookup" element={<PayslipLookupPage />} />
+            <Route path="/payroll-books/remuneraciones" element={<PayrollBookPage />} />
+            <Route path="/payroll-books/lre" element={<LreExportPage />} />
+            <Route path="/payroll-books/configuracion" element={<LreConfigPage />} />
+            <Route path="/payroll-books/honorarios" element={<HonorariosBookPage />} />
             <Route path="/security/roles" element={<SecurityPage mode="roles" />} />
             <Route path="/security/users" element={<SecurityPage mode="users" />} />
             {/* GPR-GD Gestión Documental y GPR-FE Firma Electrónica: cada opción abre su vista; acceso por permiso RBAC del módulo. */}

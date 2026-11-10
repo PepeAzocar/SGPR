@@ -62,7 +62,7 @@ const CATEGORY: Array<[RegExp, string]> = [
   [/^(employee-bank-accounts|bank-payments\/batches)/, 'BANCARIO'], [/^(family-group|family-allowance)/, 'FAMILIAR'], [/^medical-leaves|^institutional-reimbursements/, 'SALUD'],
   [/^unions/, 'SINDICAL'], [/^judicial-retentions/, 'JUDICIAL'], [/^(payroll-results|payslip|payroll-processes\/[^/]+\/payments)/, 'REMUNERACIONES'],
   [/^(document-management|documents|generated-documents)/, 'DOCUMENTO'], [/^separations/, 'DESVINCULACION'], [/^employees|^contracts|^honorarios\/persons/, 'IDENTIFICACION'],
-  [/^people\/search/, 'BUSQUEDA'], [/^privacy/, 'PRIVACIDAD'], [/^tax-declarations/, 'TRIBUTARIO'],
+  [/^people\/search/, 'BUSQUEDA'], [/^payroll-books\/(remuneraciones|lre|emissions)/, 'REMUNERACIONES'], [/^privacy/, 'PRIVACIDAD'], [/^tax-declarations/, 'TRIBUTARIO'],
 ];
 export type AccessKind = 'CONSULTA' | 'DESCARGA' | 'EXPORTACION' | 'MODIFICACION' | 'REVELACION';
 /**
@@ -76,6 +76,9 @@ export function classifyAccess(path: string, method: string): { category: string
   const hit = CATEGORY.find(([re]) => re.test(p));
   if (!hit) return null;
   if (/^bank-payments\/batches\/[^/]+\/(file|download)$/.test(p)) return { category: hit[1], kind: 'EXPORTACION' };
+  // LRE-01: libros de remuneraciones (PDF/impresión = descarga; archivo LRE = exportación).
+  if (/^payroll-books\/remuneraciones\/(pdf|impresion)$/.test(p)) return { category: hit[1], kind: 'DESCARGA' };
+  if (/^payroll-books\/(lre\/export|emissions\/[^/]+\/(file|issues))$/.test(p)) return { category: hit[1], kind: 'EXPORTACION' };
   if (method !== 'GET') return { category: hit[1], kind: 'MODIFICACION' };
   const kind = /(\/pdf|\/download|\/file|official-pdf|\/descarga)(\/|$|\?)/.test(p) ? 'DESCARGA' : /(report|export|xlsx|csv|informe)/.test(p) ? 'EXPORTACION' : 'CONSULTA';
   return { category: hit[1], kind };
