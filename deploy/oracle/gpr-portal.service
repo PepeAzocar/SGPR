@@ -1,0 +1,30 @@
+# GPR · servicio PÚBLICO (Portal del Colaborador) · /etc/systemd/system/gpr-portal.service
+# PREPARADO, NO APLICADO. Solo escucha en 127.0.0.1:3001; nginx es el único que lo publica.
+[Unit]
+Description=GPR API - superficie portal (publica)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gpr
+Group=gpr
+WorkingDirectory=/srv/gpr/api/current
+EnvironmentFile=/etc/gpr/portal.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=5
+# Endurecimiento
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/gpr/storage
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

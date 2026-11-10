@@ -12,6 +12,7 @@ import { imputeFifo, annualities } from '../engine/vacation-engine.js';
 import { FERIADO_TYPES, todayDay, VacationService, type EmploymentContext } from './vacation.service.js';
 import { PortalAuditService } from './portal-audit.service.js';
 import { PortalNotificationsService } from './notifications.service.js';
+import { IDEMPOTENCY_CONFLICT, sameOperation, validKey } from './idempotency.js';
 
 type Tx = Prisma.TransactionClient;
 export interface Actor { channel: 'PORTAL' | 'ADMIN'; userId: string; email: string; employeeId: string | null; role?: string; permissions?: string[] }
@@ -178,17 +179,32 @@ export class AbsenceRequestsService {
   }
 
   // ── Registro ────────────────────────────────────────────────────────────────────────────────
+  /** E-4: una clave ya usada devuelve la misma solicitud solo si es la misma operación del mismo usuario. */
+  private replayOrConflict(prior: { id: string; employeeId: string; requestedByUserId: string | null; typeCode: string; startDate: Date; endDate: Date; legalEntityId: string }, employeeId: string, input: RequestInput, actor: Actor) {
+    const same = sameOperation(
+      { ...prior, startDate: dayOf(prior.startDate), endDate: dayOf(prior.endDate) },
+      { employeeId, userId: actor.userId, typeCode: input.typeCode, startDate: String(input.startDate), endDate: String(input.endDate), legalEntityId: input.legalEntityId },
+    );
+    if (!same) throw new ConflictException(IDEMPOTENCY_CONFLICT);
+    return prior.id;
+  }
+
   async create(employeeId: string, input: RequestInput, actor: Actor) {
-    if (input.idempotencyKey) {
-      const prior = await this.prisma.absenceRequest.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
-      if (prior) {
-        if (prior.employeeId !== employeeId) throw new ConflictException('Clave de idempotencia ya utilizada');
-        return this.detail(prior.id);
-      }
-    }
-    const created = await this.prisma.$transaction(async (tx) => {
-      // Serializa las solicitudes de un colaborador: dos envíos simultáneos no consumen el mismo saldo.
-      await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`aus:${employeeId}`}))`;
+    const key = input.idempotencyKey?.trim() || null;
+    if (key && !validKey(key)) throw new BadRequestException('Clave de idempotencia inválida');
+    let created: { replay: string } | { req: { id: string }; typeName: string };
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        // E-4: la clave se resuelve DENTRO de la transacción y bajo bloqueo. Orden fijo de bloqueos
+        // (clave → colaborador): peticiones simultáneas con la misma clave se serializan y la segunda
+        // obtiene el resultado de la primera, sin duplicar ni volver a evaluar el saldo.
+        if (key) await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`aus-idem:${key}`}))`;
+        // Serializa las solicitudes de un colaborador: dos envíos simultáneos no consumen el mismo saldo.
+        await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`aus:${employeeId}`}))`;
+        if (key) {
+          const prior = await tx.absenceRequest.findUnique({ where: { idempotencyKey: key } });
+          if (prior) return { replay: this.replayOrConflict(prior, employeeId, input, actor) };
+        }
       const ev = await this.evaluate(employeeId, input, actor.channel);
       if (!ev.ok) throw new BadRequestException(ev.errors);
       const first = await this.nextStep(ev.steps, 1, ev.ctx.contract.id, employeeId);
@@ -200,7 +216,7 @@ export class AbsenceRequestsService {
           startDate: new Date(`${ev.start}T00:00:00Z`), endDate: new Date(`${ev.end}T00:00:00Z`), businessDays: ev.businessDays, calendarDays: ev.calendarDays,
           balanceBefore: ev.balanceBefore, balanceAfter: ev.balanceAfter, requiresSplitAgreement: ev.requiresSplitAgreement,
           status: 'ENVIADA', circuitId: ev.circuit.id, currentStep: first.step?.stepOrder ?? null, comment: input.comment?.trim().slice(0, 500) || null,
-          channel: actor.channel, requestedByUserId: actor.userId, requestedByEmail: actor.email, idempotencyKey: input.idempotencyKey ?? null,
+          channel: actor.channel, requestedByUserId: actor.userId, requestedByEmail: actor.email, idempotencyKey: key,
           calendarSnapshot: { holidays: ev.holidays, excluded: ev.excluded, calendar: ev.calendar, normas: ev.normsUsed } as unknown as Prisma.InputJsonValue,
         },
       });
@@ -213,8 +229,17 @@ export class AbsenceRequestsService {
       }, { render: (ident) => this.requestPdf(ident, req, ev.ctx, ev.type.name, ev.excluded, ev.warnings), mimeType: 'application/pdf', originalName: `${number}.pdf`, origin: 'GENERADO' }, actor.email);
       await tx.absenceRequest.update({ where: { id: req.id }, data: { documentId: doc.document.id } });
       await this.audit.record({ channel: actor.channel, actorUserId: actor.userId, actorEmail: actor.email, employeeId, legalEntityId: req.legalEntityId, eventType: 'AUSENCIA_SOLICITADA', entity: 'aus_solicitud', entityId: req.id, after: { number, tipo: ev.type.code, desde: ev.start, hasta: ev.end, diasHabiles: ev.businessDays, saldoAntes: ev.balanceBefore, saldoDespues: ev.balanceAfter }, documentId: doc.document.id, detail: { sha256: doc.version.sha256, circuito: ev.circuit.id } }, tx);
-      return { req, first, typeName: ev.type.name };
-    }, { timeout: 30_000 });
+      return { req, typeName: ev.type.name };
+      }, { timeout: 30_000 });
+    } catch (e) {
+      // Respaldo: si la unicidad de la clave igualmente choca (otra instancia, otra conexión), se relee.
+      if (key && (e as { code?: string }).code === 'P2002') {
+        const prior = await this.prisma.absenceRequest.findUnique({ where: { idempotencyKey: key } });
+        if (prior) return this.detail(this.replayOrConflict(prior, employeeId, input, actor));
+      }
+      throw e;
+    }
+    if ('replay' in created) return this.detail(created.replay);
     await this.afterSubmit(created.req.id, created.typeName);
     return this.detail(created.req.id);
   }

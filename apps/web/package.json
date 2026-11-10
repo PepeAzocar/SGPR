@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:portal": "tsc -b && vite build --config vite.portal.config.ts"
   },
   "dependencies": {
     "jspdf": "^4.2.1",

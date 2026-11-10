@@ -1,83 +1,41 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { storageRoot } from '../../medical-leaves/private-storage.js';
 import { portalConfig } from '../portal-config.js';
-import { smtpConfigFromEnv, smtpSend } from './smtp.js';
+import { PortalMailService } from './mail.service.js';
+
+export { PortalMailService };
+import { PortalMailQueueService } from './mail-queue.service.js';
+import { safeTitle } from './mail-queue-rules.js';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
-/**
- * Correo saliente. Canal 'ARCHIVO': escribe el mensaje como .eml en un directorio privado (pruebas
- * locales, sin servicios externos). Sin canal configurado, el correo queda registrado como SIN_CANAL.
- * Solo se registran destinatario, asunto y propósito: nunca el cuerpo (puede contener un enlace de un
- * solo uso) ni información salarial.
- */
-@Injectable()
-export class PortalMailService {
-  private readonly log = new Logger('PortalMail');
-  constructor(private readonly prisma: PrismaService) {}
-
-  /** ARCHIVO (pruebas locales) o SMTP con proveedor externo configurado por variables de entorno. */
-  available() { const ch = portalConfig().mailChannel; return ch === 'ARCHIVO' || (ch === 'SMTP' && !!smtpConfigFromEnv()); }
-
-  async send(m: { to: string; subject: string; text: string; purpose: string }) {
-    const cfg = portalConfig();
-    const id = randomUUID();
-    let status: 'ENVIADO' | 'SIN_CANAL' | 'ERROR' = 'SIN_CANAL';
-    let error: string | null = null;
-    let channel: string | null = null;
-    if (cfg.mailChannel === 'SMTP') {
-      const smtp = smtpConfigFromEnv();
-      if (smtp) {
-        channel = 'SMTP';
-        try { await smtpSend(smtp, m.to, m.subject, m.text); status = 'ENVIADO'; }
-        catch (e) { status = 'ERROR'; error = (e as Error).message.slice(0, 300); this.log.error(`SMTP ${m.purpose}: ${error}`); }
-      }
-    } else if (cfg.mailChannel === 'ARCHIVO') {
-      channel = 'ARCHIVO';
-      try {
-        const dir = cfg.mailDir || join(storageRoot(), 'correo-saliente');
-        mkdirSync(dir, { recursive: true });
-        const eml = [`To: ${m.to}`, `From: GPR Portal del Colaborador <no-responder@gpr.local>`, `Subject: ${m.subject}`, `Date: ${new Date().toUTCString()}`, 'Content-Type: text/plain; charset=utf-8', '', m.text, ''].join('\r\n');
-        writeFileSync(join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}_${m.purpose}_${id.slice(0, 8)}.eml`), eml, { mode: 0o600 });
-        status = 'ENVIADO';
-      } catch (e) {
-        status = 'ERROR';
-        error = (e as Error).message.slice(0, 300);
-        this.log.error(`No fue posible dejar el correo ${m.purpose}: ${error}`);
-      }
-    }
-    await this.prisma.portalMail.create({ data: { id, toAddress: m.to, subject: m.subject, purpose: m.purpose, status, channel, error } });
-    return status;
-  }
-}
-
 @Injectable()
 export class PortalNotificationsService {
-  constructor(private readonly prisma: PrismaService, private readonly mail: PortalMailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mail: PortalMailService, private readonly queue: PortalMailQueueService) {}
 
   /**
    * Notificación interna y, si hay canal, aviso por correo con texto genérico: el correo solo invita a
    * ingresar al portal (sin montos, sin documentos y sin datos sensibles).
+   * E-5: el correo se ENCOLA junto con la notificación (misma transacción) y lo envía la cola persistente
+   * con reintentos; un fallo del canal no revierte la operación de negocio ni se pierde tras un reinicio.
    */
   async notify(db: Db, n: { userId: string; employeeId?: string | null; kind: string; title: string; body: string; link?: string | null; email?: boolean }) {
     const id = randomUUID();
-    await db.portalNotification.create({ data: { id, userId: n.userId, employeeId: n.employeeId ?? null, kind: n.kind, title: n.title.slice(0, 150), body: n.body.slice(0, 500), link: n.link ?? null, emailStatus: 'NO_APLICA' } });
-    if (n.email) {
-      const user = await db.user.findUnique({ where: { id: n.userId }, select: { email: true } });
-      if (user) {
-        // Se envía fuera de la transacción: un fallo del canal no revierte la operación de negocio.
-        setImmediate(() => {
-          void this.mail.send({ to: user.email, subject: `GPR: ${n.title}`, purpose: n.kind, text: genericMail(n.title) })
-            .then((status) => this.prisma.portalNotification.update({ where: { id }, data: { emailStatus: status } }))
-            .catch(() => undefined);
-        });
+    const user = n.email ? await db.user.findUnique({ where: { id: n.userId }, select: { email: true } }) : null;
+    const queued = !!user && this.mail.available();
+    const write = async (tx: Db) => {
+      await tx.portalNotification.create({ data: { id, userId: n.userId, employeeId: n.employeeId ?? null, kind: n.kind, title: n.title.slice(0, 150), body: n.body.slice(0, 500), link: n.link ?? null, emailStatus: !n.email || !user ? 'NO_APLICA' : queued ? 'PENDIENTE' : 'SIN_CANAL' } });
+      if (queued) {
+        const title = safeTitle(n.title);
+        await this.queue.enqueue(tx, { dedupeKey: `notif:${id}`, notificationId: id, userId: n.userId, toAddress: user!.email, subject: `GPR: ${title}`, body: genericMail(title), purpose: n.kind });
       }
-    }
+    };
+    // Dentro de una transacción ajena se usa esa misma; si no, se abre una para notificación + cola.
+    if ('$transaction' in db) await (db as PrismaService).$transaction(async (tx) => write(tx));
+    else await write(db);
+    if (queued) this.queue.kick();
     return id;
   }
 

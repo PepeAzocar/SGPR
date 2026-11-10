@@ -36,7 +36,8 @@ interface Config {
 function config(): Config {
   const n = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
   return {
-    enabled: (process.env.INTEGRATION_PROCESSOR ?? 'on').toLowerCase() !== 'off',
+    // ARQ-PORTAL-02: el servicio público nunca ejecuta procesos administrativos en segundo plano.
+    enabled: (process.env.INTEGRATION_PROCESSOR ?? 'on').toLowerCase() !== 'off' && (process.env.GPR_API_SURFACE ?? 'all').trim().toLowerCase() !== 'portal',
     pollMs: n(process.env.INTEGRATION_POLL_MS, 15_000),
     maxAttempts: n(process.env.INTEGRATION_MAX_ATTEMPTS, 5),
     retryBaseMs: n(process.env.INTEGRATION_RETRY_BASE_MS, 30_000),

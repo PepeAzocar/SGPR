@@ -2,8 +2,15 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { apiSurface, surfaceMiddleware } from './common/surface/api-surface.js';
 
 async function bootstrap() {
+  // ARQ-PORTAL-02 · E-3: superficie del proceso (portal público, administración o ambos en local).
+  const surface = apiSurface();
+  if (surface === 'portal' && process.env.NODE_ENV === 'production') {
+    if (!process.env.CORS_ORIGIN || /\*/.test(process.env.CORS_ORIGIN)) throw new Error('Servicio público: defina CORS_ORIGIN con el origen exacto del portal');
+    if ((process.env.PORTAL_COOKIE_SECURE ?? 'true').toLowerCase() === 'false') throw new Error('Servicio público: PORTAL_COOKIE_SECURE=false no se admite en producción');
+  }
   // Secreto de las sesiones administrativas: nunca el valor por defecto ni uno corto.
   const secret = process.env.JWT_SECRET ?? '';
   if (!secret || secret === 'change-me-in-production' || secret.length < 32) {
@@ -12,6 +19,8 @@ async function bootstrap() {
   }
   // rawBody: GPR-FE valida la firma HMAC de los eventos de proveedores sobre el cuerpo crudo.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  // Primero que todo: denegación por defecto de las rutas ajenas a la superficie del proceso.
+  app.use(surfaceMiddleware(surface));
 
   // El límite por defecto de Express (~100kb) es insuficiente para la foto del
   // colaborador (data URL en base64) que envía EmployeePhotoCapture en el
@@ -42,6 +51,9 @@ async function bootstrap() {
     }),
   );
 
-  await app.listen(process.env.PORT ?? 3000);
+  // HOST=127.0.0.1 en servidores: el proceso solo es alcanzable por el proxy local o por un túnel SSH.
+  if (process.env.HOST) await app.listen(process.env.PORT ?? 3000, process.env.HOST);
+  else await app.listen(process.env.PORT ?? 3000);
+  console.log(`[gpr] API lista · superficie ${surface} · puerto ${process.env.PORT ?? 3000}${process.env.HOST ? ` · ${process.env.HOST}` : ''}`);
 }
 await bootstrap();

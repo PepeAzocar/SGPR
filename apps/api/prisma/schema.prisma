@@ -5990,8 +5990,37 @@ model PortalMail {
   channel   String?  @db.VarChar(20)
   createdAt DateTime @default(now())
   error     String?  @db.VarChar(300)
+  /// ARQ-PORTAL-02 · E-5: intento N de la fila de la cola (nulo en correos directos, p. ej. recuperación).
+  queueId   String?
+  attempt   Int?
 
+  @@index([queueId], map: "col_correo_queue_idx")
   @@map("col_correo")
+}
+
+/// ARQ-PORTAL-02 · E-5: cola persistente de correo con reintentos (sin contenido sensible).
+model PortalMailQueue {
+  id             String    @id
+  dedupeKey      String    @unique @db.VarChar(120)
+  notificationId String?
+  userId         String
+  toAddress      String    @db.VarChar(255)
+  subject        String    @db.VarChar(200)
+  body           String    @db.VarChar(2000)
+  purpose        String    @db.VarChar(40)
+  status         String    @default("PENDIENTE") @db.VarChar(20)
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(6)
+  nextAttemptAt  DateTime  @default(now())
+  lockedUntil    DateTime?
+  lockedBy       String?   @db.VarChar(80)
+  lastError      String?   @db.VarChar(300)
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now())
+
+  @@index([status, nextAttemptAt], map: "col_correo_cola_pendientes_idx")
+  @@map("col_correo_cola")
 }
 
 model LegalNorm {

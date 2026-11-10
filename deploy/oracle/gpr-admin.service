@@ -1,0 +1,30 @@
+# GPR · servicio ADMINISTRATIVO · /etc/systemd/system/gpr-admin.service
+# PREPARADO, NO APLICADO. Solo escucha en 127.0.0.1:3000 y NO tiene bloque en nginx:
+# se usa exclusivamente por túnel SSH desde el equipo del operador.
+[Unit]
+Description=GPR API - superficie administracion (privada)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gpr
+Group=gpr
+WorkingDirectory=/srv/gpr/api/current
+EnvironmentFile=/etc/gpr/admin.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/gpr/storage /srv/gpr/backups
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=6G
+
+[Install]
+WantedBy=multi-user.target

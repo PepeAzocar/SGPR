@@ -9,6 +9,7 @@ import { PortalAssistService } from './services/portal-assist.service.js';
 import { PortalSessionGuard } from './security/portal-session.guard.js';
 import { PortalAuditService } from './services/portal-audit.service.js';
 import { PortalMailService, PortalNotificationsService } from './services/notifications.service.js';
+import { PortalMailQueueService } from './services/mail-queue.service.js';
 import { PortalAuthService } from './services/portal-auth.service.js';
 import { VacationService } from './services/vacation.service.js';
 import { AbsenceRequestsService } from './services/absence-requests.service.js';
@@ -27,7 +28,7 @@ import { EmployeeRecordsService } from './services/employee-records.service.js';
 @Module({
   imports: [PrivacyModule, DocumentManagementModule],
   controllers: [PortalAuthController, PortalSessionController, PortalController, PortalPrivacyController, PublicCertificatesController, VacationsAdminController, PortalAssistController],
-  providers: [PortalSessionGuard, PortalAuditService, PortalMailService, PortalNotificationsService, PortalAuthService, VacationService, AbsenceRequestsService, CompensatoryService, VacationProposalsService, CertificatesService, VacationValuationService, PortalAuditorService, EmployeeRecordsService, PortalAssistService],
+  providers: [PortalSessionGuard, PortalAuditService, PortalMailService, PortalMailQueueService, PortalNotificationsService, PortalAuthService, VacationService, AbsenceRequestsService, CompensatoryService, VacationProposalsService, CertificatesService, VacationValuationService, PortalAuditorService, EmployeeRecordsService, PortalAssistService],
   exports: [VacationService, VacationValuationService, PortalAuditService],
 })
 export class PortalModule {}
