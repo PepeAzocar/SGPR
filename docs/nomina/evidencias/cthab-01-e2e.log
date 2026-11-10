@@ -1,0 +1,69 @@
+# CT-HAB-01 · Biblioteca de formatos de haberes · batería con datos ficticios (base temporal, 109 migraciones, mismo motor de nómina) · 2026-11-10
+OK   Biblioteca: existen los 10 modelos F01–F10, cada uno con su versión 1 en BORRADOR y régimen Código del Trabajo
+OK   Las 10 definiciones superan la validación de GPR (funciones, variables, cobertura, redondeo)
+OK   Base: el cálculo ficticio corre sin bloqueos [CALCULATED ]
+OK   Sin incluir los modelos, ninguno se calcula (no entran al cálculo productivo)
+OK   F01 monto fijo mensual: $50.000 con mes completo [50000]
+OK   F01 proporcional: ingreso el 11-11 (20 días con contrato) → $50.000 × 20/30 = $33.333 [33333]
+OK   F01 con 10 días de licencia médica: el motor vigente NO reduce el concepto configurable (decisión pendiente documentada) [50000 · ajuste sueldo -300000]
+OK   F02 monto fijo por evento: un evento → $60.000 [60000]
+OK   F02 dos eventos → dos líneas de $60.000 [2 líneas]
+OK   F02 sin evento → no se paga
+OK   F03 condicionado: sin ausencias ni atrasos → $30.000 [30000]
+OK   F03 con 1 día de ausencia → no se paga (todo o nada)
+OK   F03 con 15 minutos de atraso → no se paga
+OK   F03 sin declaración de asistencia → NO VERIFICABLE: la liquidación queda bloqueada (nunca se asume 0) [CALCULATED bloqueos=1]
+OK   F04 cantidad × tarifa: 120 unidades × $1.500 = $180.000 [180000]
+OK   F05 base × %: 10 % de $900.000 = $90.000 [90000]
+OK   F05 proporcional: ingreso el 11-11 → 10 % × $900.000 × 20/30 = $60.000 [60000]
+OK   F06 comisión: ventas $5.000.000 × 3 % = $150.000 [150000]
+OK   F07 tramos: 99 unidades → $0 [0]
+OK   F07 tramos: 100 unidades → $30.000 [30000]
+OK   F07 tramos: 160 unidades → $60.000 [60000]
+OK   F07 tramos: 250 unidades → $100.000 [100000]
+OK   F08 días × valor diario: 22 días × $8.000 = $176.000 [176000]
+OK   F08 tope de 30 días reconocidos: 35 → 30 × $8.000 = $240.000 [240000]
+OK   F09 reembolso bajo el tope: $45.000 → $45.000 [45000]
+OK   F09 reembolso sobre el tope: $500.000 → 3 UF ($123.886) [123886]
+OK   F10 diferencia: 3 × $900.000 − $2.550.000 = $150.000 [150000]
+OK   F10 sin diferencia a favor → $0 (nunca negativo)
+OK   Los 10 formatos juntos: cálculo completo sin bloqueos [CALCULATED ]
+OK   Marcas: los 9 remuneracionales son imponibles y tributables; el reembolso F09 no
+OK   Acumulador HABERES_IMPONIBLES suma los 9 remuneracionales y la gratificación que generan [Δ=946000 esperado=946000+0]
+OK   Acumulador HABERES_NO_IMPONIBLES suma solo el reembolso F09 [Δ=45000]
+OK   BASE_TRIBUTABLE aumenta (los remuneracionales tributan; F09 no) [Δ=767490]
+OK   Gratificación art. 50: un haber imponible F01 aumenta su base (25 % de $50.000 = $12.500, bajo el tope) [125000 → 137500]
+OK   Líquido = total haberes − total descuentos (recibo cuadrado) [{"totalEarnings":"2110115","taxableEarnings":"2065115","nonTaxableEarnings":"45000","totalDeductions":"417587","totalLegalDeductions":"417587","totalOtherDeduct]
+OK   Otro régimen (Estatuto Docente): ningún modelo CT se aplica [CONCEPT_SIMULATION]
+OK   Duplicar F04: concepto nuevo con código normalizado, versión 1 en BORRADOR y origen trazado
+OK   La copia conserva la clasificación legal y el formato del modelo
+OK   La copia lleva el nuevo parámetro (tarifa $2.000) y la misma fórmula
+OK   Simular la copia antes de activarla: 120 × $2.000 = $240.000 (el modelo no se usa) [240000]
+OK   No se copian novedades, simulaciones, resultados ni otras versiones
+OK   Auditoría: la duplicación queda en la bitácora de mantenedores
+OK   Código repetido: rechazado
+OK   Nombre repetido (sin distinguir mayúsculas ni tildes): rechazado
+OK   Prefijo MOD_ reservado: rechazado
+OK   Vigencia hasta anterior a desde: rechazada
+OK   Un concepto legal (gratificación) no se duplica
+OK   Monto base en un formato sin MONTO_BASE (F06): rechazado
+OK   La copia se prueba, aprueba y activa con el flujo normal
+OK   Copia activa: entra al cálculo sin incluirla expresamente (10 × $2.000 = $20.000) [20000]
+OK   Las 10 copias calculan exactamente lo mismo que sus modelos [F01:50000=50000 F02:60000=60000 F03:30000=30000 F04:180000=180000 F05:90000=90000 F06:150000=150000 F07:60000=60000 F08:176000=176000 F09:45000=45000 F10:150000=150000]
+OK   Un modelo puede pasar a PRUEBA (práctica)
+OK   Un modelo no se envía a aprobación (servicio)
+OK   Un modelo no se activa ni aunque se fuerce en la base (trigger)
+OK   La clasificación de un modelo está protegida (servicio)
+OK   La clasificación de un modelo está protegida (trigger)
+OK   Un modelo no se elimina (trigger)
+OK   Campos descriptivos de un modelo sí se pueden mejorar
+OK   Un modelo no recibe novedades reales (servicio)
+OK   Un modelo no recibe novedades reales (trigger)
+OK   La copia del F09 hereda la exigencia de documento de respaldo
+OK   F09 sin documento: rechazado (servicio)
+OK   F09 aprobada sin documento: rechazada (trigger)
+OK   F09 con documento de respaldo: aceptada
+OK   Recibo: los 10 conceptos aparecen con su nombre
+OK   Recibo: los 9 remuneracionales en «Haberes imponibles» y el reembolso F09 en «No imponibles» [imponibles=9 no imponibles=MOD_F09_REEMBOLSO_GASTOS]
+OK   Recibo cuadrado: líquido = haberes − descuentos [{"totalEarnings":"2110115","totalPensionable":"0","totalTaxable":"0","totalLegalDeductions":"0","totalOtherDeductions":"0","totalDeductions":"391360","netAmount]
+RESULTADO 67 OK · 0 FALLA

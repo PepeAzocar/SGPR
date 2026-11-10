@@ -10,6 +10,8 @@ interface Concept {
   periodicity: string | null; benefitOrigin: string | null; legalInstrument: string | null; responsible: string | null; projectedAmount: string | null;
   budgetAmount: string | null; fundingSource: string | null; budgetCostCenterId: string | null; isEmployerContribution: boolean; dataClassCode: string | null;
   effectiveFrom: string | null; effectiveTo: string | null; laborRegimes: Array<{ laborRegimeId: string }>;
+  /** CT-HAB-01: formato de cálculo, modelo de la biblioteca y origen de una duplicación. */
+  calcFormat?: string | null; calcFamily?: string | null; isLibraryModel?: boolean; requiresDocument?: boolean; duplicatedFromId?: string | null; duplicatedFromVersion?: number | null;
 }
 interface Condition { code: string; label: string; expression: string }
 interface Coverage { legalEntityIds?: string[]; laborRegimeIds?: string[]; staffCategoryIds?: string[]; departmentIds?: string[]; positionIds?: string[]; costCenterIds?: string[]; employeeIds?: string[]; excludedEmployeeIds?: string[]; exclusionReason?: string }
@@ -44,6 +46,12 @@ const TAX_CLASSES: Record<string, { label: string; pension: boolean; income: boo
 const taxClassOf = (c: { pensionTaxable: boolean; incomeTaxable: boolean }) => (c.pensionTaxable ? (c.incomeTaxable ? 'IMP_TRIB' : 'IMP_NO_TRIB') : c.incomeTaxable ? 'NO_IMP_TRIB' : 'NO_IMP');
 
 const ORIGIN: Record<string, string> = { LEGAL: 'Legal', CONTRACTUAL: 'Contractual', CONVENIO_COLECTIVO: 'Convenio colectivo', POLITICA_INSTITUCIONAL: 'Política institucional' };
+/** CT-HAB-01: biblioteca de formatos de cálculo de haberes (Código del Trabajo). */
+const FORMATS: Record<string, string> = {
+  F01: 'Monto fijo mensual', F02: 'Monto fijo por evento', F03: 'Monto fijo condicionado', F04: 'Cantidad × tarifa', F05: 'Base × porcentaje',
+  F06: 'Monto comercial × comisión', F07: 'Escala de tramos', F08: 'Días × valor diario', F09: 'Reembolso documentado con tope', F10: 'Diferencia (correcto − pagado)',
+};
+const ADJ_LABEL: Record<string, string> = { FIXED: 'Nuevo monto base ($)', PERCENT_SUELDO: 'Nuevo porcentaje del sueldo base (%)', UF: 'Nuevo monto base (UF)', UTM: 'Nuevo monto base (UTM)', IMM: 'Nuevo monto base (ingresos mínimos)' };
 const STATUS: Record<string, string> = { DRAFT: 'Borrador', TESTING: 'En prueba', PENDING_APPROVAL: 'Pendiente de aprobación', APPROVED: 'Aprobada', ACTIVE: 'Activa', INACTIVE: 'Inactiva', REJECTED: 'Rechazada' };
 const MODES: Record<Adjustment['mode'], string> = { FIXED: 'Monto fijo ($)', PERCENT_SUELDO: '% del sueldo base', UF: 'Cantidad de UF', UTM: 'Cantidad de UTM', IMM: 'Cantidad de IMM' };
 const OPERATORS = ['+', '-', '*', '/', '(', ')', '=', '<>', '>', '>=', '<', '<=', 'AND', 'OR', 'NOT', 'IF(cond, si, no)', 'ROUND(x)', 'MIN(a, b)', 'MAX(a, b)'];
@@ -89,6 +97,8 @@ export function ConceptMasterPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [onlyLibrary, setOnlyLibrary] = useState(false);
+  const [dup, setDup] = useState<null | { code: string; name: string; description: string; effectiveFrom: string; effectiveTo: string; formulaVersion: string; adjustmentAmount: string }>(null);
   const [accDeps, setAccDeps] = useState<AccDependency[]>([]);
   const [assoc, setAssoc] = useState({ accumulatorId: '', effectiveFrom: '', activate: true });
   // SEQ-001: pasos configurables de planes activos o en borrador (destino posible de la fórmula).
@@ -125,7 +135,8 @@ export function ConceptMasterPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [concepts]);
   const isLegal = (c: Concept | null) => !!c && (c.isSystem || !!cat?.legalConcepts.includes(c.code));
-  const listed = concepts.filter((c) => !filter || `${c.code} ${c.name}`.toLowerCase().includes(filter.toLowerCase()));
+  const listed = concepts.filter((c) => (!filter || `${c.code} ${c.name}`.toLowerCase().includes(filter.toLowerCase())) && (!onlyLibrary || c.isLibraryModel))
+    .sort((a, b) => (onlyLibrary ? (a.calcFormat ?? '').localeCompare(b.calcFormat ?? '') : 0));
   const configurable = concepts.filter((c) => !isLegal(c) && c.id !== selected?.id);
 
   async function open(c: Concept) {
@@ -134,6 +145,29 @@ export function ConceptMasterPage() {
     setVersions(await api.get<FormulaVersion[]>(`/payroll-formulas?conceptId=${c.id}`));
     setDraft(emptyVersion()); setEditingVersion(null); setValidation(null);
     setAccDeps(await api.get<AccDependency[]>('/accumulators/dependencies').catch(() => []));
+  }
+
+  /** CT-HAB-01 · «Duplicar concepto»: copia configuración y fórmula como concepto nuevo, con su versión 1 en borrador. */
+  function startDuplicate() {
+    const v = [...versions].filter((x) => x.status !== 'REJECTED').sort((a, b) => b.version - a.version)[0];
+    setDup({ code: '', name: '', description: selected?.description ?? '', effectiveFrom: `${new Date().toISOString().slice(0, 7)}-01`, effectiveTo: '', formulaVersion: v ? String(v.version) : '', adjustmentAmount: '' });
+    setError(null); setInfo(null);
+  }
+  async function duplicate() {
+    if (!dup || !selected) return;
+    setError(null); setInfo(null);
+    try {
+      const out = await api.post<{ concept: Concept; next: string }>(`/payroll-concepts/${selected.id}/duplicate`, {
+        code: dup.code, name: dup.name, description: dup.description || undefined, effectiveFrom: dup.effectiveFrom, effectiveTo: dup.effectiveTo || undefined,
+        formulaVersion: dup.formulaVersion ? Number(dup.formulaVersion) : undefined, adjustmentAmount: dup.adjustmentAmount === '' ? undefined : Number(dup.adjustmentAmount),
+      });
+      setDup(null); setOnlyLibrary(false);
+      await loadConcepts();
+      await open(out.concept);
+      setInfo(`Concepto ${out.concept.code} creado. ${out.next}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo duplicar el concepto');
+    }
   }
 
   async function saveConcept() {
@@ -235,6 +269,7 @@ export function ConceptMasterPage() {
       {info && <p className="hint">{info}</p>}
       <div className="page-header">
         <input placeholder="Buscar concepto…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <button type="button" className={onlyLibrary ? '' : 'secondary'} onClick={() => setOnlyLibrary(!onlyLibrary)} title="Un concepto modelo por formato de cálculo (F01–F10), para consultar, practicar y duplicar">{onlyLibrary ? 'Ver todos los conceptos' : 'Biblioteca de formatos (F01–F10)'}</button>
         <button type="button" onClick={() => { setCreating(true); setSelected(null); setForm(emptyConcept); setVersions([]); setError(null); }}>Nuevo concepto</button>
       </div>
       <table className="table">
@@ -243,7 +278,9 @@ export function ConceptMasterPage() {
           {listed.map((c) => (
             <tr key={c.id} style={{ background: selected?.id === c.id ? '#eef2ff' : undefined }}>
               <td>{c.code}</td>
-              <td>{c.name}{isLegal(c) && <div className="hint">Algoritmo legal protegido</div>}</td>
+              <td>{c.name}{isLegal(c) && <div className="hint">Algoritmo legal protegido</div>}
+                {c.isLibraryModel && <div className="hint"><strong>Modelo {c.calcFormat}</strong> · {FORMATS[c.calcFormat ?? ''] ?? ''} · solo consulta y práctica</div>}
+                {!c.isLibraryModel && c.calcFormat && <div className="hint">Formato {c.calcFormat}{c.duplicatedFromId ? ` · copia de ${concepts.find((x) => x.id === c.duplicatedFromId)?.code ?? 'otro concepto'} v${c.duplicatedFromVersion ?? ''}` : ''}</div>}</td>
               <td>{nature(c)}</td>
               <td>{classif(c)}</td>
               <td>{c.type === 'EARNING' && c.category === 'TAXABLE' ? SUBSIDY_BASE(c.periodicity) : '—'}</td>
@@ -259,6 +296,34 @@ export function ConceptMasterPage() {
       {(creating || selected) && cat && (
         <div className="card">
           <h2 style={{ marginTop: 0 }}>{creating ? 'Nuevo concepto' : `${selected!.code} — ${selected!.name}`}</h2>
+          {selected?.isLibraryModel && (
+            <p className="hint" style={{ background: '#fff7e6', padding: 8, borderRadius: 6 }}>
+              <strong>Modelo {selected.calcFormat} de la biblioteca de formatos ({FORMATS[selected.calcFormat ?? '']}).</strong> Es material de consulta y práctica:
+              no se envía a aprobación, no se activa, no recibe novedades reales y su clasificación está protegida. Para crear su propio concepto use «Duplicar concepto»,
+              y practique antes con «Simulador ficticio» en la versión.
+            </p>
+          )}
+          {selected && !isLegal(selected) && !dup && <div className="form-actions" style={{ justifyContent: 'flex-start' }}><button type="button" onClick={startDuplicate}>Duplicar concepto</button></div>}
+          {selected && dup && (() => {
+            const v = versions.find((x) => String(x.version) === dup.formulaVersion);
+            return (
+              <div className="card" style={{ border: '2px solid #4f46e5' }}>
+                <h3 style={{ marginTop: 0 }}>Duplicar {selected.code}</h3>
+                <p className="hint">Se copia la configuración, la clasificación legal y la fórmula de la versión elegida. No se copian resultados, pagos, novedades, simulaciones ni historiales. El concepto nuevo nace con su versión 1 en <strong>borrador</strong>: pruébelo y simúlelo antes de enviarlo a aprobación.</p>
+                <div className="form-grid">
+                  <label>Código nuevo<input value={dup.code} onChange={(e) => setDup({ ...dup, code: e.target.value.toUpperCase() })} maxLength={40} placeholder="Ej. BONO_PIEZAS" /></label>
+                  <label>Nombre<input value={dup.name} onChange={(e) => setDup({ ...dup, name: e.target.value })} maxLength={150} placeholder="Ej. Bono por piezas terminadas" /></label>
+                  <label>Versión a copiar<select value={dup.formulaVersion} onChange={(e) => setDup({ ...dup, formulaVersion: e.target.value, adjustmentAmount: '' })}>{versions.filter((x) => x.status !== 'REJECTED').map((x) => <option key={x.id} value={x.version}>v{x.version} · {STATUS[x.status] ?? x.status} · {x.formulaExpression}</option>)}</select></label>
+                  {v?.adjustment && <label>{ADJ_LABEL[v.adjustment.mode] ?? 'Nuevo monto base'}<input type="number" step="any" value={dup.adjustmentAmount} onChange={(e) => setDup({ ...dup, adjustmentAmount: e.target.value })} placeholder={`Actual: ${v.adjustment.amount}`} /></label>}
+                  <label>Vigente desde<input type="date" value={dup.effectiveFrom} onChange={(e) => setDup({ ...dup, effectiveFrom: e.target.value })} /></label>
+                  <label>Vigente hasta (opcional)<input type="date" value={dup.effectiveTo} onChange={(e) => setDup({ ...dup, effectiveTo: e.target.value })} /></label>
+                  <label style={{ gridColumn: '1 / -1' }}>Descripción<input value={dup.description} onChange={(e) => setDup({ ...dup, description: e.target.value })} maxLength={300} /></label>
+                </div>
+                <p className="hint">Clasificación que se copia (protegida): {classif(selected)} · {nature(selected)}. Las condiciones, la cobertura y los parámetros se ajustan después en la versión 1 (borrador) de la copia.</p>
+                <div className="form-actions"><button type="button" onClick={duplicate}>Crear copia en borrador</button><button type="button" className="secondary" onClick={() => setDup(null)}>Cancelar</button></div>
+              </div>
+            );
+          })()}
           {isLegal(selected) && <p className="hint">Concepto legal: su naturaleza, clasificación y cálculo los define el algoritmo legal del régimen (ver Def. Proc. Cálculo → Algoritmos legales). Solo se edita su descripción administrativa.</p>}
           <h3>A. Definición técnica</h3>
           <div className="form-grid">
@@ -329,11 +394,13 @@ export function ConceptMasterPage() {
                       <td>{STATUS[v.status] ?? v.status}{v.approvedBy ? <div className="hint">Aprobada por {v.approvedBy}</div> : null}</td>
                       <td className="row-actions">
                         {v.status === 'DRAFT' && <><button type="button" onClick={() => edit(v)}>Editar</button><button type="button" onClick={() => transition(v, 'submit-test')}>A prueba</button></>}
-                        {v.status === 'TESTING' && <button type="button" onClick={() => transition(v, 'submit-approval')}>Enviar a aprobación</button>}
+                        {v.status === 'TESTING' && !selected.isLibraryModel && <button type="button" onClick={() => transition(v, 'submit-approval')}>Enviar a aprobación</button>}
+                        {selected.isLibraryModel && <span className="hint">Modelo: no se aprueba ni activa</span>}
                         {v.status === 'PENDING_APPROVAL' && <><button type="button" onClick={() => transition(v, 'approve')}>Aprobar</button><button type="button" onClick={() => transition(v, 'reject')}>Rechazar</button></>}
                         {v.status === 'APPROVED' && <button type="button" onClick={() => transition(v, 'activate')}>Activar</button>}
                         {v.status === 'ACTIVE' && <button type="button" onClick={() => transition(v, 'deactivate')}>Desactivar</button>}
-                        {['DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED', 'ACTIVE'].includes(v.status) && <button type="button" onClick={() => setSimulating(v)}>Simular</button>}
+                        {['DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED', 'ACTIVE'].includes(v.status) && !selected.isLibraryModel && <button type="button" onClick={() => setSimulating(v)}>Simular</button>}
+                        {['DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED'].includes(v.status) && <a className="btn" href={`/payroll-simulator?formulas=${v.id}`} title="Simulación con un colaborador ficticio: sin datos reales y sin activar la versión">Simulador ficticio</a>}
                       </td>
                     </tr>
                   ))}

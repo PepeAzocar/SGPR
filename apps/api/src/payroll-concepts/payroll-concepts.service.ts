@@ -1,4 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
+import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
+import { isLegalConcept } from '../payroll-engine/configurable-formulas.js';
+import { validateDefinition, type AdjustmentDef, type ConditionDef, type CoverageDef } from '../payroll-formulas/formula-validation.js';
+import { duplicateErrors, normalizeCode, normalizeName, sourceVersion } from './concept-duplicate.js';
+import { DuplicatePayrollConceptDto } from './dto/duplicate-payroll-concept.dto.js';
 import { ENGINE_CONFIGURABLE_CODES, SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePayrollConceptDto } from './dto/create-payroll-concept.dto.js';
@@ -57,6 +63,11 @@ export class PayrollConceptsService {
       const locked = PayrollConceptsService.LEGAL_LOCKED.filter((k) => (dto as Record<string, unknown>)[k] !== undefined && (dto as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
       if (locked.length) throw new BadRequestException(`${current.code} es un concepto legal: su naturaleza, clasificación y cálculo los define el algoritmo legal (${locked.join(', ')})`);
     }
+    // CT-HAB-01: la identidad y la clasificación legal de un modelo de la biblioteca están protegidas.
+    if (current.isLibraryModel) {
+      const locked = [...PayrollConceptsService.LEGAL_LOCKED, 'calcFamily', 'calcFormat'].filter((k) => k !== 'isActive' && (dto as Record<string, unknown>)[k] !== undefined && JSON.stringify((dto as Record<string, unknown>)[k]) !== JSON.stringify((current as Record<string, unknown>)[k]));
+      if (locked.length) throw new BadRequestException(`${current.code} es un modelo de la biblioteca de formatos: su identidad y clasificación están protegidas (${locked.join(', ')}). Use «Duplicar concepto»`);
+    }
     await this.assertCoherent({ ...current, ...dto } as Partial<CreatePayrollConceptDto>);
     if (dto.periodicity !== undefined) this.assertPeriodicity(dto.type ?? current.type, dto.category ?? current.category, dto.periodicity);
     const { laborRegimeIds, effectiveFrom, effectiveTo, ...data } = dto;
@@ -90,6 +101,58 @@ export class PayrollConceptsService {
     if (!(ENGINE_CONFIGURABLE_CODES as readonly string[]).includes(current.code)) throw new BadRequestException(`${current.code} no es un concepto configurable del motor: su tratamiento lo define la norma o el mantenedor`);
     if (!reference?.trim() || reference.trim().length < 5) throw new BadRequestException('Indique el respaldo de la validación (dictamen, oficio o informe; mínimo 5 caracteres)');
     return this.prisma.payrollConcept.update({ where: { id }, data: { treatmentValidatedAt: new Date(), treatmentValidatedBy: actingUserEmail, treatmentValidationRef: reference.trim().slice(0, 300), updatedBy: actingUserEmail }, include });
+  }
+
+  /**
+   * CT-HAB-01 · «Duplicar concepto»: copia la configuración y una versión de fórmula de un concepto configurable
+   * (por ejemplo, un modelo F01–F10) como un concepto NUEVO con código propio. La copia nace con su versión 1 en
+   * BORRADOR (no entra al cálculo hasta probarla, aprobarla y activarla). No copia resultados, pagos, novedades,
+   * simulaciones, historiales, presupuesto ni validaciones. La clasificación legal se copia tal cual (protegida).
+   */
+  async duplicate(id: string, dto: DuplicatePayrollConceptDto, actingUserEmail: string) {
+    const source = await this.prisma.payrollConcept.findUnique({ where: { id }, include: { laborRegimes: true, formulas: { orderBy: { version: 'desc' } } } });
+    if (!source) throw new NotFoundException('Concepto de origen no encontrado');
+    const all = await this.prisma.payrollConcept.findMany({ select: { code: true, name: true } });
+    const existing = { codes: new Set(all.map((c) => c.code.toUpperCase())), names: new Set(all.map((c) => normalizeName(c.name))) };
+    const errors = duplicateErrors({ ...source, legal: isLegalConcept(source) }, dto, existing, new Set<string>(SYSTEM_CONCEPT_CODES));
+    if (errors.length) throw new BadRequestException(errors.join(' · '));
+    const f = source.formulas.find((x) => x.version === sourceVersion({ ...source, legal: false }, dto.formulaVersion)!.version)!;
+    const adjustment = (f.adjustment && dto.adjustmentAmount != null ? { ...(f.adjustment as object), amount: dto.adjustmentAmount } : f.adjustment) as AdjustmentDef | null;
+    const conditions = (dto.conditions ?? f.conditions ?? []) as ConditionDef[];
+    const coverage = (dto.coverage ?? f.coverage ?? null) as CoverageDef | null;
+    // Misma validación que al guardar una fórmula (funciones, variables, cobertura, dependencias). El concepto de origen
+    // tiene la misma naturaleza y clasificación que la copia.
+    const check = await validateDefinition(this.prisma, { conceptId: source.id, formulaExpression: f.formulaExpression, condition: f.condition, conditions, coverage, adjustment, rounding: f.rounding, dependsOn: f.dependsOn, proportional: f.proportional, targetGroupId: f.targetGroupId, segmentation: f.segmentation, stage: f.stage });
+    if (check.errors.length) throw new BadRequestException(check.errors.join(' · '));
+    const from = new Date(`${dto.effectiveFrom}T00:00:00.000Z`);
+    const to = dto.effectiveTo ? new Date(`${dto.effectiveTo}T00:00:00.000Z`) : null;
+    const code = normalizeCode(dto.code);
+    return this.prisma.$transaction(async (tx) => {
+      const concept = await tx.payrollConcept.create({
+        data: {
+          code, name: dto.name.trim(), description: dto.description?.trim() || source.description, type: source.type, category: source.category, dataClassCode: source.dataClassCode,
+          inputMode: source.inputMode, calculationMode: source.calculationMode, allowsManualInput: source.allowsManualInput, allowsInstallments: source.allowsInstallments, requiresValidity: source.requiresValidity,
+          pensionTaxable: source.pensionTaxable, healthTaxable: source.healthTaxable, afcTaxable: source.afcTaxable, incomeTaxable: source.incomeTaxable, isEmployerContribution: source.isEmployerContribution,
+          debitAccount: source.debitAccount, creditAccount: source.creditAccount, clearingAccount: source.clearingAccount, requiresCostCenter: source.requiresCostCenter,
+          periodicity: source.periodicity, benefitOrigin: source.benefitOrigin, legalInstrument: source.legalInstrument, responsible: source.responsible, fundingSource: source.fundingSource,
+          calcFamily: source.calcFamily, calcFormat: source.calcFormat, requiresDocument: source.requiresDocument, isLibraryModel: false,
+          duplicatedFromId: source.id, duplicatedFromVersion: f.version, effectiveFrom: from, effectiveTo: to, isActive: true, createdBy: actingUserEmail, updatedBy: actingUserEmail,
+          laborRegimes: { create: source.laborRegimes.filter((r) => r.isActive).map((r) => ({ laborRegimeId: r.laborRegimeId, effectiveFrom: from, effectiveTo: to })) },
+        },
+        include,
+      });
+      const formula = await tx.payrollFormula.create({
+        data: {
+          conceptId: concept.id, version: 1, status: 'DRAFT', formulaExpression: f.formulaExpression, condition: f.condition, conditions: conditions as unknown as Prisma.InputJsonValue,
+          coverage: (coverage ?? undefined) as Prisma.InputJsonValue | undefined, adjustment: (adjustment ?? undefined) as unknown as Prisma.InputJsonValue | undefined,
+          rounding: f.rounding, dependsOn: f.dependsOn, proportional: f.proportional, segmentation: f.segmentation, stage: f.stage, sequenceStepCode: f.sequenceStepCode,
+          laborRegimeId: f.laborRegimeId, legalEntityId: f.legalEntityId, priority: f.priority, targetGroupId: f.targetGroupId,
+          effectiveFrom: from, effectiveTo: to, notes: (dto.notes?.trim() || `Duplicado de ${source.code} v${f.version}`).slice(0, 500), createdBy: actingUserEmail,
+        },
+      });
+      await recordMaintainerAudit(tx, { entity: 'PayrollConcept', entityId: concept.id, action: 'DUPLICADO', before: { origen: source.code, version: f.version }, after: { code, name: concept.name, formulaId: formula.id, vigencia: [dto.effectiveFrom, dto.effectiveTo ?? null], montoBase: adjustment ?? null }, performedBy: actingUserEmail });
+      return { concept, formula, next: 'La copia quedó con su versión 1 en BORRADOR. Pruébela («Testear» y simulación con datos ficticios) y luego envíela a prueba y aprobación antes de activarla.' };
+    });
   }
 
   async remove(id: string) {

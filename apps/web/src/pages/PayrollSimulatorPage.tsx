@@ -24,10 +24,16 @@ export function PayrollSimulatorPage() {
   const [centers, setCenters] = useState<Array<{ id: string; from: string }>>([]);
   const [leaves, setLeaves] = useState<Array<{ from: string; to: string }>>([]);
   const [inputs, setInputs] = useState<Array<{ conceptId: string; amount: string; quantity: string; unitAmount: string; date: string }>>([]);
+  /** CT-HAB-01: versiones no activas (borrador, prueba o modelos de la biblioteca) que se incluyen solo en esta simulación. */
+  const [draftFormulas, setDraftFormulas] = useState<Array<{ id: string; version: number; status: string; formulaExpression: string; concept: { code: string; name: string; isLibraryModel?: boolean } }>>([]);
+  const [formulaIds, setFormulaIds] = useState<string[]>(() => (new URLSearchParams(window.location.search).get('formulas') ?? '').split(',').filter(Boolean));
+  /** CT-HAB-01: declaración de asistencia ficticia del período (ausencias, atrasos, horas extra). */
+  const [attendance, setAttendance] = useState({ absenceDays: '', lateMinutes: '', overtimeHours: '' });
   const [result, setResult] = useState<SimResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { api.get<Array<{ id: string; code: string; name: string; type: string }>>('/payroll-concepts').then(setConcepts).catch(() => undefined); }, []);
+  useEffect(() => { api.get<typeof draftFormulas>('/payroll-formulas').then((all) => setDraftFormulas(all.filter((x) => ['DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED'].includes(x.status)))).catch(() => undefined); }, []);
   const sel = (key: string, label: string, field: keyof typeof c, optional = false) => (
     <label>{label}<select value={c[field]} onChange={(e) => setC({ ...c, [field]: e.target.value })}><option value="">{optional ? '—' : 'Seleccionar…'}</option>{(refs[key] ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
   );
@@ -45,6 +51,8 @@ export function PayrollSimulatorPage() {
         },
         employee: { afpId: c.afpId, healthInstitutionId: c.healthInstitutionId, planUf: c.planUf ? Number(c.planUf) : null },
         leaves: leaves.filter((l) => l.from && l.to),
+        attendance: Object.values(attendance).some((v) => v !== '') ? { absenceDays: attendance.absenceDays === '' ? null : Number(attendance.absenceDays), lateMinutes: attendance.lateMinutes === '' ? null : Number(attendance.lateMinutes), overtimeHours: attendance.overtimeHours === '' ? null : Number(attendance.overtimeHours) } : null,
+        formulaIds,
         inputs: inputs.filter((x) => x.conceptId && x.date).map((x) => ({ conceptId: x.conceptId, date: x.date, amount: x.amount === '' ? null : Number(x.amount), quantity: x.quantity === '' ? null : Number(x.quantity), unitAmount: x.unitAmount === '' ? null : Number(x.unitAmount) })),
       }));
     } catch (e) { setError(e instanceof ApiError ? e.message : 'No se pudo simular'); }
@@ -92,6 +100,24 @@ export function PayrollSimulatorPage() {
             <div className="form-actions"><button type="button" className="secondary" onClick={() => setLeaves(leaves.filter((_, j) => j !== i))}>Quitar</button></div></div>
         ))}
         <button type="button" onClick={() => setLeaves([...leaves, { from: '', to: '' }])}>Agregar licencia</button>
+        <h4>Asistencia del período (opcional)</h4>
+        <p className="hint">Necesaria para conceptos condicionados a la asistencia (p. ej. el modelo F03): sin declaración, la condición no es verificable y la simulación queda bloqueada.</p>
+        <div className="form-grid">
+          <label>Días de ausencia<input type="number" min={0} value={attendance.absenceDays} onChange={(e) => setAttendance({ ...attendance, absenceDays: e.target.value })} /></label>
+          <label>Minutos de atraso<input type="number" min={0} value={attendance.lateMinutes} onChange={(e) => setAttendance({ ...attendance, lateMinutes: e.target.value })} /></label>
+          <label>Horas extraordinarias<input type="number" min={0} step="any" value={attendance.overtimeHours} onChange={(e) => setAttendance({ ...attendance, overtimeHours: e.target.value })} /></label>
+        </div>
+        <h4>Versiones no activas a incluir (borrador, prueba o modelos de la biblioteca)</h4>
+        <p className="hint">Se calculan solo en esta simulación, sin activarlas. Para un concepto «por ocurrencia» agregue abajo su novedad (cantidad, monto o valor unitario).</p>
+        <div className="form-grid">
+          {draftFormulas.map((x) => (
+            <label key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <input type="checkbox" checked={formulaIds.includes(x.id)} onChange={(e) => setFormulaIds(e.target.checked ? [...formulaIds, x.id] : formulaIds.filter((id) => id !== x.id))} />
+              <span>{x.concept.code} v{x.version}{x.concept.isLibraryModel ? ' (modelo)' : ''}<div className="hint">{x.formulaExpression}</div></span>
+            </label>
+          ))}
+          {!draftFormulas.length && <p className="hint">No hay versiones no activas.</p>}
+        </div>
         <h4>Novedades (haberes y descuentos informados)</h4>
         {inputs.map((s, i) => (
           <div key={i} className="form-grid">
@@ -120,7 +146,7 @@ export function PayrollSimulatorPage() {
           <table className="table nested">
             <thead><tr><th>Concepto</th><th>Tipo</th><th>Algoritmo</th><th>Monto</th><th>Fórmula</th></tr></thead>
             <tbody>{(result.lines ?? []).filter((l) => !l.informative).map((l, i) => (
-              <tr key={i}><td>{l.conceptCode}<div className="hint">{l.conceptName}</div></td><td>{l.employerCost ? 'Aporte empleador' : l.pensionable ? 'Haber imponible' : ''}</td><td>{l.algorithm}</td><td>{money(l.amount)}</td><td className="hint">{l.formula}</td></tr>
+              <tr key={i}><td>{l.conceptCode}<div className="hint">{l.conceptName}</div></td><td>{l.employerCost ? 'Aporte empleador' : l.pensionable ? 'Haber imponible' : ''}{!l.employerCost && 'incomeTaxable' in l ? <div className="hint">{(l as SimLine & { incomeTaxable?: boolean }).incomeTaxable ? 'tributable' : 'no tributable'}</div> : null}</td><td>{l.algorithm}</td><td>{money(l.amount)}</td><td className="hint">{l.formula}</td></tr>
             ))}</tbody>
           </table>
           <h3>Acumuladores</h3>

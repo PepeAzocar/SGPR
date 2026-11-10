@@ -147,6 +147,10 @@ export class PayrollFormulasService {
 
   private async transition(id: string, from: PayrollFormulaStatus[], to: PayrollFormulaStatus, extra: Record<string, unknown> = {}) {
     const current = await this.findOne(id);
+    // CT-HAB-01: un modelo de la biblioteca de formatos no entra al cálculo productivo (se prueba; no se aprueba ni activa).
+    if (['PENDING_APPROVAL', 'APPROVED', 'ACTIVE'].includes(to) && (await this.prisma.payrollConcept.findUnique({ where: { id: current.conceptId }, select: { isLibraryModel: true } }))?.isLibraryModel) {
+      throw new BadRequestException(`${current.concept?.code ?? 'Este concepto'} es un modelo de la biblioteca de formatos: no se envía a aprobación ni se activa. Use «Duplicar concepto» y trabaje sobre la copia`);
+    }
     if (!from.includes(current.status)) {
       throw new BadRequestException(
         `No se puede pasar de "${current.status}" a "${to}" (se esperaba: ${from.join(', ')})`,

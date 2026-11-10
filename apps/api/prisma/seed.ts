@@ -1340,6 +1340,11 @@ async function main() {
     await prisma.educationType.upsert({ where: { code: et.code }, update: {}, create: et });
   }
 
+  // CT-HAB-01: biblioteca de formatos de haberes (10 modelos en BORRADOR). Idempotente; la crea la migración
+  // 20261215090000 si el régimen CODIGO_TRABAJO ya existía, o este seed en una instalación nueva.
+  const biblioteca = await prisma.$queryRaw<Array<{ r: string }>>`SELECT cthab_crear_biblioteca() AS r`;
+  console.log(`Biblioteca de formatos de haberes: ${biblioteca[0]?.r}`);
+
   console.log('Seed completado.');
 }
 

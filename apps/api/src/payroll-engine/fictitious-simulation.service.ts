@@ -25,6 +25,10 @@ export interface FictitiousCase {
   employee: { afpId: string; healthInstitutionId: string; planUf?: number | null };
   leaves?: Array<{ from: string; to: string }>;
   inputs?: Array<{ conceptId: string; amount?: number | null; quantity?: number | null; unitAmount?: number | null; date: string }>;
+  /** CT-HAB-01: declaración de asistencia ficticia del período (Clase de Datos ASI). Sin ella, las condiciones de asistencia no son verificables. */
+  attendance?: { absenceDays?: number | null; lateMinutes?: number | null; overtimeHours?: number | null } | null;
+  /** CT-HAB-01: versiones de fórmula NO activas (borrador, prueba, modelos de la biblioteca) que se incluyen solo en esta simulación. */
+  formulaIds?: string[] | null;
 }
 
 const SIM_CONTRACT = 'SIMULACION-CONTRATO';
@@ -85,7 +89,21 @@ export class FictitiousSimulationService {
       if (!concept) throw new BadRequestException(`Concepto de la novedad ${i + 1} inexistente`);
       return { id: `sim-novedad-${i + 1}`, amount: x.amount == null ? null : new Dec(x.amount), quantity: x.quantity == null ? null : new Dec(x.quantity), unitAmount: x.unitAmount == null ? null : new Dec(x.unitAmount), effectiveFrom: new Date(`${x.date}T00:00:00.000Z`), concept };
     });
-    const all = [...Object.values(values), ...Object.values(timelines).flat(), ...Object.values(employee)];
+    // CT-HAB-01: declaración mensual de asistencia ficticia (una por elemento, vigente en el período).
+    const att = c.attendance ?? null;
+    const attendance = att ? [
+      ...(att.absenceDays != null ? [rd('ASI.DIAS_AUSENCIA', 'numeric', String(att.absenceDays), start, end)] : []),
+      ...(att.lateMinutes != null ? [rd('ASI.MINUTOS_ATRASO', 'numeric', String(att.lateMinutes), start, end)] : []),
+      ...(att.overtimeHours != null ? [rd('ASI.HORAS_EXTRA', 'numeric', String(att.overtimeHours), start, end)] : []),
+    ] : [];
+    if (att && [att.absenceDays, att.lateMinutes, att.overtimeHours].some((v) => v != null && !(Number(v) >= 0))) throw new BadRequestException('La asistencia ficticia no admite valores negativos');
+    const formulaIds = [...new Set((c.formulaIds ?? []).filter(Boolean))];
+    if (formulaIds.length) {
+      const found = await this.prisma.payrollFormula.findMany({ where: { id: { in: formulaIds } }, select: { id: true, status: true } });
+      if (found.length !== formulaIds.length) throw new BadRequestException('Alguna versión de fórmula a simular no existe');
+      if (found.some((x) => x.status === 'REJECTED')) throw new BadRequestException('Una versión rechazada no se simula');
+    }
+    const all = [...Object.values(values), ...Object.values(timelines).flat(), ...Object.values(employee), ...attendance];
     const inRange = (r: { validFrom: string; validTo: string | null }, a: string, b: string) => r.validFrom <= b && (r.validTo === null || r.validTo >= a);
     // Lector en memoria con la misma interfaz que el lector de Clases de Datos.
     const reader = {
@@ -93,7 +111,7 @@ export class FictitiousSimulationService {
       instances: async (item: string, _s: unknown, a: string, b: string) => (item === 'LIC.MEDICA' ? leaves.filter((r) => inRange(r, a, b)) : []),
       payrollInputs: async ({ kind }: { kind: 'HAB' | 'DES' }) => inputs.filter((x) => (kind === 'HAB' ? x.concept.type === 'EARNING' : x.concept.type === 'DEDUCTION')),
       pensionSavings: async () => [],
-      window: async () => all.map((r) => ({ recordId: r.recordId, itemCode: r.itemCode, contractId: r.itemCode.startsWith('CTR.') ? SIM_CONTRACT : null, legalEntityId: null, instanceKey: null, validFrom: r.validFrom, validTo: r.validTo, value: r.value.value as string | number | boolean })),
+      window: async () => all.map((r) => ({ recordId: r.recordId, itemCode: r.itemCode, contractId: r.itemCode.startsWith('CTR.') || r.itemCode.startsWith('ASI.') ? SIM_CONTRACT : null, legalEntityId: null, instanceKey: null, validFrom: r.validFrom, validTo: r.validTo, value: r.value.value as string | number | boolean })),
     };
     const engine = new PayrollEngineService(this.prisma, reader as never, this.legal, this.regimes);
     const period = await this.prisma.payrollPeriod.findFirst({ where: { year: y, month: m }, select: { id: true } });
@@ -102,6 +120,7 @@ export class FictitiousSimulationService {
       laborRegime: { code: regime!.code, engineRegime: regime!.engineRegime },
       period: { payrollPeriodId: period?.id ?? 'SIMULACION', year: y, month: m, start, end },
       employeeId: SIM_EMPLOYEE, contracts: [{ contractId: SIM_CONTRACT, from, to, values }], employee, asOf: new Date(),
+      ...(formulaIds.length ? { simulation: { formulaIds } } : {}),
     };
     const out = await engine.calculate(ctx);
     if (out.kind !== 'CALCULATED') return { kind: out.kind, message: 'message' in out ? out.message : null };

@@ -6,6 +6,10 @@ import {
   PayrollConceptInputMode,
 } from '../../generated/prisma/enums.js';
 
+/** CT-HAB-01: catálogos de familia y formato de cálculo de haberes. */
+export const CALC_FORMATS = ['F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'F07', 'F08', 'F09', 'F10'] as const;
+export const CALC_FAMILIES = ['REMUNERACION_FIJA', 'REMUNERACION_OCASIONAL', 'REMUNERACION_CONDICIONADA', 'REMUNERACION_VARIABLE', 'NO_REMUNERACIONAL', 'AJUSTE_RETROACTIVO'] as const;
+
 export class CreatePayrollConceptDto {
   @IsString() code: string;
   @IsString() name: string;
@@ -42,4 +46,9 @@ export class CreatePayrollConceptDto {
   @IsOptional() @IsString() budgetCostCenterId?: string;
   @IsOptional() @IsBoolean() isEmployerContribution?: boolean;
   @IsOptional() @IsString() @MaxLength(10) dataClassCode?: string;
+  /** CT-HAB-01: familia y formato de cálculo, y exigencia de documento de respaldo en las novedades. */
+  @IsOptional() @IsIn(CALC_FAMILIES) calcFamily?: string;
+  @IsOptional() @IsIn(CALC_FORMATS) calcFormat?: string;
+  @IsOptional() @IsBoolean() requiresDocument?: boolean;
 }
+

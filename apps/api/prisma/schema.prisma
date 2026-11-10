@@ -1595,10 +1595,22 @@ model PayrollConcept {
   updatedBy              String?                       @db.VarChar(150)
   createdAt              DateTime                      @default(now())
   updatedAt              DateTime                      @default(now()) @updatedAt
+  /// CT-HAB-01: familia y formato de cálculo (F01..F10), modelo de la biblioteca (no productivo),
+  /// exigencia de documento de respaldo en sus novedades y concepto/versión desde el que se duplicó.
+  calcFamily             String?                       @db.VarChar(40)
+  calcFormat             String?                       @db.VarChar(10)
+  isLibraryModel         Boolean                       @default(false)
+  requiresDocument       Boolean                       @default(false)
+  duplicatedFromId       String?
+  duplicatedFromVersion  Int?
+  duplicatedFrom         PayrollConcept?               @relation("ConceptDuplicate", fields: [duplicatedFromId], references: [id], onDelete: Restrict)
+  duplicates             PayrollConcept[]              @relation("ConceptDuplicate")
   laborRegimes           PayrollConceptLaborRegime[]
   formulas               PayrollFormula[]
   inputs                 PayrollInput[]
   details                PayrollResultDetail[]
+
+  @@index([duplicatedFromId], map: "PayrollConcept_duplicatedFrom_idx")
 }
 
 model PayrollConceptLaborRegime {

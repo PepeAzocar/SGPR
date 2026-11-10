@@ -57,8 +57,11 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
       const occurrences: Array<Record<string, string | null>> = [];
       let occ: Set<string> | null = null;
       const end = new Date(`${ctx.period.end}T00:00:00.000Z`);
+      // CT-HAB-01: en una SIMULACIÓN, las versiones simuladas (borrador, prueba o modelo de la biblioteca) también cuentan
+      // como «por ocurrencia»; sin simulación la consulta es idéntica a la de siempre (solo versiones ACTIVE/INACTIVE).
+      const simulatedIds = [...new Set([...(ctx.simulation?.formulaId ? [ctx.simulation.formulaId] : []), ...(ctx.simulation?.formulaIds ?? [])])];
       const occurrenceConcepts = async () => (occ ??= new Set((await deps.prisma.payrollFormula.findMany({
-        where: { segmentation: 'OCURRENCIA', stage: 'PRE', status: { in: ['ACTIVE', 'INACTIVE'] }, effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }], concept: { isActive: true } },
+        where: { segmentation: 'OCURRENCIA', stage: 'PRE', ...(simulatedIds.length ? { OR: [{ status: { in: ['ACTIVE', 'INACTIVE'] } }, { id: { in: simulatedIds } }] } : { status: { in: ['ACTIVE', 'INACTIVE'] } }), effectiveFrom: { lte: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: end } }] }], concept: { isActive: true } },
         select: { conceptId: true, segmentation: true },
       })).filter((f) => f.segmentation === 'OCURRENCIA').map((f) => f.conceptId)));
       const contracts = [...ctx.contracts].sort((a, b) => (a.from === b.from ? (a.contractId < b.contractId ? -1 : 1) : a.from < b.from ? -1 : 1));

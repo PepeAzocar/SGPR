@@ -31,6 +31,8 @@ export class PayrollInputsService {
     ]);
     if (!contract || contract.employeeId !== employeeId) throw new BadRequestException('El contrato no corresponde al funcionario');
     if (!concept || !concept.isActive || !concept.allowsManualInput || concept.type !== 'EARNING') throw new BadRequestException('El haber no admite imputación manual');
+    // CT-HAB-01: un modelo de la biblioteca solo se practica en el simulador (novedades en memoria), nunca con novedades reales.
+    if (concept.isLibraryModel) throw new BadRequestException(`${concept.code} es un modelo de la biblioteca de formatos: no recibe novedades reales. Practique en el simulador con datos ficticios o use «Duplicar concepto»`);
     if (!period) throw new BadRequestException('Período de nómina no encontrado');
     if (concept.laborRegimes.length && !concept.laborRegimes.some((r) => r.laborRegimeId === contract.laborRegimeId && r.isActive)) throw new BadRequestException('El haber no está habilitado para el régimen del contrato');
     const value = (key: string) => (dto as any)[key] !== undefined ? (dto as any)[key] : current?.[key];
@@ -38,6 +40,8 @@ export class PayrollInputsService {
     if (concept.inputMode === 'AMOUNT' && value('amount') == null) throw new BadRequestException('Debe informar el monto');
     if (concept.inputMode === 'QUANTITY' && value('quantity') == null) throw new BadRequestException('Debe informar la cantidad');
     if (concept.inputMode === 'LOGICAL' && value('logicalValue') == null) throw new BadRequestException('Debe informar Sí o No');
+    // CT-HAB-01: reembolso documentado (p. ej. F09): la novedad identifica su documento de respaldo.
+    if (concept.requiresDocument && !String(value('documentReference') ?? '').trim()) throw new BadRequestException('Este haber exige el documento de respaldo: informe el N° de boleta, factura o comprobante');
     if (concept.inputMode === 'DATE' && !value('dateValue')) throw new BadRequestException('Debe informar la fecha');
     if (concept.inputMode === 'EXTERNAL' && !value('externalReference')) throw new BadRequestException('Debe informar la referencia de mantenimiento/origen externo');
     await this.gate.assertIntegration(contract, period.id);

@@ -11,6 +11,7 @@ import {
 import { PayrollConceptsService } from './payroll-concepts.service.js';
 import { CreatePayrollConceptDto } from './dto/create-payroll-concept.dto.js';
 import { UpdatePayrollConceptDto } from './dto/update-payroll-concept.dto.js';
+import { DuplicatePayrollConceptDto } from './dto/duplicate-payroll-concept.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -47,6 +48,12 @@ export class PayrollConceptsController {
   @Roles('ADMIN')
   validateTreatment(@Param('id') id: string, @Body() body: { reference: string }, @CurrentUser() user: AuthenticatedUser) {
     return this.payrollConceptsService.validateTreatment(id, body?.reference, user.email);
+  }
+
+  /** CT-HAB-01: copia un concepto configurable (p. ej. un modelo F01-F10) como concepto nuevo, con su versión 1 en BORRADOR. */
+  @Post(':id/duplicate')
+  duplicate(@Param('id') id: string, @Body() dto: DuplicatePayrollConceptDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.payrollConceptsService.duplicate(id, dto, user.email);
   }
 
   @Delete(':id')
