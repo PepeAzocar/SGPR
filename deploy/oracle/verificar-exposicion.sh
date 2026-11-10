@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 # GPR · ARQ-PORTAL-02 · verificación EXTERNA de exposición (ejecutar desde una red fuera del servidor).
 # Uso: ./verificar-exposicion.sh portal.dominio.cl [ip_publica]
+#      ./verificar-exposicion.sh --solo-puertos <ip_publica>   (etapa de ENSAYO: sin portal publicado)
 # Solo hace solicitudes GET/POST sin credenciales. Sale con código 1 si algo administrativo o interno responde.
 set -u
-H="${1:?indique el dominio del portal}"; IP="${2:-}"
 fail=0
+if [ "${1:-}" = "--solo-puertos" ]; then
+  IP="${2:?indique la IP pública de la instancia}"
+  echo "== Ensayo: solo SSH abierto; nada más expuesto en $IP"
+  port_open() { timeout 5 bash -c "echo > /dev/tcp/$IP/$1" 2>/dev/null; }
+  port_open 22 && echo "OK    puerto 22 abierto (SSH, restringido por IP en la security list)" || echo "AVISO puerto 22 no responde desde esta red (¿IP no autorizada en la security list?)"
+  for port in 80 443 3000 3001 3010 5432 8443 8780; do
+    if port_open "$port"; then echo "FALLA puerto $port abierto"; fail=1; else echo "OK    puerto $port cerrado"; fi
+  done
+  exit $fail
+fi
+H="${1:?indique el dominio del portal}"; IP="${2:-}"
 check() { # método ruta códigos_aceptados descripción
   local code; code=$(curl -s -o /dev/null -w '%{http_code}' -X "$1" --path-as-is "https://$H$2")
   if [[ " $3 " == *" $code "* ]]; then echo "OK    $1 $2 → $code ($4)"; else echo "FALLA $1 $2 → $code (esperado $3: $4)"; fail=1; fi

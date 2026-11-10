@@ -73,6 +73,7 @@ La prueba OU-04 detecta este caso.
 - **Permisos de `GPR_FASE12/RESPALDOS_BD`:** solo SYSTEM, Administradores y el usuario `admin`. Correcto para un equipo de un solo usuario. Está ignorada por Git.
 - **Nube:** OneDrive está en ejecución pero sin carpetas configuradas; el Escritorio (`C:\Users\admin\Desktop`) no está redirigido ni sincronizado.
 - **⚠ Cifrado de los respaldos:** los 14 respaldos `.backup` (12,6 MB, del 28-09-2026 al 10-11-2026) **no están cifrados** (formato `PGDMP` legible). Contienen remuneraciones y datos personales.
+- **⚠ Respaldos fallidos:** **3 de los 14 están vacíos (0 bytes)**: dos del 28-09-2026 y uno del 22-10-2026. Hay 11 respaldos válidos, que `pg_restore -l` lee completos. La solución de cifrado está en `deploy/respaldos/CIFRADO_Y_COPIA_EXTERNA.md` (no ejecutada).
 - **⚠ Otras copias:** hay más respaldos en el Escritorio (`GPR_RESPALDOS_B0_20261020`, `GPR_Respaldos_Git`, `GPR_RESPALDO_PRE_FASE12_20260928`), sin cifrar y con el mismo nivel de protección.
 - **⚠ Punto único de falla:** los respaldos, los bundles de Git y el código están **en el mismo disco** que la base. Si el equipo se pierde o se daña, se pierde todo.
 - **Cifrado del disco (BitLocker):** no se pudo consultar sin privilegios de administrador. Verificar con `manage-bde -status C:` como administrador.
