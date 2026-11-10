@@ -1,0 +1,22 @@
+# ORACLE-01 · ensayo-origen-unico.mjs · proxy = nginx-portal.conf, API pública en producción · datos ficticios · 2026-11-10
+OK   OU-01 El frontend se sirve en el mismo origen y una URL interna recargada devuelve la aplicación
+OK   OU-02 Encabezados de seguridad en frontend y API [todos]
+OK   OU-03 Caché: index sin caché; recursos versionados inmutables [no-store | public, max-age=31536000, immutable]
+OK   OU-04 El build público usa rutas relativas (/api): sin dominios ni puertos incrustados
+OK   OU-05 Cookie de sesión: HttpOnly, Secure, SameSite=Strict y limitada a /api/portal [gpr_portal_sid=…; Max-Age=28800; Path=/api/portal; Expires=Tue, 10 Nov 2026 22:27:58 GMT; HttpOnly; Secure; SameSite=Strict]
+OK   OU-06 Cookie CSRF: Secure, SameSite=Strict, legible por la página del mismo origen (no HttpOnly) [gpr_portal_csrf=…; Max-Age=28800; Path=/; Expires=Tue, 10 Nov 2026 22:27:58 GMT; Secure; SameSite=Strict]
+OK   OU-07 La API no expone x-powered-by y no permite caché de datos personales
+OK   OU-08 Consultas y PDF autenticados a través del origen único [200/200]
+OK   OU-09 CSRF de doble envío funciona en origen único (sin encabezado 403; con encabezado 201) [403/201  sem=2027-07-12]
+OK   OU-10 Por el origen público, administración e internos responden 404 [10 rutas]
+OK   OU-11 Defensa en profundidad: aun saltándose el proxy, el proceso público responde 404 a la administración [404]
+OK   OU-12 La administración opera con su token y no atiende el portal (la cookie del colaborador no sirve allí) [200/404]
+OK   OU-13 API pública, administración y proxy: inalcanzables desde la red, solo en 127.0.0.1 [red 192.168.1.107: cerrado/cerrado/cerrado/cerrado · local: ok/ok/ok/ok · netstat: 127.0.0.1:3001]
+OK   OU-14 Con la API pública caída: la API responde 502 controlado y la aplicación sigue cargando (mensaje de servicio no disponible) [502/200]
+OK   OU-15 La administración sigue operando mientras el servicio público está caído
+OK   OU-16 Tras reiniciar, la sesión del colaborador sigue válida (persistida en PostgreSQL) [200]
+OK   OU-17 El reintento de la solicitud enviada antes de la caída devuelve la misma solicitud
+OK   OU-18 Con la administración detenida, el portal sigue atendiendo
+OK   OU-19 Producción: el servicio público no arranca con PORTAL_COOKIE_SECURE=false [1]
+OK   OU-20 Producción: no arranca con un JWT_SECRET por defecto o débil [1]
+RESULTADO 20 OK · 0 FALLA

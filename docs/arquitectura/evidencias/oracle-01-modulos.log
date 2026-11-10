@@ -1,0 +1,16 @@
+# ORACLE-01 · modules-smoke.mjs · modo local (all) · datos ficticios · 2026-11-10
+OK   MOD-00 Modo local: /api/health superficie all
+OK   MOD-01 Nómina: listado de resultados del colaborador [200]
+OK   MOD-02 Nómina: detalle de cálculo de una liquidación definitiva [200]
+OK   MOD-03 Nómina: recibo oficial en PDF (mismo documento GD que el portal) [200 application/pdf]
+OK   MOD-04 Gestión de Personas: listado de colaboradores [200]
+OK   MOD-05 Gestión de Personas: ficha del colaborador [200]
+OK   MOD-06 Gestión Documental: expediente del colaborador [200]
+OK   MOD-07 Gestión Documental: bandeja de documentos [200]
+OK   MOD-08 Bandeja de vacaciones (administración) [200]
+OK   MOD-09 Libro de Remuneraciones: opciones [200]
+OK   MOD-10 Portal Local: inicia sesión de asistencia
+OK   MOD-11 Portal Local: ve las mismas liquidaciones publicadas que el portal [200]
+OK   MOD-12 Portal Local: solo lectura (no existe ruta de escritura en asistencia) [404]
+OK   MOD-13 Portal Local: cierre de la asistencia [200]
+RESULTADO 14 OK · 0 FALLA

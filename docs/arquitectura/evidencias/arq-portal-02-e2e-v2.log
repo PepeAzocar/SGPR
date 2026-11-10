@@ -1,0 +1,82 @@
+# ARQ-PORTAL-02 v2 · E2E con dos procesos (portal público y administración) sobre la base temporal gpr_arq_e2e · datos ficticios · 2026-11-10 09:34
+INFO fixtures ficticias cargadas: 2 empresas, 2 colaboradores (3 contratos), 6 liquidaciones, 4 cuentas
+OK   Login del colaborador (cookie HttpOnly + CSRF) [200]
+OK   Login fallido no revela si la cuenta existe
+OK   1. Nómina definitiva cerrada visible en el portal [arq-r-sep-a2,arq-r-cor-a1,arq-r-sep-a1]
+OK   2a. Liquidación preliminar (CALCULATED) no aparece
+OK   2b. Liquidación aprobada sin cierre definitivo no aparece
+OK   2c. Acceso directo a la preliminar por identificador: 404
+OK   2d. PDF de la preliminar: 404
+OK   1b. Corrección conserva su identidad (tipo y número) [{"kind":"CORRECCION","n":1}]
+OK   1c. Historial filtrable por año y mes [3]
+OK   1d. Al cerrar el proceso, la liquidación aparece en la consulta siguiente (sin copia ni evento)
+OK   3a. Descarga autorizada del PDF [200 ]
+OK   3b. Segunda descarga: mismo archivo (misma huella)
+OK   3c. No se duplica el documento en Gestión Documental [1]
+OK   3d. Cada descarga queda auditada [2]
+OK   4a. Liquidación de otro colaborador por id: 404
+OK   4b. PDF de otro colaborador: 404
+OK   4c. Documento de otro colaborador en «Mis documentos»: denegado
+OK   4d. Sin sesión: 401
+OK   4e. Token administrativo no abre el portal
+OK   4f. Cookie del portal no abre la API administrativa
+OK   9a. Colaboradora con dos contratos ve ambos [200]
+OK   9b. Filtro por empresa entrega solo esa empresa [1]
+OK   10a. Empresa ajena al colaborador: 404
+OK   5a. Saldo de vacaciones derivado visible [200]
+OK   5b. CSRF: envío sin encabezado rechazado
+OK   5c. Solicitud registrada con número y estado [201/201]
+OK   12a. Dos envíos simultáneos con la misma clave: una sola solicitud [1 201]
+OK   5d. Pendiente: queda «en solicitud», sin movimiento de saldo registrado [disp=90 enSolicitud=0 comprometido=0 gozado=0 → disp=87 enSolicitud=3 comprometido=0 gozado=0]
+INFO segundo envío simultáneo: 201 (misma solicitud)
+OK   5e. Acuse de recibo al colaborador
+OK   6a. Llega a la bandeja de RR.HH. de su empresa [200]
+OK   10b. RR.HH. de otra empresa no la ve [200]
+OK   10c. RR.HH. de otra empresa no puede resolverla
+OK   6b. El colaborador no puede aprobar su propia solicitud desde la administración
+OK   11a. Con la API detenida el portal no responde datos (sin caché) [sin conexión]
+OK   11b. Tras reiniciar, la sesión sigue válida (persistida en PostgreSQL) [201]
+OK   12b. Reintento tras la caída con la misma clave: misma solicitud
+OK   7a. RR.HH. aprueba [200]
+OK   7b. Tras aprobar: sale de «en solicitud» y se imputa al saldo [disp=90 enSolicitud=0 comprometido=0 gozado=0 → disp=87 enSolicitud=0 comprometido=3 gozado=0]
+OK   7c. Una segunda aprobación se rechaza (sin doble imputación) [409]
+OK   8a. El portal muestra el estado resuelto [APROBADA]
+OK   8b. Otro colaborador no puede ver la solicitud
+OK   8c. Se notifica la resolución [SOLICITUD_RECIBIDA,SOLICITUD_APROBADA]
+OK   8d. Ninguna notificación contiene montos ni RUT [4]
+OK   8e. Avisos por correo entregados por la cola (SMTP de prueba local) [4 entregas]
+OK   8f. Trazabilidad: eventos de auditoría del portal registrados [15]
+OK   Cierre de sesión revoca la cookie
+OK   ISO-01 Servicio público: rutas administrativas responden 404 aun con token administrativo válido [10 rutas]
+OK   ISO-02 Servicio público: el inicio de sesión administrativo no existe [404]
+OK   ISO-03 Servicio público: variantes de ruta (mayúsculas, .., %2e, \, //) no alcanzan la administración [10 variantes]
+OK   ISO-04 /api/health del servicio público: solo estado, sin datos [{"status":"ok","surface":"portal","db":"ok","time":"2026-11-10T12:29:37.762Z"}]
+OK   ISO-05 Administración: no atiende el portal público (login, datos ni verificación) [404/404/404]
+OK   ISO-06 Administración: el Portal Local (asistencia) sigue disponible y exige sesión administrativa [401]
+OK   ISO-07 /api/health de la administración identifica su superficie
+OK   ISO-08 Identidades independientes: la cookie del colaborador no autentica la administración y el token administrativo no autentica el portal [401/401]
+OK   ISO-09 CORS: solo el origen configurado recibe permiso del navegador [null|http://localhost:5173]
+OK   ISO-10 La administración sigue operando con su propia sesión y permisos [200]
+OK   ISO-11 Modo local (GPR_API_SURFACE=all): portal, administración y Portal Local disponibles como antes [200/200/401]
+OK   IDEM-01 Cinco envíos simultáneos con la misma clave: todos reciben la MISMA solicitud [201,201,201,201,201]
+OK   IDEM-02 …y existe una sola solicitud en la base
+OK   IDEM-03 Sin efectos duplicados: un paso de envío, un documento y un acuse [1/1/1]
+OK   IDEM-04 Misma clave con otros datos: 409 sin revelar la solicitud previa [409 "La clave de idempotencia ya fue utilizada para otra operación. Genera una nueva solicitud."]
+OK   IDEM-05 Misma clave usada por OTRO colaborador: 409, sin acceso a la solicitud ajena [409]
+OK   IDEM-06 Clave con formato inválido: 400 [400]
+OK   IDEM-07 Tres claves distintas para las mismas fechas en paralelo: una sola se registra (sin doble consumo de saldo) [400,201,400]
+OK   MAIL-01 Cada notificación genera a lo sumo un correo (clave de deduplicación única) [10]
+OK   MAIL-02 Correos sin montos, RUT, enlaces de un solo uso ni diagnósticos [10 correos]
+OK   MAIL-03 Trazabilidad: cada intento queda en col_correo vinculado a su fila, sin envíos dobles [0]
+OK   MAIL-04 Canal caído: el correo queda PENDIENTE con intentos registrados y próximo intento programado [PENDIENTE intentos=2]
+OK   MAIL-05 La operación de negocio no se revierte por la falla del correo
+OK   MAIL-06 Tras reiniciar los servicios y recuperar el canal: entregado exactamente una vez [ENVIADO entregas=1]
+OK   MAIL-07 Límite de intentos: FALLIDO tras 3 intentos y sin reintentos posteriores [FALLIDO 3→3]
+OK   MAIL-08 Envío interrumpido (lease vencido) se retoma y se entrega una vez [ENVIADO intentos=2]
+OK   MAIL-09 Portal y administración trabajan la misma cola sin duplicar (40/40 entregas únicas) [40 entregas, 40 distintas]
+OK   MAIL-10 Reencolar la misma notificación no crea un segundo correo
+OK   MAIL-11 Candados en la base: un correo enviado no se reabre y la cola no se borra [true/true]
+OK   REC-01 Si cae el servicio público, la administración sigue operando (procesos independientes) [200/sin conexión]
+OK   REC-02 El servicio público vuelve y la sesión del colaborador sigue válida (estado en PostgreSQL) [200]
+OK   REC-03 Si cae la administración, el portal sigue atendiendo a los colaboradores [200]
+RESULTADO 78 OK · 0 FALLA
