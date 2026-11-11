@@ -14,7 +14,7 @@ import { PayrollBooksService, type BookFilters } from './payroll-books.service.j
 import { renderBook } from './lre-render.js';
 import type { MappingEntry } from './lre-rules.js';
 
-const VIEW = ['payroll.books.view', 'payroll.books.detail', 'payroll.books.export', 'payroll.books.config', 'payroll.books.approve'];
+const VIEW = ['payroll.books.view', 'payroll.books.detail', 'payroll.books.export', 'payroll.books.config', 'payroll.books.approve', 'payroll.books.review'];
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1 } });
 type U = AuthenticatedUser;
 
@@ -35,7 +35,15 @@ class BookQuery implements BookFilters {
   @IsOptional() @Type(() => Number) @IsInt() @Min(10) @Max(500) pageSize?: number;
 }
 class PrintBody extends BookQuery { @IsOptional() @IsArray() @IsString({ each: true }) filterLabels?: string[]; }
-class ExportBody { @IsString() legalEntityId: string; @Type(() => Number) @IsInt() @Min(2000) @Max(2100) year: number; @Type(() => Number) @IsInt() @Min(1) @Max(12) month: number; @IsOptional() @IsIn(['csv', 'txt']) ext?: 'csv' | 'txt'; }
+class ExportBody { @IsString() legalEntityId: string; @Type(() => Number) @IsInt() @Min(2000) @Max(2100) year: number; @Type(() => Number) @IsInt() @Min(1) @Max(12) month: number; @IsOptional() @IsIn(['csv', 'txt']) ext?: 'csv' | 'txt'; @IsOptional() @IsString() @Length(0, 1000) rectificationReason?: string; }
+class NotesBody { @IsOptional() @IsString() @Length(0, 2000) notes?: string; }
+class ReviewBody { @IsIn(['OBSERVAR', 'DEVOLVER']) action: 'OBSERVAR' | 'DEVOLVER'; @IsString() @Length(10, 2000) notes: string; }
+class LocationBody {
+  @IsString() legalEntityId: string; @IsIn(['ESTABLECIMIENTO', 'COLABORADOR']) scope: 'ESTABLECIMIENTO' | 'COLABORADOR';
+  @IsOptional() @IsString() establishmentId?: string; @IsOptional() @IsString() employeeId?: string;
+  @Type(() => Number) @IsInt() regionCode: number; @Type(() => Number) @IsInt() communeCode: number;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) validFrom: string; @IsString() @Length(10, 1000) basis: string;
+}
 class EntryDto implements MappingEntry { @IsString() @Length(1, 60) concept: string; @IsIn(['CODIGO', 'CUOTA_SINDICAL', 'INFORMATIVO', 'PENDIENTE']) treatment: MappingEntry['treatment']; @IsOptional() @Type(() => Number) @IsInt() lreCode?: number; @IsString() @Length(5, 500) basis: string; }
 class MappingBody { @IsArray() @ValidateNested({ each: true }) @Type(() => EntryDto) entries: EntryDto[]; @IsOptional() @IsString() @Length(0, 1000) notes?: string; }
 class EmployerBody {
@@ -57,8 +65,13 @@ export class PayrollBooksController {
   @AnyPermissions(...VIEW) @Get('catalog') async catalog() { const c = await this.s.catalog(); return { id: c.id, label: c.label, sha256: c.sha256, format: c.content.format, fields: c.content.fields, tables: c.content.tables, totals: c.content.totals, sources: (c.content as unknown as { sources: unknown }).sources }; }
   @AnyPermissions(...VIEW) @Get('mappings') mappings() { return this.s.mappings(); }
   @AnyPermissions('payroll.books.config') @Post('mappings') saveMapping(@Body() d: MappingBody, @CurrentUser() u: U) { return this.s.saveMappingDraft(d.entries, d.notes, u); }
+  @AnyPermissions('payroll.books.config') @Post('mappings/:id/present') present(@Param('id') id: string, @Body() d: NotesBody, @CurrentUser() u: U) { return this.s.presentMapping(id, d.notes, u); }
+  @AnyPermissions('payroll.books.review', 'payroll.books.approve') @Post('mappings/:id/review') review(@Param('id') id: string, @Body() d: ReviewBody, @CurrentUser() u: U) { return this.s.reviewMapping(id, d, u); }
   @AnyPermissions('payroll.books.approve') @Post('mappings/:id/approve') approve(@Param('id') id: string, @CurrentUser() u: U) { return this.s.approveMapping(id, u); }
   @AnyPermissions(...VIEW) @Get('employer-config') employer(@Query('legalEntityId') id: string) { return this.s.employerConfig(id); }
+  @AnyPermissions(...VIEW) @Get('employer-config/suggestions') suggestions(@Query('legalEntityId') id: string) { return this.s.employerSuggestions(id); }
+  @AnyPermissions(...VIEW) @Get('service-locations') locations(@Query('legalEntityId') id: string) { return this.s.serviceLocations(id); }
+  @AnyPermissions('payroll.books.config') @Post('service-locations') saveLocation(@Body() d: LocationBody, @CurrentUser() u: U) { return this.s.saveServiceLocation(d, u); }
   @AnyPermissions('payroll.books.config') @Post('employer-config') saveEmployer(@Body() d: EmployerBody, @CurrentUser() u: U) { return this.s.saveEmployerConfig(d, u); }
 
   @AnyPermissions(...VIEW) @Get('remuneraciones') book(@Query() q: BookQuery, @CurrentUser() u: U) { return this.s.view(q, u); }
@@ -91,6 +104,9 @@ export class PayrollBooksController {
     return { html, pdf, emission, name };
   }
 
+  /** Verificación local de un archivo LRE (generado por GPR o de otra fuente) contra el catálogo: no se envía a la DT. */
+  @AnyPermissions('payroll.books.export', 'payroll.books.config') @Post('lre/verify') @UseInterceptors(upload)
+  verify(@UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined) { return this.s.verifyFile(file); }
   @AnyPermissions('payroll.books.export') @Post('lre/export') exportLre(@Body() d: ExportBody, @CurrentUser() u: U) { return this.s.exportLre(d, u); }
   @AnyPermissions(...VIEW) @Get('emissions') emissions(@Query('legalEntityId') id: string, @Query('year') y?: string, @Query('month') m?: string) { return this.s.emissions(id, y ? Number(y) : undefined, m ? Number(m) : undefined); }
 

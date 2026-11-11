@@ -7830,9 +7830,48 @@ model LreMapping {
   approvedBy       String?   @db.VarChar(150)
   approvedByUserId String?
   approvedAt       DateTime?
+  /// LRE-02: preparación (presentación a aprobación) por una persona identificada por su RUN.
+  preparedBy       String?   @db.VarChar(150)
+  preparedByUserId String?
+  preparedByRut    String?   @db.VarChar(12)
+  preparedAt       DateTime?
+  approvedByRut    String?   @db.VarChar(12)
   catalog          LreCatalog @relation(fields: [catalogId], references: [id], onDelete: Restrict)
   emissions        LreEmission[]
+  events           LreMappingEvent[]
   @@map("lre_mapeo")
+}
+/// LRE-02: bitácora inalterable del mapeo (creación, edición, presentación, observación, devolución, aprobación, retiro).
+model LreMappingEvent {
+  id        String   @id @default(cuid())
+  mappingId String
+  event     String   @db.VarChar(12)
+  notes     String?  @db.VarChar(2000)
+  sha256    String   @db.Char(64)
+  userEmail String   @db.VarChar(150)
+  userId    String
+  userRut   String?  @db.VarChar(12)
+  createdAt DateTime @default(now())
+  mapping   LreMapping @relation(fields: [mappingId], references: [id], onDelete: Restrict)
+  @@index([mappingId, createdAt])
+  @@map("lre_mapeo_evento")
+}
+/// LRE-02: región y comuna de prestación de servicios por establecimiento o por colaborador (versionadas, inalterables).
+model LreServiceLocation {
+  id              String   @id @default(cuid())
+  legalEntityId   String
+  scope           String   @db.VarChar(16)
+  establishmentId String?
+  employeeId      String?
+  regionCode      Int
+  communeCode     Int
+  validFrom       DateTime @db.Date
+  basis           String   @db.VarChar(1000)
+  createdBy       String   @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  @@index([legalEntityId, scope])
+  @@map("lre_prestacion")
 }
 model LreEmployerConfig {
   id              String   @id @default(cuid())
@@ -7874,6 +7913,8 @@ model LreEmission {
   fileKey         String?  @db.VarChar(300)
   sha256          String   @db.Char(64)
   rectifies       String?
+  /// LRE-02: motivo obligatorio cuando la exportación rectifica una ya presentada en Mi DT.
+  rectificationReason String? @db.VarChar(1000)
   createdBy       String   @db.VarChar(150)
   createdByUserId String
   createdAt       DateTime @default(now())

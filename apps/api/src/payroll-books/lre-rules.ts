@@ -65,10 +65,46 @@ export const DEFAULT_MAPPING: MappingEntry[] = [
   { concept: 'MUTUAL_EXTRAORDINARIA', treatment: 'CODIGO', lreCode: 4152, basis: 'Aporte Ley 16.744 (cód 4152)' },
   { concept: 'MUTUAL_SANNA', treatment: 'CODIGO', lreCode: 4152, basis: 'Ley SANNA, que integra el cód 4152 según el Suplemento' },
   { concept: 'SIS_EMPLEADOR', treatment: 'CODIGO', lreCode: 4155, basis: 'Aporte del empleador al SIS (cód 4155)' },
-  { concept: 'APORTE_21735_CCI', treatment: 'PENDIENTE', basis: 'Ley 21.735: la DT no publicó un código propio en el catálogo vigente (v8.0)' },
-  { concept: 'APORTE_21735_CEV', treatment: 'PENDIENTE', basis: 'Ley 21.735: sin código propio en el catálogo vigente (v8.0)' },
-  { concept: 'APORTE_21735_CRP', treatment: 'PENDIENTE', basis: 'Ley 21.735: sin código propio en el catálogo vigente (v8.0)' },
+  { concept: 'APORTE_21735_CCI', treatment: 'PENDIENTE', basis: 'Ley 21.735, aporte del empleador a la cuenta individual: la DT no publicó un código propio (catálogo v8.0). No se agrupa en 4155 (SIS): es un aporte distinto, sin respaldo normativo para sumarlo' },
+  { concept: 'APORTE_21735_CEV', treatment: 'PENDIENTE', basis: 'Ley 21.735, compensación por expectativa de vida: sin código DT propio (v8.0). No se agrupa en 4155 (SIS)' },
+  { concept: 'APORTE_21735_CRP', treatment: 'PENDIENTE', basis: 'Ley 21.735, rentabilidad protegida: sin código DT propio (v8.0). No se agrupa en 4155 (SIS)' },
 ];
+
+/** Conceptos que nunca pueden informarse con un código ajeno a su naturaleza (p. ej. Ley 21.735 en el SIS 4155). */
+export const FORBIDDEN_CODES: Array<{ concept: RegExp; code: number; reason: string }> = [
+  { concept: /^APORTE_21735_/, code: 4155, reason: 'El cód 4155 es el aporte del empleador al SIS; los aportes de la Ley 21.735 son distintos y la DT no autorizó agruparlos' },
+];
+
+// ── Incidencias de clasificación (concepto sin código oficial o sin dato para informarlo) ──
+export type IncidentType = 'SIN_CODIGO_OFICIAL' | 'RUT_SINDICAL_INVALIDO' | 'SIN_MAPEO';
+export interface ConceptIncident { concept: string; type: IncidentType; amount: number; count: number; employerCost: boolean; blocking: boolean; effect: string; detail?: string }
+/** Efecto en la exportación: un aporte del empleador sin código no altera el líquido; un haber o descuento sí. */
+export function incidentEffect(type: IncidentType, employerCost: boolean): { blocking: boolean; effect: string } {
+  if (type === 'RUT_SINDICAL_INVALIDO') return { blocking: true, effect: 'Bloquea la exportación: la cuota sindical (3171 a 3180) exige el RUT válido de la organización (1171 a 1180). Corregir el RUT en Sindicatos y Gremios.' };
+  if (employerCost) return { blocking: false, effect: 'No se informa en el archivo: el Total aportes del empleador (5410) queda menor que el costo del empleador de GPR por este monto. No altera haberes, descuentos ni líquido.' };
+  return { blocking: true, effect: 'Bloquea la exportación: sin código, el Total líquido (5501) no cuadra con la liquidación.' };
+}
+
+// ── Región y comuna (Tablas N°3 y N°4 DT) ─────────────────────────────────
+/**
+ * Región de una comuna según el código de la Tabla N°4 (códigos territoriales anteriores a 2007/2018):
+ * los primeros dígitos indican la región, salvo las comunas que pasaron a Arica y Parinacota (15),
+ * Los Ríos (14) y Ñuble (16).
+ */
+export function regionOfCommune(commune: number): number | null {
+  if (!Number.isInteger(commune) || commune < 1000) return null;
+  if ([1201, 1202, 1301, 1302].includes(commune) || Math.floor(commune / 1000) === 15) return 15;
+  if (commune >= 10501 && commune <= 10599) return 14;
+  if (commune >= 8401 && commune <= 8499) return 16;
+  return Math.floor(commune / 1000);
+}
+export function locationIssues(region: number | null | undefined, commune: number | null | undefined, cat: LreCatalog): string[] {
+  const out: string[] = [];
+  if (region == null) out.push('falta la región de prestación de servicios'); else if (!(String(region) in cat.tables.REGION)) out.push(`la región ${region} no está en la Tabla N°3`);
+  if (commune == null) out.push('falta la comuna de prestación de servicios'); else if (!(String(commune) in cat.tables.COMUNA)) out.push(`la comuna ${commune} no está en la Tabla N°4`);
+  if (region != null && commune != null && regionOfCommune(commune) !== region) out.push(`la comuna ${commune} (${cat.tables.COMUNA[String(commune)] ?? '?'}) no pertenece a la región ${region}`);
+  return out;
+}
 
 export function mappingFor(entries: MappingEntry[], concept: string): MappingEntry | null {
   return entries.find((e) => e.concept === concept) ?? (concept.startsWith('SIN_') ? entries.find((e) => e.concept === 'SIN_*') ?? null : null);
@@ -88,6 +124,7 @@ export function mappingIssues(entries: MappingEntry[], cat: LreCatalog): string[
     if (!f) out.push(`${e.concept}: el código ${e.lreCode ?? '—'} no existe en el catálogo ${cat.id}`);
     else if (!['HABERES', 'DESCUENTOS', 'APORTES'].includes(f.group)) out.push(`${e.concept}: el código ${f.code} es de ${f.group}, no de montos`);
     else if (cat.totals[String(f.code)]) out.push(`${e.concept}: ${f.code} es un total calculado`);
+    for (const x of FORBIDDEN_CODES) if (x.concept.test(e.concept) && e.lreCode === x.code) out.push(`${e.concept}: no puede informarse en ${x.code}. ${x.reason}`);
   }
   return out;
 }
@@ -196,6 +233,41 @@ export function encodeAnsi(text: string): Buffer {
 export function lreFileName(employerRut: string, year: number, month: number, ext: 'csv' | 'txt', cat: LreCatalog) {
   const rut = (lreRut(employerRut) ?? employerRut).replace('-', '');
   return `${cat.format.fileName.replace('{rut}', rut).replace('{aaaamm}', periodCode(year, month))}.${ext}`;
+}
+
+// ── Lectura (importación local de prueba) y estructura del archivo ─────────
+export interface ParsedLre { header: string[]; rows: Array<Record<number, string>>; issues: string[] }
+/** Lee un archivo LRE (ANSI, «;», CRLF) y verifica su estructura contra el catálogo: encabezados, orden, columnas por fila. */
+export function parseLreFile(buffer: Buffer, cat: LreCatalog): ParsedLre {
+  const issues: string[] = [];
+  const text = buffer.toString('latin1');
+  if (text.charCodeAt(0) === 0xfeff || text.startsWith('ï»¿')) issues.push('El archivo tiene BOM: debe ser ANSI sin marca de orden');
+  if (/[^\r]\n/.test(text)) issues.push('Fin de línea distinto de CRLF');
+  const lines = text.split('\r\n').filter((l, i, a) => !(i === a.length - 1 && l === ''));
+  const d = cat.format.delimiter;
+  const header = (lines[0] ?? '').split(d);
+  const expected = cat.fields.map((f) => headerOf(f, cat));
+  if (header.length !== expected.length) issues.push(`Encabezado con ${header.length} columnas; el catálogo exige ${expected.length}`);
+  expected.forEach((h, i) => { if (header[i] !== h) issues.push(`Columna ${i + 1}: «${header[i] ?? ''}» en lugar de «${h}»`); });
+  const rows = lines.slice(1).map((l, n) => {
+    const cells = l.split(d);
+    if (cells.length !== expected.length) issues.push(`Fila ${n + 2}: ${cells.length} columnas; se esperaban ${expected.length}`);
+    const r: Record<number, string> = {};
+    cat.fields.forEach((f, i) => { r[f.code] = cells[i] ?? ''; });
+    return r;
+  });
+  if (!rows.length) issues.push('El archivo no tiene filas de trabajadores');
+  return { header, rows, issues };
+}
+
+/** Cuadratura interna de una fila: totales del Suplemento coherentes con sus componentes. */
+export function totalsConsistency(v: Record<number, number>): string[] {
+  const g = (c: number) => v[c] ?? 0;
+  const out: string[] = [];
+  if (g(5201) !== g(5210) + g(5220) + g(5230) + g(5240)) out.push('5201 ≠ 5210 + 5220 + 5230 + 5240');
+  if (g(5302) !== g(5301) - g(5361) - g(5362) - g(5341)) out.push('5302 ≠ 5301 − 5361 − 5362 − 5341');
+  if (g(5501) !== g(5201) - g(5301)) out.push('5501 ≠ 5201 − 5301');
+  return out;
 }
 
 /** Monto LRE: entero (pesos). Los decimales de GPR se redondean y se informan. */
