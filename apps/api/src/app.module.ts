@@ -6,6 +6,7 @@ import { SeparationsModule } from './separations/separations.module.js';
 import { PeopleSearchModule } from './people-search/people-search.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
 import { PayrollBooksModule } from './payroll-books/payroll-books.module.js';
+import { PreviredModule } from './previred/previred.module.js';
 import { TaxDeclarationsModule } from './tax-declarations/tax-declarations.module.js';
 import { PayrollRegularizationsModule } from './payroll-regularizations/payroll-regularizations.module.js';
 import { MaintainerAuditModule } from './common/maintainer-audit/maintainer-audit.module.js';
@@ -109,7 +110,7 @@ import { PortalModule } from './portal/portal.module.js';
     JudicialRetentionsModule,
     SeparationsModule,
     PeopleSearchModule,
-    PrivacyModule, PayrollBooksModule,
+    PrivacyModule, PayrollBooksModule, PreviredModule,
     AuthModule,
     EmployeesModule,
     DepartmentsModule,

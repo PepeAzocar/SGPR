@@ -61,6 +61,7 @@ import { ContractDocumentsPage } from "./pages/ContractDocumentsPage";
 import { GeneratedDocumentPreviewPage } from "./pages/GeneratedDocumentPreviewPage";
 import { PayslipLookupPage } from "./pages/PayslipLookupPage";
 import { HonorariosBookPage, LreConfigPage, LreExportPage, PayrollBookPage } from "./pages/PayrollBooksPage";
+import { PreviredPage } from "./pages/PreviredPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { ApsCatalogsPage } from "./pages/ApsCatalogsPage";
 import { ApsBienniumsPage } from "./pages/ApsBienniumsPage";
@@ -313,9 +314,7 @@ export default function App() {
             <Route
               path="/previred-file"
               element={
-                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
-                  <PlaceholderPage title="Genera Archivo Previred" />
-                </RequireRole>
+<PreviredPage />
               }
             />
             <Route

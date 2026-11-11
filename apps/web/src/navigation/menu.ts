@@ -139,7 +139,7 @@ export const menuTree: NavNode[] = [
       link('/payroll-books/remuneraciones', 'Libro de Remuneraciones', { permission: 'payroll.books.view' }),
       pending('Libro de Honorarios (pendiente de habilitación)'),
     ]),
-    link('/previred-file', 'Arch. Previred', PAYROLL_ADMIN),
+    link('/previred-file', 'Archivo Previred', { permission: 'payroll.previred.view' }),
     pending('Centralización Contable'),
   ], 'payroll.view', 'payroll'),
   group('Honorarios', [

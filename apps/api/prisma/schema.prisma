@@ -7940,3 +7940,53 @@ model LreSubmission {
   emission           LreEmission @relation(fields: [emissionId], references: [id], onDelete: Restrict)
   @@map("lre_presentacion")
 }
+
+// ── PREV-01: archivo de cotizaciones Previred (105 campos, v101) ──
+model PreviredEmission {
+  id                  String    @id @default(cuid())
+  number              Int       @unique @default(autoincrement())
+  legalEntityId       String
+  year                Int
+  month               Int
+  formatId            String    @db.VarChar(40)
+  layout              String    @db.VarChar(8)
+  status              String    @db.VarChar(10)
+  workerCount         Int
+  lineCount           Int
+  totals              Json
+  gprTotals           Json
+  issues              Json
+  fileName            String?   @db.VarChar(120)
+  fileKey             String?   @db.VarChar(300)
+  sha256              String    @db.Char(64)
+  rectifies           String?
+  rectificationReason String?   @db.VarChar(1000)
+  createdBy           String    @db.VarChar(150)
+  createdByUserId     String
+  createdAt           DateTime  @default(now())
+  authorizedBy        String?   @db.VarChar(150)
+  authorizedByUserId  String?
+  authorizedAt        DateTime?
+  authorizationNotes  String?   @db.VarChar(1000)
+  events              PreviredEvent[]
+  @@index([legalEntityId, year, month], map: "prev_emision_periodo_idx")
+  @@map("prev_emision")
+}
+model PreviredEvent {
+  id                 String   @id @default(cuid())
+  emissionId         String
+  status             String   @db.VarChar(12)
+  occurredOn         DateTime @db.Date
+  folio              String?  @db.VarChar(100)
+  notes              String   @db.VarChar(2000)
+  amounts            Json?
+  evidenceKey        String   @db.VarChar(300)
+  evidenceName       String   @db.VarChar(255)
+  evidenceSha256     String   @db.Char(64)
+  registeredBy       String   @db.VarChar(150)
+  registeredByUserId String
+  createdAt          DateTime @default(now())
+  emission           PreviredEmission @relation(fields: [emissionId], references: [id], onDelete: Restrict)
+  @@index([emissionId])
+  @@map("prev_evento")
+}

@@ -17,7 +17,7 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'signature.approve',
   'judicial.verify', 'judicial.approve', 'judicial.payment.review', 'judicial.payment.authorize', 'judicial.payment.register', 'judicial.legal.review', 'judicial.sensitive',
   'finiquito.legal.validate', 'finiquito.approve.l1', 'finiquito.approve.l2', 'finiquito.approve.finance', 'finiquito.ratify', 'finiquito.payment.review', 'finiquito.payment.authorize', 'finiquito.payment.register',
-  'privacy.dsr.approve', 'people.bank.reveal', 'payroll.books.approve', 'payroll.books.review',
+  'privacy.dsr.approve', 'people.bank.reveal', 'payroll.books.approve', 'payroll.books.review', 'payroll.previred.authorize',
   'family_allowance.approve',
   'requests.review', 'requests.team.review',
   // SEG-CRIT: el alcance global de nómina es un privilegio explícito (nunca implícito por rol legado).
