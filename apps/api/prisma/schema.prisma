@@ -1611,6 +1611,10 @@ model PayrollConcept {
   details                PayrollResultDetail[]
 
   @@index([duplicatedFromId], map: "PayrollConcept_duplicatedFrom_idx")
+  /// CT-02: código LRE propuesto para el mapeo (lo aprueba el mapeo LRE; aquí solo se propone y valida).
+  lreProposedCode Int?
+  /// CT-02: integra la base de la semana corrida (art. 45): remuneración variable principal y ordinaria devengada diariamente.
+  weeklyRestBase  Boolean @default(false)
 }
 
 model PayrollConceptLaborRegime {
@@ -7989,4 +7993,19 @@ model PreviredEvent {
   emission           PreviredEmission @relation(fields: [emissionId], references: [id], onDelete: Restrict)
   @@index([emissionId])
   @@map("prev_evento")
+}
+
+/// CT-02: antecedentes Previred del trabajador que la ficha no registra (versionados e inalterables).
+model PreviredWorker {
+  id              String   @id @default(cuid())
+  employeeId      String
+  funNumber       String?  @db.VarChar(16)
+  workerType      String?  @db.VarChar(1)
+  validFrom       DateTime @db.Date
+  basis           String   @db.VarChar(1000)
+  createdBy       String   @db.VarChar(150)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  @@index([employeeId, validFrom])
+  @@map("prev_trabajador")
 }

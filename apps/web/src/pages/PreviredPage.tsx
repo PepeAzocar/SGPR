@@ -46,6 +46,33 @@ function Issues({ list, max = 40 }: { list: Incident[]; max?: number }) {
     {list.length > max && <p className="hint">… y {list.length - max} más.</p>}</details>;
 }
 
+const WORKER_TYPES: Array<[string, string]> = [['0', 'Activo (no pensionado)'], ['1', 'Pensionado y cotiza'], ['2', 'Pensionado y no cotiza o invalidez total'], ['3', 'Activo desde los 65 años (nunca pensionado)'], ['8', 'Exento de cotizar'], ['9', 'Pensionado por invalidez parcial']];
+type WorkerData = { employeeId: string; rut: string | null; name: string; history: Array<{ id: string; funNumber: string | null; workerType: string | null; validFrom: string; basis: string; createdBy: string; createdAt: string }> };
+/** CT-02: antecedentes Previred que la ficha no registra (N° de FUN de la Isapre y tipo de trabajador). Versionados e inalterables. */
+function WorkersCard({ le }: { le: string }) {
+  const [rows, setRows] = useState<WorkerData[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => { if (le) api.get<WorkerData[]>(`${BASE}/workers?legalEntityId=${le}`).then(setRows).catch((e) => setError(msg(e))); }, [le]);
+  useEffect(load, [load]);
+  return <Card title="Antecedentes del trabajador para Previred (N° de FUN y tipo de trabajador)">
+    <p className="hint">Solo lo que GPR no registra en otra parte: el N° de FUN del contrato Isapre (campo 76) y el tipo de trabajador de la Tabla N°5 (campo 12, p. ej. pensionado o exento). Cada registro exige respaldo, rige desde su fecha y no se modifica: un cambio es un registro nuevo. Sin registro, el trabajador se informa como activo (tipo 0).</p>
+    <Err text={error} />
+    <form className="toolbar" style={{ flexWrap: 'wrap', gap: 8 }} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget; setBusy(true); setError(null);
+      api.post(`${BASE}/workers`, { legalEntityId: le, employeeId: f.get('employeeId'), funNumber: String(f.get('funNumber') ?? '').trim() || undefined, workerType: String(f.get('workerType') ?? '') || undefined, validFrom: f.get('validFrom'), basis: f.get('basis') })
+        .then(() => { form.reset(); load(); }).catch((x) => setError(msg(x))).finally(() => setBusy(false)); }}>
+      <label>Trabajador <select name="employeeId" required>{rows.map((r) => <option key={r.employeeId} value={r.employeeId}>{r.name} ({r.rut ?? 'sin RUT'})</option>)}</select></label>
+      <label>N° de FUN <input name="funNumber" maxLength={16} pattern="[A-Za-z0-9-]{1,16}" /></label>
+      <label>Tipo de trabajador <select name="workerType"><option value="">(sin cambio)</option>{WORKER_TYPES.map(([k, l]) => <option key={k} value={k}>{k} · {l}</option>)}</select></label>
+      <label>Rige desde <input type="date" name="validFrom" required /></label>
+      <label style={{ flex: '1 1 300px' }}>Respaldo (contrato de salud, resolución de pensión…) <input name="basis" required minLength={10} maxLength={1000} /></label>
+      <button className="btn btn-primary" disabled={busy || !le}>Registrar</button>
+    </form>
+    {rows.some((r) => r.history.length) && <table className="table"><thead><tr><th>Trabajador</th><th>Rige desde</th><th>N° FUN</th><th>Tipo</th><th>Respaldo</th><th>Registró</th></tr></thead>
+      <tbody>{rows.flatMap((r) => r.history.map((h) => <tr key={h.id}><td>{r.name}</td><td>{h.validFrom.slice(0, 10)}</td><td>{h.funNumber ?? '—'}</td><td>{h.workerType ? `${h.workerType} · ${WORKER_TYPES.find(([k]) => k === h.workerType)?.[1] ?? ''}` : '—'}</td><td style={{ whiteSpace: 'normal' }}>{h.basis}</td><td>{h.createdBy}<br /><small>{new Date(h.createdAt).toLocaleString('es-CL')}</small></td></tr>))}</tbody></table>}
+  </Card>;
+}
+
 export function PreviredPage() {
   const [opts, setOpts] = useState<{ entities: Array<{ id: string; name: string; rut: string | null }>; periods: Array<{ year: number; month: number; code: string | null }> } | null>(null);
   const [le, setLe] = useState('');
@@ -117,6 +144,8 @@ export function PreviredPage() {
       <label>Evidencia (comprobante, planilla o informe) <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required /></label>
       <div className="toolbar"><button className="btn btn-primary" disabled={busy}>Registrar</button><button type="button" className="btn" onClick={() => setTarget(null)}>Cancelar</button></div>
     </form>}
+
+    <WorkersCard le={le} />
 
     <Card title="4 · Historial: autorización, descarga, carga, declaración, pago y rectificaciones">
       <table className="table"><thead><tr><th>N°</th><th>Período</th><th>Formato</th><th>Estado</th><th>Trabajadores</th><th>Generó</th><th>Autorizó</th><th>Etapas registradas</th><th /></tr></thead>

@@ -41,7 +41,7 @@ Correspondencia entre campos y conceptos del motor:
 Se aplica la Lógica de Validación v101 (tolerancia 0):
 - Tablas de equivalencia, RUT con módulo 11, días y movimientos con sus fechas.
 - Régimen AFP / IPS / SIP; Fonasa versus Isapre; CCAF y mutual coherentes con el empleador.
-- Topes con la UF del último día del mes anterior.
+- Topes AFP/salud y AFC con la UF del último día del mes de devengo (verificado contra los Indicadores Previsionales de Previred); el tope IPS usa la del mes anterior.
 - Cuadratura de cada cotización: base × tasa del motor = monto, sin tolerancia.
 
 Cada incidencia indica el trabajador, el campo y el módulo donde se corrige. Nada se completa por defecto.

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { lreClassificationIssues } from './concept-lre.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
 import { isLegalConcept } from '../payroll-engine/configurable-formulas.js';
@@ -29,10 +30,19 @@ export class PayrollConceptsService {
     if (type === 'EARNING' && category === 'TAXABLE' && !periodicity) throw new BadRequestException('Defina la periodicidad del haber imponible: determina si integra la base de cálculo de subsidios (mensual) o se excluye como ocasional o de período superior a un mes (DFL 44, art. 10)');
   }
 
+  /** CT-02: el código LRE propuesto debe ser coherente con la clasificación del propio concepto. */
+  private assertLre(c: Partial<CreatePayrollConceptDto> & { lreProposedCode?: number | null }) {
+    // Semana corrida (art. 45): solo remuneraciones (haberes imponibles); nunca un reembolso, descuento o aporte.
+    if (c.weeklyRestBase && (c.type !== 'EARNING' || !c.pensionTaxable || c.isEmployerContribution)) throw new BadRequestException(`${c.code ?? 'El concepto'}: solo un haber remuneracional (imponible) puede integrar la base de la semana corrida`);
+    const issues = lreClassificationIssues({ code: c.code, type: String(c.type ?? 'EARNING'), pensionTaxable: c.pensionTaxable, incomeTaxable: c.incomeTaxable, isEmployerContribution: c.isEmployerContribution }, c.lreProposedCode);
+    if (issues.length) throw new BadRequestException(issues.join(' · '));
+  }
+
   async create(dto: CreatePayrollConceptDto, actingUserEmail: string) {
     if (dto.isSystem || (SYSTEM_CONCEPT_CODES as readonly string[]).includes(dto.code)) throw new BadRequestException(`${dto.code} es un concepto legal del sistema: lo crea y calcula el motor`);
     await this.assertCoherent(dto);
     this.assertPeriodicity(dto.type, dto.category, dto.periodicity);
+    this.assertLre(dto);
     const { laborRegimeIds = [], effectiveFrom, effectiveTo, ...data } = dto;
     return this.prisma.payrollConcept.create({
       data: {
@@ -69,6 +79,7 @@ export class PayrollConceptsService {
       if (locked.length) throw new BadRequestException(`${current.code} es un modelo de la biblioteca de formatos: su identidad y clasificación están protegidas (${locked.join(', ')}). Use «Duplicar concepto»`);
     }
     await this.assertCoherent({ ...current, ...dto } as Partial<CreatePayrollConceptDto>);
+    this.assertLre({ ...current, ...dto } as Partial<CreatePayrollConceptDto>);
     if (dto.periodicity !== undefined) this.assertPeriodicity(dto.type ?? current.type, dto.category ?? current.category, dto.periodicity);
     const { laborRegimeIds, effectiveFrom, effectiveTo, ...data } = dto;
     // LM-7: cambiar el tratamiento previsional o tributario anula su validación documentada.
@@ -127,6 +138,9 @@ export class PayrollConceptsService {
     const from = new Date(`${dto.effectiveFrom}T00:00:00.000Z`);
     const to = dto.effectiveTo ? new Date(`${dto.effectiveTo}T00:00:00.000Z`) : null;
     const code = normalizeCode(dto.code);
+    // Sin vigencias retroactivas sobre períodos con nómina cerrada (lo pagado se corrige con una nómina de corrección).
+    const closed = await this.prisma.payrollProcess.findFirst({ where: { status: 'CLOSED', payrollPeriod: { OR: [{ year: { gt: from.getUTCFullYear() } }, { year: from.getUTCFullYear(), month: { gte: from.getUTCMonth() + 1 } }] } }, select: { payrollPeriod: { select: { year: true, month: true } } } });
+    if (closed) throw new BadRequestException(`La vigencia desde ${dto.effectiveFrom} alcanza el período ${closed.payrollPeriod.year}-${String(closed.payrollPeriod.month).padStart(2, '0')}, con nómina cerrada: use una vigencia posterior`);
     return this.prisma.$transaction(async (tx) => {
       const concept = await tx.payrollConcept.create({
         data: {
@@ -135,7 +149,7 @@ export class PayrollConceptsService {
           pensionTaxable: source.pensionTaxable, healthTaxable: source.healthTaxable, afcTaxable: source.afcTaxable, incomeTaxable: source.incomeTaxable, isEmployerContribution: source.isEmployerContribution,
           debitAccount: source.debitAccount, creditAccount: source.creditAccount, clearingAccount: source.clearingAccount, requiresCostCenter: source.requiresCostCenter,
           periodicity: source.periodicity, benefitOrigin: source.benefitOrigin, legalInstrument: source.legalInstrument, responsible: source.responsible, fundingSource: source.fundingSource,
-          calcFamily: source.calcFamily, calcFormat: source.calcFormat, requiresDocument: source.requiresDocument, isLibraryModel: false,
+          calcFamily: source.calcFamily, calcFormat: source.calcFormat, requiresDocument: source.requiresDocument, isLibraryModel: false, lreProposedCode: source.lreProposedCode, weeklyRestBase: source.weeklyRestBase,
           duplicatedFromId: source.id, duplicatedFromVersion: f.version, effectiveFrom: from, effectiveTo: to, isActive: true, createdBy: actingUserEmail, updatedBy: actingUserEmail,
           laborRegimes: { create: source.laborRegimes.filter((r) => r.isActive).map((r) => ({ laborRegimeId: r.laborRegimeId, effectiveFrom: from, effectiveTo: to })) },
         },

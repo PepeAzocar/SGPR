@@ -1344,6 +1344,9 @@ async function main() {
   // 20261215090000 si el régimen CODIGO_TRABAJO ya existía, o este seed en una instalación nueva.
   const biblioteca = await prisma.$queryRaw<Array<{ r: string }>>`SELECT cthab_crear_biblioteca() AS r`;
   console.log(`Biblioteca de formatos de haberes: ${biblioteca[0]?.r}`);
+  // CT-02: diez conceptos representativos (uno por formato), en «A prueba». Idempotente.
+  const representativos = await prisma.$queryRaw<Array<{ r: string }>>`SELECT ct02_crear_representativos() AS r`;
+  console.log(`Conceptos representativos F01–F10: ${representativos[0]?.r}`);
 
   console.log('Seed completado.');
 }

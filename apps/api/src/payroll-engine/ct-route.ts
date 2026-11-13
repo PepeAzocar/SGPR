@@ -8,7 +8,7 @@
  *  CORE-SPLITTER  segmentos del período por cambios de antecedentes y licencias (splitter.ts)
  *  CT-01  Sueldo devengado: prorrateo por tramos de vigencia (mes comercial de 30 días)
  *  CORE-FORMULAS  fórmulas configurables de conceptos no legales (configurable-formulas.ts)
- *  CT-02  Gratificación según modalidad contractual (art. 50 mensual con tope; art. 47 anual)
+ *  CT-02  Horas extraordinarias (art. 32), semana corrida (art. 45) y gratificación (art. 50 mensual con tope; art. 47 anual)
  *  CT-03  Remuneración imponible y tributable, topes AFP/salud y AFC
  *  CT-04  AFP: cotización obligatoria y comisión de la AFP, sobre el imponible topado
  *  CT-05  Salud: 7 % legal (Fonasa) o plan Isapre pactado (adicional sobre el 7 %)
@@ -22,7 +22,9 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { DataClassReader } from '../payroll-data/data-class-reader.service.js';
 import { Dec, num, ref, text, type Decimal, type OutLine } from '../payroll-run/calculation-types.js';
 import type { PayrollAlgorithm } from './algorithm.js';
-import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTaxFromTable, monthlyTaxTable, peso, prorate } from './ct-rules.js';
+import { allocateCap, commercialDays, completedYears, COMMERCIAL_MONTH_DAYS, incomeTaxFromTable, monthlyTaxTable, overtimeHourValue, peso, prorate, sundaysAndHolidays, weeklyRestPay } from './ct-rules.js';
+import { loadDataSnapshot } from './data-functions.service.js';
+import { ctMaxWeeklyHours } from '../contracts/regime-rules.js';
 import { rangeParts, runsOf, splitterAlgorithm } from './splitter.js';
 import { LEGAL_DEDUCTIONS } from './accumulators.js';
 import { applyJudicialRetentions } from '../judicial-retentions/rj-engine.js';
@@ -100,6 +102,8 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
               quantity: input.quantity ? new Dec(input.quantity.toString()) : null, rate: input.unitAmount ? new Dec(input.unitAmount.toString()) : null,
               formula: input.quantity && input.unitAmount ? 'cantidad × valor unitario (imputación aprobada)' : 'monto de la imputación aprobada',
               ...(kind === 'HAB' ? {
+                ...((input.concept as { weeklyRestBase?: boolean }).weeklyRestBase ? { weeklyRestBase: true } : {}),
+                ...((input.concept as { lreProposedCode?: number | null }).lreProposedCode === 2102 ? { overtimeLike: true } : {}),
                 taxable: input.concept.incomeTaxable, pensionable: input.concept.pensionTaxable, healthTaxable: input.concept.healthTaxable,
                 unemploymentTaxable: input.concept.afcTaxable, incomeTaxable: input.concept.incomeTaxable,
               } : {}),
@@ -296,10 +300,75 @@ export function ctRoute(deps: { prisma: PrismaService; reader: DataClassReader }
     },
   };
 
+  /**
+   * CT-02 v2 · Horas extraordinarias (art. 32) y semana corrida (art. 45): reglas legales propias, no fórmulas genéricas.
+   * - Horas: declaración de asistencia ASI.HORAS_EXTRA de cada contrato; valor = sueldo convenido (o IMM si es menor,
+   *   proporcional a la jornada) × 7 / (30 × jornada semanal) × 1,5.
+   * - Semana corrida: suma de las líneas del contrato cuyos conceptos están marcados «integra la base de la semana
+   *   corrida» / días efectivamente trabajados (ASI.DIAS_TRABAJADOS) × domingos y festivos con contrato en el período.
+   *   Sin días trabajados declarados, el cálculo se bloquea (nunca se supone un divisor).
+   * Ambas son remuneración (art. 42): imponibles y tributables, y entran a la base de la gratificación.
+   */
+  const specialEarnings: PayrollAlgorithm['run'] = async ({ ctx, state, params }) => {
+    const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
+    let snapshot: Awaited<ReturnType<typeof loadDataSnapshot>> | null = null;
+    // Sin lector de Clases de Datos con ventana (pruebas unitarias de otros pasos) no hay declaraciones de asistencia.
+    const canRead = typeof (deps.reader as { window?: unknown } | undefined)?.window === 'function';
+    const declared = async (item: string, contractId: string) => {
+      if (!canRead) return null;
+      snapshot ??= await loadDataSnapshot(deps.prisma, deps.reader, ctx.employeeId, `${ctx.period.year}-${String(ctx.period.month).padStart(2, '0')}`, ctx.asOf);
+      return snapshot.records.find((r) => r.itemCode === item && r.contractId === contractId && r.validFrom === ctx.period.start) ?? null;
+    };
+    const rules: Array<Record<string, unknown>> = [];
+    let holidays: string[] | null = null;
+    for (const c of state.contracts) {
+      // Horas extraordinarias.
+      const he = await declared('ASI.HORAS_EXTRA', c.contractId);
+      const hours = he ? Number(he.value) : 0;
+      if (hours > 0) {
+        const weekly = c.weeklyHours ? Number(c.weeklyHours) : 0;
+        const twice = state.lines.filter((l) => l.contractId === c.contractId && l.overtimeLike).map((l) => l.conceptCode);
+        if (twice.length) { params.block(`Horas extraordinarias del contrato ${c.contractId} informadas dos veces: declaración de asistencia (${hours} h) y novedad o fórmula de ${[...new Set(twice)].join(', ')}. Deje solo una fuente`); continue; }
+        if (!(weekly > 0)) { params.block(`Horas extraordinarias del contrato ${c.contractId}: sin jornada semanal pactada (CTR.JORNADA_SEMANAL) no se determina el valor de la hora`); continue; }
+        const imm = await params.required('IMM_GENERAL', ctx.period.end, 'Horas extraordinarias (base mínima, art. 32 inc. 3)');
+        if (!imm) continue;
+        const v = overtimeHourValue({ monthlySalary: new Dec(c.baseSalary.toString()), weeklyHours: weekly, imm, maxWeeklyHours: ctMaxWeeklyHours(ctx.period.end) });
+        const amount = peso(v.overtime.times(hours));
+        codes.add('HORAS_EXTRAORDINARIAS');
+        state.lines.push({ conceptCode: 'HORAS_EXTRAORDINARIAS', amount, contractId: c.contractId, origin: 'SYSTEM_CALCULATION', sourceRecordId: he!.recordId, ...EARNING_FLAGS,
+          dataItemCode: 'ASI.HORAS_EXTRA', dataRecordIds: [he!.recordId], base: v.base, quantity: new Dec(hours), rate: v.overtime,
+          formula: `${hours} h × ${v.base.toFixed(0)}${v.floorApplied ? ' (ingreso mínimo: el sueldo convenido es inferior)' : ' (sueldo convenido)'} × 7 / (30 × ${weekly} h) × 1,5 — art. 32 CT` });
+        rules.push({ contractId: c.contractId, concept: 'HORAS_EXTRAORDINARIAS', hours, weeklyHours: weekly, base: v.base.toFixed(0), hourly: v.hourly.toFixed(4), overtimeHour: v.overtime.toFixed(4), floorApplied: v.floorApplied, amount: amount.toFixed(0) });
+        if (hours > 12 * 5) state.notes.push(`Contrato ${c.contractId}: ${hours} horas extraordinarias declaradas; el art. 31 las limita a 2 por día (verifique la declaración)`);
+      }
+      // Semana corrida.
+      const variableLines = state.lines.filter((l) => l.contractId === c.contractId && !l.employerCost && l.weeklyRestBase && codes.has(l.conceptCode));
+      const variable = variableLines.reduce((s, l) => s.plus(l.amount), ZERO());
+      if (variable.lessThanOrEqualTo(0)) continue;
+      const wd = await declared('ASI.DIAS_TRABAJADOS', c.contractId);
+      if (!wd) { params.block(`Semana corrida del contrato ${c.contractId}: hay remuneración variable que integra su base (${variable.toFixed(0)}) pero falta la declaración de días efectivamente trabajados del período (ASI.DIAS_TRABAJADOS)`); continue; }
+      const worked = Number(wd.value);
+      holidays ??= (await deps.prisma.calendarHoliday.findMany({ where: { active: true, scope: 'NACIONAL', date: { gte: new Date(`${ctx.period.start}T00:00:00.000Z`), lte: new Date(`${ctx.period.end}T00:00:00.000Z`) } }, select: { date: true } })).map((h) => h.date.toISOString().slice(0, 10));
+      const from = c.from > ctx.period.start ? c.from : ctx.period.start, to = c.to && c.to < ctx.period.end ? c.to : ctx.period.end;
+      const rest = sundaysAndHolidays(from, to, holidays);
+      const amount = weeklyRestPay(variable, worked, rest.total);
+      rules.push({ contractId: c.contractId, concept: 'SEMANA_CORRIDA', variable: variable.toFixed(0), concepts: [...new Set(variableLines.map((l) => l.conceptCode))], workedDays: worked, sundays: rest.sundays, holidays: rest.holidays, amount: amount.toFixed(0), from, to });
+      if (amount.lessThanOrEqualTo(0)) { if (!(worked > 0)) state.notes.push(`Semana corrida del contrato ${c.contractId}: 0 días trabajados declarados, sin promedio diario`); continue; }
+      codes.add('SEMANA_CORRIDA');
+      state.lines.push({ conceptCode: 'SEMANA_CORRIDA', amount, contractId: c.contractId, origin: 'SYSTEM_CALCULATION', sourceRecordId: wd.recordId, ...EARNING_FLAGS,
+        dataItemCode: 'ASI.DIAS_TRABAJADOS', dataRecordIds: [wd.recordId], base: variable, quantity: new Dec(rest.total), rate: new Dec(worked),
+        formula: `${variable.toFixed(0)} variable / ${worked} días trabajados × ${rest.total} domingos y festivos (${rest.sundays} + ${rest.holidays}, ${from} a ${to}) — art. 45 CT` });
+    }
+    if (rules.length) state.rules?.set('CT-02', rules);
+    state.info.set('EARNING_CODES', [...codes].join(','));
+  };
+
   const ct02: PayrollAlgorithm = {
-    code: 'CT-02', version: 1, regimes: CT, dependsOn: ['CT-01', 'CT-01L', 'CORE-FORMULAS'],
-    description: 'Gratificación según la modalidad pactada (D8): art. 50 mensual (25 % con tope de 4,75 IMM anual); art. 47 se liquida anualmente',
-    async run({ ctx, state, params }) {
+    code: 'CT-02', version: 2, regimes: CT, dependsOn: ['CT-01', 'CT-01L', 'CORE-FORMULAS'],
+    description: 'Remuneraciones con regla legal propia antes de la gratificación: horas extraordinarias (art. 32, 50 % de recargo sobre el sueldo convenido o el ingreso mínimo) y semana corrida (art. 45, promedio diario de lo variable × domingos y festivos); luego gratificación según la modalidad pactada (D8): art. 50 mensual (25 % con tope de 4,75 IMM anual); art. 47 se liquida anualmente',
+    async run(args) {
+      await specialEarnings(args);
+      const { ctx, state, params } = args;
       const primary = state.contracts.find((c) => c.isPrimary)!;
       const mode = text(ctx.contracts.find((c) => c.contractId === primary.contractId)!.values, 'CTR.GRATIF_MODALIDAD');
       if (mode !== 'ART_50') {
@@ -752,7 +821,7 @@ const CT_CATALOG: Record<string, Pick<PayrollAlgorithm, 'kind' | 'concepts' | 'p
   'CORE-ANTECEDENTES': { kind: 'CORE', concepts: ['Imputaciones HAB/DES aprobadas', 'ASIGNACION_FAMILIAR', 'ASIGNACION_FAMILIAR_RETROACTIVA'], parameterCodes: [] },
   'CT-01': { kind: 'LEGAL', concepts: ['SUELDO_BASE'], parameterCodes: [] },
   'CT-01L': { kind: 'LEGAL', concepts: ['LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_COMPLEMENTO_TOPE', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL', 'LICENCIA_MEDICA_SUBSIDIO_ANTICIPADO'], parameterCodes: [] },
-  'CT-02': { kind: 'LEGAL', concepts: ['GRATIFICACION'], parameterCodes: ['GRATIF_ART50_PCT', 'GRATIF_ART50_TOPE_IMM', 'IMM_GENERAL'] },
+  'CT-02': { kind: 'LEGAL', concepts: ['HORAS_EXTRAORDINARIAS', 'SEMANA_CORRIDA', 'GRATIFICACION'], parameterCodes: ['GRATIF_ART50_PCT', 'GRATIF_ART50_TOPE_IMM', 'IMM_GENERAL'] },
   'CT-03': { kind: 'LEGAL', concepts: [], parameterCodes: ['UF', 'TOPE_IMPONIBLE_AFP_SALUD_UF', 'TOPE_IMPONIBLE_AFC_UF'] },
   'CT-04': { kind: 'LEGAL', concepts: ['AFP', 'AFP_COMISION'], parameterCodes: ['AFP_COTIZACION_OBLIGATORIA_PCT', 'AFP_COMISION_PCT'] },
   'CT-05': { kind: 'LEGAL', concepts: ['SALUD', 'SALUD_ADICIONAL'], parameterCodes: ['SALUD_COTIZACION_PCT', 'UF'] },

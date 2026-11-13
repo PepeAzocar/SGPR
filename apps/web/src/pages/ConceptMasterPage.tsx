@@ -11,7 +11,7 @@ interface Concept {
   budgetAmount: string | null; fundingSource: string | null; budgetCostCenterId: string | null; isEmployerContribution: boolean; dataClassCode: string | null;
   effectiveFrom: string | null; effectiveTo: string | null; laborRegimes: Array<{ laborRegimeId: string }>;
   /** CT-HAB-01: formato de cálculo, modelo de la biblioteca y origen de una duplicación. */
-  calcFormat?: string | null; calcFamily?: string | null; isLibraryModel?: boolean; requiresDocument?: boolean; duplicatedFromId?: string | null; duplicatedFromVersion?: number | null;
+  calcFormat?: string | null; calcFamily?: string | null; isLibraryModel?: boolean; requiresDocument?: boolean; duplicatedFromId?: string | null; duplicatedFromVersion?: number | null; lreProposedCode?: number | null; weeklyRestBase?: boolean;
 }
 interface Condition { code: string; label: string; expression: string }
 interface Coverage { legalEntityIds?: string[]; laborRegimeIds?: string[]; staffCategoryIds?: string[]; departmentIds?: string[]; positionIds?: string[]; costCenterIds?: string[]; employeeIds?: string[]; excludedEmployeeIds?: string[]; exclusionReason?: string }
@@ -51,6 +51,19 @@ const FORMATS: Record<string, string> = {
   F01: 'Monto fijo mensual', F02: 'Monto fijo por evento', F03: 'Monto fijo condicionado', F04: 'Cantidad × tarifa', F05: 'Base × porcentaje',
   F06: 'Monto comercial × comisión', F07: 'Escala de tramos', F08: 'Días × valor diario', F09: 'Reembolso documentado con tope', F10: 'Diferencia (correcto − pagado)',
 };
+/** CT-02: instrucciones breves para parametrizar cada formato sin programar (se muestran en la ficha del concepto). */
+const FORMAT_GUIDE: Record<string, { use: string; steps: string[]; example: string }> = {
+  F01: { use: 'Mismo monto cada mes.', steps: ['Versión → «Monto base»: modo Monto fijo y el valor.', 'Marque «Proporcional» si se reduce con los días de contrato.'], example: '$50.000; ingreso el 11 → $33.333.' },
+  F02: { use: 'Un pago fijo por cada hecho (novedad aprobada).', steps: ['Versión → segmentación «Por ocurrencia» y monto base fijo.', 'Cada novedad «Sí» en Ingreso de Haberes paga una vez.'], example: '2 eventos × $60.000 = $120.000.' },
+  F03: { use: 'Paga completo solo si se cumple la condición.', steps: ['Versión → «Condiciones»: p. ej. DIAS_AUSENCIA(PERIODO) = 0.', 'Sin declaración de asistencia el cálculo se bloquea (no se supone 0).'], example: '$30.000 o $0.' },
+  F04: { use: 'Unidades informadas × tarifa.', steps: ['Fórmula CANTIDAD * MONTO_BASE, por ocurrencia; MONTO_BASE = tarifa.', 'Si es trato diario, marque «Integra la semana corrida».'], example: '40 × $1.500 = $60.000.' },
+  F05: { use: 'Porcentaje de una base.', steps: ['Monto base en modo «% del sueldo base» (MONTO_BASE), o una fórmula sobre otra base (p. ej. SUELDO_BASE * 10 / 100).', 'Marque «Proporcional» si corresponde.'], example: '10 % de $900.000 = $90.000.' },
+  F06: { use: '% sobre ventas o cobranza informadas.', steps: ['Cree SU parámetro (Def. Proc. Cálculo → Parámetros) con vigencia.', 'Fórmula MONTO_IMPUTADO * SU_PARAMETRO / 100, por ocurrencia.', 'Comisiones diarias: marque «Integra la semana corrida».'], example: '$2.000.000 × 3 % = $60.000.' },
+  F07: { use: 'El monto depende del tramo.', steps: ['Cree SU tabla de tramos contiguos (Def. Proc. Cálculo → Tablas).', 'Fórmula LOOKUP(SU_TABLA, CANTIDAD).'], example: '160 unidades → $60.000.' },
+  F08: { use: 'Días reconocidos × valor diario.', steps: ['Fórmula MIN(CANTIDAD, DIAS_MES) * MONTO_BASE, por ocurrencia.', 'Si se devenga por día trabajado, marque «Integra la semana corrida».'], example: '12 días × $8.000 = $96.000.' },
+  F09: { use: 'Devolución de gastos con tope (no remuneración).', steps: ['Clasificación: no imponible ni tributable (art. 41 inc. 2).', 'Fórmula MIN(MONTO_IMPUTADO, MONTO_BASE) con monto base en UF; exige documento.'], example: 'Gasto $200.000, tope 3 UF → el menor.' },
+  F10: { use: 'Diferencia de lo que faltó pagar, nunca negativa.', steps: ['Fórmula MAX(0, CANTIDAD * VALOR_UNITARIO - MONTO_IMPUTADO).', 'Meses ya cerrados: use una nómina de corrección (cotiza e impone en el mes devengado).'], example: '3 × $950.000 − $2.700.000 = $150.000.' },
+};
 const ADJ_LABEL: Record<string, string> = { FIXED: 'Nuevo monto base ($)', PERCENT_SUELDO: 'Nuevo porcentaje del sueldo base (%)', UF: 'Nuevo monto base (UF)', UTM: 'Nuevo monto base (UTM)', IMM: 'Nuevo monto base (ingresos mínimos)' };
 const STATUS: Record<string, string> = { DRAFT: 'Borrador', TESTING: 'En prueba', PENDING_APPROVAL: 'Pendiente de aprobación', APPROVED: 'Aprobada', ACTIVE: 'Activa', INACTIVE: 'Inactiva', REJECTED: 'Rechazada' };
 const MODES: Record<Adjustment['mode'], string> = { FIXED: 'Monto fijo ($)', PERCENT_SUELDO: '% del sueldo base', UF: 'Cantidad de UF', UTM: 'Cantidad de UTM', IMM: 'Cantidad de IMM' };
@@ -58,7 +71,7 @@ const OPERATORS = ['+', '-', '*', '/', '(', ')', '=', '<>', '>', '>=', '<', '<='
 const nature = (c: Concept) => (c.isEmployerContribution ? 'Aporte institucional' : c.type === 'EARNING' ? 'Haber' : 'Descuento');
 // Conceptos legales (isSystem): el motor emite sus líneas según la categoría, no según las marcas del mantenedor.
 const classif = (c: Concept) => (c.type === 'EARNING' ? (c.isSystem ? (c.category === 'TAXABLE' ? TAX_CLASSES.IMP_TRIB.label : TAX_CLASSES.NO_IMP.label) : TAX_CLASSES[taxClassOf(c)].label) : c.category === 'LEGAL_DEDUCTION' ? 'Descuento legal' : 'Otro descuento');
-const emptyConcept = { taxClass: 'IMP_TRIB', code: '', name: '', type: 'EARNING', category: 'TAXABLE', description: '', periodicity: 'MENSUAL', benefitOrigin: 'POLITICA_INSTITUCIONAL', legalInstrument: '', responsible: '', projectedAmount: '', budgetAmount: '', fundingSource: '', budgetCostCenterId: '', isEmployerContribution: false, dataClassCode: '', laborRegimeIds: [] as string[], effectiveFrom: '', effectiveTo: '' };
+const emptyConcept = { lreProposedCode: '' as string | number, weeklyRestBase: false, taxClass: 'IMP_TRIB', code: '', name: '', type: 'EARNING', category: 'TAXABLE', description: '', periodicity: 'MENSUAL', benefitOrigin: 'POLITICA_INSTITUCIONAL', legalInstrument: '', responsible: '', projectedAmount: '', budgetAmount: '', fundingSource: '', budgetCostCenterId: '', isEmployerContribution: false, dataClassCode: '', laborRegimeIds: [] as string[], effectiveFrom: '', effectiveTo: '' };
 const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null, targetGroupId: null, segmentation: null, stage: 'PRE', sequenceStepCode: null });
 
 /** Selector múltiple compacto. */
@@ -173,12 +186,14 @@ export function ConceptMasterPage() {
   async function saveConcept() {
     setError(null); setInfo(null);
     const body: Record<string, unknown> = { ...form, projectedAmount: form.projectedAmount === '' ? undefined : Number(form.projectedAmount), budgetAmount: form.budgetAmount === '' ? undefined : Number(form.budgetAmount) };
+    body.lreProposedCode = form.lreProposedCode === '' ? null : Number(form.lreProposedCode);
+    if (form.type !== 'EARNING' || !TAX_CLASSES[form.taxClass]?.pension) body.weeklyRestBase = false;
     for (const k of ['budgetCostCenterId', 'dataClassCode', 'legalInstrument', 'responsible', 'fundingSource', 'description', 'effectiveFrom', 'effectiveTo', 'periodicity']) if (body[k] === '') delete body[k];
     // Naturaleza imponible (AFP, salud y cesantía) y tributable: marcas independientes.
     delete body.taxClass;
     if (form.type === 'EARNING') { const t = TAX_CLASSES[form.taxClass] ?? TAX_CLASSES.IMP_TRIB; Object.assign(body, { category: t.pension ? 'TAXABLE' : 'NON_TAXABLE', pensionTaxable: t.pension, healthTaxable: t.pension, afcTaxable: t.pension, incomeTaxable: t.income }); }
     try {
-      const saved = creating ? await api.post<Concept>('/payroll-concepts', { ...body, calculationMode: 'FORMULA' }) : await api.patch<Concept>(`/payroll-concepts/${selected!.id}`, isLegal(selected) ? { description: form.description, legalInstrument: form.legalInstrument || undefined, responsible: form.responsible || undefined, ...(form.periodicity ? { periodicity: form.periodicity } : {}) } : body);
+      const saved = creating ? await api.post<Concept>('/payroll-concepts', { ...body, calculationMode: 'FORMULA' }) : await api.patch<Concept>(`/payroll-concepts/${selected!.id}`, isLegal(selected) ? { description: form.description, legalInstrument: form.legalInstrument || undefined, responsible: form.responsible || undefined, lreProposedCode: body.lreProposedCode, ...(form.periodicity ? { periodicity: form.periodicity } : {}) } : body);
       await loadConcepts();
       setInfo('Concepto guardado.');
       await open(saved);
@@ -280,6 +295,7 @@ export function ConceptMasterPage() {
               <td>{c.code}</td>
               <td>{c.name}{isLegal(c) && <div className="hint">Algoritmo legal protegido</div>}
                 {c.isLibraryModel && <div className="hint"><strong>Modelo {c.calcFormat}</strong> · {FORMATS[c.calcFormat ?? ''] ?? ''} · solo consulta y práctica</div>}
+                {c.lreProposedCode ? <div className="hint">LRE {c.lreProposedCode}{c.weeklyRestBase ? ' · semana corrida' : ''}</div> : null}
                 {!c.isLibraryModel && c.calcFormat && <div className="hint">Formato {c.calcFormat}{c.duplicatedFromId ? ` · copia de ${concepts.find((x) => x.id === c.duplicatedFromId)?.code ?? 'otro concepto'} v${c.duplicatedFromVersion ?? ''}` : ''}</div>}</td>
               <td>{nature(c)}</td>
               <td>{classif(c)}</td>
@@ -302,6 +318,14 @@ export function ConceptMasterPage() {
               no se envía a aprobación, no se activa, no recibe novedades reales y su clasificación está protegida. Para crear su propio concepto use «Duplicar concepto»,
               y practique antes con «Simulador ficticio» en la versión.
             </p>
+          )}
+          {selected?.calcFormat && FORMAT_GUIDE[selected.calcFormat] && (
+            <div className="hint" style={{ background: '#eef6ff', padding: 8, borderRadius: 6 }}>
+              <strong>Cómo parametrizar {selected.calcFormat} · {FORMATS[selected.calcFormat]}:</strong> {FORMAT_GUIDE[selected.calcFormat].use}
+              <ol style={{ margin: '4px 0 4px 18px' }}>{FORMAT_GUIDE[selected.calcFormat].steps.map((s) => <li key={s}>{s}</li>)}</ol>
+              Ejemplo: {FORMAT_GUIDE[selected.calcFormat].example} · Para un concepto nuevo con esta estructura: «Duplicar concepto» → ajuste el monto base → simule → A prueba → aprobación por otra persona → Activar.
+              El tratamiento imponible, tributable y LRE se define y valida en cada concepto: dos conceptos del mismo formato pueden tener tratamientos distintos.
+            </div>
           )}
           {selected && !isLegal(selected) && !dup && <div className="form-actions" style={{ justifyContent: 'flex-start' }}><button type="button" onClick={startDuplicate}>Duplicar concepto</button></div>}
           {selected && dup && (() => {
@@ -353,6 +377,17 @@ export function ConceptMasterPage() {
                 <option value="">—</option>{cat.classes.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </select>
             </label>
+            <label>Código LRE propuesto
+              <input type="number" value={form.lreProposedCode} onChange={(e) => setForm({ ...form, lreProposedCode: e.target.value })} placeholder="Ej. 2111" />
+              <span className="hint">{form.isEmployerContribution ? 'Aporte del empleador: 41xx.' : form.type === 'DEDUCTION' ? 'Descuento: 3xxx.' : `Según la clasificación: ${({ IMP_TRIB: '21xx', IMP_NO_TRIB: '22xx', NO_IMP: '23xx', NO_IMP_TRIB: '24xx' } as Record<string, string>)[form.taxClass] ?? '2xxx'}.`} GPR lo valida; lo aprueba el mapeo LRE (Nómina → Libros → Configuración LRE).</span>
+            </label>
+            {form.type === 'EARNING' && !form.isEmployerContribution && TAX_CLASSES[form.taxClass]?.pension && !isLegal(selected) && (
+              <label style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <input type="checkbox" checked={!!form.weeklyRestBase} onChange={(e) => setForm({ ...form, weeklyRestBase: e.target.checked })} />
+                Integra la base de la semana corrida (art. 45)
+                <span className="hint">Solo remuneraciones variables principales y ordinarias devengadas diariamente (comisiones, tratos, bono diario). No: bonos mensuales por metas, gratificación, reembolsos.</span>
+              </label>
+            )}
             <Multi label="Régimen jurídico aplicable" options={cat.regimes.map((r) => ({ id: r.id, label: r.name }))} value={form.laborRegimeIds} onChange={(v) => setForm({ ...form, laborRegimeIds: v })} />
             <label>Vigente desde<input type="date" value={form.effectiveFrom} disabled={isLegal(selected)} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} /></label>
             <label>Vigente hasta<input type="date" value={form.effectiveTo} disabled={isLegal(selected)} onChange={(e) => setForm({ ...form, effectiveTo: e.target.value })} /></label>

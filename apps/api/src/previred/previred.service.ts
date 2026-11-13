@@ -33,6 +33,7 @@ export const ORIGIN = {
   NOMINA: 'Nómina → Procesos de nómina (cálculo definitivo)',
   PARAMETRO: 'Parámetros legales',
   INSTITUCION: 'Maestros → Instituciones (AFP, salud, CCAF, mutual)',
+  PREVIRED: 'Archivo Previred → Antecedentes del trabajador',
 } as const;
 export interface Incident { level: 'ERROR' | 'ADVERTENCIA'; field: number | null; message: string; origin: string; employee?: string; rut?: string | null; concept?: string; amount?: number }
 
@@ -95,7 +96,6 @@ export class PreviredService {
     if (!legalEntityId) throw new BadRequestException('Seleccione la empresa');
     await this.scope.assert([legalEntityId]);
     const start = `${year}-${pad2(month)}-01`, end = iso(new Date(Date.UTC(year, month, 0)));
-    const prevEnd = iso(new Date(Date.UTC(year, month - 1, 0)));
     const emp = await this.employer(legalEntityId, end);
     const global: Incident[] = [...emp.issues];
     const period = await this.prisma.payrollPeriod.findFirst({ where: { year, month }, select: { id: true } });
@@ -117,9 +117,9 @@ export class PreviredService {
     const ccCode = new Map((ccIds.length ? await this.prisma.costCenter.findMany({ where: { id: { in: ccIds } }, select: { id: true, code: true } }) : []).map((c) => [c.id, c.code]));
     const [afps, healths] = await Promise.all([this.prisma.afpEntity.findMany({ select: { id: true, name: true } }), this.prisma.healthInstitution.findMany({ select: { id: true, name: true, type: true } })]);
     const afpName = new Map(afps.map((a) => [a.id, a.name])), health = new Map(healths.map((h) => [h.id, h]));
-    const [uf, capAfpUf, capAfcUf, ccafFonasaPct] = await Promise.all([this.param('UF', prevEnd), this.param('TOPE_IMPONIBLE_AFP_SALUD_UF', end), this.param('TOPE_IMPONIBLE_AFC_UF', end), this.param('CCAF_COTIZACION_NO_AFILIADOS_ISAPRE_PCT', end)]);
+    const [uf, capAfpUf, capAfcUf, ccafFonasaPct] = await Promise.all([this.param('UF', end), this.param('TOPE_IMPONIBLE_AFP_SALUD_UF', end), this.param('TOPE_IMPONIBLE_AFC_UF', end), this.param('CCAF_COTIZACION_NO_AFILIADOS_ISAPRE_PCT', end)]);
     const capAfp = uf && capAfpUf ? Math.round(uf * capAfpUf) : null, capAfc = uf && capAfcUf ? Math.round(uf * capAfcUf) : null;
-    if (!capAfp || !capAfc) global.push({ level: 'ADVERTENCIA', field: 27, message: 'Sin UF del último día del mes anterior o sin topes imponibles aprobados: no se verifica el tope', origin: ORIGIN.PARAMETRO });
+    if (!capAfp || !capAfc) global.push({ level: 'ADVERTENCIA', field: 27, message: `Sin UF del ${end} (último día del mes de devengo) o sin topes imponibles aprobados: no se verifica el tope`, origin: ORIGIN.PARAMETRO });
 
     // Agrupación por colaborador y contrato: la regular y sus diferencias se suman; la base vigente es la última informada.
     type Agg = { r: (typeof results)[number]; lines: Map<string, Line>; days: number | null; contractIds: Set<string>; regulars: number };
@@ -153,6 +153,8 @@ export class PreviredService {
 
     const allContracts = [...new Set([...byContract.values()].flatMap((a) => [...a.contractIds]))];
     const contractInfo = new Map((allContracts.length ? await this.prisma.contract.findMany({ where: { id: { in: allContracts } }, select: { id: true, startDate: true, endDate: true, contractType: { select: { code: true } } } }) : []).map((c) => [c.id, c]));
+    const workerData = empIds.length ? await this.prisma.previredWorker.findMany({ where: { employeeId: { in: empIds }, validFrom: { lte: new Date(`${end}T23:59:59Z`) } }, orderBy: [{ validFrom: 'desc' }, { createdAt: 'desc' }] }) : [];
+    const pw = (eid: string) => ({ fun: workerData.find((w) => w.employeeId === eid && w.funNumber)?.funNumber ?? null, type: workerData.find((w) => w.employeeId === eid && w.workerType)?.workerType ?? null });
     const rows: WorkerRow[] = [];
     const ordered = [...byContract.values()].sort((a, b) => (a.r.employee.rut ?? '').localeCompare(b.r.employee.rut ?? '') || (a.r.contract.startDate?.getTime() ?? 0) - (b.r.contract.startDate?.getTime() ?? 0));
     let derivedType = 0;
@@ -209,9 +211,10 @@ export class PreviredService {
       const tramo = typeof afT === 'string' && /^[A-D]$/.test(afT) ? afT : cargas > 0 ? null : 'D';
       if (tramo === null) inc('ERROR', 18, 'Cargas familiares sin tramo de asignación familiar', ORIGIN.PREVISION);
       const ri = B(CONCEPTS.AFP) || B(CONCEPTS.SALUD), riAfc = B(CONCEPTS.AFC_T) || B(CONCEPTS.AFC_E), riMut = B(CONCEPTS.MUTUAL) || ri;
-      // Previred valida la renta imponible contra el tope calculado con la UF del último día del mes ANTERIOR.
-      if (capAfp && ri > capAfp) inc('ERROR', 27, `Renta imponible ${ri} supera el tope AFP/salud ${capAfp} (${capAfpUf} UF × UF del ${prevEnd}); el motor topó con otra UF. Corregir requiere recalcular la nómina (autorización)`, ORIGIN.NOMINA, { concept: 'TOPE_AFP', amount: ri - capAfp });
-      if (capAfc && riAfc > capAfc) inc('ERROR', 100, `Renta imponible AFC ${riAfc} supera el tope ${capAfc} (${capAfcUf} UF × UF del ${prevEnd})`, ORIGIN.NOMINA, { concept: 'TOPE_AFC', amount: riAfc - capAfc });
+      // Topes AFP/salud y AFC: UF del último día del mes de devengo (Indicadores Previsionales de Previred; p. ej. ago-2025:
+      // 87,8 UF × UF del 31-08-2025 = $3.457.834). Solo el tope IPS (60 UF) usa la UF del último día del mes anterior.
+      if (capAfp && ri > capAfp) inc('ERROR', 27, `Renta imponible ${ri} supera el tope AFP/salud ${capAfp} (${capAfpUf} UF × UF del ${end}, último día del mes de devengo)`, ORIGIN.NOMINA, { concept: 'TOPE_AFP', amount: ri - capAfp });
+      if (capAfc && riAfc > capAfc) inc('ERROR', 100, `Renta imponible AFC ${riAfc} supera el tope ${capAfc} (${capAfcUf} UF × UF del ${end})`, ORIGIN.NOMINA, { concept: 'TOPE_AFC', amount: riAfc - capAfc });
       const salud = L(CONCEPTS.SALUD), adic = L(CONCEPTS.SALUD_ADIC);
       const ccafPart = emp.ccafCode && emp.ccafCode !== '00' && isFonasa && ccafFonasaPct !== null ? Math.round((ri * ccafFonasaPct) / 100) : 0;
       if (emp.ccafCode && emp.ccafCode !== '00' && isFonasa && ccafFonasaPct === null) inc('ERROR', 90, 'Empresa con CCAF y trabajador Fonasa: falta el parámetro legal CCAF_COTIZACION_NO_AFILIADOS_ISAPRE_PCT para distribuir el 7% entre Fonasa y CCAF', ORIGIN.PARAMETRO);
@@ -221,7 +224,8 @@ export class PreviredService {
       const apvCode = apv ? codeByName(Object.fromEntries(Object.entries(TABLES.APV).filter(([k]) => Number(k) < 100)), afpName.get(apv.institutionId)) : null;
       if (apvAmt > 0 && !apvCode) inc('ERROR', 40, 'APV descontado sin institución autorizada con equivalente en la Tabla N°11', ORIGIN.PREVISION);
       const plan = healthAff.find((x) => x.employeeId === r.employeeId)?.planUfValue;
-      if (!isFonasa && saludCode && saludCode !== '00') inc('ADVERTENCIA', 76, 'GPR no registra el N° de FUN del contrato de salud: el campo 76 se informa en blanco', ORIGIN.PREVISION);
+      const extra = pw(r.employeeId);
+      if (!isFonasa && saludCode && saludCode !== '00' && !extra.fun) inc('ADVERTENCIA', 76, 'Sin N° de FUN del contrato de salud: el campo 76 se informa en blanco (regístrelo en Archivo Previred → Antecedentes del trabajador)', ORIGIN.PREVIRED);
 
       // Cuadratura de cada cotización con su base y tasa del motor (tolerancia 0, como Previred).
       const check = (field: number, label: string, codes: readonly string[], base: number) => {
@@ -234,7 +238,7 @@ export class PreviredService {
       check(29, 'SIS', CONCEPTS.SIS, ri); check(94, 'Expectativa de vida', CONCEPTS.CEV, ri); check(95, 'Rentabilidad protegida', CONCEPTS.CRP, ri);
       check(isFonasa ? 70 : 80, 'Salud 7%', CONCEPTS.SALUD, ri); check(101, 'AFC trabajador', CONCEPTS.AFC_T, riAfc); check(102, 'AFC empleador', CONCEPTS.AFC_E, riAfc);
 
-      const tipo = 0; derivedType++;
+      const tipo = extra.type !== null ? Number(extra.type) : 0; if (extra.type === null) derivedType++;
       const isl = emp.mutualCode === '00' ? mutualAmt : 0;
       const rec: PRecord = {
         1: rut?.body ?? 0, 2: rut?.dv ?? '', 3: alpha(e.lastName).slice(0, 30), 4: alpha(e.secondLastName).slice(0, 30), 5: alpha(e.firstName).slice(0, 30), 6: sexo ?? '', 7: nac ?? 0,
@@ -244,7 +248,7 @@ export class PreviredService {
         26: regime === 'AFP' ? afpCode : '00', 27: regime === 'AFP' ? ri : 0, 28: regime === 'AFP' ? L(CONCEPTS.AFP) : 0, 29: regime === 'AFP' ? L(CONCEPTS.SIS) : 0, 30: L(CONCEPTS.CUENTA2),
         40: apvAmt > 0 ? apvCode ?? '000' : '000', 41: apvAmt > 0 ? (apv?.contractNumber ?? '').slice(0, 20) : '', 42: apvAmt > 0 ? 1 : 0, 43: apvAmt, 45: '000',
         64: isFonasa || emp.mutualCode === '00' ? ri : 0, 70: isFonasa ? salud - ccafPart : 0, 71: isl,
-        75: saludCode ?? '00', 76: '', 77: !isFonasa && saludCode && saludCode !== '00' ? ri : 0, 78: !isFonasa && plan ? 2 : !isFonasa && saludCode && saludCode !== '00' ? 1 : 0,
+        75: saludCode ?? '00', 76: !isFonasa && extra.fun ? alpha(extra.fun).slice(0, 16) : '', 77: !isFonasa && saludCode && saludCode !== '00' ? ri : 0, 78: !isFonasa && plan ? 2 : !isFonasa && saludCode && saludCode !== '00' ? 1 : 0,
         79: !isFonasa && plan ? Number(plan).toFixed(2).replace('.', ',').padStart(8, '0') : !isFonasa && saludCode && saludCode !== '00' ? String(salud + adic).padStart(8, '0') : '00000000',
         80: !isFonasa ? salud : 0, 81: !isFonasa ? adic : 0,
         83: emp.ccafCode ?? '00', 84: emp.ccafCode && emp.ccafCode !== '00' ? ri : 0, 90: ccafPart, 91: emp.ccafCode && emp.ccafCode !== '00' ? L(CONCEPTS.AF) + L(CONCEPTS.AF_RETRO) : 0,
@@ -272,14 +276,34 @@ export class PreviredService {
         rows.push({ ...row, lineType: '01', record: extra, gpr: {}, issues: [] });
       }
     }
-    if (derivedType) global.push({ level: 'ADVERTENCIA', field: 12, message: `GPR no registra pensionados ni exentos: los ${derivedType} trabajador(es) se informan como activos (tipo 0), coherente con el cálculo (cotizan SIS)`, origin: ORIGIN.PREVISION });
+    if (derivedType) global.push({ level: 'ADVERTENCIA', field: 12, message: `${derivedType} trabajador(es) sin tipo de trabajador registrado: se informan como activos (tipo 0), coherente con el cálculo (cotizan SIS). Si alguno es pensionado o exento, regístrelo`, origin: ORIGIN.PREVIRED });
     const issues = [...global, ...rows.flatMap((r) => r.issues)];
     return {
-      meta: { legalEntity: { id: emp.le.id, name: emp.le.legalName ?? emp.le.name, rut: emp.le.rut }, period: `${year}-${pad2(month)}`, format: { id: PREVIRED_FORMAT.id, label: PREVIRED_FORMAT.label, unverified: PREVIRED_FORMAT.unverified, sources: PREVIRED_FORMAT.sources }, ccafCode: emp.ccafCode, mutualCode: emp.mutualCode, caps: { afp: capAfp, afc: capAfc, uf, ufDate: prevEnd } },
+      meta: { legalEntity: { id: emp.le.id, name: emp.le.legalName ?? emp.le.name, rut: emp.le.rut }, period: `${year}-${pad2(month)}`, format: { id: PREVIRED_FORMAT.id, label: PREVIRED_FORMAT.label, unverified: PREVIRED_FORMAT.unverified, sources: PREVIRED_FORMAT.sources }, ccafCode: emp.ccafCode, mutualCode: emp.mutualCode, caps: { afp: capAfp, afc: capAfc, uf, ufDate: end } },
       rows, issues, totals: totalsOf(rows.map((r) => r.record)),
       gprTotals: rows.reduce<Record<string, number>>((s, r) => { for (const [k, v] of Object.entries(r.gpr)) if (!['ri', 'riAfc'].includes(k)) s[k] = (s[k] ?? 0) + v; return s; }, {}),
       status: issues.some((i) => i.level === 'ERROR') ? 'CON_ERRORES' : 'VALIDADO',
     };
+  }
+
+  /** Antecedentes Previred por trabajador (N° de FUN y tipo de trabajador, Tabla N°5): versionados, con respaldo. */
+  async workers(legalEntityId: string) {
+    await this.scope.assert([legalEntityId]);
+    const emps = await this.prisma.employee.findMany({ where: { contracts: { some: { legalEntityId } } }, select: { id: true, rut: true, firstName: true, lastName: true, secondLastName: true }, orderBy: { lastName: 'asc' } });
+    const data = await this.prisma.previredWorker.findMany({ where: { employeeId: { in: emps.map((e) => e.id) } }, orderBy: [{ validFrom: 'desc' }, { createdAt: 'desc' }] });
+    return emps.map((e) => ({ employeeId: e.id, rut: e.rut, name: [e.firstName, e.lastName, e.secondLastName].filter(Boolean).join(' '), history: data.filter((d) => d.employeeId === e.id) }));
+  }
+
+  async saveWorker(d: { legalEntityId: string; employeeId: string; funNumber?: string; workerType?: string; validFrom: string; basis: string }, u: U) {
+    if (!hasEffectivePermission(u, 'payroll.previred.export')) throw new ForbiddenException('Requiere el permiso payroll.previred.export');
+    await this.scope.assert([d.legalEntityId]);
+    if (!(await this.prisma.contract.count({ where: { employeeId: d.employeeId, legalEntityId: d.legalEntityId } }))) throw new BadRequestException('El colaborador no tiene contratos con este empleador');
+    const fun = d.funNumber?.trim() || null, type = d.workerType?.trim() || null;
+    if (!fun && !type) throw new BadRequestException('Indique el N° de FUN o el tipo de trabajador');
+    if (type && !(type in TABLES.TIPO_TRABAJADOR)) throw new BadRequestException('Tipo de trabajador fuera de la Tabla N°5 de Previred');
+    if (fun && !/^[A-Za-z0-9-]{1,16}$/.test(fun)) throw new BadRequestException('N° de FUN: hasta 16 caracteres alfanuméricos');
+    if (d.basis.trim().length < 10) throw new BadRequestException('Indique el respaldo (contrato de salud, resolución de pensión, etc.)');
+    return this.prisma.previredWorker.create({ data: { employeeId: d.employeeId, funNumber: fun, workerType: type, validFrom: new Date(`${d.validFrom}T00:00:00.000Z`), basis: d.basis.trim(), createdBy: u.email, createdByUserId: u.userId } });
   }
 
   async options() {

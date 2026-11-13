@@ -28,7 +28,7 @@ export function PayrollSimulatorPage() {
   const [draftFormulas, setDraftFormulas] = useState<Array<{ id: string; version: number; status: string; formulaExpression: string; concept: { code: string; name: string; isLibraryModel?: boolean } }>>([]);
   const [formulaIds, setFormulaIds] = useState<string[]>(() => (new URLSearchParams(window.location.search).get('formulas') ?? '').split(',').filter(Boolean));
   /** CT-HAB-01: declaración de asistencia ficticia del período (ausencias, atrasos, horas extra). */
-  const [attendance, setAttendance] = useState({ absenceDays: '', lateMinutes: '', overtimeHours: '' });
+  const [attendance, setAttendance] = useState({ absenceDays: '', lateMinutes: '', overtimeHours: '', workedDays: '' });
   const [result, setResult] = useState<SimResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,7 +51,7 @@ export function PayrollSimulatorPage() {
         },
         employee: { afpId: c.afpId, healthInstitutionId: c.healthInstitutionId, planUf: c.planUf ? Number(c.planUf) : null },
         leaves: leaves.filter((l) => l.from && l.to),
-        attendance: Object.values(attendance).some((v) => v !== '') ? { absenceDays: attendance.absenceDays === '' ? null : Number(attendance.absenceDays), lateMinutes: attendance.lateMinutes === '' ? null : Number(attendance.lateMinutes), overtimeHours: attendance.overtimeHours === '' ? null : Number(attendance.overtimeHours) } : null,
+        attendance: Object.values(attendance).some((v) => v !== '') ? { absenceDays: attendance.absenceDays === '' ? null : Number(attendance.absenceDays), lateMinutes: attendance.lateMinutes === '' ? null : Number(attendance.lateMinutes), overtimeHours: attendance.overtimeHours === '' ? null : Number(attendance.overtimeHours), workedDays: attendance.workedDays === '' ? null : Number(attendance.workedDays) } : null,
         formulaIds,
         inputs: inputs.filter((x) => x.conceptId && x.date).map((x) => ({ conceptId: x.conceptId, date: x.date, amount: x.amount === '' ? null : Number(x.amount), quantity: x.quantity === '' ? null : Number(x.quantity), unitAmount: x.unitAmount === '' ? null : Number(x.unitAmount) })),
       }));
@@ -105,8 +105,10 @@ export function PayrollSimulatorPage() {
         <div className="form-grid">
           <label>Días de ausencia<input type="number" min={0} value={attendance.absenceDays} onChange={(e) => setAttendance({ ...attendance, absenceDays: e.target.value })} /></label>
           <label>Minutos de atraso<input type="number" min={0} value={attendance.lateMinutes} onChange={(e) => setAttendance({ ...attendance, lateMinutes: e.target.value })} /></label>
-          <label>Horas extraordinarias<input type="number" min={0} step="any" value={attendance.overtimeHours} onChange={(e) => setAttendance({ ...attendance, overtimeHours: e.target.value })} /></label>
+          <label title="Art. 32: 50 % de recargo sobre el sueldo convenido (o el ingreso mínimo, si es menor)">Horas extraordinarias<input type="number" min={0} step="any" value={attendance.overtimeHours} onChange={(e) => setAttendance({ ...attendance, overtimeHours: e.target.value })} /></label>
+          <label title="Divisor de la semana corrida (art. 45): obligatorio si hay conceptos que integran su base">Días efectivamente trabajados<input type="number" min={0} value={attendance.workedDays} onChange={(e) => setAttendance({ ...attendance, workedDays: e.target.value })} /></label>
         </div>
+        <p className="hint">Horas extraordinarias y semana corrida tienen regla legal propia (no se configuran como fórmula): la semana corrida = variable que integra su base ÷ días trabajados × domingos y festivos del mes.</p>
         <h4>Versiones no activas a incluir (borrador, prueba o modelos de la biblioteca)</h4>
         <p className="hint">Se calculan solo en esta simulación, sin activarlas. Para un concepto «por ocurrencia» agregue abajo su novedad (cantidad, monto o valor unitario).</p>
         <div className="form-grid">

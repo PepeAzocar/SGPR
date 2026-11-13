@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { IdentityService } from '../common/identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePayrollFormulaDto } from './dto/create-payroll-formula.dto.js';
 import { UpdatePayrollFormulaDto } from './dto/update-payroll-formula.dto.js';
@@ -24,7 +25,22 @@ function assertValidSyntax(formulaExpression: string, condition?: string | null)
 
 @Injectable()
 export class PayrollFormulasService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, @Optional() private readonly identity?: IdentityService) {}
+
+  /**
+   * Sin modificaciones retroactivas: una vigencia (desde o hasta) no puede alcanzar un período con nómina CERRADA del
+   * empleador (o de cualquiera, si la fórmula no se limita a uno). Lo pagado se corrige con una nómina de corrección.
+   */
+  private async assertNotClosedPeriod(day: Date | string | null | undefined, legalEntityId: string | null | undefined, what: string) {
+    if (!day) return;
+    const d = new Date(day);
+    const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+    const closed = await this.prisma.payrollProcess.findFirst({
+      where: { status: 'CLOSED', ...(legalEntityId ? { legalEntityId } : {}), payrollPeriod: { OR: [{ year: { gt: y } }, { year: y, month: { gte: m } }] } },
+      orderBy: [{ payrollPeriod: { year: 'desc' } }, { payrollPeriod: { month: 'desc' } }], select: { payrollPeriod: { select: { year: true, month: true } } },
+    });
+    if (closed) throw new BadRequestException(`${what} ${d.toISOString().slice(0, 10)} alcanza el período ${closed.payrollPeriod.year}-${String(closed.payrollPeriod.month).padStart(2, '0')}, que tiene una nómina cerrada: use una vigencia posterior al último período cerrado (lo ya pagado se corrige con una nómina de corrección)`);
+  }
 
   /**
    * Los conceptos legales los calcula el motor (algoritmos CT): una fórmula del operador
@@ -73,6 +89,7 @@ export class PayrollFormulasService {
     await this.assertConfigurableConcept(dto.conceptId);
     await this.assertValid(dto);
     await this.assertSequenceStep(dto.sequenceStepCode, dto.stage);
+    await this.assertNotClosedPeriod(dto.effectiveFrom, dto.legalEntityId, 'La vigencia desde');
 
     const last = await this.prisma.payrollFormula.findFirst({
       where: { conceptId: dto.conceptId },
@@ -126,6 +143,7 @@ export class PayrollFormulasService {
       targetGroupId: dto.targetGroupId !== undefined ? dto.targetGroupId : current.targetGroupId, segmentation: dto.segmentation !== undefined ? dto.segmentation : current.segmentation, stage: dto.stage ?? current.stage,
     }, id);
     await this.assertSequenceStep(dto.sequenceStepCode !== undefined ? dto.sequenceStepCode : current.sequenceStepCode, dto.stage ?? current.stage);
+    await this.assertNotClosedPeriod(dto.effectiveFrom ?? current.effectiveFrom, dto.legalEntityId !== undefined ? dto.legalEntityId : current.legalEntityId, 'La vigencia desde');
     try {
       return await this.prisma.payrollFormula.update({
         where: { id },
@@ -167,7 +185,11 @@ export class PayrollFormulasService {
     return this.transition(id, ['TESTING'], 'PENDING_APPROVAL');
   }
 
-  approve(id: string, approvedBy?: string) {
+  /** Segregación por PERSONA (cuenta, correo o RUN): quien creó la versión no la aprueba, aunque tenga el rol ADMIN. */
+  async approve(id: string, approvedBy?: string) {
+    const f = await this.findOne(id);
+    if (approvedBy && f.createdBy && this.identity && (await this.identity.same({ email: approvedBy }, { email: f.createdBy }))) throw new ForbiddenException('Segregación de funciones: quien creó esta versión de la fórmula no la aprueba');
+    await this.assertNotClosedPeriod(f.effectiveFrom, f.legalEntityId, 'La vigencia desde');
     return this.transition(id, ['PENDING_APPROVAL'], 'APPROVED', { approvedBy, approvedAt: new Date() });
   }
 
@@ -188,6 +210,7 @@ export class PayrollFormulasService {
     }
     await this.assertConfigurableConcept(formula.conceptId);
     await this.assertValid(formula, formula.id);
+    await this.assertNotClosedPeriod(formula.effectiveFrom, formula.legalEntityId, 'La vigencia desde');
     // SEQ-002: una fórmula ligada a un paso configurable solo se activa si el paso existe y está activo en
     // el plan de secuencia ACTIVO que rige desde su vigencia (si no, la nómina en curso quedaría bloqueada).
     if (formula.sequenceStepCode) {
@@ -221,6 +244,8 @@ export class PayrollFormulasService {
     if (formula.status !== 'ACTIVE') {
       throw new BadRequestException('Sólo se puede desactivar una fórmula ACTIVA');
     }
+    // Cerrar una vigencia dentro de un período cerrado cambiaría lo ya liquidado.
+    await this.assertNotClosedPeriod(new Date((effectiveTo ?? new Date()).getTime() + 86_400_000), formula.legalEntityId, 'El término de vigencia');
     return this.prisma.payrollFormula.update({
       where: { id },
       data: { status: 'INACTIVE', effectiveTo: effectiveTo ?? new Date() },

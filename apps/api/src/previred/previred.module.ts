@@ -17,6 +17,7 @@ type U = AuthenticatedUser;
 
 class PeriodQuery { @IsString() legalEntityId: string; @Type(() => Number) @IsInt() @Min(2000) @Max(2100) year: number; @Type(() => Number) @IsInt() @Min(1) @Max(12) month: number; }
 class GenerateBody extends PeriodQuery { @IsIn(['FIJO', 'VARIABLE']) format: 'FIJO' | 'VARIABLE'; @IsOptional() @IsString() @Length(0, 1000) rectificationReason?: string; }
+class WorkerBody { @IsString() legalEntityId: string; @IsString() employeeId: string; @IsOptional() @IsString() @Length(0, 16) funNumber?: string; @IsOptional() @IsIn(['0', '1', '2', '3', '8', '9']) workerType?: string; @Matches(/^\d{4}-\d{2}-\d{2}$/) validFrom: string; @IsString() @Length(10, 1000) basis: string; }
 class AuthorizeBody { @IsString() @Length(10, 1000) notes: string; }
 class EventBody {
   @IsIn(['CARGADO', 'ACEPTADO', 'OBSERVADO', 'RECHAZADO', 'DECLARADO', 'PAGADO', 'RECTIFICADO']) status: string;
@@ -31,6 +32,8 @@ export class PreviredController {
   constructor(private readonly s: PreviredService) {}
 
   @AnyPermissions(...VIEW) @Get('options') options() { return this.s.options(); }
+  @AnyPermissions(...VIEW) @Get('workers') workers(@Query('legalEntityId') le: string) { return this.s.workers(le); }
+  @AnyPermissions('payroll.previred.export') @Post('workers') saveWorker(@Body() d: WorkerBody, @CurrentUser() u: U) { return this.s.saveWorker(d, u); }
   @AnyPermissions(...VIEW) @Get('format') format() { return { ...PREVIRED_FORMAT, fields: FIELDS, tables: TABLES }; }
   @AnyPermissions(...VIEW) @Get('payroll') payroll(@Query() q: PeriodQuery, @CurrentUser() u: U) { return this.s.view(q.legalEntityId, q.year, q.month, u); }
   @AnyPermissions(...VIEW) @Get('reconciliation') reconciliation(@Query() q: PeriodQuery) { return this.s.reconciliation(q.legalEntityId, q.year, q.month); }

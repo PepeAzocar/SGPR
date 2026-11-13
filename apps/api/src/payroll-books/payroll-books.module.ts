@@ -65,6 +65,7 @@ export class PayrollBooksController {
   @AnyPermissions(...VIEW) @Get('catalog') async catalog() { const c = await this.s.catalog(); return { id: c.id, label: c.label, sha256: c.sha256, format: c.content.format, fields: c.content.fields, tables: c.content.tables, totals: c.content.totals, sources: (c.content as unknown as { sources: unknown }).sources }; }
   @AnyPermissions(...VIEW) @Get('mappings') mappings() { return this.s.mappings(); }
   @AnyPermissions('payroll.books.config') @Post('mappings') saveMapping(@Body() d: MappingBody, @CurrentUser() u: U) { return this.s.saveMappingDraft(d.entries, d.notes, u); }
+  @AnyPermissions('payroll.books.config') @Post('mappings/propose-from-concepts') propose(@CurrentUser() u: U) { return this.s.proposeFromConcepts(u); }
   @AnyPermissions('payroll.books.config') @Post('mappings/:id/present') present(@Param('id') id: string, @Body() d: NotesBody, @CurrentUser() u: U) { return this.s.presentMapping(id, d.notes, u); }
   @AnyPermissions('payroll.books.review', 'payroll.books.approve') @Post('mappings/:id/review') review(@Param('id') id: string, @Body() d: ReviewBody, @CurrentUser() u: U) { return this.s.reviewMapping(id, d, u); }
   @AnyPermissions('payroll.books.approve') @Post('mappings/:id/approve') approve(@Param('id') id: string, @CurrentUser() u: U) { return this.s.approveMapping(id, u); }

@@ -41,6 +41,10 @@ export interface CalcContext {
 
 export interface OutLine {
   conceptCode: string;
+  /** CT-02: el concepto integra la base de la semana corrida (art. 45), según su mantenedor. */
+  weeklyRestBase?: boolean;
+  /** CT-02: el concepto propone el código LRE 2102 (horas extraordinarias ingresadas como novedad o fórmula). */
+  overtimeLike?: boolean;
   /** Para conceptos de imputaciones (HAB/DES) el concepto ya viene identificado. */
   conceptId?: string;
   amount: Decimal;

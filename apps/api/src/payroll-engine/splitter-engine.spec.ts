@@ -262,6 +262,7 @@ describe('versiones de fórmula: activación sin días con dos versiones vigente
     const updateMany = vi.fn(async () => ({ count: 1 }));
     const prisma = {
       payrollFormula: { findUnique: async () => ({ id: 'v2', conceptId: 'c', status: 'APPROVED', laborRegimeId: null, legalEntityId: null, effectiveFrom: new Date('2026-10-01T00:00:00Z') }) },
+      payrollProcess: { findFirst: async () => null }, // CT-02: sin nóminas cerradas en el período de la vigencia
       $transaction: async (fn: (tx: unknown) => unknown) => fn({ payrollFormula: { updateMany, update: async () => ({ id: 'v2', status: 'ACTIVE' }) } }),
     };
     const svc = new PayrollFormulasService(prisma as never);

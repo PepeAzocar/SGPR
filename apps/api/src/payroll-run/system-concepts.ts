@@ -6,6 +6,8 @@ export const SYSTEM_CONCEPT_CODES = [
   'AFC_EMPLEADOR', 'SIS_EMPLEADOR', 'APORTE_21735_CCI', 'APORTE_21735_CEV', 'APORTE_21735_CRP', 'MUTUAL_BASICA', 'MUTUAL_EXTRAORDINARIA', 'MUTUAL_SANNA', 'MUTUAL_ADICIONAL',
   'LICENCIA_MEDICA_DIAS', 'LICENCIA_MEDICA_AJUSTE', 'LICENCIA_MEDICA_CARENCIA', 'LICENCIA_MEDICA_APORTE_EMPLEADOR', 'LICENCIA_MEDICA_SUBSIDIO_REFERENCIAL',
   'ASIGNACION_FAMILIAR', 'ASIGNACION_FAMILIAR_RETROACTIVA',
+  // CT-02: remuneraciones con regla legal propia (CT-02 v2), no fórmulas genéricas.
+  'HORAS_EXTRAORDINARIAS', 'SEMANA_CORRIDA',
 ] as const;
 /**
  * LM-5: conceptos que genera el motor pero cuya naturaleza previsional/tributaria configura el
@@ -45,6 +47,9 @@ const DEFAULTS: Record<SystemConceptCode, { name: string; type: 'EARNING' | 'DED
   // ASF-01: haber no imponible ni tributable (DFL 150 de 1981); solo montos oficiales aprobados.
   ASIGNACION_FAMILIAR: { name: 'Asignación familiar', type: 'EARNING', category: 'NON_TAXABLE' },
   ASIGNACION_FAMILIAR_RETROACTIVA: { name: 'Asignación familiar retroactiva', type: 'EARNING', category: 'NON_TAXABLE' },
+  // CT-02 v2: remuneración (art. 42 CT), imponible y tributable.
+  HORAS_EXTRAORDINARIAS: { name: 'Horas extraordinarias (art. 32)', type: 'EARNING', category: 'TAXABLE' },
+  SEMANA_CORRIDA: { name: 'Semana corrida (art. 45)', type: 'EARNING', category: 'TAXABLE' },
 };
 
 /** Cotizaciones legales de cargo del empleador (líneas employerCost) e informativos de licencias (no suman). */

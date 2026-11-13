@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { DataClassReader, type DataReading } from '../payroll-data/data-class-reader.service.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { IdentityService } from '../common/identity/identity.service.js';
+import { lreClassificationIssues } from '../payroll-concepts/concept-lre.js';
 import { hasEffectivePermission } from '../common/security/approval-permissions.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { readStoredFile, saveFile, validateFile } from '../medical-leaves/private-storage.js';
@@ -75,9 +76,36 @@ export class PayrollBooksService {
     await tx.lreMappingEvent.create({ data: { mappingId, event, notes: notes ?? null, sha256, userEmail: u.email, userId: u.userId, userRut: await this.identity.rutOf(u.userId) } });
   }
 
+  /** CT-02: cada código asignado a un concepto configurable debe ser coherente con su clasificación (imponible, tributable, tipo). */
+  private async classificationIssues(entries: MappingEntry[]) {
+    const codes = entries.filter((e) => e.treatment === 'CODIGO' && !e.concept.includes('*')).map((e) => e.concept);
+    const concepts = codes.length ? await this.prisma.payrollConcept.findMany({ where: { code: { in: codes }, isSystem: false }, select: { code: true, type: true, pensionTaxable: true, incomeTaxable: true, isEmployerContribution: true } }) : [];
+    const byCode = new Map(concepts.map((c) => [c.code, c]));
+    return entries.flatMap((e) => (e.treatment === 'CODIGO' && byCode.has(e.concept) ? lreClassificationIssues(byCode.get(e.concept)!, e.lreCode) : []));
+  }
+
+  /**
+   * CT-02: integración con el maestro de conceptos. Agrega al borrador los conceptos activos que aún no tienen línea en el
+   * mapeo, con el código que propone cada concepto (o PENDIENTE si no propone). Queda en borrador: lo presenta y aprueba
+   * el circuito del mapeo; nada se aprueba por este medio.
+   */
+  async proposeFromConcepts(u: U) {
+    // Parte del borrador abierto, si existe (si no, del mapeo vigente): así proponer dos veces no duplica líneas.
+    const open = await this.prisma.lreMapping.findFirst({ where: { status: 'BORRADOR' }, orderBy: { version: 'desc' } });
+    const cur = open ? { version: open.version, status: open.status, entries: open.entries as unknown as MappingEntry[] } : await this.mapping();
+    const known = new Set(cur.entries.map((e) => e.concept));
+    const concepts = await this.prisma.payrollConcept.findMany({ where: { isActive: true, isLibraryModel: false }, select: { code: true, name: true, calcFormat: true, lreProposedCode: true }, orderBy: { code: 'asc' } });
+    const added = concepts.filter((c) => !known.has(c.code) && !(c.code.startsWith('SIN_') && known.has('SIN_*'))).map((c): MappingEntry => (c.lreProposedCode
+      ? { concept: c.code, treatment: 'CODIGO', lreCode: c.lreProposedCode, basis: `Propuesto por el concepto${c.calcFormat ? ` (formato ${c.calcFormat})` : ''} «${c.name}»: verificar antes de presentar` }
+      : { concept: c.code, treatment: 'PENDIENTE', basis: `Concepto «${c.name}» sin código LRE propuesto: definir su clasificación` }));
+    if (!added.length) return { added: [], version: cur.version, status: cur.status };
+    const m = await this.saveMappingDraft([...cur.entries, ...added], `Agregados desde el maestro de conceptos: ${added.map((a) => a.concept).join(', ')}`.slice(0, 1000), u);
+    return { added, version: m.version, status: m.status };
+  }
+
   async saveMappingDraft(entries: MappingEntry[], notes: string | undefined, u: U) {
     const cat = await this.catalog();
-    const issues = mappingIssues(entries, cat.content);
+    const issues = [...mappingIssues(entries, cat.content), ...(await this.classificationIssues(entries))];
     if (issues.length) throw new BadRequestException(issues.join('; '));
     const draft = await this.prisma.lreMapping.findFirst({ where: { status: 'BORRADOR' }, orderBy: { version: 'desc' } });
     const hash = sha(JSON.stringify(entries));
@@ -126,7 +154,7 @@ export class PayrollBooksService {
     const me = { userId: u.userId };
     if (await this.identity.same(me, { userId: m.preparedByUserId, rut: m.preparedByRut })) throw new ForbiddenException('Segregación de funciones: quien presentó el mapeo no lo aprueba');
     if (await this.identity.same(me, { userId: m.createdByUserId, email: m.createdBy })) throw new ForbiddenException('Segregación de funciones: quien preparó el mapeo no lo aprueba');
-    const issues = mappingIssues(m.entries as unknown as MappingEntry[], (await this.catalog()).content);
+    const issues = [...mappingIssues(m.entries as unknown as MappingEntry[], (await this.catalog()).content), ...(await this.classificationIssues(m.entries as unknown as MappingEntry[]))];
     if (issues.length) throw new BadRequestException(issues.join('; '));
     const rut = await this.identity.rutOf(u.userId);
     return this.prisma.$transaction(async (tx) => {
@@ -316,6 +344,7 @@ export class PayrollBooksService {
     const unmappedTotals: Record<string, { amount: number; count: number; employerCost: boolean; type: IncidentType; detail?: string }> = {};
     const incident = (code: string, amount: number, employerCost: boolean, type: IncidentType, detail?: string) => { const x = unmappedTotals[code]; unmappedTotals[code] = { amount: (x?.amount ?? 0) + amount, count: (x?.count ?? 0) + 1, employerCost, type, detail }; };
     const unionNames = new Map((await this.prisma.unionOrganization.findMany({ select: { conceptId: true, name: true, rut: true } })).filter((x) => x.conceptId).map((x) => [x.conceptId!, x]));
+    const proposed = new Map((await this.prisma.payrollConcept.findMany({ where: { lreProposedCode: { not: null } }, select: { code: true, lreProposedCode: true } })).map((c) => [c.code, c.lreProposedCode]));
     const conceptIds = new Map((await this.prisma.payrollConcept.findMany({ where: { code: { startsWith: 'SIN_' } }, select: { id: true, code: true } })).map((c) => [c.code, c.id]));
     let rounded = 0;
     for (const r of kept) {
@@ -356,7 +385,7 @@ export class PayrollBooksService {
           }
         }
         if (code === null) {
-          if (amount !== 0) { row.unmapped[l.code] = (row.unmapped[l.code] ?? 0) + amount; incident(l.code, amount, l.employerCost, m ? 'SIN_CODIGO_OFICIAL' : 'SIN_MAPEO', m?.basis); }
+          if (amount !== 0) { row.unmapped[l.code] = (row.unmapped[l.code] ?? 0) + amount; incident(l.code, amount, l.employerCost, m ? 'SIN_CODIGO_OFICIAL' : 'SIN_MAPEO', m?.basis ?? (proposed.get(l.code) ? `El concepto propone el código ${proposed.get(l.code)}: agréguelo al borrador (Configuración LRE → «Proponer conceptos nuevos»)` : 'El concepto no propone código LRE: defina su clasificación')); }
           continue;
         }
         const a = toLreAmount(amount); if (a.rounded) rounded++;

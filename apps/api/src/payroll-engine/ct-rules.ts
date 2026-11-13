@@ -108,3 +108,49 @@ export function allocateCap(parts: Decimal[], cap: Decimal): Decimal[] {
   if (total.lessThanOrEqualTo(cap)) return parts;
   return parts.map((p) => p.times(cap).dividedBy(total));
 }
+
+// ── CT-02 v2: remuneraciones con regla legal propia (no son fórmulas genéricas) ─────────────────────
+
+/** Art. 32 inc. 3 CT: recargo legal de las horas extraordinarias (50 % sobre el sueldo convenido). */
+export const OVERTIME_SURCHARGE = new D('0.5');
+
+/**
+ * Valor de la hora extraordinaria (art. 32 CT). Hora ordinaria = sueldo mensual × 28 / (30 × 4 × jornada semanal)
+ * = sueldo × 7 / (30 × jornada); la extraordinaria lleva el 50 % de recargo. La base es el sueldo convenido para la
+ * jornada ordinaria; si no existe o es inferior al ingreso mínimo mensual, la base es el ingreso mínimo (art. 32
+ * inc. 3, Ley 20.281), proporcional a la jornada cuando ésta es parcial (art. 40 bis).
+ * Ej.: sueldo $900.000, 44 h → hora ordinaria $4.772,73; extraordinaria $7.159,09 (factor 0,0079545).
+ */
+export function overtimeHourValue(i: { monthlySalary: Decimal; weeklyHours: number; imm: Decimal | null; maxWeeklyHours: number }): { base: Decimal; hourly: Decimal; overtime: Decimal; floorApplied: boolean } {
+  if (!(i.weeklyHours > 0)) throw new Error('Jornada semanal no informada');
+  const immFloor = i.imm ? i.imm.times(Math.min(i.weeklyHours, i.maxWeeklyHours)).dividedBy(i.maxWeeklyHours) : null;
+  const floorApplied = !!immFloor && i.monthlySalary.lessThan(immFloor);
+  const base = floorApplied ? immFloor! : i.monthlySalary;
+  const hourly = base.times(7).dividedBy(new D(30).times(i.weeklyHours));
+  return { base, hourly, overtime: hourly.times(new D(1).plus(OVERTIME_SURCHARGE)), floorApplied };
+}
+
+/** Domingos y festivos (sin contar dos veces el festivo que cae en domingo) entre dos fechas, ambas inclusive. */
+export function sundaysAndHolidays(from: Day, to: Day, holidays: Day[]): { sundays: number; holidays: number; total: number } {
+  const set = new Set(holidays);
+  let sundays = 0, hol = 0;
+  for (let d = new Date(`${from}T00:00:00.000Z`); d.toISOString().slice(0, 10) <= to; d.setUTCDate(d.getUTCDate() + 1)) {
+    const day = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() === 0) sundays++;
+    else if (set.has(day)) hol++;
+  }
+  return { sundays, holidays: hol, total: sundays + hol };
+}
+
+/**
+ * Semana corrida (art. 45 CT): el trabajador remunerado por día, o con remuneraciones variables principales y
+ * ordinarias devengadas diariamente (comisiones, tratos…), tiene derecho a los domingos y festivos pagados con el
+ * promedio diario de lo devengado: (remuneración variable del período / días efectivamente trabajados) × domingos y
+ * festivos del período con contrato. Qué conceptos integran la base lo decide el operador, concepto por concepto
+ * (marca «Integra la base de la semana corrida»). Ej.: comisiones $600.000, 24 días trabajados, 6 domingos y
+ * festivos → $600.000 / 24 × 6 = $150.000.
+ */
+export function weeklyRestPay(variable: Decimal, workedDays: number, restDays: number): Decimal {
+  if (!(workedDays > 0) || variable.lessThanOrEqualTo(0) || restDays <= 0) return new D(0);
+  return peso(variable.dividedBy(workedDays).times(restDays));
+}

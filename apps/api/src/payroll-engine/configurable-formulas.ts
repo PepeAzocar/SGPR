@@ -622,6 +622,8 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             parameters: used_,
             ...(c.isEmployerContribution ? { employerCost: true } : {}),
             ...(c.type === 'EARNING' && !c.isEmployerContribution ? {
+              ...((c as { weeklyRestBase?: boolean }).weeklyRestBase ? { weeklyRestBase: true } : {}),
+              ...((c as { lreProposedCode?: number | null }).lreProposedCode === 2102 ? { overtimeLike: true } : {}),
               taxable: c.incomeTaxable, pensionable: c.pensionTaxable, healthTaxable: c.healthTaxable,
               unemploymentTaxable: c.afcTaxable, incomeTaxable: c.incomeTaxable,
             } : {}),

@@ -26,7 +26,7 @@ export interface FictitiousCase {
   leaves?: Array<{ from: string; to: string }>;
   inputs?: Array<{ conceptId: string; amount?: number | null; quantity?: number | null; unitAmount?: number | null; date: string }>;
   /** CT-HAB-01: declaración de asistencia ficticia del período (Clase de Datos ASI). Sin ella, las condiciones de asistencia no son verificables. */
-  attendance?: { absenceDays?: number | null; lateMinutes?: number | null; overtimeHours?: number | null } | null;
+  attendance?: { absenceDays?: number | null; lateMinutes?: number | null; overtimeHours?: number | null; workedDays?: number | null } | null;
   /** CT-HAB-01: versiones de fórmula NO activas (borrador, prueba, modelos de la biblioteca) que se incluyen solo en esta simulación. */
   formulaIds?: string[] | null;
 }
@@ -95,8 +95,9 @@ export class FictitiousSimulationService {
       ...(att.absenceDays != null ? [rd('ASI.DIAS_AUSENCIA', 'numeric', String(att.absenceDays), start, end)] : []),
       ...(att.lateMinutes != null ? [rd('ASI.MINUTOS_ATRASO', 'numeric', String(att.lateMinutes), start, end)] : []),
       ...(att.overtimeHours != null ? [rd('ASI.HORAS_EXTRA', 'numeric', String(att.overtimeHours), start, end)] : []),
+      ...(att.workedDays != null ? [rd('ASI.DIAS_TRABAJADOS', 'numeric', String(att.workedDays), start, end)] : []),
     ] : [];
-    if (att && [att.absenceDays, att.lateMinutes, att.overtimeHours].some((v) => v != null && !(Number(v) >= 0))) throw new BadRequestException('La asistencia ficticia no admite valores negativos');
+    if (att && [att.absenceDays, att.lateMinutes, att.overtimeHours, att.workedDays].some((v) => v != null && !(Number(v) >= 0))) throw new BadRequestException('La asistencia ficticia no admite valores negativos');
     const formulaIds = [...new Set((c.formulaIds ?? []).filter(Boolean))];
     if (formulaIds.length) {
       const found = await this.prisma.payrollFormula.findMany({ where: { id: { in: formulaIds } }, select: { id: true, status: true } });

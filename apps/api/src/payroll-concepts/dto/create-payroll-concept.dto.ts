@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsOptional, IsString, MaxLength, IsInt } from 'class-validator';
 import {
   ConceptCategory,
   ConceptType,
@@ -50,5 +50,9 @@ export class CreatePayrollConceptDto {
   @IsOptional() @IsIn(CALC_FAMILIES) calcFamily?: string;
   @IsOptional() @IsIn(CALC_FORMATS) calcFormat?: string;
   @IsOptional() @IsBoolean() requiresDocument?: boolean;
+  /** CT-02: código LRE propuesto (lo aprueba el mapeo LRE). Se valida contra la clasificación del concepto. */
+  @IsOptional() @IsInt() lreProposedCode?: number | null;
+  /** CT-02: integra la base de la semana corrida (art. 45). Solo haberes imponibles. */
+  @IsOptional() @IsBoolean() weeklyRestBase?: boolean;
 }
 
