@@ -16,14 +16,21 @@ export class SecurityController {
   constructor(private readonly service: SecurityService, private readonly incompat: RoleIncompatibilityService) {}
 
   // SEG-CIERRE: matriz de roles incompatibles (por persona) y operaciones de acceso.
+  // IDN-01: identidad de la propia cuenta (regularización única del RUN; no otorga privilegios).
+  @Get('me/identity') @Permissions('security.view') myIdentity(@CurrentUser() user: AuthenticatedUser) { return this.service.myIdentity(user); }
+  @Post('me/identity') @Permissions('security.manage')
+  registerIdentity(@Body() body: { personRut?: string; declaracion?: boolean }, @CurrentUser() user: AuthenticatedUser) { return this.service.registerOwnIdentity(user, body); }
+
   @Get('role-incompatibilities') @Permissions('security.view') incompatibilities() { return this.incompat.rules(false); }
   @Get('role-conflicts') @Permissions('security.view') conflicts() { return this.incompat.conflicts(); }
   @Post('role-incompatibilities') @Permissions('security.manage')
-  createIncompatibility(@Body() body: { roleA?: string; roleB?: string; reason?: string }, @CurrentUser() user: AuthenticatedUser) {
+  async createIncompatibility(@Body() body: { roleA?: string; roleB?: string; reason?: string }, @CurrentUser() user: AuthenticatedUser) {
+    await this.service.assertActorIdentified(user);
     return this.incompat.create({ roleA: String(body.roleA ?? ''), roleB: String(body.roleB ?? ''), reason: String(body.reason ?? '') }, user);
   }
   @Put('role-incompatibilities/:id/status') @Permissions('security.manage')
-  setIncompatibility(@Param('id') id: string, @Body() body: { active?: boolean; reason?: string }, @CurrentUser() user: AuthenticatedUser) {
+  async setIncompatibility(@Param('id') id: string, @Body() body: { active?: boolean; reason?: string }, @CurrentUser() user: AuthenticatedUser) {
+    await this.service.assertActorIdentified(user);
     return this.incompat.setActive(id, body.active === true, String(body.reason ?? ''), user);
   }
   @Post('users/:id/unlock') @Permissions('security.manage')

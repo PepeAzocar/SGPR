@@ -151,6 +151,7 @@ export function SecurityUsersAdmin() {
     <h1>Definición y control de usuarios</h1>
     <p className="subtitle">Crea usuarios, los clasifica como colaboradores u operadores, acota sus empresas y asigna uno o varios roles de acceso. Los usuarios no se eliminan: se desactivan y su historial se conserva.</p>
     {error&&<div className="error">{error}</div>}{message&&<div className="success">{message}</div>}
+    {(()=>{ const gaps=users.filter(u=>u.isActive && !u.personRut && (u.roles.length>0 || u.legacyRole==='ADMIN' || u.legacyRole==='RRHH')); return gaps.length ? <div className="error">IDN-01 · {gaps.length} cuenta(s) con privilegios administrativos sin identidad (RUN): {gaps.map(u=>u.email).join(', ')}. No pueden recibir nuevos roles ni administrar Seguridad hasta registrar su RUN (lo registra otro administrador en «Administrar», o la propia persona en «Mi identidad»).</div> : null; })()}
 
     <div className="row-actions" style={{ margin:'0.75rem 0' }}>
       {canManage && <button type="button" onClick={openNew}>Nuevo usuario</button>}

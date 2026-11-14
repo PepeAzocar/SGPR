@@ -24,6 +24,7 @@ export const SECURITY_AUDIT = {
   ROLE_PERMISSIONS: 'PERMISOS_DE_ROL_MODIFICADOS',
   ROLE_CREATED: 'ROL_CREADO',
   ROLE_UPDATED: 'ROL_MODIFICADO',
+  IDENTITY_REGISTERED: 'IDENTIDAD_REGULARIZADA',
 } as const;
 
 const SECURITY_MANAGE = 'security.manage';
@@ -62,6 +63,68 @@ export class SecurityService {
   /** SEG-ID: nadie modifica los privilegios de su propia persona (ninguna de sus cuentas): lo hace otro administrador. */
   private async assertNotOwnPrivileges(actor: AuthenticatedUser, target: { userId?: string; email?: string; employeeId?: string | null; rut?: string | null }, what: string) {
     await this.identity.assertNotSelf({ userId: actor.userId, email: actor.email, employeeId: actor.employeeId }, target, `${what} de su propia persona (cualquiera de sus cuentas) los realiza otro administrador`);
+  }
+
+  /**
+   * IDN-01: quien administra Seguridad (crea cuentas, asigna roles o permisos, desbloquea, restablece MFA…) debe tener
+   * una identidad individual verificable (RUN propio o de su ficha). Sin ella la segregación de funciones no puede
+   * reconocer sus otras cuentas. El ingreso y las demás funciones no se bloquean: solo estas operaciones, hasta
+   * regularizar la identidad (Seguridad → «Mi identidad» o la recuperación local).
+   */
+  async assertActorIdentified(actor: AuthenticatedUser) {
+    if (!actor?.userId) throw new ForbiddenException('Identidad requerida');
+    if (await this.identity.rutOf(actor.userId)) return;
+    throw new ForbiddenException('Identidad requerida: su cuenta no tiene RUN registrado. Antes de administrar usuarios, roles o permisos regularice su identidad en Seguridad → «Mi identidad» (una sola vez, queda auditado) o pida a otro administrador que la registre.');
+  }
+
+  /** IDN-01: toda cuenta que recibe roles (privilegios administrativos) debe estar asociada a una persona identificada. */
+  private async assertPrivilegedIdentified(target: { userId?: string; rut?: string | null; employeeId?: string | null }, roleIds: string[], heldRoleIds: string[] = []) {
+    if (!roleIds.some((r) => !heldRoleIds.includes(r))) return;
+    if (target.rut) return;
+    const ids = await this.identity.resolve({ userId: target.userId ?? null, employeeId: target.employeeId ?? null });
+    if (ids.ruts.size) return;
+    throw new BadRequestException('Las cuentas con roles administrativos deben tener una identidad individual verificable: registre el RUN de la persona (o vincule su ficha de colaborador) antes de asignar roles');
+  }
+
+  /** IDN-01: estado de identidad de la propia cuenta (para la pantalla «Mi identidad»). */
+  async myIdentity(actor: AuthenticatedUser) {
+    const user = await this.prisma.user.findUnique({ where: { id: actor.userId }, select: { email: true, personRut: true, employeeId: true, role: true, userType: true } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    const rut = await this.identity.rutOf(actor.userId);
+    return { email: user.email, registrada: !!rut, rut, origen: user.personRut ? 'CUENTA' : rut ? 'FICHA' : null, requerida: true };
+  }
+
+  /**
+   * IDN-01: regularización ÚNICA de la identidad de la propia cuenta (p. ej. el administrador inicial sin RUN).
+   * No otorga ningún privilegio: solo agrega la restricción de identidad y el RUN queda inmutable. Si el RUN ya
+   * figura en otras cuentas SIN privilegios (p. ej. la cuenta personal de colaborador de la misma persona), quedan
+   * vinculadas como una sola persona (solo agrega restricciones de segregación). Si alguna de esas cuentas tiene
+   * privilegios administrativos, la vinculación la debe registrar otro administrador.
+   */
+  async registerOwnIdentity(actor: AuthenticatedUser, input: { personRut?: string; declaracion?: boolean }) {
+    if (!input?.declaracion) throw new BadRequestException('Debe declarar que el RUN corresponde a su persona (declaración jurada simple)');
+    const user = await this.prisma.user.findUnique({ where: { id: actor.userId } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    if (await this.identity.rutOf(user.id)) throw new ConflictException('Su cuenta ya tiene una identidad registrada; el RUN no se modifica');
+    const c = checkRut(input.personRut ?? '');
+    if (!c.valid) throw new BadRequestException(c.reason === 'DV' ? 'RUN con dígito verificador incorrecto' : 'RUN con formato inválido');
+    const linked = await this.assertRutLinkable(c.normalized, user.id);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { personRut: c.normalized, updatedBy: actor.email } });
+      await this.audit(tx, SECURITY_AUDIT.IDENTITY_REGISTERED, user, actor, { personRut: { antes: null, despues: c.normalized }, via: 'autodeclaracion', cuentasVinculadas: linked, nota: 'Regularización única; no otorga privilegios' });
+      return { registrada: true, rut: c.normalized, cuentasVinculadas: linked };
+    });
+  }
+
+  /**
+   * Autodeclaración: el RUN puede coincidir con otras cuentas de la misma persona solo si NINGUNA tiene privilegios
+   * administrativos (roles o rol legado ADMIN/RRHH). Devuelve las cuentas que quedan vinculadas.
+   */
+  async assertRutLinkable(rut: string, userId: string) {
+    const owners = await this.prisma.user.findMany({ where: { id: { not: userId }, OR: [{ personRut: rut }, { employee: { rut } }] }, select: { email: true, role: true, _count: { select: { accessRoles: true } } } });
+    const privileged = owners.filter((o) => o._count.accessRoles > 0 || o.role === 'ADMIN' || o.role === 'RRHH');
+    if (privileged.length) throw new ConflictException(`El RUN ya está asociado a otra cuenta con privilegios administrativos (${privileged.map((o) => o.email).join(', ')}). La vinculación la registra otro administrador tras verificar la identidad.`);
+    return owners.map((o) => o.email);
   }
 
   /**
@@ -139,6 +202,7 @@ export class SecurityService {
 
   // ── Creación ──────────────────────────────────────────────────────────────────────────────
   async createUser(dto: CreateUserDto, actor: AuthenticatedUser) {
+    await this.assertActorIdentified(actor);
     const email = dto.email.trim().toLowerCase();
     this.assertPassword(dto.password, email);
     const legalEntityIds = await this.validLegalEntities(dto.legalEntityIds, true);
@@ -150,6 +214,7 @@ export class SecurityService {
     if (dto.employeeId) await this.validEmployeeLink(dto.employeeId, legalEntityIds);
     const personRut = await this.personRutFor(dto.personRut, dto.employeeId, dto.userType, true);
     await this.assertNotOwnPrivileges(actor, { employeeId: dto.employeeId ?? null, rut: personRut }, 'La creación de cuentas');
+    await this.assertPrivilegedIdentified({ rut: personRut, employeeId: dto.employeeId ?? null }, roles.map((r) => r.id));
     await this.assertGlobalScopeEligible({ personRut, userType: dto.userType }, roles.map((r) => r.id));
     if (dto.isActive ?? true) await this.incompat.assertCompatible({ employeeId: dto.employeeId ?? null, rut: personRut }, { roleCodes: roles.map((r) => r.code) });
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
@@ -181,6 +246,7 @@ export class SecurityService {
   // ── Modificación ──────────────────────────────────────────────────────────────────────────
   async updateUser(userId: string, dto: UpdateUserDto & { email?: unknown }, actor: AuthenticatedUser) {
     if (dto.email !== undefined) throw new BadRequestException('El identificador de acceso no se modifica (preserva el historial de solicitudes, aprobaciones y auditoría)');
+    await this.assertActorIdentified(actor);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
     if (dto.newPassword !== undefined) this.assertPassword(dto.newPassword, user.email);
@@ -201,6 +267,7 @@ export class SecurityService {
     }
     const nextType = dto.userType ?? user.userType;
     const personRut = user.personRut ?? await this.personRutFor(dto.personRut, nextEmployee, nextType, nextType === 'OPERADOR' && (dto.personRut !== undefined || dto.userType !== undefined));
+    if (roles) await this.assertPrivilegedIdentified({ userId, rut: personRut, employeeId: nextEmployee }, roles.map((r) => r.id), (await this.prisma.userAccessRole.findMany({ where: { userId }, select: { roleId: true } })).map((r) => r.roleId));
 
     return this.prisma.$transaction(async (tx) => {
       const changes: Record<string, { antes: unknown; despues: unknown }> = {};
@@ -236,6 +303,7 @@ export class SecurityService {
 
   // ── Activación / desactivación (nunca se elimina: se preserva el historial) ──────────────
   async setStatus(userId: string, dto: UserStatusDto, actor: AuthenticatedUser) {
+    await this.assertActorIdentified(actor);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
     if (user.isActive === dto.isActive) throw new BadRequestException(dto.isActive ? 'El usuario ya está activo' : 'El usuario ya está inactivo');
@@ -261,6 +329,7 @@ export class SecurityService {
    * (no se concede nada automáticamente); sus permisos se asignan después con la regla de segregación de funciones.
    */
   async createRole(dto: CreateRoleDto, actor: AuthenticatedUser) {
+    await this.assertActorIdentified(actor);
     const code = dto.code.trim().toUpperCase();
     if (!/^[A-Z][A-Z0-9_]{2,79}$/.test(code)) throw new BadRequestException('Código de rol inválido: use mayúsculas, números y guion bajo (p. ej. MAESTROS_OPERADOR), comenzando con una letra');
     const exists = await this.prisma.accessRole.findUnique({ where: { code }, select: { id: true } });
@@ -274,6 +343,7 @@ export class SecurityService {
 
   /** AUT-01: cambio de denominación o descripción de un rol (el código es inmutable). */
   async updateRole(roleId: string, dto: UpdateRoleDto, actor: AuthenticatedUser) {
+    await this.assertActorIdentified(actor);
     const role = await this.prisma.accessRole.findUnique({ where: { id: roleId } });
     if (!role) throw new NotFoundException('Rol no encontrado');
     const data: { name?: string; description?: string | null } = {};
@@ -299,6 +369,7 @@ export class SecurityService {
 
   async setRolePermissions(roleId: string, permissionCodes: string[], actor?: AuthenticatedUser) {
     if (!Array.isArray(permissionCodes)) throw new BadRequestException('permissions debe ser un arreglo');
+    if (actor) await this.assertActorIdentified(actor);
     const role = await this.prisma.$queryRaw<Array<{ id: string; code: string; isActive: boolean }>>`
       SELECT id,code,"isActive" FROM "AccessRole" WHERE id=${roleId}`;
     if (!role.length) throw new NotFoundException('Rol no encontrado');
@@ -333,9 +404,11 @@ export class SecurityService {
 
   async setUserRoles(userId: string, roleCodes: string[], actor: AuthenticatedUser) {
     if (!Array.isArray(roleCodes)) throw new BadRequestException('roles debe ser un arreglo');
+    await this.assertActorIdentified(actor);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
     const roles = await this.validRoles(roleCodes);
+    await this.assertPrivilegedIdentified({ userId, rut: user.personRut, employeeId: user.employeeId }, roles.map((r) => r.id), (await this.prisma.userAccessRole.findMany({ where: { userId }, select: { roleId: true } })).map((r) => r.roleId));
     if (userId === actor.userId) await this.assertKeepsOwnManage(roles.map((r) => r.id), actor);
     await this.assertNoSelfElevation(actor, user, roles.map((r) => r.id));
     await this.assertGlobalScopeEligible(user, roles.map((r) => r.id));
@@ -346,6 +419,7 @@ export class SecurityService {
 
   // ── Acceso: desbloqueo y restablecimiento del segundo factor (por OTRO administrador) ─────
   async unlock(userId: string, reason: string, actor: AuthenticatedUser) {
+    await this.assertActorIdentified(actor);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
     if ((reason ?? '').trim().length < 5) throw new BadRequestException('Indique un motivo (mínimo 5 caracteres)');
@@ -359,6 +433,7 @@ export class SecurityService {
 
   /** Retira el segundo factor: en su próximo ingreso la persona debe enrolarlo de nuevo (verificando su identidad). */
   async resetMfa(userId: string, reason: string, actor: AuthenticatedUser) {
+    await this.assertActorIdentified(actor);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
     if ((reason ?? '').trim().length < 10) throw new BadRequestException('Indique el motivo y cómo verificó la identidad (mínimo 10 caracteres)');

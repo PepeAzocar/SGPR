@@ -158,6 +158,11 @@ console.log('\n5. Seguridad → Define Roles y perfiles');
 r = await req('GET', '/security/permissions', null, TA);
 const md = (r.b ?? []).filter((p) => p.module === 'MASTERDATA');
 ok(r.s === 200 && md.length === 57 && md.some((p) => p.code === 'masterdata.org.import') && md.some((p) => p.code === 'masterdata.org.export'), `permisos MASTERDATA disponibles: ${md.length} (incluye importar y exportar)`);
+// IDN-01: administrar Seguridad exige identidad; el administrador inicial la regulariza (una vez) antes de asignar.
+if (!(await one(`select "personRut" from "User" where id = $1`, admin.id)).personRut) {
+  r = await req('POST', '/security/me/identity', { personRut: '33333333-3', declaracion: true }, TA);
+  ok(r.s === 201, `el administrador inicial regulariza su identidad → ${r.s} ${r.b?.message ?? ''}`);
+}
 r = await req('PUT', `/security/roles/${emptyRole}/permissions`, { permissions: ['masterdata.org.import', 'masterdata.org.export', 'masterdata.org.view', 'masterdata.org.create'] }, TA);
 ok(r.s === 200 && r.b.permissions.includes('masterdata.org.import'), `asignación manual a un rol → ${r.s}`);
 ok((await one(`select count(*)::int n from "SecurityAuditLog" where detail ->> 'rol' = 'CIERRE_ASIGNABLE'`)).n === 1, 'la asignación queda en la bitácora de seguridad');

@@ -63,6 +63,14 @@ const modules = [...new Set((r.b ?? []).map((p) => p.module))];
 ok(modules.length >= 13, `Seguridad entrega permisos de ${modules.length} módulos (la pantalla debe mostrarlos todos)`);
 ok(mdAssignedAtStart === 0, `al inicio no hay permisos MASTERDATA asignados a ningún rol (${mdAssignedAtStart})`);
 
+// IDN-01: quien administra Seguridad debe tener identidad (RUN). El administrador inicial la regulariza una sola vez.
+const base = 30000000 + Math.floor(Math.random() * 900000);
+r = await req('POST', '/security/roles', { code: `MD_PRE_${SFX}`, name: 'Antes de regularizar' }, TA);
+ok(admin.personRut || (r.s === 403 && /Identidad requerida/.test(msg(r))), `sin RUN registrado no administra Seguridad → ${r.s}`);
+if (!admin.personRut) {
+  r = await req('POST', '/security/me/identity', { personRut: rut(base), declaracion: true }, TA);
+  ok(r.s === 201, `el administrador inicial regulariza su identidad (Mi identidad) → ${r.s} ${msg(r)}`);
+}
 const roleCodes = { adm: `MD_ADMIN_${SFX}`, ope: `MD_OPERADOR_${SFX}`, con: `MD_CONSULTA_${SFX}` };
 const roles = {};
 for (const [k, code] of Object.entries(roleCodes)) {
@@ -95,7 +103,6 @@ const mkUser = async (token, key, roleList, rutN) => {
   const res = await req('POST', '/security/users', { fullName: `Prueba ${key} ${SFX}`, email: `aut-${key}-${SFX.toLowerCase()}@prueba.local`, password: PWD, userType: 'OPERADOR', personRut: rut(rutN), legalEntityIds: [le1.id], roles: roleList }, token);
   return res;
 };
-const base = 30000000 + Math.floor(Math.random() * 900000);
 r = await mkUser(TA, 'admin2', ['SYSTEM_ADMIN'], base + 1);
 ok(r.s === 201, `el administrador inicial habilita un SEGUNDO administrador (otra persona, RUN propio) → ${r.s} ${msg(r)}`);
 const admin2 = { id: r.b?.id, email: r.b?.email, role: 'EMPLOYEE' };

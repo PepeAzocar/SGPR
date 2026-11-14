@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { SecurityUsersAdmin } from './SecurityUsersAdmin';
 import { MODULE_LABELS, permissionModules } from './permissionModules';
+import { MyIdentityPanel } from './MyIdentityPanel';
 
 type Role = { id:string; code:string; name:string; description:string|null; isActive:boolean; permissions:string[] };
 type Permission = { id:string; code:string; name:string; module:string; description:string|null };
@@ -55,7 +56,7 @@ function RoleForm({ role, onDone, onCancel }: { role: Role|null; onDone: (msg:st
 }
 
 export function SecurityPage({ mode }: { mode:'roles'|'users' }) {
-  return mode==='users' ? <SecurityUsersAdmin /> : <><SecurityRolesPage mode={mode} /><RoleIncompatibilityPanel /></>;
+  return mode==='users' ? <><MyIdentityPanel /><SecurityUsersAdmin /></> : <><MyIdentityPanel /><SecurityRolesPage mode={mode} /><RoleIncompatibilityPanel /></>;
 }
 
 function SecurityRolesPage({ mode }: { mode:'roles'|'users' }) {
