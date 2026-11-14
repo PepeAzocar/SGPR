@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { SecurityUsersAdmin } from './SecurityUsersAdmin';
 import { MODULE_LABELS, permissionModules } from './permissionModules';
 import { MyIdentityPanel } from './MyIdentityPanel';
+import { ExceptionalRequestsPanel, requestRolePermissions } from './ExceptionalAuthorization';
 
 type Role = { id:string; code:string; name:string; description:string|null; isActive:boolean; permissions:string[] };
 type Permission = { id:string; code:string; name:string; module:string; description:string|null };
@@ -71,6 +72,7 @@ function SecurityRolesPage({ mode }: { mode:'roles'|'users' }) {
   const [roleForm,setRoleForm]=useState<Role|null|undefined>(undefined);
   const [roleAudit,setRoleAudit]=useState<RoleAuditRow[]|null>(null);
   const [filter,setFilter]=useState('');
+  const [excKey,setExcKey]=useState(0);
 
   async function load() {
     setError('');
@@ -118,6 +120,7 @@ function SecurityRolesPage({ mode }: { mode:'roles'|'users' }) {
       <div className="card"><table><thead><tr><th>Usuario</th><th>Tipo</th><th>Roles de acceso</th><th>Colaborador</th><th>Estado</th><th></th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.email}</td><td>{u.roles.length?'Colaborador + Operador':'Solo colaborador'}</td><td>{u.roles.join(', ')||'—'}</td><td>{u.employeeId?'Vinculado':'No vinculado'}</td><td>{u.isActive?'Activo':'Inactivo'}</td><td><button type="button" onClick={()=>selectUser(u)}>Administrar</button></td></tr>)}</tbody></table></div>
       {selectedUser&&<div className="card"><h2>{selectedUser.email}</h2><p><strong>Clasificación:</strong> {selectedCodes.length?'Colaborador + Operador':'Solo colaborador'}</p><p className="subtitle">El acceso al Portal del Colaborador se conserva. Los roles siguientes agregan funciones administrativas.</p>{roles.filter(r=>r.isActive).map(r=><label key={r.id} style={{display:'block',margin:'8px 0'}}><input type="checkbox" checked={selectedCodes.includes(r.code)} onChange={()=>toggle(r.code)}/> <strong>{r.name}</strong> <span className="subtitle">({r.code})</span></label>)}<h3>Permisos efectivos actuales</h3><p>{effectivePermissions.join(', ')||'Sin permisos administrativos'}</p><button type="button" onClick={save} disabled={saving}>{saving?'Guardando...':'Guardar roles'}</button></div>}
     </> : <>
+      <ExceptionalRequestsPanel canManage={true} refreshKey={excKey} onChanged={()=>void load()} />
       {roleForm!==undefined ? <RoleForm role={roleForm} onCancel={()=>setRoleForm(undefined)} onDone={async(msg)=>{ setRoleForm(undefined); await load(); setMessage(msg); }} />
         : <div className="row-actions"><button type="button" onClick={()=>{ setSelectedId(''); setRoleForm(null); setMessage(''); setError(''); }}>Nuevo rol</button><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Buscar rol por nombre o código" aria-label="Buscar rol" style={{ minWidth:260 }} /></div>}
       <div className="card"><table><thead><tr><th>Rol</th><th>Código</th><th>Permisos</th><th>Estado</th><th></th></tr></thead><tbody>{shownRoles.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.code}</td><td>{r.permissions.length ? <><strong>{r.permissions.length}</strong> <span className="subtitle">{r.permissions.slice(0,6).join(', ')}{r.permissions.length>6?'…':''}</span></> : 'Sin permisos'}</td><td>{r.isActive?'Activo':'Inactivo'}</td><td className="row-actions"><button type="button" disabled={!r.isActive} onClick={()=>selectRole(r)}>Administrar</button><button type="button" className="secondary" onClick={()=>{ selectRole(r); setRoleForm(r); }}>Editar</button><button type="button" className="secondary" onClick={()=>openRoleAudit(r)}>Bitácora</button></td></tr>)}</tbody></table></div>
@@ -126,7 +129,8 @@ function SecurityRolesPage({ mode }: { mode:'roles'|'users' }) {
         <p className="subtitle">Segregación de funciones: no puede ampliar los permisos de un rol que usted posee (lo hace otro administrador); sí puede retirarlos. Cada cambio queda en la bitácora del rol.</p>
         {modules.map(module=>{const items=permissions.filter(p=>p.module===module); if(!items.length)return null; return <div key={module}><h3>{MODULE_LABELS[module] ?? module} <span className="subtitle">({module} · {items.filter(p=>selectedCodes.includes(p.code)).length}/{items.length})</span></h3>{module==='MASTERDATA' ? <MasterDataGrid items={items} selected={selectedCodes} toggle={toggle} /> : items.map(p=><label key={p.id} style={{display:'block',margin:'8px 0'}}><input type="checkbox" checked={selectedCodes.includes(p.code)} onChange={()=>toggle(p.code)}/> <strong>{p.name}</strong> <span className="subtitle">— {p.code}</span></label>)}</div>})}
         {(added.length>0||removed.length>0)&&<p className="subtitle">Cambios por guardar: {added.length} permiso(s) a otorgar, {removed.length} a revocar.</p>}
-        <button type="button" onClick={save} disabled={saving||(!added.length&&!removed.length)}>{saving?'Guardando...':'Guardar permisos'}</button></div>}
+        <div className="row-actions"><button type="button" onClick={save} disabled={saving||(!added.length&&!removed.length)}>{saving?'Guardando...':'Guardar permisos'}</button>
+        {/cadena|Autorización excepcional/.test(error) && added.length>0 && !removed.length && <button type="button" className="secondary" onClick={async()=>{ try { const m=await requestRolePermissions(selectedRole.id, added); if(m){ setError(''); setMessage(m); setExcKey(k=>k+1); } } catch(e){ setError(e instanceof Error?e.message:'No se pudo solicitar'); } }}>Solicitar autorización excepcional</button>}</div></div>}
     </>}
   </div>;
 }

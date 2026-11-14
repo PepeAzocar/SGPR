@@ -75,7 +75,7 @@ export class IdentityVerificationService {
     const ancestors = await this.ancestry(actor.userId);
     if (!ancestors.length) return;
     const t = await this.identity.resolve(target);
-    if (ancestors.some((a) => sameIdentity(a, t))) throw new ForbiddenException(`Segregación de funciones: ${what} de la persona que verificó su identidad (o de quien la verificó a ella) los realiza un administrador ajeno a esa cadena de verificación`);
+    if (ancestors.some((a) => sameIdentity(a, t))) throw new ForbiddenException(`Segregación de funciones: ${what} de la persona que verificó su identidad (o de quien la verificó a ella) los realiza un administrador ajeno a esa cadena de verificación. Si toda la administración pertenece a esa cadena, use la «Autorización excepcional» (dos administradores independientes)`);
   }
 
   /** Quien administra Seguridad debe tener identidad VERIFICADA. */

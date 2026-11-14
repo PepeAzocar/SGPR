@@ -345,7 +345,7 @@ export class SecurityService {
         const ancestors = await this.idv.ancestry(actor.userId);
         if (ancestors.length) {
           const holderIds = (await this.prisma.userAccessRole.findMany({ where: { roleId }, select: { userId: true } })).map((h) => h.userId);
-          if (ancestors.some((a) => holderIds.some((h) => a.userIds.has(h)))) throw new ForbiddenException('Segregación de funciones: no puede ampliar los permisos de un rol que posee la persona que verificó su identidad; debe hacerlo un administrador ajeno a esa cadena');
+          if (ancestors.some((a) => holderIds.some((h) => a.userIds.has(h)))) throw new ForbiddenException('Segregación de funciones: no puede ampliar los permisos de un rol que posee la persona que verificó su identidad; debe hacerlo un administrador ajeno a esa cadena o una «Autorización excepcional» (dos administradores independientes)');
         }
       }
     }

@@ -60,7 +60,7 @@ Objetivo: impedir que una persona registre un RUN ajeno, se vincule indebidament
    cd C:\Users\admin\Desktop\GPR_FASE12\apps\api && node dist\security\recovery-cli.js --email admin@gpr.local --motivo "Verificación inicial de identidad" --verificar-inicial <RUN> --documento CEDULA_IDENTIDAD --evidencia "Cédula serie ..., vigente hasta ..., revisada en persona el ... ante ..."
    ```
    Si el RUN coincide con su cuenta personal (por ejemplo, `jazocar.ramos@gmail.com`), el comando la lista y exige `--confirmar-coincidencias "jazocar.ramos@gmail.com"`. Esa coincidencia solo agrega restricciones de segregación.
-3. El administrador inicial conserva su acceso legado. **No puede recibir roles de cuentas que él mismo verificó.** Si necesita roles adicionales, se los asigna un administrador verificado fuera de su cadena.
+3. El administrador inicial conserva su acceso legado. Las cuentas que él verificó no pueden asignarle roles por la vía normal. Si necesita roles adicionales (por ejemplo, MASTERDATA), se usa la **autorización excepcional doble** (§7).
 
 ### B. Administradores posteriores
 
@@ -123,3 +123,85 @@ En la interfaz se verificó sobre una copia:
 - verificación de una cuenta desde el diálogo (el botón queda deshabilitado con evidencia insuficiente);
 - solicitud de corrección visible en el panel de pendientes;
 - rechazo de la autoaprobación.
+
+
+## 7. Continuidad operativa: autorización excepcional doble (IDN-02, 2026-11-14)
+
+### Defecto encontrado
+
+La regla de la cadena de verificación impide que una persona reciba privilegios de quienes ella verificó, directa o indirectamente. Como en GPR toda la administración desciende del administrador inicial, el bloqueo era **permanente** en dos casos:
+- el administrador inicial nunca podía recibir roles, como MASTERDATA para importar y exportar;
+- ningún rol que él poseyera podía ampliarse nunca.
+
+Se reprodujo en una copia, partiendo del estado real de `gpr`, con un segundo y un tercer administrador.
+
+### Corrección: solo para esa regla
+
+La autorización excepcional procede **únicamente** cuando la vía normal está bloqueada por la cadena de verificación. En otro caso responde 400 e indica usar la vía normal.
+
+Requisitos:
+- **Dos personas verificadas.** Una solicita, con un motivo de al menos 15 caracteres. **Otra** aprueba, con un comentario de al menos 10.
+- **Ninguna puede ser la beneficiaria.** Para ampliar un rol, ninguna puede poseerlo.
+- **Independencia:** quien aprueba no puede haber verificado al solicitante ni haber sido verificado por él, directa o indirectamente. Así, una cuenta alternativa no basta.
+- **Nunca otorga** roles o permisos de Seguridad (`security.*`) ni el alcance global de nómina.
+- Se revalidan las incompatibilidades de roles y la identidad requerida.
+
+Auditoría:
+- Eventos `AUTORIZACION_EXCEPCIONAL_SOLICITADA`, `_APROBADA` y `_RECHAZADA`.
+- Además, los registros habituales `ROLES_ASIGNADOS` y `PERMISOS_DE_ROL_MODIFICADOS`, con la referencia a la autorización.
+- La tabla `seg_autorizacion_excepcional` no admite borrados y queda inalterable al resolverse; un trigger impide que quien solicita apruebe.
+
+Se mantienen sin cambios:
+- revocar privilegios por la vía normal;
+- la prohibición de autoasignarse roles;
+- la verificación de identidad;
+- la cadena de verificación para todo lo demás (verificar, corregir RUN, desbloquear, segundo factor, roles de Seguridad).
+
+### Instrucciones operativas (interfaz)
+
+**Habilitar roles a una persona bloqueada** (típicamente el administrador inicial):
+1. El administrador A va a Seguridad → **Definición y control de usuarios**.
+2. En la fila de la persona, pulsa **«Autorización excepcional»**.
+3. Marca los roles (no aparecen los de Seguridad), escribe el motivo y pulsa **«Solicitar»**.
+4. El administrador B (otra persona, que no verificó a A ni fue verificado por A) abre la misma pantalla.
+5. En **«Autorizaciones excepcionales pendientes»**, B pulsa **«Aprobar»** y escribe su comentario, o **«Rechazar»**.
+
+**Ampliar un rol que posee una persona bloqueada:**
+1. El administrador A va a Seguridad → **Define Roles y perfiles** → **Administrar**, marca los permisos y pulsa **«Guardar permisos»**.
+2. Si aparece el mensaje de la cadena de verificación, pulsa **«Solicitar autorización excepcional»** y escribe el motivo.
+3. El administrador B lo aprueba en **«Autorizaciones excepcionales pendientes»**, en la misma pantalla.
+
+**Estructura mínima recomendada:**
+- El administrador inicial verifica a **dos** administradores, B y C, cada uno con su documento.
+- B y C son independientes entre sí: ninguno verificó al otro.
+- Así, cualquiera de los dos puede solicitar y el otro aprobar.
+
+### Pruebas (copias aisladas de `gpr`, migraciones al día)
+
+| Suite | Resultado |
+|---|---|
+| **`test/continuidad.functional.mjs` (nueva)** | **41/41** |
+| `identidad` | 64/64 |
+| `autonomia` | 81/81 |
+| `mnt01-cierre` | 68/68 |
+| `master-data` | 62/62 |
+| `org-delete-http` | 42/42 |
+| Unitarias API / Web | 819/819 · 20/20 |
+
+La suite de continuidad reproduce el ciclo completo:
+- verificación inicial con un **RUN ficticio de prueba**;
+- segundo administrador;
+- roles MASTERDATA para operadores;
+- el bloqueo, demostrado;
+- la autorización excepcional y sus rechazos: no bloqueada, roles de Seguridad, beneficiario, solicitante, aprobador dependiente y cadena de cuentas alternativas;
+- la ampliación de un rol;
+- la inalterabilidad;
+- la revocación.
+
+En la interfaz se verificó la solicitud desde Usuarios, la aprobación por otro administrador y la solicitud desde Roles y perfiles.
+
+### Producción
+
+- Migración aditiva `20261223090000_idn02_autorizacion_excepcional` aplicada en `gpr` (117), después del respaldo `gpr_pre_migr_idn02_20261114_145542_pg18.backup`, verificado por restauración.
+- La huella de usuarios, roles, permisos, alcances y credenciales es idéntica antes y después: `3b4977115acc5a71b9437ce51d84f5b0`.
+- No se hizo la verificación real de identidad.

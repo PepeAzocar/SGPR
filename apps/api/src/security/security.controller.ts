@@ -6,6 +6,7 @@ import { CreateRoleDto, CreateUserDto, UpdateRoleDto, UpdateUserDto, UserStatusD
 import { SecurityService } from './security.service.js';
 import { RoleIncompatibilityService } from './role-incompatibility.service.js';
 import { IdentityVerificationService, type VerificationInput } from './identity-verification.service.js';
+import { ExceptionalAuthorizationService } from './exceptional-authorization.service.js';
 
 /**
  * Seguridad → Roles y perfiles / Definición y control de usuarios. Consultar exige security.view;
@@ -14,7 +15,7 @@ import { IdentityVerificationService, type VerificationInput } from './identity-
  */
 @Controller('security')
 export class SecurityController {
-  constructor(private readonly service: SecurityService, private readonly incompat: RoleIncompatibilityService, private readonly idv: IdentityVerificationService) {}
+  constructor(private readonly service: SecurityService, private readonly incompat: RoleIncompatibilityService, private readonly idv: IdentityVerificationService, private readonly exc: ExceptionalAuthorizationService) {}
 
   // SEG-CIERRE: matriz de roles incompatibles (por persona) y operaciones de acceso.
   // IDN-01: identidad de la propia cuenta (regularización única del RUN; no otorga privilegios).
@@ -33,6 +34,18 @@ export class SecurityController {
   approveIdentity(@Param('id') id: string, @Body() body: VerificationInput, @CurrentUser() user: AuthenticatedUser) { return this.idv.approve(user, id, body ?? {}); }
   @Post('identity-requests/:id/reject') @Permissions('security.manage')
   rejectIdentity(@Param('id') id: string, @Body() body: { motivo?: string }, @CurrentUser() user: AuthenticatedUser) { return this.idv.reject(user, id, body?.motivo); }
+
+  // IDN-02: autorización excepcional doble cuando la cadena de verificación bloquea en forma permanente.
+  @Post('users/:id/exceptional-roles') @Permissions('security.manage')
+  exceptionalRoles(@Param('id') id: string, @Body() body: { roles?: string[]; motivo?: string }, @CurrentUser() user: AuthenticatedUser) { return this.exc.requestRoles(user, id, body ?? {}); }
+  @Post('roles/:id/exceptional-permissions') @Permissions('security.manage')
+  exceptionalPermissions(@Param('id') id: string, @Body() body: { permisos?: string[]; motivo?: string }, @CurrentUser() user: AuthenticatedUser) { return this.exc.requestPermissions(user, id, body ?? {}); }
+  @Get('exceptional-requests') @Permissions('security.view')
+  exceptionalList(@Query('estado') estado?: string) { return this.exc.list(estado); }
+  @Post('exceptional-requests/:id/approve') @Permissions('security.manage')
+  exceptionalApprove(@Param('id') id: string, @Body() body: { comentario?: string }, @CurrentUser() user: AuthenticatedUser) { return this.exc.approve(user, id, body ?? {}); }
+  @Post('exceptional-requests/:id/reject') @Permissions('security.manage')
+  exceptionalReject(@Param('id') id: string, @Body() body: { motivo?: string }, @CurrentUser() user: AuthenticatedUser) { return this.exc.reject(user, id, body ?? {}); }
 
   @Get('role-incompatibilities') @Permissions('security.view') incompatibilities() { return this.incompat.rules(false); }
   @Get('role-conflicts') @Permissions('security.view') conflicts() { return this.incompat.conflicts(); }

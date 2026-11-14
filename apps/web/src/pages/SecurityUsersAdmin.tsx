@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { IdentityDialog, IdentityRequestsPanel, LevelBadge } from './IdentityAdmin';
+import { ExceptionalRequestsPanel, ExceptionalRolesDialog } from './ExceptionalAuthorization';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { SearchSelect } from '../components/SearchSelect';
@@ -70,6 +71,8 @@ export function SecurityUsersAdmin() {
   const [message,setMessage]=useState('');
   const [saving,setSaving]=useState(false);
   const [identityFor,setIdentityFor]=useState<{ kind:'verify'|'correct'; user:User }|null>(null);
+  const [exceptionalFor,setExceptionalFor]=useState<User|null>(null);
+  const [excKey,setExcKey]=useState(0);
 
   async function load() {
     try {
@@ -156,6 +159,8 @@ export function SecurityUsersAdmin() {
     {(()=>{ const gaps=users.filter(u=>u.isActive && u.identityLevel!=='VERIFICADO' && (u.roles.length>0 || u.legacyRole==='ADMIN' || u.legacyRole==='RRHH')); return gaps.length ? <div className="error">IDN-01 · {gaps.length} cuenta(s) con privilegios administrativos sin identidad VERIFICADA: {gaps.map(u=>`${u.email} (${u.personRut ? (u.identityLevel ?? 'VALIDADO') : 'sin RUN'})`).join(', ')}. Sin verificación no administran Seguridad ni reciben roles de Seguridad; el dígito verificador no acredita identidad. La verifica otro administrador con «Verificar identidad».</div> : null; })()}
 
     <IdentityRequestsPanel canManage={!!canManage} onChanged={()=>void load()} />
+    <ExceptionalRequestsPanel canManage={!!canManage} refreshKey={excKey} onChanged={()=>void load()} />
+    {exceptionalFor && <ExceptionalRolesDialog user={exceptionalFor} roles={roles} onClose={()=>setExceptionalFor(null)} onDone={(m)=>{ setExceptionalFor(null); setMessage(m); setExcKey((k)=>k+1); }} />}
     {identityFor && <IdentityDialog mode={identityFor} onClose={()=>setIdentityFor(null)} onDone={async(m)=>{ setIdentityFor(null); setMessage(m); await load(); }} />}
 
     <div className="row-actions" style={{ margin:'0.75rem 0' }}>
@@ -182,6 +187,7 @@ export function SecurityUsersAdmin() {
           {canManage && u.id!==me?.id && u.mfaEnabledAt && <button type="button" className="secondary" onClick={()=>accessAction(u, 'mfa-reset', 'Motivo y cómo verificó la identidad de la persona (mínimo 10 caracteres). Deberá enrolar nuevamente su aplicación autenticadora:')}>Restablecer 2 pasos</button>}
           {canManage && u.id!==me?.id && u.identityLevel!=='VERIFICADO' && <button type="button" className="secondary" onClick={()=>setIdentityFor({ kind:'verify', user:u })}>Verificar identidad</button>}
           {canManage && u.id!==me?.id && u.personRut && <button type="button" className="secondary" onClick={()=>setIdentityFor({ kind:'correct', user:u })}>Corregir RUN</button>}
+          {canManage && u.id!==me?.id && u.isActive && <button type="button" className="secondary" title="Solo si «Modificar» rechaza la asignación por la cadena de verificación" onClick={()=>setExceptionalFor(u)}>Autorización excepcional</button>}
           <button type="button" className="secondary" onClick={()=>openAudit(u)}>Historial</button>
         </div></td>
       </tr>)}

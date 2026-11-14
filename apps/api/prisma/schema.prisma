@@ -8060,3 +8060,25 @@ model SegIdentidadSolicitud {
   @@index([estado, solicitadoEn], map: "seg_identidad_solicitud_estado_idx")
   @@map("seg_identidad_solicitud")
 }
+
+/// IDN-02: autorización excepcional doble (solicitud + aprobación independiente) cuando la cadena de verificación
+/// bloquea en forma permanente otorgar roles a una persona o ampliar un rol que ella posee. Inalterable al resolverse.
+model SegAutorizacionExcepcional {
+  id              String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  tipo            String    @db.VarChar(20)
+  userId          String?
+  roleId          String?
+  codigos         String[]
+  motivo          String
+  estado          String    @default("PENDIENTE") @db.VarChar(12)
+  solicitadoPor   String    @db.VarChar(255)
+  solicitadoPorId String
+  solicitadoEn    DateTime  @default(now())
+  resueltoPor     String?   @db.VarChar(255)
+  resueltoPorId   String?
+  resueltoEn      DateTime?
+  resolucion      String?
+
+  @@index([estado, solicitadoEn], map: "seg_autorizacion_excepcional_estado_idx")
+  @@map("seg_autorizacion_excepcional")
+}
