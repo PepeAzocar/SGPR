@@ -53,3 +53,18 @@ describe('Menú lateral — sin regresiones', () => {
     expect(l).not.toContain('/employees');
   });
 });
+
+describe('Menú lateral — MNT-01 perfiles granulares de mantenedores', () => {
+  it('un perfil solo con permisos masterdata ve «Mantenedores y parámetros» y nada más de Utilidades', () => {
+    const l = visibleLinks(user('EMPLOYEE', ['MNT_POS'], ['masterdata.positions.view', 'masterdata.positions.create']));
+    expect(l).toContain('/system-parameters');
+    expect(l).not.toContain('/catalogs');
+    expect(l).not.toContain('/legal-parameters');
+  });
+  it('sin permisos masterdata no aparece para un perfil RBAC sin Utilidades', () => {
+    expect(visibleLinks(user('EMPLOYEE', ['SIGNATURE_APPROVER'], ['signature.view']))).not.toContain('/system-parameters');
+  });
+  it('ADMIN lo ve', () => {
+    expect(visibleLinks(user('ADMIN', [], []))).toContain('/system-parameters');
+  });
+});

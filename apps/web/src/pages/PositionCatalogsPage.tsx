@@ -1,3 +1,4 @@
+import { initialTab, useMasterRegistry } from '../api/masterData';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -65,8 +66,14 @@ export function PositionCatalogsPage() {
   const { user } = useAuth();
   const canWrite = user?.role === 'ADMIN' || user?.role === 'RRHH' || (user?.permissions ?? []).includes('people.manage');
   const [types, setTypes] = useState<Array<{ code: string; name: string }>>([]);
-  const [tab, setTab] = useState('OCCUPATIONAL_FAMILY');
-  useEffect(() => { api.get<Array<{ code: string; name: string }>>('/position-catalogs').then((t) => setTypes(t.filter((x) => !OWN_MAINTAINER.includes(x.code)))).catch(() => setTypes([])); }, []);
+  const [tab, setTab] = useState<string>(() => initialTab<string>('OCCUPATIONAL_FAMILY'));
+  // MNT-01: con permisos granulares (sin people.view) los tipos se toman del registro de mantenedores autorizados.
+  const reg = useMasterRegistry();
+  useEffect(() => {
+    const fromRegistry = () => (reg?.maintainers ?? []).filter((m) => m.key.startsWith('pos.')).map((m) => ({ code: m.key.slice(4), name: m.label }));
+    api.get<Array<{ code: string; name: string }>>('/position-catalogs').then((t) => setTypes(t.filter((x) => !OWN_MAINTAINER.includes(x.code))))
+      .catch(() => setTypes(fromRegistry().filter((x) => !OWN_MAINTAINER.includes(x.code))));
+  }, [reg]);
   return (
     <div className="page">
       <div className="page-header"><h1>Catálogos de posiciones</h1></div>

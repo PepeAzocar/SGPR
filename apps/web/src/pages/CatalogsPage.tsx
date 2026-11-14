@@ -1,3 +1,4 @@
+import { initialTab } from '../api/masterData';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
@@ -330,7 +331,7 @@ const annexTypeFields: FieldConfig[] = [
 export function CatalogsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [tab, setTab] = useState<Tab>('afp');
+  const [tab, setTab] = useState<Tab>(() => initialTab<Tab>('afp'));
 
   return (
     <div>

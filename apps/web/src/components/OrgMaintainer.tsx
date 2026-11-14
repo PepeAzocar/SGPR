@@ -4,6 +4,8 @@ import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
 import { Modal } from './Modal';
 import { MaintainerAuditPanel, type AuditRow } from './MaintainerAuditPanel';
+import { downloadBase64, loadRegistry, useMaintainerFor } from '../api/masterData';
+import { MasterDataImportModal } from './MasterDataImport';
 
 export type FieldType = 'text' | 'textarea' | 'date' | 'select' | 'number' | 'boolean';
 
@@ -20,6 +22,8 @@ export interface FieldConfig {
   maxLength?: number;
   options?: FieldOptionSource;
   staticOptions?: { value: string; label: string }[];
+  /** MNT-01: texto que se completa eligiendo elementos de un catálogo administrado (se agregan separados por «; »). */
+  catalogAppend?: FieldOptionSource;
 }
 
 export interface ColumnConfig {
@@ -64,15 +68,15 @@ function cellText(col: ColumnConfig, row: any): string {
 export function useFieldOptions(fields: FieldConfig[]) {
   const [cache, setCache] = useState<Record<string, any[]>>({});
   const reload = () => {
-    const optionFields = fields.filter((f) => f.options);
+    const optionFields = fields.filter((f) => f.options || f.catalogAppend);
     if (optionFields.length > 0) {
-      Promise.all(optionFields.map((f) => api.get<any[]>(f.options!.resource).then((data) => [f.key, data] as const)))
+      Promise.all(optionFields.map((f) => api.get<any[]>((f.options ?? f.catalogAppend)!.resource).then((data) => [f.key, data] as const)))
         .then((entries) => setCache(Object.fromEntries(entries)))
         .catch(() => {});
     }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(reload, [fields.map((f) => f.options?.resource ?? '').join('|')]);
+  useEffect(reload, [fields.map((f) => f.options?.resource ?? f.catalogAppend?.resource ?? '').join('|')]);
   return { cache, reload };
 }
 
@@ -116,7 +120,22 @@ export function MaintainerFields({ fields, form, setForm, options }: { fields: F
               ).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
           ) : f.type === 'textarea' ? (
-            <textarea value={form[f.key] ?? ''} maxLength={f.maxLength} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+            <>
+              <textarea value={form[f.key] ?? ''} maxLength={f.maxLength} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+              {f.catalogAppend && (
+                <select aria-label={`Agregar desde el catálogo: ${f.label}`} value="" onChange={(e) => {
+                  const it = (options[f.key] ?? []).find((o) => o.id === e.target.value);
+                  if (!it) return;
+                  const cur = (form[f.key] ?? '').trim();
+                  const add = it[f.catalogAppend!.labelKey ?? 'name'];
+                  if (cur.split(/;\s*/).includes(add)) return;
+                  setForm({ ...form, [f.key]: (cur ? `${cur}; ${add}` : add).slice(0, f.maxLength ?? 10000) });
+                }}>
+                  <option value="">+ Agregar desde el catálogo…</option>
+                  {(options[f.key] ?? []).map((o) => <option key={o.id} value={o.id}>{o.code ? `${o.code} · ` : ''}{o[f.catalogAppend!.labelKey ?? 'name']}</option>)}
+                </select>
+              )}
+            </>
           ) : (
             <input
               type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
@@ -158,8 +177,36 @@ export function HistoryTable({ entity, id }: { entity: string; id: string }) {
   );
 }
 
+type Dependencies = { eliminable: boolean; mensaje: string; bloqueos: Array<{ detalle: string }>; puedeDesactivar: boolean; codigo: string | null; nombre: string | null };
+const PAGE_SIZES = [25, 50, 100];
+const todayIso = () => new Date().toLocaleDateString('en-CA');
+/** Vigencia de un registro respecto de hoy (sin fechas de vigencia: null). */
+function validity(row: any): 'vigente' | 'futura' | 'vencida' | null {
+  const from = row.effectiveFrom ?? row.validFrom ?? null, to = row.effectiveTo ?? row.validTo ?? null;
+  if (!from && !to) return null;
+  const t = todayIso();
+  if (from && String(from).slice(0, 10) > t) return 'futura';
+  if (to && String(to).slice(0, 10) < t) return 'vencida';
+  return 'vigente';
+}
+
 export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, rowLabel, historyEntity, listResource, orgKind }: OrgMaintainerConfig) {
   const [orgDelete, setOrgDelete] = useState<string | null>(null);
+  // MNT-01: operaciones permitidas según la API (roles y permisos del endpoint oficial o permisos granulares).
+  const { def: md } = useMaintainerFor(resource);
+  const can = {
+    create: md ? md.can.create : canWrite, update: md ? md.can.update : canWrite, status: md ? md.can.status : canWrite,
+    delete: md ? md.can.delete : canWrite, import: !!md?.can.import, export: !!md?.can.export,
+  };
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  const [validityFilter, setValidityFilter] = useState('');
+  const [entityFilter, setEntityFilter] = useState('');
+  const [entities, setEntities] = useState<Array<{ id: string; name: string }>>([]);
+  const [importing, setImporting] = useState(false);
+  const [deps, setDeps] = useState<{ row: any; data: Dependencies } | null>(null);
+  const [ops, setOps] = useState<any[] | null>(null);
   const [items, setItems] = useState<any[]>([]);
   const { cache: optionsCache } = useFieldOptions(fields);
   const [editing, setEditing] = useState<any | null>(null);
@@ -180,11 +227,29 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   const canToggle = hasStatus || hasIsActive;
   const label = (row: any): string => (rowLabel ? rowLabel(row) : (row.name ?? row.title ?? row.id));
   const reasonHeader = (text: string): Record<string, string> => (text.trim() ? { 'X-Change-Reason': encodeURIComponent(text.trim()) } : {});
-  const shown = items.filter((row) => {
+  const hasValidity = items.some((r) => 'effectiveFrom' in r || 'validFrom' in r);
+  const hasEntity = items.some((r) => 'legalEntityId' in r);
+  useEffect(() => { if (hasEntity) api.get<Array<{ id: string; name: string }>>('/legal-entities').then(setEntities).catch(() => setEntities([])); }, [hasEntity]);
+  const filtered = items.filter((row) => {
     if (stateFilter && String(isEnabled(row)) !== stateFilter) return false;
+    if (validityFilter && validity(row) !== validityFilter) return false;
+    if (entityFilter === '__COMMON__' && row.legalEntityId) return false;
+    if (entityFilter && entityFilter !== '__COMMON__' && row.legalEntityId !== entityFilter) return false;
     const q = search.trim().toLowerCase();
     return !q || columns.some((c) => cellText(c, row).toLowerCase().includes(q));
   });
+  const sorted = sort ? [...filtered].sort((a, b) => {
+    const col = columns.find((c) => c.key === sort.key)!;
+    const va = getPath(a, col.key), vb = getPath(b, col.key);
+    const na = typeof va === 'number' || (va !== null && va !== '' && !Number.isNaN(Number(va)) && typeof va !== 'boolean') ? Number(va) : null;
+    const nb = typeof vb === 'number' || (vb !== null && vb !== '' && !Number.isNaN(Number(vb)) && typeof vb !== 'boolean') ? Number(vb) : null;
+    if (na !== null && nb !== null) return (na - nb) * sort.dir;
+    return cellText(col, a).localeCompare(cellText(col, b), 'es', { numeric: true }) * sort.dir;
+  }) : filtered;
+  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  const shown = sorted.slice(current * pageSize, current * pageSize + pageSize);
+  useEffect(() => { setPage(0); }, [search, stateFilter, validityFilter, entityFilter, pageSize]);
   useEffect(() => {
     if (historyEntity) return;
     api.get<string[]>('/maintainer-audit/resources').then((r) => setAudited(r.includes(resource.replace(/^\//, '')))).catch(() => setAudited(false));
@@ -258,6 +323,13 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
 
   async function handleDelete(row: any) {
     if (orgKind) { setOrgDelete(row.id); return; }
+    if (md) {
+      // MNT-01: verificación previa de dependencias; si hay, se informan y se ofrece desactivar.
+      setError(null); setNotice(null);
+      try { setDeps({ row, data: await api.get<Dependencies>(`/master-data/${encodeURIComponent(md.key)}/dependencies/${row.id}`) }); }
+      catch (err) { setError(err instanceof ApiError ? [err.message, ...err.details].join(' · ') : 'No se pudieron verificar las dependencias'); }
+      return;
+    }
     if (!window.confirm(`¿Eliminar "${label(row)}"? Solo es posible si no tiene relaciones; en caso contrario, desactívelo.`)) return;
     const why = audited ? window.prompt('Motivo de la eliminación') : '';
     if (why === null) return;
@@ -270,6 +342,34 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el registro');
     }
+  }
+
+  async function confirmDelete() {
+    if (!deps || !md) return;
+    const row = deps.row;
+    const why = window.prompt(`Motivo de la eliminación definitiva de "${label(row)}"`);
+    if (why === null) return;
+    setError(null); setNotice(null);
+    try {
+      if (md.deleteMode === 'generic') await api.delete(`/master-data/${encodeURIComponent(md.key)}/records/${row.id}`, undefined, reasonHeader(why));
+      else await api.delete(`${resource}/${row.id}`, undefined, reasonHeader(why));
+      setDeps(null);
+      setNotice('Registro eliminado definitivamente.');
+      await load();
+    } catch (err) {
+      setDeps(null);
+      setError(err instanceof ApiError ? [err.message, ...err.details].join(' · ') : 'No se pudo eliminar el registro');
+    }
+  }
+
+  async function exportList(format: 'xlsx' | 'csv') {
+    if (!md) return;
+    setError(null);
+    try {
+      const r = await api.post<{ fileName: string; mime: string; base64: string; registros: number }>(`/master-data/${encodeURIComponent(md.key)}/export`, { format, ids: sorted.map((x) => x.id) });
+      downloadBase64(r.base64, r.fileName, r.mime);
+      setNotice(`Exportados ${r.registros} registro(s) con los filtros aplicados.`);
+    } catch (err) { setError(err instanceof ApiError ? err.message : 'No se pudo exportar'); }
   }
 
   async function handleDeactivate(row: any) {
@@ -293,7 +393,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
     downloadListPdf(
       title,
       columns.map((c) => ({ header: c.label, accessor: (row: unknown) => cellText(c, row) })),
-      items,
+      sorted,
     );
   }
 
@@ -303,7 +403,11 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
         <h1>{title}</h1>
         <div className="row-actions">
           <button onClick={handlePdf}>Generar PDF</button>
-          {canWrite && <button onClick={openCreate}>Agregar</button>}
+          {can.export && <button onClick={() => void exportList('xlsx')}>Exportar Excel</button>}
+          {can.export && <button onClick={() => void exportList('csv')}>Exportar CSV</button>}
+          {can.import && <button onClick={() => setImporting(true)}>Importar Excel</button>}
+          {md && (can.import || can.export) && <button onClick={() => api.get<any[]>(`/master-data/${encodeURIComponent(md.key)}/operations`).then(setOps).catch(() => setOps([]))}>Bitácora de cargas</button>}
+          {can.create && <button onClick={openCreate}>Agregar</button>}
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -311,9 +415,13 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
       <div className="row-actions">
         <label>Buscar <input type="search" aria-label="Buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
         {canToggle && <label>Estado <select aria-label="Filtrar por estado" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}><option value="">Todos</option><option value="true">Activos</option><option value="false">Inactivos</option></select></label>}
+        {hasValidity && <label>Vigencia <select aria-label="Filtrar por vigencia" value={validityFilter} onChange={(e) => setValidityFilter(e.target.value)}><option value="">Todas</option><option value="vigente">Vigentes hoy</option><option value="futura">Futuras</option><option value="vencida">Vencidas</option></select></label>}
+        {hasEntity && <label>Empresa <select aria-label="Filtrar por empresa" value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}><option value="">Todas</option><option value="__COMMON__">Comunes a todas</option>{entities.map((le) => <option key={le.id} value={le.id}>{le.name}</option>)}</select></label>}
+        <label>Por página <select aria-label="Registros por página" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>{PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+        <small className="hint">{filtered.length} de {items.length} registro(s)</small>
       </div>
 
-      {editing && canWrite && (
+      {editing && (editing.id ? can.update : can.create) && (
         <form className="card form-grid" onSubmit={handleSubmit}>
           <MaintainerFields fields={fields} form={form} setForm={setForm} options={optionsCache} />
           {editing.id && audited && <label>Motivo del cambio<input maxLength={500} required minLength={10} value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
@@ -332,7 +440,11 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key}>{c.label}</th>
+              <th key={c.key} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+                <button type="button" title="Ordenar" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', fontWeight: 'inherit' }} onClick={() => setSort(sort?.key === c.key ? (sort.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 })}>
+                  {c.label}{sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
+                </button>
+              </th>
             ))}
             <th>Acciones</th>
           </tr>
@@ -346,10 +458,10 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
               {(
                 <td className="row-actions">
                   <button onClick={() => setDetail(row)}>Ver</button>
-                  {canWrite && <button onClick={() => openEdit(row)}>Editar</button>}
-                  {canWrite && canToggle && <button onClick={() => handleDeactivate(row)}>{isEnabled(row) ? 'Desactivar' : 'Reactivar'}</button>}
+                  {can.update && <button onClick={() => openEdit(row)}>Editar</button>}
+                  {can.status && canToggle && <button onClick={() => handleDeactivate(row)}>{isEnabled(row) ? 'Desactivar' : 'Reactivar'}</button>}
                   {showHistory && <button onClick={() => void openHistory(row)}>Historial</button>}
-                  {canWrite && (
+                  {can.delete && (
                     <button className="danger-btn" onClick={() => handleDelete(row)}>
                       Eliminar
                     </button>
@@ -367,6 +479,35 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
           )}
         </tbody>
       </table>
+      {pages > 1 && (
+        <div className="row-actions" aria-label="Paginación">
+          <button type="button" disabled={current === 0} onClick={() => setPage(0)}>«</button>
+          <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>‹ Anterior</button>
+          <span>Página {current + 1} de {pages}</span>
+          <button type="button" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Siguiente ›</button>
+          <button type="button" disabled={current >= pages - 1} onClick={() => setPage(pages - 1)}>»</button>
+        </div>
+      )}
+      {importing && md && <MasterDataImportModal def={md} onClose={() => setImporting(false)} onDone={() => { void load(); void loadRegistry(); }} />}
+      {deps && (
+        <Modal title={`Eliminar · ${label(deps.row)}`} onClose={() => setDeps(null)}>
+          <p>{deps.data.mensaje}</p>
+          {deps.data.bloqueos.length > 0 && <ul>{deps.data.bloqueos.map((b, i) => <li key={i}>{b.detalle}</li>)}</ul>}
+          <div className="row-actions">
+            {deps.data.eliminable && <button className="danger-btn" onClick={() => void confirmDelete()}>Eliminar definitivamente</button>}
+            {!deps.data.eliminable && deps.data.puedeDesactivar && can.status && canToggle && <button onClick={() => { const r = deps.row; setDeps(null); void handleDeactivate(r); }}>Desactivar</button>}
+            <button onClick={() => setDeps(null)}>Cancelar</button>
+          </div>
+        </Modal>
+      )}
+      {ops && (
+        <Modal title={`Bitácora de cargas · ${title}`} onClose={() => setOps(null)}>
+          <table className="table"><thead><tr><th>Fecha</th><th>Operación</th><th>Usuario</th><th>Resultado</th></tr></thead>
+            <tbody>{ops.map((o) => <tr key={o.id}><td>{new Date(o.performedAt).toLocaleString('es-CL')}</td><td>{o.action === 'IMPORTACION' ? `Importación (${o.changes?.modalidad ?? ''})` : `Exportación ${String(o.changes?.formato ?? '').toUpperCase()}`}</td><td>{o.performedBy}</td>
+              <td><small>{o.action === 'IMPORTACION' ? `${o.changes?.exitosas ?? 0} ok · ${o.changes?.fallidas ?? 0} con error (creadas ${o.changes?.creadas ?? 0}, actualizadas ${o.changes?.actualizadas ?? 0})` : `${o.changes?.registros ?? 0} registro(s)${o.changes?.filtrado ? ' filtrados' : ''}`}</small></td></tr>)}
+              {!ops.length && <tr><td colSpan={4} className="empty">Sin importaciones ni exportaciones registradas.</td></tr>}</tbody></table>
+        </Modal>
+      )}
       {orgDelete && orgKind && <OrgDeleteDialog kind={orgKind} id={orgDelete} onClose={() => setOrgDelete(null)} onDone={(m) => { setOrgDelete(null); setError(null); setNotice(m); void load(); }} />}
       {history && historyEntity && (
         <Modal title={`Historial · ${rowLabel ? rowLabel(history) : `${history.code ?? ''} ${history.name ?? ''}`}`} onClose={() => setHistory(null)}>

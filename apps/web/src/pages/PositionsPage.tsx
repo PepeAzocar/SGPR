@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
+import { MASTER, QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
+import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
 
 /**
@@ -54,6 +55,13 @@ export function PositionsPage() {
   const [pick, setPick] = useState({ profession: '', specialty: '', requirement: '' });
   const [quick, setQuick] = useState<{ kind: MasterKind; defaults?: Record<string, string> } | null>(null);
   const [view, setView] = useState<{ kind: MasterKind; row: Opt } | null>(null);
+  // MNT-01: la creación rápida exige el permiso de creación del mantenedor (misma regla que la API); sin él no se ofrece.
+  const mdReg = useMasterRegistry();
+  const canQuick = (kind: MasterKind) => !!findByResource(mdReg, MASTER[kind].resource)?.can.create;
+  const quickDefaults = (kind: MasterKind): Record<string, string> => {
+    const le = (form?.legalEntityId as string | undefined) || f.legalEntityId;
+    return MASTER[kind].fields.some((x) => x.key === 'legalEntityId') && le ? { legalEntityId: le } : {};
+  };
   const loadOpt = async (key: string, path: string) => { try { const r = await api.get<Opt[]>(path); setOpts((o) => ({ ...o, [key]: r })); } catch { /* sin acceso */ } };
 
   useEffect(() => {
@@ -84,7 +92,7 @@ export function PositionsPage() {
       <label>{label}
         <span style={{ display: 'flex', gap: 4, minWidth: 0, alignItems: 'center' }}>
           <select style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form?.[k] ?? ''} onChange={set(k)}><option value="">—</option>{vigentes(list, form?.[k]).map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}`}</option>)}</select>
-          {canWrite && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: { __target: k } })}>+ Nuevo</button>}
+          {canWrite && canQuick(kind) && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: { __target: k, ...quickDefaults(kind) } })}>+ Nuevo</button>}
           <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} disabled={!cur} onClick={() => cur && setView({ kind, row: cur })}>Ver</button>
         </span>
       </label>
@@ -100,7 +108,7 @@ export function PositionsPage() {
           <select style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={pick[kind]} onChange={(e) => setPick({ ...pick, [kind]: e.target.value, ...(kind === 'profession' ? { specialty: '' } : {}) })}>
             <option value="">—</option>{list.map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}${kind === 'specialty' && o.parent ? ` (${o.parent.name})` : ''}`}</option>)}
           </select>
-          {canWrite && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: kind === 'specialty' && pick.profession ? { parentId: pick.profession } : {} })}>+ Nuevo</button>}
+          {canWrite && canQuick(kind) && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: kind === 'specialty' && pick.profession ? { parentId: pick.profession } : {} })}>+ Nuevo</button>}
           <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} disabled={!cur} onClick={() => cur && setView({ kind, row: cur })}>Ver</button>
           <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} disabled={!pick[kind]} onClick={add}>Agregar</button>
         </span>

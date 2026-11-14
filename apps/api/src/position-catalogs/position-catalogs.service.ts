@@ -5,11 +5,11 @@ import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { CatalogItemDto, SalaryBandDto, SectorProfileDto } from './dto/position-catalog.dto.js';
 
-export const CATALOG_TYPES = ['OCCUPATIONAL_FAMILY', 'POSITION_TYPE', 'HIERARCHY_LEVEL', 'RESPONSIBILITY_LEVEL', 'CARGO_CLASSIFICATION', 'PROFESSIONAL_CATEGORY', 'GRADE', 'COMPETENCY_PROFILE', 'PROFESSIONAL_REQUIREMENT', 'WORKPLACE', 'WORKDAY_MODALITY', 'ADMIN_STATUS', 'BUDGET_STATUS', 'PROFESSION', 'PROFESSIONAL_SPECIALTY'] as const;
+export const CATALOG_TYPES = ['OCCUPATIONAL_FAMILY', 'POSITION_TYPE', 'HIERARCHY_LEVEL', 'RESPONSIBILITY_LEVEL', 'CARGO_CLASSIFICATION', 'PROFESSIONAL_CATEGORY', 'GRADE', 'COMPETENCY_PROFILE', 'COMPETENCY', 'EDUCATION_REQUIREMENT', 'PROFESSIONAL_REQUIREMENT', 'WORKPLACE', 'WORKDAY_MODALITY', 'ADMIN_STATUS', 'BUDGET_STATUS', 'PROFESSION', 'PROFESSIONAL_SPECIALTY'] as const;
 export type CatalogType = (typeof CATALOG_TYPES)[number];
 export const CATALOG_LABELS: Record<CatalogType, string> = {
   OCCUPATIONAL_FAMILY: 'Familias ocupacionales', POSITION_TYPE: 'Tipos de posición', HIERARCHY_LEVEL: 'Niveles jerárquicos', RESPONSIBILITY_LEVEL: 'Niveles de responsabilidad',
-  CARGO_CLASSIFICATION: 'Clasificaciones de cargo', PROFESSIONAL_CATEGORY: 'Categorías profesionales', GRADE: 'Grados o clasificaciones', COMPETENCY_PROFILE: 'Perfiles de competencias',
+  CARGO_CLASSIFICATION: 'Clasificaciones de cargo', PROFESSIONAL_CATEGORY: 'Categorías profesionales', GRADE: 'Grados o clasificaciones', COMPETENCY_PROFILE: 'Perfiles de competencias', COMPETENCY: 'Competencias', EDUCATION_REQUIREMENT: 'Requisitos de formación',
   PROFESSIONAL_REQUIREMENT: 'Requisitos y habilitaciones profesionales', PROFESSION: 'Profesiones', PROFESSIONAL_SPECIALTY: 'Especialidades profesionales', WORKPLACE: 'Establecimientos y lugares de trabajo', WORKDAY_MODALITY: 'Modalidades de jornada', ADMIN_STATUS: 'Estados administrativos', BUDGET_STATUS: 'Estados presupuestarios',
 };
 const DAY = (s: string) => new Date(`${s}T00:00:00Z`);

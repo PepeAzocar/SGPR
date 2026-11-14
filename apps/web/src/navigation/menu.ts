@@ -18,6 +18,8 @@ export interface NavLinkNode {
   pending?: boolean;
   /** Inicio administrativo: solo para quien aterriza en el dashboard. */
   dashboard?: boolean;
+  /** MNT-01: visible también para quien tenga algún permiso con este prefijo (p. ej. 'masterdata.'). */
+  anyPrefix?: string;
   icon?: string;
 }
 
@@ -166,6 +168,8 @@ export const menuTree: NavNode[] = [
       link('/position-catalogs', 'Catálogos de posiciones'),
     ]),
     group('Parámetros del sistema', [
+      // MNT-01: concentrador por áreas de todos los mantenedores (accesos a los mismos mantenedores, sin copias).
+      link('/system-parameters', 'Mantenedores y parámetros', { anyPrefix: 'masterdata.' }),
       link('/catalogs', 'Catálogos'),
       link('/legal-parameters', 'Parámetros legales'),
       link('/geo-catalogs', 'Catálogos geográficos'),
@@ -213,6 +217,7 @@ function grants(user: AuthUser | null | undefined, permission?: string): boolean
  */
 export function isVisible(node: NavNode, user?: AuthUser | null, gated = false): boolean {
   if (node.type === 'link') {
+    if (node.anyPrefix && !node.pending && (user?.permissions ?? []).some((p) => p.startsWith(node.anyPrefix!))) return true;
     if (gated) return !node.pending && !node.dashboard && grants(user, node.permission) && !(node.adminOnly && user?.role !== 'ADMIN' && !grants(user, node.manage));
     if (node.pending) return true;
     if (node.dashboard) return landingPath(user) === '/';

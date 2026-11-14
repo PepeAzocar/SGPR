@@ -1,3 +1,4 @@
+import { initialTab } from '../api/masterData';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -11,7 +12,7 @@ import { MASTER, type MasterKind } from '../components/MasterData';
 export function ProfessionsPage() {
   const { user } = useAuth();
   const canWrite = user?.role === 'ADMIN' || user?.role === 'RRHH' || (user?.permissions ?? []).includes('people.manage');
-  const [tab, setTab] = useState<MasterKind>('profession');
+  const [tab, setTab] = useState<MasterKind>(() => initialTab<MasterKind>('profession', ['profession', 'specialty', 'requirement']));
   const [professions, setProfessions] = useState<Array<{ id: string; code: string; name: string }>>([]);
   const [professionId, setProfessionId] = useState('');
   useEffect(() => { if (tab === 'specialty') api.get<typeof professions>('/position-catalogs/PROFESSION').then(setProfessions).catch(() => setProfessions([])); }, [tab]);

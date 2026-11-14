@@ -2,6 +2,7 @@ import { hasEffectivePermission } from '../security/approval-permissions.js';
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ANY_PERMISSIONS_KEY, PERMISSIONS_KEY } from '../decorators/permissions.decorator.js';
+import { granularRouteGrant } from '../../master-data/registry.js';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -13,7 +14,10 @@ export class PermissionsGuard implements CanActivate {
     if (any?.length && !any.some((permission) => hasEffectivePermission(context.switchToHttp().getRequest().user, permission))) return false;
     const required = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [context.getHandler(), context.getClass()]);
     if (!required?.length) return true;
-    const user = context.switchToHttp().getRequest().user;
+    const req = context.switchToHttp().getRequest();
+    const user = req.user;
+    // MNT-01: operación de mantenedor concedida por permiso granular explícito (masterdata.<categoría>.<operación>).
+    if (granularRouteGrant(user, req.method, req.originalUrl ?? req.url ?? '', req.body)) return true;
     // SEG-CIERRE: el ADMIN legado conserva lo administrativo, pero NO las aprobaciones ni controles económicos.
     if (required.every((permission) => hasEffectivePermission(user, permission))) return true;
 

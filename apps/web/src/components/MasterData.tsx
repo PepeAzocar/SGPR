@@ -36,8 +36,8 @@ export const MASTER: Record<MasterKind, MasterDef> = {
       { key: 'responsibilityLevelId', label: 'Nivel de responsabilidad', type: 'select', options: cat('RESPONSIBILITY_LEVEL') },
       { key: 'professionalCategoryId', label: 'Categoría profesional', type: 'select', options: cat('PROFESSIONAL_CATEGORY') },
       { key: 'competencyProfileId', label: 'Perfil de competencias', type: 'select', options: cat('COMPETENCY_PROFILE') },
-      { key: 'educationRequirements', label: 'Requisitos de formación', type: 'textarea', maxLength: 500 },
-      { key: 'competencies', label: 'Competencias', type: 'textarea', maxLength: 1000 }, ...VALIDITY],
+      { key: 'educationRequirements', label: 'Requisitos de formación', type: 'textarea', maxLength: 500, catalogAppend: cat('EDUCATION_REQUIREMENT') },
+      { key: 'competencies', label: 'Competencias', type: 'textarea', maxLength: 1000, catalogAppend: cat('COMPETENCY') }, ...VALIDITY],
   },
   costCenter: {
     label: 'Centro de costo', resource: '/cost-centers', historyEntity: 'CostCenter',

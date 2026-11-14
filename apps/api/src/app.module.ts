@@ -27,6 +27,7 @@ import { EmployeesModule } from './employees/employees.module.js';
 import { DepartmentsModule } from './departments/departments.module.js';
 import { OrgUnitsModule } from './org-units/org-units.module.js';
 import { OrgImportModule } from './org-import/org-import.module.js';
+import { MasterDataModule } from './master-data/master-data.module.js';
 import { OrgDeleteModule } from './org-delete/org-delete.module.js';
 import { PositionCatalogsModule } from './position-catalogs/position-catalogs.module.js';
 import { PositionsModule } from './positions/positions.module.js';
@@ -119,6 +120,7 @@ import { PortalModule } from './portal/portal.module.js';
     DepartmentsModule,
     OrgUnitsModule,
     OrgImportModule,
+    MasterDataModule,
     OrgDeleteModule,
     PositionCatalogsModule,
     PositionsModule,

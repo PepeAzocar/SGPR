@@ -17,6 +17,8 @@ export const AUDITED_CATALOGS: Record<string, string> = {
   'aps-training-evaluation-levels': 'apsTrainingEvaluationLevel', 'aps-training-technical-levels': 'apsTrainingTechnicalLevel',
   'aps-training-types': 'apsTrainingType', 'education-institution-types': 'educationInstitutionType',
   'education-institutions': 'educationInstitution', 'education-types': 'educationType',
+  // MNT-01: catálogos que no tenían bitácora.
+  'address-types': 'addressType', 'phone-types': 'phoneType', 'contract-annex-types': 'contractAnnexType', 'tax-brackets': 'taxBracket',
 };
 
 const WRITE = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);

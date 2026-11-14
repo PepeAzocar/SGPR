@@ -43,6 +43,7 @@ import { TeamRequestsPage } from "./pages/TeamRequestsPage";
 import { PayrollPeriodsPage } from "./pages/PayrollPeriodsPage";
 import { PayrollPeriodDetailPage } from "./pages/PayrollPeriodDetailPage";
 import { CatalogsPage } from "./pages/CatalogsPage";
+import { SystemParametersPage } from './pages/SystemParametersPage';
 import { PayrollRegularizationsPage } from "./pages/PayrollRegularizationsPage";
 import { BankFormatsPage, BankPaymentsPage } from "./pages/BankPaymentsPage";
 import { ExtraPaymentsPage, PayrollMassPage } from "./pages/PayrollMassPage";
@@ -162,7 +163,7 @@ export default function App() {
             <Route
               path="/cost-centers"
               element={
-                <RequireRole roles={["ADMIN"]} permission="payroll.manage">
+                <RequireRole roles={["ADMIN"]} permission="payroll.manage" maintainer="/cost-centers">
                   <CostCentersPage />
                 </RequireRole>
               }
@@ -170,7 +171,7 @@ export default function App() {
             <Route
               path="/cargos"
               element={
-                <RequireRole roles={["ADMIN"]} permission="people.manage">
+                <RequireRole roles={["ADMIN"]} permission="people.manage" maintainer="/cargos">
                   <CargosPage />
                 </RequireRole>
               }
@@ -191,6 +192,7 @@ export default function App() {
               element={<PayrollPeriodDetailPage />}
             />
             <Route path="/catalogs" element={<CatalogsPage />} />
+            <Route path="/system-parameters" element={<SystemParametersPage />} />
             <Route path="/legal-parameters" element={<LegalParametersPage />} />
             <Route path="/payroll-calendar" element={<PayrollCalendarPage />} />
             <Route path="/payroll-processes" element={<PayrollProcessesPage />} />

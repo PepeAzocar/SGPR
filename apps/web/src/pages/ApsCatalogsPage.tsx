@@ -1,3 +1,4 @@
+import { initialTab } from '../api/masterData';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { OrgMaintainerPage } from '../components/OrgMaintainer';
@@ -59,7 +60,7 @@ export function ApsCatalogsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
   const isRrhh = user?.role === 'RRHH';
-  const [tab, setTab] = useState<Tab>('categories');
+  const [tab, setTab] = useState<Tab>(() => initialTab<Tab>('categories', TABS.map((t) => t.key)));
 
   return (
     <div>

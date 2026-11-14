@@ -1,3 +1,4 @@
+import { initialTab } from '../api/masterData';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
@@ -64,7 +65,7 @@ const nationalityFields: FieldConfig[] = [
 export function GeoCatalogsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [tab, setTab] = useState<Tab>('countries');
+  const [tab, setTab] = useState<Tab>(() => initialTab<Tab>('countries', ['countries', 'regions', 'communes', 'nationalities']));
 
   return (
     <div>
