@@ -220,7 +220,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   const [deps, setDeps] = useState<{ row: any; data: Dependencies } | null>(null);
   const [ops, setOps] = useState<any[] | null>(null);
   const [items, setItems] = useState<any[]>([]);
-  const { cache: optionsCache } = useFieldOptions(fields);
+  const { cache: optionsCache, reload: reloadOptions } = useFieldOptions(fields);
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -284,11 +284,13 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   }, [resource, listResource]);
 
   function openCreate() {
+    reloadOptions(); // AUT-01: los selectores muestran siempre los registros vigentes (creados en otra pantalla, ventana o importación)
     setForm(blankForm(fields));
     setEditing({});
   }
 
   function openEdit(row: any) {
+    reloadOptions();
     const initial: Record<string, string> = {};
     fields.forEach((f) => {
       const v = getPath(row, f.key);

@@ -2,6 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } fr
 import { from, lastValueFrom, Observable } from 'rxjs';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { recordMaintainerAudit } from './maintainer-audit.js';
+import { canonicalPath } from '../../master-data/canonical-path.js';
 
 /** Catálogos de operación simple (POST / PATCH :id / DELETE :id): recurso HTTP → modelo de Prisma. */
 export const AUDITED_CATALOGS: Record<string, string> = {
@@ -59,7 +60,8 @@ export class CatalogAuditInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = context.switchToHttp().getRequest<Req>();
-    const segments = (req.originalUrl ?? req.path ?? '').split('?')[0].split('/').filter(Boolean).slice(1);
+    // AUT-01: la ruta que Nest efectivamente atiende (no la URL cruda): /api/BANKS o /api//banks también quedan auditadas.
+    const segments = canonicalPath(context).split('/').filter(Boolean);
     const model = segments.length <= 2 && WRITE.has(req.method) ? AUDITED_CATALOGS[segments[0]] : undefined;
     if (!model) return next.handle();
     return from(this.audited(req, segments[0], model, segments[1], next));

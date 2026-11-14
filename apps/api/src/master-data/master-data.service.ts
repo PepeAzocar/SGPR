@@ -23,6 +23,8 @@ const LABELS: Record<string, string> = {
   gradeId: 'Grado', currency: 'Moneda', minValue: 'Valor mínimo', referenceValue: 'Valor referencial', maxValue: 'Valor máximo', periodicity: 'Periodicidad',
   referenceWeeklyHours: 'Jornada de referencia (horas)', laborRegimeId: 'Régimen jurídico', regionId: 'Región', countryId: 'País', rut: 'RUT',
   legalName: 'Razón social', tradeName: 'Nombre de fantasía', sortOrder: 'Orden', location: 'Ubicación',
+  administrativeEntityId: 'Entidad administradora', facilityTypeId: 'Tipo de establecimiento', communeId: 'Comuna', healthServiceId: 'Servicio de salud',
+  divisionId: 'División', businessUnitId: 'Unidad de negocio',
 };
 const label = (c: string) => LABELS[c] ?? c;
 const TABLES: Record<string, string> = {
@@ -119,7 +121,7 @@ export class MasterDataService {
     return [...base, ...links];
   }
   private refFilterOf(d: MaintainerDef, col: string) { return d.links?.[col]?.refFilter ?? d.refFilters?.[col]; }
-  private linkLabel(d: MaintainerDef, col: string) { return d.links?.[col]?.label ?? label(col);
+  private linkLabel(d: MaintainerDef, col: string) { return d.links?.[col]?.label ?? d.colLabels?.[col] ?? label(col);
   }
   private fixedWhere(d: MaintainerDef, startAt: number) {
     const keys = Object.keys(d.fixed ?? {});
@@ -319,25 +321,34 @@ export class MasterDataService {
     const header = cols.map((c) => `${this.linkLabel(d, c.name)} [${c.name}]`);
     const example = cols.map((c) => (c.name === 'code' ? 'EJEMPLO-01' : c.name === 'name' ? 'Denominación de ejemplo' : c.name === 'effectiveFrom' ? today() : c.name === 'status' ? 'ACTIVO' : c.name === 'isActive' ? 'SI' : null));
     const help: Cell[][] = [['Columna', 'Obligatoria', 'Formato o valores admitidos']];
-    for (const c of cols) help.push([`${this.linkLabel(d, c.name)} [${c.name}]`, this.required(c) ? 'Sí' : 'No', this.formatHelp(c, d)]);
+    for (const c of cols) help.push([`${this.linkLabel(d, c.name)} [${c.name}]`, this.required(c, d) ? 'Sí' : 'No', this.formatHelp(c, d)]);
     help.push([], ['Reglas'], ['• Una fila por registro; la primera fila contiene los encabezados (no los modifique).'], ['• Las referencias a otros catálogos se indican por su CÓDIGO y deben estar activas.'],
       ['• Modalidad «Crear»: un código existente se informa como error (no se sobrescribe).'], ['• Modalidad «Crear y actualizar»: un código existente se actualiza; una celda vacía no modifica el valor actual.'],
       ['• Elimine la fila de ejemplo antes de importar.']);
     const sheets = [{ name: 'Datos', rows: [header, example] }, { name: 'Instrucciones', rows: help }];
+    // AUT-01: las hojas de referencia ofrecen solo códigos utilizables por el usuario: empresas de su alcance y registros
+    // de esas empresas o comunes (la validación de la carga ya lo exige; la plantilla no debe sugerir otros).
+    const scope = await this.scope(user);
     for (const c of cols.filter((x) => x.ref?.hasCode)) {
       const f = this.refFilterOf(d, c.name);
-      const where = f ? ` where ${Object.keys(f).map((k, i) => `${q(k)} = $${i + 1}`).join(' and ')}` : '';
+      const conds = f ? Object.keys(f).map((k, i) => `${q(k)} = $${i + 1}`) : [];
+      const args: unknown[] = f ? Object.values(f) : [];
+      if (scope !== null) {
+        if (c.ref!.table === 'LegalEntity') { args.push(scope); conds.push(`id = any($${args.length}::text[])`); }
+        else if ((await this.columns(c.ref!.table)).some((x) => x.name === 'legalEntityId')) { args.push(scope); conds.push(`("legalEntityId" is null or "legalEntityId" = any($${args.length}::text[]))`); }
+      }
+      const where = conds.length ? ` where ${conds.join(' and ')}` : '';
       const st = c.ref!.hasStatus;
       const refs = await this.prisma.$queryRawUnsafe<Array<{ code: string; name: string | null; activo: boolean | null }>>(
-        `select code, ${(await this.columns(c.ref!.table)).some((x) => x.name === 'name') ? 'name' : 'null::text as name'}, ${st === 'status' ? `status = 'ACTIVE'` : st === 'isActive' ? '"isActive"' : 'true'} as activo from ${q(c.ref!.table)}${where} order by code limit 5000`, ...(f ? Object.values(f) : []));
+        `select code, ${(await this.columns(c.ref!.table)).some((x) => x.name === 'name') ? 'name' : 'null::text as name'}, ${st === 'status' ? `status = 'ACTIVE'` : st === 'isActive' ? '"isActive"' : 'true'} as activo from ${q(c.ref!.table)}${where} order by code limit 5000`, ...args);
       sheets.push({ name: `Ref ${this.linkLabel(d, c.name)}`.slice(0, 31).replace(/[\\/?*[\]:]/g, ' '), rows: [['Código', 'Denominación', 'Activo'], ...refs.map((r) => [r.code, r.name, r.activo ? 'SI' : 'NO'] as Cell[])] });
     }
     return { fileName: `plantilla_${d.key.replace(/[^a-z0-9.-]/gi, '_')}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', base64: workbook(sheets).toString('base64') };
   }
-  private required(c: Col) { return !c.nullable && !c.hasDefault && c.name !== 'id'; }
+  private required(c: Col, d?: MaintainerDef) { return (!c.nullable && !c.hasDefault && c.name !== 'id') || !!d?.requiredCols?.includes(c.name); }
   private formatHelp(c: Col, d: MaintainerDef) {
     if (c.type === 'array') return `Códigos separados por «;» (ver hoja «Ref ${this.linkLabel(d, c.name)}»). Vacío = sin cambio`;
-    if (c.ref) return c.ref.hasCode ? `Código de ${label(c.name).toLowerCase()} (ver hoja «Ref ${label(c.name)}»)` : 'Identificador interno';
+    if (c.ref) return c.ref.hasCode ? `Código de ${this.linkLabel(d, c.name).toLowerCase()} (ver hoja «Ref ${this.linkLabel(d, c.name)}»)` : 'Identificador interno';
     if (c.name === 'status') return 'ACTIVO o INACTIVO';
     if (c.enumValues) return c.enumValues.join(', ');
     if (c.type === 'boolean') return 'SI o NO';
@@ -368,7 +379,7 @@ export class MasterDataService {
     });
     const unknown = rows[0].filter((h, i) => String(h ?? '').trim() && !headers[i]).map(String);
     if (!headers.some((h) => h?.name === 'code')) throw new BadRequestException('Falta la columna «Código [code]». Use la plantilla oficial.');
-    const missing = cols.filter((c) => this.required(c) && !headers.some((h) => h?.name === c.name)).map((c) => label(c.name));
+    const missing = cols.filter((c) => this.required(c, d) && !headers.some((h) => h?.name === c.name)).map((c) => this.linkLabel(d, c.name));
     // Datos existentes para duplicados y referencias.
     const f = this.fixedWhere(d, 1);
     const existing = new Map((await this.prisma.$queryRawUnsafe<Array<{ id: string; code: string; legalEntityId?: string | null }>>(`select * from ${q(d.table)}${f.sql ? ` where ${f.sql}` : ''}`, ...f.params)).map((r) => [String(r.code).toUpperCase(), r]));
@@ -405,7 +416,7 @@ export class MasterDataService {
       }
       let accion: PreviewRow['accion'] = ex ? 'ACTUALIZAR' : 'CREAR';
       if (ex && mode === 'CREATE') errores.push('El código ya existe: no se sobrescribe en la modalidad «Crear» (use «Crear y actualizar» si corresponde)');
-      if (!ex) for (const c of cols) if (this.required(c) && payload[c.name] === undefined && c.name !== 'code') errores.push(`${label(c.name)}: obligatorio`);
+      if (!ex) for (const c of cols) if (this.required(c, d) && (payload[c.name] === undefined || payload[c.name] === null) && c.name !== 'code') errores.push(`${this.linkLabel(d, c.name)}: obligatorio`);
       const exFrom = (ex as Record<string, unknown> | undefined)?.effectiveFrom;
       const from = (payload.effectiveFrom as string | undefined) ?? (exFrom instanceof Date ? exFrom.toISOString().slice(0, 10) : exFrom ? String(exFrom).slice(0, 10) : undefined);
       if (payload.effectiveTo && from && String(payload.effectiveTo) < String(from).slice(0, 10)) errores.push('Vigencia hasta anterior a Vigencia desde');

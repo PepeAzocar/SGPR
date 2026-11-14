@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import { Permissions } from '../common/decorators/permissions.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
-import { CreateUserDto, UpdateUserDto, UserStatusDto } from './dto.js';
+import { CreateRoleDto, CreateUserDto, UpdateRoleDto, UpdateUserDto, UserStatusDto } from './dto.js';
 import { SecurityService } from './security.service.js';
 import { RoleIncompatibilityService } from './role-incompatibility.service.js';
 
@@ -61,6 +61,20 @@ export class SecurityController {
   setRoles(@Param('id') id: string, @Body() body: { roles?: string[] }, @CurrentUser() user: AuthenticatedUser) {
     return this.service.setUserRoles(id, body.roles ?? [], user);
   }
+
+  @Post('roles')
+  @Permissions('security.manage')
+  createRole(@Body() dto: CreateRoleDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.createRole(dto, user);
+  }
+
+  @Patch('roles/:id')
+  @Permissions('security.manage')
+  updateRole(@Param('id') id: string, @Body() dto: UpdateRoleDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.updateRole(id, dto, user);
+  }
+
+  @Get('roles/:id/audit') @Permissions('security.view') roleAudit(@Param('id') id: string) { return this.service.roleAudit(id); }
 
   @Put('roles/:id/permissions')
   @Permissions('security.manage')

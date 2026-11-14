@@ -55,6 +55,10 @@ export interface MaintainerDef {
   refFilters?: Record<string, Record<string, string>>;
   /** Asociaciones múltiples importables/exportables como códigos separados por «;» (p. ej. competencias del cargo). */
   links?: Record<string, { label: string; linkTable: string; ownerCol: string; itemCol: string; where: Record<string, string>; refTable: string; refFilter: Record<string, string> }>;
+  /** AUT-01: columnas obligatorias por regla de negocio aunque la base las admita vacías (p. ej. la profesión de una especialidad). */
+  requiredCols?: string[];
+  /** AUT-01: denominación de una columna propia de este mantenedor en la plantilla (p. ej. parentId → «Profesión»). */
+  colLabels?: Record<string, string>;
   /** Listas de referencias del cuerpo (campo → tabla), para el control de alcance (p. ej. competencyIds del cargo). */
   arrayRefs?: Record<string, string>;
   /** Clave del mantenedor en la interfaz cuando tiene pantalla propia fuera del concentrador. */
@@ -66,7 +70,7 @@ const POS_TYPES: Array<[string, string, Partial<MaintainerDef>?]> = [
   ['PROFESSIONAL_CATEGORY', 'Categorías profesionales'], ['COMPETENCY_PROFILE', 'Perfiles de competencias'], ['COMPETENCY', 'Competencias'],
   ['EDUCATION_REQUIREMENT', 'Requisitos de formación'], ['POSITION_TYPE', 'Tipos de posición'], ['HIERARCHY_LEVEL', 'Niveles jerárquicos'],
   ['GRADE', 'Grados o clasificaciones'], ['WORKDAY_MODALITY', 'Modalidades de jornada'], ['ADMIN_STATUS', 'Estados administrativos'], ['BUDGET_STATUS', 'Estados presupuestarios'],
-  ['PROFESSION', 'Profesiones', { route: '/professions' }], ['PROFESSIONAL_SPECIALTY', 'Especialidades profesionales', { route: '/professions', refFilters: { parentId: { catalogType: 'PROFESSION' } } }],
+  ['PROFESSION', 'Profesiones', { route: '/professions' }], ['PROFESSIONAL_SPECIALTY', 'Especialidades profesionales', { route: '/professions', refFilters: { parentId: { catalogType: 'PROFESSION' } }, requiredCols: ['parentId'], colLabels: { parentId: 'Profesión' } }],
   ['PROFESSIONAL_REQUIREMENT', 'Requisitos y habilitaciones profesionales', { route: '/professions' }],
   ['WORKPLACE', 'Establecimientos y lugares de trabajo', { deleteMode: 'org' }],
 ];
@@ -88,7 +92,8 @@ export const MAINTAINERS: MaintainerDef[] = [
       educationRequirementIds: { label: 'Requisitos de formación (códigos)', linkTable: 'CargoCatalogItem', ownerCol: 'cargoId', itemCol: 'catalogItemId', where: { kind: 'EDUCATION_REQUIREMENT' }, refTable: 'PositionCatalogItem', refFilter: { catalogType: 'EDUCATION_REQUIREMENT' } },
     },
     refFilters: { occupationalFamilyId: POS_REF('OCCUPATIONAL_FAMILY'), classificationId: POS_REF('CARGO_CLASSIFICATION'), responsibilityLevelId: POS_REF('RESPONSIBILITY_LEVEL'), professionalCategoryId: POS_REF('PROFESSIONAL_CATEGORY'), competencyProfileId: POS_REF('COMPETENCY_PROFILE') } },
-  { key: 'cost-centers', label: 'Centros de costo', category: 'org', dataClass: 'CATALOGO', resource: 'cost-centers', table: 'CostCenter', deleteMode: 'org', importable: true, route: '/cost-centers' },
+  // AUT-01: el responsable (colaborador) se asigna en el formulario: la plantilla no expone identificadores internos ni datos personales.
+  { key: 'cost-centers', label: 'Centros de costo', category: 'org', dataClass: 'CATALOGO', resource: 'cost-centers', table: 'CostCenter', deleteMode: 'org', importable: true, route: '/cost-centers', importExclude: ['managerEmployeeId'] },
   { key: 'salary-bands', label: 'Bandas salariales', category: 'org', dataClass: 'CATALOGO', resource: 'salary-bands', table: 'SalaryBand', deleteMode: 'generic', deleteDeactivates: true, importable: true, route: '/salary-bands',
     refFilters: { occupationalFamilyId: POS_REF('OCCUPATIONAL_FAMILY'), gradeId: POS_REF('GRADE') } },
   simple('business-units', 'Unidades de negocio', 'org', 'BusinessUnit', { route: '/business-units' }),

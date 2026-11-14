@@ -76,3 +76,24 @@ export class UserStatusDto {
   @Transform(trim) @IsString() @MinLength(5, { message: 'Indique un motivo (mínimo 5 caracteres)' }) @MaxLength(500)
   reason!: string;
 }
+
+/** Seguridad → Roles y perfiles: alta de un rol (nace SIN permisos; se asignan después, con segregación de funciones). */
+export class CreateRoleDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value)) @IsString() @MinLength(3) @MaxLength(80)
+  code!: string;
+
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(150)
+  name!: string;
+
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(500)
+  description?: string | null;
+}
+
+/** Modificación de la denominación y la descripción de un rol (el código es inmutable). */
+export class UpdateRoleDto {
+  @IsOptional() @Transform(trim) @IsString() @MinLength(3) @MaxLength(150)
+  name?: string;
+
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(500)
+  description?: string | null;
+}

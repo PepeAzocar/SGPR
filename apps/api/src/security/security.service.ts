@@ -6,7 +6,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
-import type { CreateUserDto, UpdateUserDto, UserStatusDto } from './dto.js';
+import type { CreateRoleDto, CreateUserDto, UpdateRoleDto, UserStatusDto, UpdateUserDto } from './dto.js';
 import { passwordPolicyViolations } from './password-policy.js';
 import { IdentityService } from '../common/identity/identity.service.js';
 import { checkRut } from '../common/validators/rut.util.js';
@@ -22,6 +22,8 @@ export const SECURITY_AUDIT = {
   ROLES: 'ROLES_ASIGNADOS',
   PASSWORD_RESET: 'CONTRASENA_RESTABLECIDA',
   ROLE_PERMISSIONS: 'PERMISOS_DE_ROL_MODIFICADOS',
+  ROLE_CREATED: 'ROL_CREADO',
+  ROLE_UPDATED: 'ROL_MODIFICADO',
 } as const;
 
 const SECURITY_MANAGE = 'security.manage';
@@ -254,6 +256,47 @@ export class SecurityService {
   }
 
   // ── Roles y permisos ──────────────────────────────────────────────────────────────────────
+  /**
+   * AUT-01: alta de roles desde Seguridad → Roles y perfiles (sin intervención técnica). El rol nace SIN permisos
+   * (no se concede nada automáticamente); sus permisos se asignan después con la regla de segregación de funciones.
+   */
+  async createRole(dto: CreateRoleDto, actor: AuthenticatedUser) {
+    const code = dto.code.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]{2,79}$/.test(code)) throw new BadRequestException('Código de rol inválido: use mayúsculas, números y guion bajo (p. ej. MAESTROS_OPERADOR), comenzando con una letra');
+    const exists = await this.prisma.accessRole.findUnique({ where: { code }, select: { id: true } });
+    if (exists) throw new ConflictException(`Ya existe un rol con el código ${code}`);
+    return this.prisma.$transaction(async (tx) => {
+      const role = await tx.accessRole.create({ data: { code, name: dto.name.trim(), description: dto.description?.trim() || null } });
+      await tx.securityAuditLog.create({ data: { action: SECURITY_AUDIT.ROLE_CREATED, performedById: actor.userId, performedBy: actor.email, detail: { rol: code, nombre: role.name, descripcion: role.description, permisos: [] } } });
+      return { ...role, permissions: [] as string[] };
+    });
+  }
+
+  /** AUT-01: cambio de denominación o descripción de un rol (el código es inmutable). */
+  async updateRole(roleId: string, dto: UpdateRoleDto, actor: AuthenticatedUser) {
+    const role = await this.prisma.accessRole.findUnique({ where: { id: roleId } });
+    if (!role) throw new NotFoundException('Rol no encontrado');
+    const data: { name?: string; description?: string | null } = {};
+    if (dto.name !== undefined && dto.name.trim() !== role.name) data.name = dto.name.trim();
+    if (dto.description !== undefined && (dto.description?.trim() || null) !== role.description) data.description = dto.description?.trim() || null;
+    if (!Object.keys(data).length) return role;
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.accessRole.update({ where: { id: roleId }, data });
+      await tx.securityAuditLog.create({ data: { action: SECURITY_AUDIT.ROLE_UPDATED, performedById: actor.userId, performedBy: actor.email, detail: { rol: role.code, antes: { nombre: role.name, descripcion: role.description }, despues: { nombre: updated.name, descripcion: updated.description } } } });
+      return updated;
+    });
+  }
+
+  /** AUT-01: bitácora de cambios de un rol (alta, denominación y permisos), para Roles y perfiles. */
+  async roleAudit(roleId: string) {
+    const role = await this.prisma.accessRole.findUnique({ where: { id: roleId }, select: { code: true } });
+    if (!role) throw new NotFoundException('Rol no encontrado');
+    return this.prisma.$queryRaw<Array<{ id: string; action: string; performedBy: string | null; createdAt: Date; detail: unknown }>>`
+      SELECT id, action, "performedBy", "createdAt", detail FROM "SecurityAuditLog"
+      WHERE action IN ('ROL_CREADO','ROL_MODIFICADO','PERMISOS_DE_ROL_MODIFICADOS') AND detail->>'rol' = ${role.code}
+      ORDER BY "createdAt" DESC LIMIT 200`;
+  }
+
   async setRolePermissions(roleId: string, permissionCodes: string[], actor?: AuthenticatedUser) {
     if (!Array.isArray(permissionCodes)) throw new BadRequestException('permissions debe ser un arreglo');
     const role = await this.prisma.$queryRaw<Array<{ id: string; code: string; isActive: boolean }>>`
