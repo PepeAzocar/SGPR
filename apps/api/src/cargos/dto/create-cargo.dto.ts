@@ -1,4 +1,4 @@
-import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { OrgUnitStatus } from '../../generated/prisma/enums.js';
 
 export class CreateCargoDto {
@@ -34,4 +34,7 @@ export class CreateCargoDto {
   @IsOptional() @IsString() competencyProfileId?: string;
   @IsOptional() @IsString() @MaxLength(500) educationRequirements?: string;
   @IsOptional() @IsString() @MaxLength(1000) competencies?: string;
+  /** MNT-01b: competencias y requisitos de formación estructurados (catálogos COMPETENCY y EDUCATION_REQUIREMENT). */
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) competencyIds?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) educationRequirementIds?: string[];
 }

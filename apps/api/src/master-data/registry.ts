@@ -53,6 +53,10 @@ export interface MaintainerDef {
   importExclude?: string[];
   /** Resolución por código de las llaves foráneas que apuntan a tablas compartidas (catálogo tipado). */
   refFilters?: Record<string, Record<string, string>>;
+  /** Asociaciones múltiples importables/exportables como códigos separados por «;» (p. ej. competencias del cargo). */
+  links?: Record<string, { label: string; linkTable: string; ownerCol: string; itemCol: string; where: Record<string, string>; refTable: string; refFilter: Record<string, string> }>;
+  /** Listas de referencias del cuerpo (campo → tabla), para el control de alcance (p. ej. competencyIds del cargo). */
+  arrayRefs?: Record<string, string>;
   /** Clave del mantenedor en la interfaz cuando tiene pantalla propia fuera del concentrador. */
   route?: string;
 }
@@ -78,6 +82,11 @@ const simple = (key: string, label: string, category: Category, table: string, e
 export const MAINTAINERS: MaintainerDef[] = [
   // Estructura organizacional (los mantenedores existentes conservan su ubicación en Gestión de Personas).
   { key: 'cargos', label: 'Cargos', category: 'org', dataClass: 'CATALOGO', resource: 'cargos', table: 'Cargo', deleteMode: 'org', importable: true, route: '/cargos',
+    arrayRefs: { competencyIds: 'PositionCatalogItem', educationRequirementIds: 'PositionCatalogItem' },
+    links: {
+      competencyIds: { label: 'Competencias (códigos)', linkTable: 'CargoCatalogItem', ownerCol: 'cargoId', itemCol: 'catalogItemId', where: { kind: 'COMPETENCY' }, refTable: 'PositionCatalogItem', refFilter: { catalogType: 'COMPETENCY' } },
+      educationRequirementIds: { label: 'Requisitos de formación (códigos)', linkTable: 'CargoCatalogItem', ownerCol: 'cargoId', itemCol: 'catalogItemId', where: { kind: 'EDUCATION_REQUIREMENT' }, refTable: 'PositionCatalogItem', refFilter: { catalogType: 'EDUCATION_REQUIREMENT' } },
+    },
     refFilters: { occupationalFamilyId: POS_REF('OCCUPATIONAL_FAMILY'), classificationId: POS_REF('CARGO_CLASSIFICATION'), responsibilityLevelId: POS_REF('RESPONSIBILITY_LEVEL'), professionalCategoryId: POS_REF('PROFESSIONAL_CATEGORY'), competencyProfileId: POS_REF('COMPETENCY_PROFILE') } },
   { key: 'cost-centers', label: 'Centros de costo', category: 'org', dataClass: 'CATALOGO', resource: 'cost-centers', table: 'CostCenter', deleteMode: 'org', importable: true, route: '/cost-centers' },
   { key: 'salary-bands', label: 'Bandas salariales', category: 'org', dataClass: 'CATALOGO', resource: 'salary-bands', table: 'SalaryBand', deleteMode: 'generic', deleteDeactivates: true, importable: true, route: '/salary-bands',
@@ -181,6 +190,12 @@ export function granularRouteGrant(user: Holder | null | undefined, method: stri
     const op: Op = org[2] === 'impact' ? 'view' : mode === 'DEACTIVATE' ? 'status' : 'delete';
     return granularAllows(user, def, op);
   }
+  // Historiales de los mantenedores (bitácora común y bitácora de catálogos): con el permiso de consulta del mantenedor.
+  const hist = /^master-data-history\/([^/]+)\/[^/]+$/.exec(path);
+  if (hist && method.toUpperCase() === 'GET') return MAINTAINERS.some((m) => m.table === hist[1] && granularAllows(user, m, 'view'));
+  if (path === 'maintainer-audit/resources' && method.toUpperCase() === 'GET') return MAINTAINERS.some((m) => granularAllows(user, m, 'view'));
+  const aud = /^maintainer-audit\/([^/]+)\/[^/]+$/.exec(path);
+  if (aud && method.toUpperCase() === 'GET') return MAINTAINERS.some((m) => m.resource === aud[1] && granularAllows(user, m, 'view'));
   const hit = resolveMaintainer(path);
   if (!hit) return false;
   const op = opOf(hit.def, method, hit.rest, body);

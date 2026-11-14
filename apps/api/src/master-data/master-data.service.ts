@@ -6,6 +6,7 @@ import { workbook, type Cell } from '../common/utils/xlsx.js';
 import { excelDate, readSheet, type ReadCell } from '../common/utils/xlsx-reader.js';
 import { BY_KEY, CATEGORIES, granularAllows, MAINTAINERS, OPS, type MaintainerDef, type Op } from './registry.js';
 import { RouteIndex } from './route-index.service.js';
+import { inScope, masterScope } from './scope.js';
 
 type Col = { name: string; type: string; udt: string; nullable: boolean; hasDefault: boolean; enumValues: string[] | null; ref: { table: string; hasCode: boolean; hasStatus: 'status' | 'isActive' | null } | null };
 type Capabilities = Record<Op, boolean>;
@@ -29,7 +30,7 @@ const TABLES: Record<string, string> = {
   Employee: 'fichas de colaboradores', EmployeeBankAccount: 'cuentas bancarias de colaboradores', EmployeeAddress: 'domicilios de colaboradores', EmployeePhone: 'teléfonos de colaboradores',
   EmployeeEvent: 'eventos de colaboradores', EmployeeAfp: 'afiliaciones AFP', HealthAffiliation: 'afiliaciones de salud', SalaryBand: 'bandas salariales', PositionCatalogItem: 'elementos de catálogo',
   PayrollDataRecord: 'datos de nómina', PayrollResultContract: 'liquidaciones', hon_contrato: 'contratos de honorarios', lre_prestacion: 'prestaciones LRE', Region: 'regiones', Commune: 'comunas',
-  ContractType: 'tipos de contrato', StaffCategory: 'estamentos', EventReason: 'motivos de evento', LegalEntity: 'entidades legales', SectorProfile: 'perfiles sectoriales',
+  CargoCatalogItem: 'cargos (competencias o requisitos de formación)', ContractType: 'tipos de contrato', StaffCategory: 'estamentos', EventReason: 'motivos de evento', LegalEntity: 'entidades legales', SectorProfile: 'perfiles sectoriales',
 };
 const tableLabel = (t: string) => TABLES[t] ?? t;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -112,17 +113,78 @@ export class MasterDataService {
   }
   private async dataColumns(d: MaintainerDef) {
     const ex = new Set([...(d.importExclude ?? []), ...Object.keys(d.fixed ?? {})]);
-    return (await this.columns(d.table)).filter((c) => !TECH.has(c.name) && !c.name.startsWith('legacy') && !ex.has(c.name) && c.type !== 'jsonb' && c.type !== 'bytea');
+    const base = (await this.columns(d.table)).filter((c) => !TECH.has(c.name) && !c.name.startsWith('legacy') && !ex.has(c.name) && c.type !== 'jsonb' && c.type !== 'bytea');
+    // Asociaciones múltiples (columnas virtuales con códigos separados por «;»).
+    const links: Col[] = Object.entries(d.links ?? {}).map(([name, l]) => ({ name, type: 'array', udt: '', nullable: true, hasDefault: true, enumValues: null, ref: { table: l.refTable, hasCode: true, hasStatus: 'status' } }));
+    return [...base, ...links];
+  }
+  private refFilterOf(d: MaintainerDef, col: string) { return d.links?.[col]?.refFilter ?? d.refFilters?.[col]; }
+  private linkLabel(d: MaintainerDef, col: string) { return d.links?.[col]?.label ?? label(col);
   }
   private fixedWhere(d: MaintainerDef, startAt: number) {
     const keys = Object.keys(d.fixed ?? {});
     return { sql: keys.map((k, i) => `${q(k)} = $${startAt + i}`).join(' and '), params: keys.map((k) => d.fixed![k]) };
   }
-  /** Empresas que puede ver el usuario (null = todas). Mismo criterio laxo que Estructura y Posiciones. */
-  private async scope(user: AuthenticatedUser): Promise<string[] | null> {
-    if (user.role === 'ADMIN') return null;
-    const rows = await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
-    return rows.length ? rows.map((r) => r.legalEntityId) : null;
+  /** Empresas del usuario (null = sin restricción). Regla obligatoria común: master-data/scope.ts. */
+  scope(user: AuthenticatedUser): Promise<string[] | null> { return masterScope(this.prisma, user); }
+
+  // ── Empresa de cada registro (alcance) ───────────────────────────────────────────────
+  private modeCache = new Map<string, { mode: 'self' | 'column' | 'via' | 'none'; col?: string; ref?: string; refSelf?: boolean }>();
+  /** Cómo se determina la empresa de una fila: la propia entidad legal, su columna legalEntityId o una referencia. */
+  async companyMode(table: string) {
+    const hit = this.modeCache.get(table); if (hit) return hit;
+    let m: { mode: 'self' | 'column' | 'via' | 'none'; col?: string; ref?: string; refSelf?: boolean } = { mode: 'none' };
+    if (table === 'LegalEntity') m = { mode: 'self' };
+    else {
+      const cols = await this.columns(table);
+      if (cols.some((c) => c.name === 'legalEntityId')) m = { mode: 'column' };
+      else for (const c of cols) {
+        if (!c.ref) continue;
+        if (c.ref.table === 'LegalEntity') { m = { mode: 'via', col: c.name, ref: 'LegalEntity', refSelf: true }; break; }
+        if ((await this.columns(c.ref.table)).some((x) => x.name === 'legalEntityId')) { m = { mode: 'via', col: c.name, ref: c.ref.table }; break; }
+      }
+    }
+    this.modeCache.set(table, m);
+    return m;
+  }
+  /** Empresa (null = común) de cada id de la tabla; los ids inexistentes no aparecen en el resultado. */
+  async companiesOf(table: string, ids: string[]): Promise<Map<string, string | null>> {
+    const out = new Map<string, string | null>();
+    if (!ids.length) return out;
+    const m = await this.companyMode(table);
+    const sql = m.mode === 'self' ? `select id, id as le from "LegalEntity" where id = any($1::text[])`
+      : m.mode === 'column' ? `select id, "legalEntityId" as le from ${q(table)} where id = any($1::text[])`
+      : m.mode === 'via' ? `select t.id, ${m.refSelf ? 'r.id' : 'r."legalEntityId"'} as le from ${q(table)} t left join ${q(m.ref!)} r on r.id = t.${q(m.col!)} where t.id = any($1::text[])`
+      : `select id, null::text as le from ${q(table)} where id = any($1::text[])`;
+    for (const r of await this.prisma.$queryRawUnsafe<Array<{ id: string; le: string | null }>>(sql, ids)) out.set(r.id, r.le);
+    return out;
+  }
+  /** Empresa que tendría un registro con estos datos. undefined = el cuerpo no la determina. */
+  async companyFromBody(table: string, body: Record<string, unknown>): Promise<string | null | undefined> {
+    const m = await this.companyMode(table);
+    if (m.mode === 'column') return 'legalEntityId' in body ? ((body.legalEntityId as string) || null) : undefined;
+    if (m.mode === 'via' && m.col! in body) {
+      const v = body[m.col!];
+      if (!v) return null;
+      return m.refSelf ? String(v) : (await this.companiesOf(m.ref!, [String(v)])).get(String(v)) ?? null;
+    }
+    return undefined;
+  }
+  /** Referencias del cuerpo a registros con empresa: campo, empresa y si existe. Incluye listas declaradas (competencyIds). */
+  async referenceCompanies(table: string, body: Record<string, unknown>, arrayRefs: Record<string, string> = {}): Promise<Array<{ field: string; company: string | null; missing: boolean }>> {
+    const out: Array<{ field: string; company: string | null; missing: boolean }> = [];
+    const pairs: Array<[string, string, string[]]> = [];
+    for (const c of await this.columns(table)) {
+      if (!c.ref || c.name === 'legalEntityId' || !(c.name in body) || !body[c.name]) continue;
+      pairs.push([c.name, c.ref.table, [String(body[c.name])]]);
+    }
+    for (const [f, t] of Object.entries(arrayRefs)) if (Array.isArray(body[f])) pairs.push([f, t, (body[f] as unknown[]).map(String)]);
+    for (const [field, t, ids] of pairs) {
+      if ((await this.companyMode(t)).mode === 'none') continue;
+      const map = await this.companiesOf(t, ids);
+      for (const id of ids) out.push({ field, company: map.get(id) ?? null, missing: !map.has(id) });
+    }
+    return out;
   }
   private async loadRow(d: MaintainerDef, id: string) {
     const f = this.fixedWhere(d, 2);
@@ -130,16 +192,18 @@ export class MasterDataService {
     if (!rows.length) throw new NotFoundException(`No existe el registro indicado en «${d.label}»`);
     return rows[0];
   }
-  private async assertRowScope(user: AuthenticatedUser, row: Record<string, unknown>) {
+  private async assertRowScope(user: AuthenticatedUser, row: Record<string, unknown>, table: string) {
     const s = await this.scope(user);
-    if (s && row.legalEntityId && !s.includes(String(row.legalEntityId))) throw new ForbiddenException('El registro pertenece a una empresa fuera de su alcance');
+    if (s === null) return;
+    const company = (await this.companiesOf(table, [String(row.id)])).get(String(row.id));
+    if (!inScope(s, company)) throw new ForbiddenException('El registro pertenece a una empresa fuera de su alcance');
   }
 
   // ── Dependencias y eliminación definitiva ────────────────────────────────────────────
   async dependencies(user: AuthenticatedUser, key: string, id: string) {
     const d = this.def(key); this.need(user, d, 'view');
     const row = await this.loadRow(d, id);
-    await this.assertRowScope(user, row);
+    await this.assertRowScope(user, row, d.table);
     const fks = await this.prisma.$queryRawUnsafe<Array<{ src: string; col: string }>>(
       `select cl.relname as src, a.attname as col from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class ct on ct.oid = c.confrelid join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1] where c.contype = 'f' and ct.relname = $1 order by 1, 2`, d.table);
     const bloqueos: Array<{ tabla: string; columna: string; cantidad: number; detalle: string }> = [];
@@ -199,11 +263,19 @@ export class MasterDataService {
     if (f.sql) { conds.push(f.sql); params.push(...f.params); }
     if (ids) { params.push(ids); conds.push(`id = any($${params.length}::text[])`); }
     const s = await this.scope(user);
-    if (s && all.some((c) => c.name === 'legalEntityId')) { params.push(s); conds.push(`("legalEntityId" is null or "legalEntityId" = any($${params.length}::text[]))`); }
     const order = all.some((c) => c.name === 'code') ? 'code' : all.some((c) => c.name === 'name') ? 'name' : 'id';
-    const rows = await this.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(`select * from ${q(d.table)}${conds.length ? ` where ${conds.join(' and ')}` : ''} order by ${q(order)}`, ...params);
-    const refMaps = await this.refMaps(cols, rows);
-    const header = cols.map((c) => `${label(c.name)} [${c.name}]`);
+    let rows = await this.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(`select * from ${q(d.table)}${conds.length ? ` where ${conds.join(' and ')}` : ''} order by ${q(order)}`, ...params);
+    if (s !== null) { const comp = await this.companiesOf(d.table, rows.map((r) => String(r.id))); rows = rows.filter((r) => inScope(s, comp.get(String(r.id)))); }
+    for (const [name, l] of Object.entries(d.links ?? {})) {
+      const w = Object.keys(l.where);
+      const agg = await this.prisma.$queryRawUnsafe<Array<{ o: string; codes: string }>>(
+        `select l.${q(l.ownerCol)} o, string_agg(r.code, '; ' order by r.code) codes from ${q(l.linkTable)} l join ${q(l.refTable)} r on r.id = l.${q(l.itemCol)} where l.${q(l.ownerCol)} = any($1::text[])${w.map((k, i) => ` and l.${q(k)} = $${i + 2}`).join('')} group by 1`,
+        rows.map((r) => String(r.id)), ...w.map((k) => l.where[k]));
+      const m = new Map(agg.map((a) => [a.o, a.codes]));
+      for (const r of rows) r[name] = m.get(String(r.id)) ?? null;
+    }
+    const refMaps = await this.refMaps(cols.filter((c) => c.type !== 'array'), rows);
+    const header = cols.map((c) => `${this.linkLabel(d, c.name)} [${c.name}]`);
     const body = rows.map((r) => cols.map((c) => this.cellOut(c, r[c.name], refMaps)));
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
     const base = `${d.key.replace(/[^a-z0-9.-]/gi, '_')}_${stamp}`;
@@ -229,6 +301,7 @@ export class MasterDataService {
   }
   private cellOut(c: Col, v: unknown, maps: Map<string, Map<string, string>>): Cell {
     if (v === null || v === undefined) return null;
+    if (c.type === 'array') return String(v);
     if (c.ref?.hasCode) return maps.get(c.name)?.get(String(v)) ?? String(v);
     if (v instanceof Date) return v.toISOString().slice(0, 10);
     if (typeof v === 'boolean') return v ? 'SI' : 'NO';
@@ -243,27 +316,28 @@ export class MasterDataService {
   async template(user: AuthenticatedUser, key: string) {
     const d = this.def(key); this.need(user, d, 'import');
     const cols = await this.dataColumns(d);
-    const header = cols.map((c) => `${label(c.name)} [${c.name}]`);
+    const header = cols.map((c) => `${this.linkLabel(d, c.name)} [${c.name}]`);
     const example = cols.map((c) => (c.name === 'code' ? 'EJEMPLO-01' : c.name === 'name' ? 'Denominación de ejemplo' : c.name === 'effectiveFrom' ? today() : c.name === 'status' ? 'ACTIVO' : c.name === 'isActive' ? 'SI' : null));
     const help: Cell[][] = [['Columna', 'Obligatoria', 'Formato o valores admitidos']];
-    for (const c of cols) help.push([`${label(c.name)} [${c.name}]`, this.required(c) ? 'Sí' : 'No', this.formatHelp(c, d)]);
+    for (const c of cols) help.push([`${this.linkLabel(d, c.name)} [${c.name}]`, this.required(c) ? 'Sí' : 'No', this.formatHelp(c, d)]);
     help.push([], ['Reglas'], ['• Una fila por registro; la primera fila contiene los encabezados (no los modifique).'], ['• Las referencias a otros catálogos se indican por su CÓDIGO y deben estar activas.'],
       ['• Modalidad «Crear»: un código existente se informa como error (no se sobrescribe).'], ['• Modalidad «Crear y actualizar»: un código existente se actualiza; una celda vacía no modifica el valor actual.'],
       ['• Elimine la fila de ejemplo antes de importar.']);
     const sheets = [{ name: 'Datos', rows: [header, example] }, { name: 'Instrucciones', rows: help }];
     for (const c of cols.filter((x) => x.ref?.hasCode)) {
-      const f = d.refFilters?.[c.name];
+      const f = this.refFilterOf(d, c.name);
       const where = f ? ` where ${Object.keys(f).map((k, i) => `${q(k)} = $${i + 1}`).join(' and ')}` : '';
       const st = c.ref!.hasStatus;
       const refs = await this.prisma.$queryRawUnsafe<Array<{ code: string; name: string | null; activo: boolean | null }>>(
         `select code, ${(await this.columns(c.ref!.table)).some((x) => x.name === 'name') ? 'name' : 'null::text as name'}, ${st === 'status' ? `status = 'ACTIVE'` : st === 'isActive' ? '"isActive"' : 'true'} as activo from ${q(c.ref!.table)}${where} order by code limit 5000`, ...(f ? Object.values(f) : []));
-      sheets.push({ name: `Ref ${label(c.name)}`.slice(0, 31).replace(/[\\/?*[\]:]/g, ' '), rows: [['Código', 'Denominación', 'Activo'], ...refs.map((r) => [r.code, r.name, r.activo ? 'SI' : 'NO'] as Cell[])] });
+      sheets.push({ name: `Ref ${this.linkLabel(d, c.name)}`.slice(0, 31).replace(/[\\/?*[\]:]/g, ' '), rows: [['Código', 'Denominación', 'Activo'], ...refs.map((r) => [r.code, r.name, r.activo ? 'SI' : 'NO'] as Cell[])] });
     }
     return { fileName: `plantilla_${d.key.replace(/[^a-z0-9.-]/gi, '_')}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', base64: workbook(sheets).toString('base64') };
   }
   private required(c: Col) { return !c.nullable && !c.hasDefault && c.name !== 'id'; }
   private formatHelp(c: Col, d: MaintainerDef) {
-    if (c.ref) return c.ref.hasCode ? `Código de ${label(c.name).toLowerCase()} (ver hoja «Ref ${label(c.name)}»)${d.refFilters?.[c.name] ? '' : ''}` : 'Identificador interno';
+    if (c.type === 'array') return `Códigos separados por «;» (ver hoja «Ref ${this.linkLabel(d, c.name)}»). Vacío = sin cambio`;
+    if (c.ref) return c.ref.hasCode ? `Código de ${label(c.name).toLowerCase()} (ver hoja «Ref ${label(c.name)}»)` : 'Identificador interno';
     if (c.name === 'status') return 'ACTIVO o INACTIVO';
     if (c.enumValues) return c.enumValues.join(', ');
     if (c.type === 'boolean') return 'SI o NO';
@@ -286,7 +360,7 @@ export class MasterDataService {
     if (rows.length > 2001) throw new BadRequestException('Máximo 2.000 registros por importación');
     const cols = await this.dataColumns(d);
     const byKey = new Map(cols.map((c) => [c.name.toLowerCase(), c]));
-    const byLabel = new Map(cols.map((c) => [label(c.name).toLowerCase(), c]));
+    const byLabel = new Map(cols.map((c) => [this.linkLabel(d, c.name).toLowerCase(), c]));
     const headers = rows[0].map((h) => {
       const t = String(h ?? '').trim();
       const m = /\[([^\]]+)\]\s*$/.exec(t);
@@ -300,7 +374,7 @@ export class MasterDataService {
     const existing = new Map((await this.prisma.$queryRawUnsafe<Array<{ id: string; code: string; legalEntityId?: string | null }>>(`select * from ${q(d.table)}${f.sql ? ` where ${f.sql}` : ''}`, ...f.params)).map((r) => [String(r.code).toUpperCase(), r]));
     const refIndex = new Map<string, Map<string, { id: string; activo: boolean }>>();
     for (const c of cols.filter((x) => x.ref)) {
-      const rf = d.refFilters?.[c.name];
+      const rf = this.refFilterOf(d, c.name);
       const st = c.ref!.hasStatus;
       const where = rf ? ` where ${Object.keys(rf).map((k, i) => `${q(k)} = $${i + 1}`).join(' and ')}` : '';
       const list = await this.prisma.$queryRawUnsafe<Array<{ id: string; code: string | null; activo: boolean }>>(
@@ -335,8 +409,16 @@ export class MasterDataService {
       const exFrom = (ex as Record<string, unknown> | undefined)?.effectiveFrom;
       const from = (payload.effectiveFrom as string | undefined) ?? (exFrom instanceof Date ? exFrom.toISOString().slice(0, 10) : exFrom ? String(exFrom).slice(0, 10) : undefined);
       if (payload.effectiveTo && from && String(payload.effectiveTo) < String(from).slice(0, 10)) errores.push('Vigencia hasta anterior a Vigencia desde');
-      if (s && payload.legalEntityId && !s.includes(String(payload.legalEntityId))) errores.push('Empresa fuera de su alcance');
-      if (s && ex?.legalEntityId && !s.includes(String(ex.legalEntityId))) errores.push('El registro existente pertenece a una empresa fuera de su alcance');
+      if (s !== null) {
+        const exCompany = ex ? (await this.companiesOf(d.table, [ex.id])).get(ex.id) : undefined;
+        if (ex && !inScope(s, exCompany)) errores.push('El registro existente pertenece a una empresa fuera de su alcance');
+        const target = (await this.companyFromBody(d.table, payload)) ?? exCompany ?? null;
+        if (!inScope(s, target)) errores.push('Empresa fuera de su alcance');
+        for (const r of await this.referenceCompanies(d.table, payload, d.arrayRefs)) {
+          if (!inScope(s, r.company)) errores.push(`${label(r.field)}: referencia a una empresa fuera de su alcance`);
+          else if (target && r.company && r.company !== target) errores.push(`${label(r.field)}: pertenece a otra empresa`);
+        }
+      }
       if (errores.length) accion = 'ERROR';
       out.push({ fila: i + 1, accion, codigo: code, id: ex?.id ?? null, payload, errores });
     }
@@ -350,6 +432,15 @@ export class MasterDataService {
 
   private parseCell(c: Col, v: ReadCell, refs?: Map<string, { id: string; activo: boolean }>): { value?: unknown; error?: string } {
     const t = String(v).trim();
+    if (c.type === 'array') {
+      const codes = [...new Set(t.split(/[;,]/).map((x) => x.trim()).filter(Boolean))];
+      const ids: string[] = []; const bad: string[] = [];
+      for (const code of codes) {
+        const hit = refs?.get(code.toUpperCase());
+        if (!hit) bad.push(`«${code}» no existe`); else if (!hit.activo) bad.push(`«${code}» está inactivo`); else ids.push(hit.id);
+      }
+      return bad.length ? { error: bad.join(', ') } : { value: ids };
+    }
     if (c.ref) {
       const hit = refs?.get(t.toUpperCase());
       if (!hit) return { error: `código «${t}» no existe en el catálogo de referencia` };

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { masterScope } from '../master-data/scope.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { LegalEntitiesService } from '../legal-entities/legal-entities.service.js';
 import { CreateLegalEntityDto } from '../legal-entities/dto/create-legal-entity.dto.js';
@@ -352,9 +353,9 @@ export class OrgImportService {
 
   /** Mismo criterio de alcance que Estructura/Posiciones: ADMIN heredado sin restricción; si no, según sus empresas. */
   private async assertScope(user: AuthenticatedUser, legalEntityId: string) {
-    if (user.role === 'ADMIN') return;
-    const rows = await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
-    if (rows.length && !rows.some((r) => r.legalEntityId === legalEntityId)) throw new ForbiddenException('No tiene acceso a la estructura de esta empresa');
+    // MNT-01: alcance OBLIGATORIO (sin empresas asignadas = ninguna).
+    const s = await masterScope(this.prisma, user);
+    if (s !== null && !s.includes(legalEntityId)) throw new ForbiddenException('No tiene acceso a la estructura de esta empresa');
   }
 
   private audit(user: AuthenticatedUser, action: string, detail: Record<string, unknown>) {

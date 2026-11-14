@@ -4,6 +4,7 @@ import { PATH_METADATA } from '@nestjs/common/constants.js';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
 import { UserRole } from '../../generated/prisma/enums.js';
 import { granularRouteGrant } from '../../master-data/registry.js';
+import { canonicalPath } from '../../master-data/canonical-path.js';
 
 type Area = 'people' | 'payroll' | 'utilities' | 'security';
 
@@ -95,7 +96,7 @@ export class RolesGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const user = request.user;
     // MNT-01: operación de mantenedor concedida por permiso granular explícito (masterdata.<categoría>.<operación>).
-    if (granularRouteGrant(user, request.method, request.originalUrl ?? request.url ?? '', request.body)) return true;
+    if (granularRouteGrant(user, request.method, canonicalPath(context), request.body)) return true;
     const path = String(Reflect.getMetadata(PATH_METADATA, context.getClass()) ?? '').replace(/^\//, '');
     const sensitive = sensitiveDecision(path, request.method, requiredRoles, user);
     if (sensitive !== null) return sensitive;

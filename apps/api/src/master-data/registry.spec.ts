@@ -52,4 +52,11 @@ describe('MNT-01 registro de mantenedores', () => {
     expect(granularRouteGrant(u('masterdata.org.delete'), 'POST', '/api/org-objects/cargo/1/execute', { mode: 'DEACTIVATE' })).toBe(false);
     expect(granularRouteGrant(u('masterdata.org.delete'), 'POST', '/api/org-objects/unit/1/execute', { mode: 'DELETE' })).toBe(false);
   });
+  it('historiales: solo con el permiso de consulta del mantenedor dueño de la entidad', () => {
+    expect(granularRouteGrant(u('masterdata.org.view'), 'GET', 'master-data-history/CostCenter/1', null)).toBe(true);
+    expect(granularRouteGrant(u('masterdata.payments.view'), 'GET', 'master-data-history/CostCenter/1', null)).toBe(false);
+    expect(granularRouteGrant(u('masterdata.payments.view'), 'GET', 'maintainer-audit/banks/1', null)).toBe(true);
+    expect(granularRouteGrant(u('masterdata.org.view'), 'GET', 'maintainer-audit/banks/1', null)).toBe(false);
+    expect(granularRouteGrant(u('masterdata.org.view'), 'DELETE', 'master-data-history/CostCenter/1', null)).toBe(false);
+  });
 });

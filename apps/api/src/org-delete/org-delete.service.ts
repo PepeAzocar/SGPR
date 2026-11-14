@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { masterScope } from '../master-data/scope.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { APPROVED_LEVELS } from '../org-units/org-units.service.js';
 import { translateDbError } from '../common/filters/prisma-exception.filter.js';
@@ -37,7 +38,7 @@ const MANAGED: Record<OrgKind, string[]> = {
   unit: ['Department.parentId', 'OrgUnitVersion.unitId', 'Position.departmentId', 'CostCenter.responsibleUnitId'],
   costCenter: ['CostCenter.parentId', 'Department.costCenterId', 'Position.costCenterId', 'PositionCostCenterAllocation.costCenterId'],
   workplace: ['Position.establishmentId', 'Position.workplaceId'],
-  cargo: ['Position.cargoId'],
+  cargo: ['Position.cargoId', 'CargoCatalogItem.cargoId'],
   position: ['Position.parentPositionId', 'PositionVersion.positionId', 'PositionLaborRegime.positionId', 'PositionProfessionalRequirement.positionId', 'PositionCostCenterAllocation.positionId'],
 };
 /** Referencias por texto (sin llave foránea) que deben conservarse. */
@@ -462,8 +463,9 @@ export class OrgDeleteService {
   }
   /** Mismo criterio de alcance por empleador que Estructura/Posiciones. */
   private async assertScope(user: AuthenticatedUser, legalEntityId: string | null) {
-    if (user.role === 'ADMIN' || !legalEntityId) return;
-    const rows = await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
-    if (rows.length && !rows.some((r) => r.legalEntityId === legalEntityId)) throw new ForbiddenException('No tiene acceso a la estructura de esta empresa');
+    // MNT-01: alcance OBLIGATORIO (sin empresas asignadas = ninguna); los objetos comunes (sin empresa) son compartidos.
+    if (!legalEntityId) return;
+    const s = await masterScope(this.prisma, user);
+    if (s !== null && !s.includes(legalEntityId)) throw new ForbiddenException('No tiene acceso a la estructura de esta empresa');
   }
 }

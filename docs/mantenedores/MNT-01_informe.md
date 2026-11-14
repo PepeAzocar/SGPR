@@ -124,3 +124,19 @@ Unidades Organizacionales: se conservan en su módulo propio (Diseñador Organiz
 3. Competencias y Requisitos de formación del cargo siguen siendo texto (compatibilidad); se completan desde catálogo sin llave foránea.
 4. El alta directa de centros de costo por API no valida el alcance por empresa del usuario (comportamiento previo); la importación sí lo valida.
 5. En el menú lateral, un perfil solo granular accede por «Mantenedores y parámetros» (los menús originales mantienen sus reglas).
+
+## 10. Cierre funcional y de seguridad (MNT-01b, 2026-11-14)
+
+**Alcance por empresa obligatorio** (regla única `master-data/scope.ts`):
+- Sin restricción: privilegio explícito `payroll.scope.global` y **ADMIN legado** (excepción documentada, igual que Estructura y Posiciones; el administrador no puede asignarse alcance por segregación de funciones).
+- Demás usuarios: solo las empresas asignadas; **sin asignaciones = ninguna empresa** (antes: todas). Los registros comunes (sin empresa) son catálogos compartidos; convertir un registro de una empresa en común exige alcance sin restricción.
+- Interceptor global `MasterDataScopeInterceptor` sobre la **ruta canónica** (plantilla Nest + parámetros resueltos; inmune a mayúsculas, barras repetidas y codificación): listados filtrados, consulta 403, alta/modificación/estado/eliminación 403 fuera de alcance, y TODAS las referencias (centro padre, unidad responsable, catálogos, competencias) deben ser de la misma empresa o comunes. Cubre los 57 mantenedores (los que tienen empresa propia, por la entidad legal o por una referencia), sus historiales y ORG-DEL (impacto, ejecución y destino de reasignación). Importación y exportación aplican la misma regla.
+- Misma vulnerabilidad (alcance laxo «sin asignaciones = todas») corregida en Estructura (unidades), Posiciones, Importar estructura y ORG-DEL.
+
+**Permisos MASTERDATA:** los guards deciden sobre la ruta canónica; los historiales (`master-data-history`, `maintainer-audit`) aceptan el permiso de consulta del mantenedor dueño. Accesos legados expresamente permitidos: ADMIN y los permisos de área existentes (`people.manage`, `payroll.manage`, `utilities.*`, RRHH legado) en los endpoints oficiales; Importar estructura (ORG-IMP) sigue exigiendo ADMIN + `people.manage`. Ningún permiso MASTERDATA quedó asignado (verificado en gpr: 0).
+
+**Cargos — Competencias y Requisitos de formación estructurados:** tabla `CargoCatalogItem` (migración aditiva `20261221090000_mnt01b_cargo_catalogos`), validación de catálogo por trigger y en el servicio (también para familia, clasificación, nivel, categoría y perfil, que antes no se validaban), elementos inactivos no admiten nuevas asignaciones pero se conservan las existentes, historial con códigos antes/después, importación/exportación por códigos separados por «;». Los textos libres se conservan intactos como «detalle en texto libre» (no se convirtieron).
+
+**Pruebas (copias aisladas):** `test/mnt01-cierre.functional.mjs` 67/67; `master-data` 62/62; `org-delete-http` 42/42; `org-structure` 54/54; unitarias API 819/819 (`scope.spec`, `registry.spec`); web 18/18; verificación visual del formulario de Cargos.
+
+**gpr:** respaldo `gpr_pre_migr_mnt01b_20261114_091719_pg18.backup` (sha256 OK), migración aplicada (115) con huellas de Cargo, CostCenter y PositionCatalogItem idénticas; API 3000 reiniciada.

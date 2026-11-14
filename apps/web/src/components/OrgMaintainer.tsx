@@ -7,7 +7,7 @@ import { MaintainerAuditPanel, type AuditRow } from './MaintainerAuditPanel';
 import { downloadBase64, loadRegistry, useMaintainerFor } from '../api/masterData';
 import { MasterDataImportModal } from './MasterDataImport';
 
-export type FieldType = 'text' | 'textarea' | 'date' | 'select' | 'number' | 'boolean';
+export type FieldType = 'text' | 'textarea' | 'date' | 'select' | 'number' | 'boolean' | 'multiselect';
 
 export interface FieldOptionSource {
   resource: string;
@@ -22,8 +22,6 @@ export interface FieldConfig {
   maxLength?: number;
   options?: FieldOptionSource;
   staticOptions?: { value: string; label: string }[];
-  /** MNT-01: texto que se completa eligiendo elementos de un catálogo administrado (se agregan separados por «; »). */
-  catalogAppend?: FieldOptionSource;
 }
 
 export interface ColumnConfig {
@@ -68,15 +66,15 @@ function cellText(col: ColumnConfig, row: any): string {
 export function useFieldOptions(fields: FieldConfig[]) {
   const [cache, setCache] = useState<Record<string, any[]>>({});
   const reload = () => {
-    const optionFields = fields.filter((f) => f.options || f.catalogAppend);
+    const optionFields = fields.filter((f) => f.options);
     if (optionFields.length > 0) {
-      Promise.all(optionFields.map((f) => api.get<any[]>((f.options ?? f.catalogAppend)!.resource).then((data) => [f.key, data] as const)))
+      Promise.all(optionFields.map((f) => api.get<any[]>(f.options!.resource).then((data) => [f.key, data] as const)))
         .then((entries) => setCache(Object.fromEntries(entries)))
         .catch(() => {});
     }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(reload, [fields.map((f) => f.options?.resource ?? f.catalogAppend?.resource ?? '').join('|')]);
+  useEffect(reload, [fields.map((f) => f.options?.resource ?? '').join('|')]);
   return { cache, reload };
 }
 
@@ -96,12 +94,39 @@ export function buildPayload(fields: FieldConfig[], form: Record<string, string>
   const payload: Record<string, unknown> = {};
   for (const f of fields) {
     const raw = form[f.key];
-    if (raw === '' || raw === undefined) payload[f.key] = undefined;
+    // MNT-01b: selección múltiple (ids separados por coma); vacía = lista vacía (quita todas las asociaciones).
+    if (f.type === 'multiselect') payload[f.key] = raw ? raw.split(',').filter(Boolean) : raw === '' ? [] : undefined;
+    else if (raw === '' || raw === undefined) payload[f.key] = undefined;
     else if (f.type === 'number') payload[f.key] = Number(raw);
     else if (f.type === 'boolean') payload[f.key] = raw === 'true';
     else payload[f.key] = raw;
   }
   return payload;
+}
+
+/**
+ * MNT-01b: selección estructurada de elementos de un catálogo (casillas). Los elementos inactivos no se ofrecen para
+ * nuevas asignaciones, pero los ya asociados se muestran y se conservan.
+ */
+function MultiCatalog({ value, items, label, onChange }: { value: string; items: any[]; label: string; onChange: (v: string) => void }) {
+  const sel = value ? value.split(',').filter(Boolean) : [];
+  const [q, setQ] = useState('');
+  const shown = items.filter((o) => (o.status === 'ACTIVE' || sel.includes(o.id)) && (!q.trim() || `${o.code ?? ''} ${o.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const toggle = (id: string) => onChange((sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]).join(','));
+  return (
+    <span style={{ display: 'grid', gap: 4 }}>
+      <input type="search" aria-label={`Buscar en ${label}`} placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <span role="group" aria-label={label} style={{ maxHeight: 140, overflow: 'auto', border: '1px solid var(--border, #ddd)', borderRadius: 4, padding: 4 }}>
+        {shown.map((o) => (
+          <label key={o.id} style={{ display: 'block', fontWeight: 'normal' }}>
+            <input type="checkbox" checked={sel.includes(o.id)} onChange={() => toggle(o.id)} /> {o.code ? `${o.code} · ` : ''}{o.name}{o.status !== 'ACTIVE' ? ' (inactivo, se conserva)' : ''}
+          </label>
+        ))}
+        {!shown.length && <small className="hint">Sin elementos en el catálogo.</small>}
+      </span>
+      <small className="hint">{sel.length} seleccionado(s)</small>
+    </span>
+  );
 }
 
 /** Campos del formulario (mismo diseño y validaciones de navegador que el mantenedor). */
@@ -111,7 +136,9 @@ export function MaintainerFields({ fields, form, setForm, options }: { fields: F
       {fields.map((f) => (
         <label key={f.key}>
           {f.label}{f.required ? ' *' : ''}
-          {f.type === 'select' || f.type === 'boolean' ? (
+          {f.type === 'multiselect' ? (
+            <MultiCatalog value={form[f.key] ?? ''} items={options[f.key] ?? []} label={f.label} onChange={(v) => setForm({ ...form, [f.key]: v })} />
+          ) : f.type === 'select' || f.type === 'boolean' ? (
             <select required={f.required} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}>
               {f.type === 'select' && <option value="">-- Seleccionar --</option>}
               {(f.type === 'boolean'
@@ -120,22 +147,7 @@ export function MaintainerFields({ fields, form, setForm, options }: { fields: F
               ).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
           ) : f.type === 'textarea' ? (
-            <>
-              <textarea value={form[f.key] ?? ''} maxLength={f.maxLength} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
-              {f.catalogAppend && (
-                <select aria-label={`Agregar desde el catálogo: ${f.label}`} value="" onChange={(e) => {
-                  const it = (options[f.key] ?? []).find((o) => o.id === e.target.value);
-                  if (!it) return;
-                  const cur = (form[f.key] ?? '').trim();
-                  const add = it[f.catalogAppend!.labelKey ?? 'name'];
-                  if (cur.split(/;\s*/).includes(add)) return;
-                  setForm({ ...form, [f.key]: (cur ? `${cur}; ${add}` : add).slice(0, f.maxLength ?? 10000) });
-                }}>
-                  <option value="">+ Agregar desde el catálogo…</option>
-                  {(options[f.key] ?? []).map((o) => <option key={o.id} value={o.id}>{o.code ? `${o.code} · ` : ''}{o[f.catalogAppend!.labelKey ?? 'name']}</option>)}
-                </select>
-              )}
-            </>
+            <textarea value={form[f.key] ?? ''} maxLength={f.maxLength} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
           ) : (
             <input
               type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
@@ -280,7 +292,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
     const initial: Record<string, string> = {};
     fields.forEach((f) => {
       const v = getPath(row, f.key);
-      initial[f.key] = f.type === 'date' && v ? String(v).slice(0, 10) : v == null ? '' : String(v);
+      initial[f.key] = f.type === 'multiselect' ? (Array.isArray(v) ? v.join(',') : '') : f.type === 'date' && v ? String(v).slice(0, 10) : v == null ? '' : String(v);
     });
     setForm(initial);
     setEditing(row);
@@ -303,7 +315,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
       return;
     }
     // Al editar, un campo vaciado se envía como null para que realmente se borre (p. ej. «Vigencia hasta»).
-    if (editing?.id) for (const f of fields) if (form[f.key] === '' && getPath(editing, f.key) != null) payload[f.key] = null;
+    if (editing?.id) for (const f of fields) if (f.type !== 'multiselect' && form[f.key] === '' && getPath(editing, f.key) != null) payload[f.key] = null;
     try {
       if (editing?.id) {
         await api.patch(`${resource}/${editing.id}`, payload, reasonHeader(reason));

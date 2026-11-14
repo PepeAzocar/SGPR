@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
-import { DiscoveryModule } from '@nestjs/core';
+import { APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
+import { MasterDataScopeInterceptor } from './master-data-scope.interceptor.js';
 import { MasterDataController } from './master-data.controller.js';
 import { MasterDataService } from './master-data.service.js';
 import { RouteIndex } from './route-index.service.js';
@@ -8,6 +9,6 @@ import { RouteIndex } from './route-index.service.js';
 @Module({
   imports: [DiscoveryModule],
   controllers: [MasterDataController],
-  providers: [MasterDataService, RouteIndex],
+  providers: [MasterDataService, RouteIndex, { provide: APP_INTERCEPTOR, useClass: MasterDataScopeInterceptor }],
 })
 export class MasterDataModule {}

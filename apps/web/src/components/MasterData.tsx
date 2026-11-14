@@ -29,15 +29,20 @@ const cat = (type: string) => ({ resource: `/position-catalogs/${type}?status=AC
 
 export const MASTER: Record<MasterKind, MasterDef> = {
   cargo: {
-    label: 'Cargo', resource: '/cargos', historyEntity: 'Cargo', columns: BASE_COLUMNS,
+    label: 'Cargo', resource: '/cargos', historyEntity: 'Cargo',
+    columns: [...BASE_COLUMNS.slice(0, 3), { key: 'competencyItems', label: 'Competencias', format: (v) => (Array.isArray(v) && v.length ? v.map((x: { code: string }) => x.code).join(', ') : '—') },
+      { key: 'educationRequirementItems', label: 'Requisitos de formación', format: (v) => (Array.isArray(v) && v.length ? v.map((x: { code: string }) => x.code).join(', ') : '—') }, ...BASE_COLUMNS.slice(3)],
     fields: [...BASE_FIELDS(),
       { key: 'occupationalFamilyId', label: 'Familia ocupacional', type: 'select', options: cat('OCCUPATIONAL_FAMILY') },
       { key: 'classificationId', label: 'Clasificación del cargo', type: 'select', options: cat('CARGO_CLASSIFICATION') },
       { key: 'responsibilityLevelId', label: 'Nivel de responsabilidad', type: 'select', options: cat('RESPONSIBILITY_LEVEL') },
       { key: 'professionalCategoryId', label: 'Categoría profesional', type: 'select', options: cat('PROFESSIONAL_CATEGORY') },
       { key: 'competencyProfileId', label: 'Perfil de competencias', type: 'select', options: cat('COMPETENCY_PROFILE') },
-      { key: 'educationRequirements', label: 'Requisitos de formación', type: 'textarea', maxLength: 500, catalogAppend: cat('EDUCATION_REQUIREMENT') },
-      { key: 'competencies', label: 'Competencias', type: 'textarea', maxLength: 1000, catalogAppend: cat('COMPETENCY') }, ...VALIDITY],
+      // MNT-01b: asociación estructurada a los catálogos; los textos libres se conservan como detalle (sin pérdida).
+      { key: 'competencyIds', label: 'Competencias (catálogo)', type: 'multiselect', options: { resource: '/position-catalogs/COMPETENCY' } },
+      { key: 'competencies', label: 'Competencias — detalle en texto libre', type: 'textarea', maxLength: 1000 },
+      { key: 'educationRequirementIds', label: 'Requisitos de formación (catálogo)', type: 'multiselect', options: { resource: '/position-catalogs/EDUCATION_REQUIREMENT' } },
+      { key: 'educationRequirements', label: 'Requisitos de formación — detalle en texto libre', type: 'textarea', maxLength: 500 }, ...VALIDITY],
   },
   costCenter: {
     label: 'Centro de costo', resource: '/cost-centers', historyEntity: 'CostCenter',

@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { masterScope } from '../master-data/scope.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -26,9 +27,9 @@ export class OrgUnitsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async scope(user: AuthenticatedUser): Promise<string[] | null> {
-    if (!user || user.role === 'ADMIN') return null;
-    const rows = await this.prisma.userLegalEntityScope.findMany({ where: { userId: user.userId }, select: { legalEntityId: true } });
-    return rows.length ? rows.map((r) => r.legalEntityId) : null;
+    // MNT-01: alcance OBLIGATORIO (sin empresas asignadas = ninguna); ADMIN legado y payroll.scope.global sin restricción.
+    if (!user) return null;
+    return masterScope(this.prisma, user);
   }
   private async assertScope(user: AuthenticatedUser, legalEntityId: string | null) {
     const s = await this.scope(user);

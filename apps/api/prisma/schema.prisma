@@ -193,6 +193,8 @@ model Cargo {
   responsibilityLevel          PositionCatalogItem?          @relation("CargoResponsibility", fields: [responsibilityLevelId], references: [id], onDelete: Restrict)
   professionalCategory         PositionCatalogItem?          @relation("CargoCategory", fields: [professionalCategoryId], references: [id], onDelete: Restrict)
   competencyProfile            PositionCatalogItem?          @relation("CargoCompetency", fields: [competencyProfileId], references: [id], onDelete: Restrict)
+  /// MNT-01: competencias y requisitos de formación estructurados (los textos libres se conservan como detalle).
+  catalogItems                 CargoCatalogItem[]
 }
 
 model Department {
@@ -4481,6 +4483,7 @@ model PositionCatalogItem {
   @@unique([catalogType, code])
   @@index([parentId])
   @@index([catalogType, status])
+  cargoLinks           CargoCatalogItem[]
 }
 
 /// POS-01: banda salarial (referencia; no reemplaza la remuneración pactada en el contrato).
@@ -8008,4 +8011,20 @@ model PreviredWorker {
   createdAt       DateTime @default(now())
   @@index([employeeId, validFrom])
   @@map("prev_trabajador")
+}
+
+/// MNT-01: asociación estructurada de un cargo con elementos de los catálogos Competencias (COMPETENCY) y
+/// Requisitos de formación (EDUCATION_REQUIREMENT). El tipo del elemento se valida con un trigger.
+model CargoCatalogItem {
+  id            String              @id
+  cargoId       String
+  catalogItemId String
+  kind          String              @db.VarChar(30)
+  createdBy     String?             @db.VarChar(150)
+  createdAt     DateTime            @default(now())
+  cargo         Cargo               @relation(fields: [cargoId], references: [id], onDelete: Cascade)
+  catalogItem   PositionCatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Restrict)
+
+  @@unique([cargoId, catalogItemId])
+  @@index([catalogItemId])
 }
