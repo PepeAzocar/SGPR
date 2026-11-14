@@ -12,7 +12,8 @@ import { PayrollRegularizationsModule } from './payroll-regularizations/payroll-
 import { MaintainerAuditModule } from './common/maintainer-audit/maintainer-audit.module.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { PrismaExceptionFilter } from './common/filters/prisma-exception.filter.js';
 import { EmployerScopeGuard, RequestContextInterceptor } from './common/security/employer-scope.js';
 import { AppController } from './app.controller.js';
 import { HealthController } from './common/surface/health.controller.js';
@@ -194,6 +195,7 @@ import { PortalModule } from './portal/portal.module.js';
   controllers: [AppController, HealthController],
   providers: [
     AppService,
+    { provide: APP_FILTER, useClass: PrismaExceptionFilter },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },

@@ -15,13 +15,14 @@ interface Impact {
   referenciasEstructurales: Array<{ etiqueta: string; cantidad: number }>;
   referenciasProtegidas: Array<{ etiqueta: string; cantidad: number; objeto: string }>;
   contratosVigentes: number;
+  historialPropio?: number;
   opciones: { eliminar: boolean; eliminarConSubordinados: boolean; reasignar: boolean; desactivar: boolean; trasladar: boolean };
   destinosReasignacion: Array<{ id: string; codigo: string | null; nombre: string }>;
   destinosTraslado: Array<{ id: string | null; codigo: string | null; nombre: string; nivel: number }>;
   mensajes: string[];
 }
 const today = () => new Date().toISOString().slice(0, 10);
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : (e as Error).message);
+const errText = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.details].join(' · ') : (e as Error).message);
 const OBJ_LABEL: Record<string, string> = { objeto: 'el objeto', subordinados: 'sus subordinados', posiciones: 'sus posiciones' };
 const SUB_LABEL: Record<OrgKind, string> = { unit: 'unidad', costCenter: 'centro de costo', workplace: 'establecimiento', cargo: 'cargo', position: 'posición' };
 
@@ -36,7 +37,9 @@ export function OrgDeleteDialog({ kind, id, onClose, onDone }: { kind: OrgKind; 
   useEffect(() => {
     api.get<Impact>(`/org-objects/${kind}/${id}/impact`).then((r) => {
       setImp(r);
-      setMode(r.opciones.eliminar ? 'DELETE' : r.opciones.eliminarConSubordinados ? 'CASCADE' : r.opciones.reasignar ? 'REASSIGN' : r.opciones.desactivar ? 'DEACTIVATE' : '');
+      // Solo la eliminación simple (sin subordinados) se preselecciona: eliminar o trasladar subordinados exige
+      // que el usuario elija la alternativa expresamente.
+      setMode(r.opciones.eliminar ? 'DELETE' : '');
     }).catch((e) => setError(errText(e)));
   }, [kind, id]);
 
@@ -71,12 +74,15 @@ export function OrgDeleteDialog({ kind, id, onClose, onDone }: { kind: OrgKind; 
           {imp.referenciasProtegidas.length > 0 && (
             <div><strong>Información que debe conservarse:</strong><ul style={{ margin: '4px 0' }}>{imp.referenciasProtegidas.map((r, i) => <li key={i}>{r.cantidad} {r.etiqueta} en {OBJ_LABEL[r.objeto] ?? r.objeto}</li>)}</ul></div>
           )}
+          {!!imp.historialPropio && (o?.eliminar || o?.eliminarConSubordinados || o?.reasignar) && (
+            <p className="subtitle" style={{ margin: 0 }}>Al eliminar se quitan también {imp.historialPropio} registro(s) de historial de versiones generados por la creación o edición; su copia íntegra queda en la bitácora de datos maestros.</p>
+          )}
           {imp.mensajes.map((m) => <p key={m} className="subtitle" style={{ margin: 0 }}>{m}</p>)}
           {none ? <p><strong>No hay operaciones disponibles para este objeto.</strong></p> : (
             <fieldset style={{ border: '1px solid var(--border, #ddd)', borderRadius: 6, padding: 10 }}>
               <legend>¿Qué desea hacer?</legend>
               {o!.eliminar && <label style={{ display: 'block' }}><input type="radio" name="m" checked={mode === 'DELETE'} onChange={() => setMode('DELETE')} /> Eliminar definitivamente</label>}
-              {o!.eliminarConSubordinados && <label style={{ display: 'block' }}><input type="radio" name="m" checked={mode === 'CASCADE'} onChange={() => setMode('CASCADE')} /> Eliminar junto con sus {imp.subordinados.length} subordinados</label>}
+              {o!.eliminarConSubordinados && <label style={{ display: 'block' }}><input type="radio" name="m" checked={mode === 'CASCADE'} onChange={() => setMode('CASCADE')} /> Eliminar junto con sus {imp.subordinados.length} subordinados (todos los listados arriba)</label>}
               {o!.reasignar && (
                 <label style={{ display: 'block' }}><input type="radio" name="m" checked={mode === 'REASSIGN'} onChange={() => setMode('REASSIGN')} /> Trasladar sus dependencias a{' '}
                   <select value={target} onChange={(e) => { setTarget(e.target.value); setMode('REASSIGN'); }}><option value="">Seleccione…</option>{imp.destinosReasignacion.map((t) => <option key={t.id} value={t.id}>{t.codigo ?? ''} {t.nombre}</option>)}</select>{' '}y luego eliminar
@@ -91,7 +97,7 @@ export function OrgDeleteDialog({ kind, id, onClose, onDone }: { kind: OrgKind; 
           )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancelar</button>
-            {!none && <button type="button" className={mode === 'DEACTIVATE' || mode === 'REASSIGN' ? 'btn btn-primary' : 'btn btn-danger'} disabled={busy || !mode || (mode === 'REASSIGN' && !target)} onClick={confirm}>{busy ? 'Procesando…' : mode === 'DEACTIVATE' ? 'Confirmar desactivación' : 'Confirmar'}</button>}
+            {!none && <button type="button" className={mode === 'DEACTIVATE' || mode === 'REASSIGN' ? 'btn btn-primary' : 'btn btn-danger'} disabled={busy || !mode || (mode === 'REASSIGN' && !target)} onClick={confirm}>{busy ? 'Procesando…' : mode === 'DEACTIVATE' ? 'Confirmar desactivación' : mode === 'CASCADE' ? `Eliminar ${imp.subordinados.length + 1} objetos` : mode === 'DELETE' ? 'Eliminar definitivamente' : mode === 'REASSIGN' ? 'Trasladar y eliminar' : 'Seleccione una alternativa'}</button>}
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { APPROVED_LEVELS } from '../org-units/org-units.service.js';
+import { translateDbError } from '../common/filters/prisma-exception.filter.js';
 
 /**
  * ORG-DEL — Administración integral de objetos de la estructura organizacional:
@@ -63,6 +64,8 @@ export interface Impact {
   referenciasEstructurales: Array<{ etiqueta: string; cantidad: number }>;
   referenciasProtegidas: Array<Ref & { objeto: string }>;
   contratosVigentes: number;
+  /** Registros de historial de versiones propios del objeto y de lo que se eliminaría con él (creación/edición). */
+  historialPropio: number;
   opciones: { eliminar: boolean; eliminarConSubordinados: boolean; reasignar: boolean; desactivar: boolean; trasladar: boolean };
   destinosReasignacion: Array<{ id: string; codigo: string | null; nombre: string }>;
   destinosTraslado: Array<{ id: string | null; codigo: string | null; nombre: string; nivel: number }>;
@@ -98,7 +101,11 @@ export class OrgDeleteService {
       || (kind === 'costCenter' && struct.some((s) => s.clave === 'PositionCostCenterAllocation.costCenterId' && s.cantidad > 0));
     const targets = await this.reassignTargets(this.prisma, kind, obj, setIds);
     const moves = kind === 'unit' ? await this.moveTargets(this.prisma, obj, setIds, subs) : [];
+    const historial = await this.ownHistory(this.prisma, kind, setIds, positions.map((p) => p.id));
+    // Unidades y posiciones tienen historial inalterable: purgarlo exige la regla de la migración 20261219090000.
+    const purgeOk = (kind !== 'unit' && kind !== 'position') || (await this.purgeReady(this.prisma));
     const mensajes: string[] = [];
+    if (!purgeOk) mensajes.push('La base de datos aún no tiene instalada la regla que permite eliminar el historial de versiones propio (migración 20261219090000_org_delete_purge). Mientras tanto solo se puede desactivar o trasladar. Informe al administrador del sistema.');
     if (anyProt) mensajes.push('Tiene referencias que deben conservarse (historia laboral, remuneracional o legal): no se puede eliminar; puede desactivarlo (cierre de vigencia).');
     if (hasSubs && !anyProt) mensajes.push('Tiene objetos subordinados: elimínelos en conjunto, reasígnelos a otro objeto compatible o cancele.');
     if (blocksPlainDelete) mensajes.push(kind === 'cargo' ? 'Hay posiciones con este cargo: reasígnelas a otro cargo antes de eliminarlo.' : 'Hay posiciones con distribución de costos en este centro: reasígnelas a otro centro de costo.');
@@ -113,10 +120,11 @@ export class OrgDeleteService {
       referenciasEstructurales: struct.filter((s) => s.cantidad > 0).map(({ etiqueta, cantidad }) => ({ etiqueta, cantidad })),
       referenciasProtegidas: prot,
       contratosVigentes: contratos,
+      historialPropio: historial,
       opciones: {
-        eliminar: !anyProt && !hasSubs && !blocksPlainDelete,
-        eliminarConSubordinados: !anyProt && hasSubs && !blocksPlainDelete && kind !== 'cargo' && kind !== 'workplace',
-        reasignar: !ownProt && targets.length > 0 && (hasSubs || struct.some((s) => s.cantidad > 0)),
+        eliminar: purgeOk && !anyProt && !hasSubs && !blocksPlainDelete,
+        eliminarConSubordinados: purgeOk && !anyProt && hasSubs && !blocksPlainDelete && kind !== 'cargo' && kind !== 'workplace',
+        reasignar: purgeOk && !ownProt && targets.length > 0 && (hasSubs || struct.some((s) => s.cantidad > 0)),
         desactivar: obj.status === 'ACTIVE' && contratos === 0,
         trasladar: kind === 'unit' && obj.status === 'ACTIVE',
       },
@@ -135,14 +143,23 @@ export class OrgDeleteService {
     if (mode === 'REASSIGN' && !imp.destinosReasignacion.some((t) => t.id === dto.targetId)) throw new BadRequestException('Seleccione un destino compatible (misma empresa, mismo tipo y nivel)');
     const date = dto.date && /^\d{4}-\d{2}-\d{2}$/.test(dto.date) ? dto.date : today();
     const reason = (dto.reason ?? '').trim() || ({ DELETE: 'Eliminación', CASCADE: 'Eliminación con subordinados', REASSIGN: 'Reasignación y eliminación', DEACTIVATE: 'Desactivación' }[mode]);
-    const result = await this.prisma.$transaction(async (tx) => {
-      await this.context(tx, user, reason, date, mode !== 'DEACTIVATE');
-      const obj = await this.load(tx, kind, id);
-      const subs = await this.subtree(tx, kind, obj);
-      if (mode === 'DEACTIVATE') return this.deactivate(tx, kind, obj, subs, date, user);
-      if (mode === 'REASSIGN') return this.reassign(tx, kind, obj, dto.targetId!, user);
-      return this.remove(tx, kind, obj, mode === 'CASCADE' ? subs : [], user);
-    }, { timeout: 120000, maxWait: 20000 });
+    let result: Record<string, number>;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        await this.context(tx, user, reason, date, mode !== 'DEACTIVATE');
+        const obj = await this.load(tx, kind, id);
+        const subs = await this.subtree(tx, kind, obj);
+        if (mode === 'DEACTIVATE') return this.deactivate(tx, kind, obj, subs, date, user);
+        if (mode === 'REASSIGN') return this.reassign(tx, kind, obj, dto.targetId!, user);
+        return this.remove(tx, kind, obj, mode === 'CASCADE' ? subs : [], user);
+      }, { timeout: 120000, maxWait: 20000 });
+    } catch (e) {
+      // Conflicto de integridad detectado por la base (p. ej., una dependencia creada entre el análisis y la
+      // ejecución): la transacción se revirtió completa; se informa la causa en vez de un error interno.
+      const t = translateDbError(e);
+      if (!t) throw e;
+      throw new ConflictException({ message: `No se pudo completar la operación sobre ${KIND_LABEL[kind]} ${imp.codigo ?? imp.nombre}: ${t.message}`, motivos: [t.message], codigo: t.codigo });
+    }
     return { ok: true, operacion: mode, objeto: { tipo: kind, codigo: imp.codigo, nombre: imp.nombre }, ...result };
   }
 
@@ -203,6 +220,7 @@ export class OrgDeleteService {
       let n = 0;
       for (const lv of levels) {
         const lvIds = [obj, ...subs].filter((u) => (u.level ?? 0) === lv).map((u) => u.id);
+        await this.archiveHistory(tx, 'OrgUnitVersion', 'unitId', lvIds, user);
         await tx.$executeRawUnsafe(`delete from "OrgUnitVersion" where "unitId" = any($1::text[])`, lvIds);
         n += await tx.$executeRawUnsafe(`delete from "Department" where id = any($1::text[])`, lvIds);
       }
@@ -229,6 +247,7 @@ export class OrgDeleteService {
     if (!ids.length) return 0;
     await tx.$executeRawUnsafe(`update "Position" set "parentPositionId" = null, "updatedBy" = $2, "updatedAt" = now() where "parentPositionId" = any($1::text[])`, ids, user.email);
     for (const t of ['PositionLaborRegime', 'PositionProfessionalRequirement', 'PositionCostCenterAllocation']) await tx.$executeRawUnsafe(`delete from ${q(t)} where "positionId" = any($1::text[])`, ids);
+    await this.archiveHistory(tx, 'PositionVersion', 'positionId', ids, user);
     await tx.$executeRawUnsafe(`delete from "PositionVersion" where "positionId" = any($1::text[])`, ids);
     return tx.$executeRawUnsafe(`delete from "Position" where id = any($1::text[])`, ids);
   }
@@ -241,6 +260,7 @@ export class OrgDeleteService {
       out.posicionesTrasladadas = await tx.$executeRawUnsafe(`update "Position" set "departmentId" = $1, "updatedBy" = $3, "updatedAt" = now() where "departmentId" = $2`, targetId, obj.id, e);
       out.centrosCostoReasignados = await tx.$executeRawUnsafe(`update "CostCenter" set "responsibleUnitId" = $1, "updatedBy" = $3, "updatedAt" = now() where "responsibleUnitId" = $2`, targetId, obj.id, e);
       out.establecimientosRevinculados = await tx.$executeRawUnsafe(`update "PositionCatalogItem" p set attributes = coalesce(p.attributes, '{}'::jsonb) || jsonb_build_object('unidadOrganizacionalId', t.id, 'unidadOrganizacionalCodigo', t.code), "updatedBy" = $3, "updatedAt" = now() from "Department" t where t.id = $1 and p."catalogType" = 'WORKPLACE' and p.attributes ->> 'unidadOrganizacionalId' = $2`, targetId, obj.id, e);
+      await this.archiveHistory(tx, 'OrgUnitVersion', 'unitId', [obj.id], user);
       await tx.$executeRawUnsafe(`delete from "OrgUnitVersion" where "unitId" = $1`, obj.id);
       out.unidadesEliminadas = await tx.$executeRawUnsafe(`delete from "Department" where id = $1`, obj.id);
     } else if (kind === 'costCenter') {
@@ -393,6 +413,35 @@ export class OrgDeleteService {
       u.legalEntityId, setIds, depthBelow, APPROVED_LEVELS, u.parentId ?? null);
     const root = u.parentId && 1 + depthBelow <= APPROVED_LEVELS ? [{ id: null, codigo: null, nombre: '(Raíz: unidad de nivel 1)', nivel: 0 }] : [];
     return [...root, ...rows];
+  }
+  /**
+   * Copia íntegra, en la bitácora de datos maestros (ELIMINACION), del historial de versiones propio que se purga junto
+   * con su unidad o posición: la trazabilidad de la creación y ediciones se conserva aunque el objeto deje de existir.
+   */
+  private async archiveHistory(tx: Tx, table: 'OrgUnitVersion' | 'PositionVersion', col: 'unitId' | 'positionId', ids: string[], user: AuthenticatedUser) {
+    if (!ids.length) return 0;
+    return tx.$executeRawUnsafe(
+      `insert into "MasterDataHistory" (id, entity, "entityId", action, changes, "performedBy")
+       select 'mdh_' || md5(random()::text || clock_timestamp()::text || v.${q(col)}), $2, v.${q(col)}, 'ELIMINACION',
+              jsonb_build_object('historialPurgado', jsonb_agg(to_jsonb(v) order by v.version)), $3
+         from ${q(table)} v where v.${q(col)} = any($1::text[]) group by v.${q(col)}`, ids, table, user.email);
+  }
+  /** Cantidad de versiones propias (de la unidad/posición y lo que se eliminaría con ella). */
+  private async ownHistory(db: Tx | PrismaService, kind: OrgKind, ids: string[], positionIds: string[]) {
+    let n = 0;
+    if (kind === 'unit') n += (await (db as Tx).$queryRawUnsafe<Array<{ n: number }>>(`select count(*)::int n from "OrgUnitVersion" where "unitId" = any($1::text[])`, ids))[0].n;
+    const pos = kind === 'position' ? ids : positionIds;
+    if (pos.length) n += (await (db as Tx).$queryRawUnsafe<Array<{ n: number }>>(`select count(*)::int n from "PositionVersion" where "positionId" = any($1::text[])`, pos))[0].n;
+    return n;
+  }
+  /** ¿Está instalada la regla de purga controlada del historial (migración 20261219090000)? */
+  private purgeOkCache = false;
+  private async purgeReady(db: Tx | PrismaService) {
+    if (this.purgeOkCache) return true;
+    const r = await (db as Tx).$queryRawUnsafe<Array<{ ok: boolean }>>(
+      `select coalesce(bool_and(p.prosrc like '%gpr.org_purge%'), false) and count(*) = 2 as ok from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('org_unit_version_guard', 'position_version_guard')`);
+    this.purgeOkCache = !!r[0]?.ok;
+    return this.purgeOkCache;
   }
   private async fks(db: Tx | PrismaService, table: string) {
     const hit = this.fkCache.get(table); if (hit) return hit;

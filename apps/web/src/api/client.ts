@@ -3,10 +3,21 @@ const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Motivos específicos que entrega el servidor ante un conflicto funcional (p. ej., dependencias que bloquean). */
+  details: string[];
+  constructor(status: number, message: string, details: string[] = []) {
     super(message);
     this.status = status;
+    this.details = details;
   }
+}
+
+/** Nunca mostrar al usuario el texto genérico del servidor («Internal server error»). */
+function friendly(status: number, message: string) {
+  if (status >= 500 && /^(internal server error|error \d+)$/i.test(message.trim())) {
+    return 'Ocurrió un error inesperado en el servidor de GPR y la operación no se completó. Si se repite, informe al administrador del sistema (queda registrado en el servidor).';
+  }
+  return message;
 }
 
 
@@ -33,13 +44,15 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       if (window.location.pathname !== '/login') window.location.assign('/login');
     }
     let message = `Error ${res.status}`;
+    let details: string[] = [];
     try {
       const body = await res.json();
       message = Array.isArray(body.message) ? body.message.join(', ') : body.message ?? message;
+      if (Array.isArray(body.motivos)) details = body.motivos.filter((m: unknown) => typeof m === 'string' && m !== message);
     } catch {
       // ignore
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, friendly(res.status, message), details);
   }
 
   if (res.status === 204) return undefined as T;
@@ -52,7 +65,7 @@ export async function apiFile(path: string): Promise<{ blob: Blob; name: string 
   if (!res.ok) {
     let message = `Error ${res.status}`;
     try { const b = await res.json(); message = Array.isArray(b.message) ? b.message.join(', ') : b.message ?? message; } catch { /* sin cuerpo */ }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, friendly(res.status, message));
   }
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? null;
   return { blob: await res.blob(), name: name ? decodeURIComponent(name) : null };
