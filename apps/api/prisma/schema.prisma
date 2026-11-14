@@ -29,7 +29,14 @@ model User {
   deactivatedBy       String?                @db.VarChar(150)
   /// SEG-ID: RUN de la persona dueña de la cuenta (varias cuentas de una persona comparten RUN).
   personRut           String?                @db.VarChar(12)
+  /// IDN-01: VALIDADO (formato/DV, sin coincidencias) o VERIFICADO (contra documento, por un administrador independiente).
+  identityLevel        String?               @db.VarChar(12)
+  identityVerifiedAt   DateTime?
+  identityVerifiedBy   String?               @db.VarChar(255)
+  identityVerifiedById String?
+  identityVerifiedVia  String?               @db.VarChar(30)
 
+  identityRequests     SegIdentidadSolicitud[] @relation("IdentidadSolicitudes")
   @@index([personRut], map: "User_personRut_idx")
 }
 
@@ -8027,4 +8034,29 @@ model CargoCatalogItem {
 
   @@unique([cargoId, catalogItemId])
   @@index([catalogItemId])
+}
+
+/// IDN-01: solicitudes de identidad (declaración con coincidencias y corrección de RUN). Inalterables una vez resueltas.
+model SegIdentidadSolicitud {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  userId                String
+  tipo                  String    @db.VarChar(20)
+  rutAnterior           String?   @db.VarChar(12)
+  rutPropuesto          String    @db.VarChar(12)
+  motivo                String
+  evidencia             String?
+  coincidencias         Json?
+  estado                String    @default("PENDIENTE") @db.VarChar(12)
+  solicitadoPor         String    @db.VarChar(255)
+  solicitadoPorId       String?
+  solicitadoEn          DateTime  @default(now())
+  resueltoPor           String?   @db.VarChar(255)
+  resueltoPorId         String?
+  resueltoEn            DateTime?
+  resolucion            String?
+  evidenciaVerificacion String?
+  user                  User      @relation("IdentidadSolicitudes", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([estado, solicitadoEn], map: "seg_identidad_solicitud_estado_idx")
+  @@map("seg_identidad_solicitud")
 }

@@ -1,106 +1,125 @@
-# IDN-01 — Identidad y habilitación administrativa
+# IDN-01 — Identidad y habilitación administrativa (cierre definitivo)
 
-Fecha: 2026-11-14 · Rama `fase13-base` · Origen: riesgo residual del informe AUT-01: `admin@gpr.local` sin RUN registrado.
+Fecha: 2026-11-14 · Rama `fase13-base` · Migración `20261222090000_idn01_verificacion_identidad` (`gpr` en 116).
 
-## 1. Diagnóstico
+Objetivo: impedir que una persona registre un RUN ajeno, se vincule indebidamente a otra cuenta o eluda la segregación de funciones. Todo funciona sin servicios externos, sin APIs pagadas y sin consultas al Registro Civil.
 
-- **Cómo compara personas el sistema.** La segregación de funciones (SEG-ID) compara personas, no cuentas: dos cuentas son la misma persona si comparten correo, ficha de colaborador o RUN.
-- **El punto débil.** Si la cuenta que administra no tiene RUN, el sistema no reconoce sus otras cuentas. Por ejemplo, el administrador inicial podía crear una cuenta alternativa con otro correo, sin RUN o con un RUN distinto, y usarla para habilitarse a sí mismo.
-- **El caso concreto.** En `gpr` hay dos cuentas con privilegios y sin RUN:
-  - `admin@gpr.local`: ADMIN legado;
-  - `veromalverde@gmail.com`: operador con el rol SIGNATURE_APPROVER.
+## 1. Niveles de identidad
 
-## 2. Correcciones
+| Nivel | Significado | Efecto |
+|---|---|---|
+| **DECLARADO** | La persona informó un RUN que coincide con otra cuenta o ficha. | Queda como **solicitud sin efecto** (`seg_identidad_solicitud`). No se registra en la cuenta ni vincula nada. |
+| **VALIDADO** | Formato y dígito verificador correctos, sin coincidencias con otras personas. | Rige para la segregación de funciones, pero **no acredita identidad**. Los RUN que ya existían quedaron en este nivel. |
+| **VERIFICADO** | Un administrador autorizado **distinto** comparó el RUN con un documento oficial, lo digitó de nuevo y dejó evidencia. Excepción: el procedimiento local del administrador inicial. | Único nivel que habilita a administrar Seguridad o a recibir roles con `security.manage`. |
 
-Se usaron solo los mecanismos existentes: RUN de la cuenta o de la ficha, `IdentityService`, la bitácora `SecurityAuditLog` y la recuperación local. No hay migraciones.
+## 2. Controles
 
-| Garantía | Control implementado |
-|---|---|
-| 1. Toda cuenta con privilegios tiene una identidad verificable | (a) Crear cuentas, modificarlas, activarlas o desactivarlas, asignar roles, crear o editar roles, cambiar permisos de un rol, desbloquear, restablecer el segundo factor y administrar incompatibilidades exige que **quien opera** tenga RUN propio o de su ficha. Si no lo tiene: 403 «Identidad requerida». (b) **Asignar roles** a una cuenta sin RUN ni ficha se rechaza (400); retirar roles sí se permite. |
-| 2. Ninguna cuenta alternativa autoriza sus propias elevaciones | Con identidad obligatoria en ambos extremos, todas las cuentas con el mismo RUN o la misma ficha son una sola persona. Las reglas existentes (no autoasignarse roles, no ampliar un rol propio, no modificar las propias cuentas) se aplican entonces también a las cuentas alternativas. |
-| 3. El segundo administrador exige identidad distinta y autorización independiente | Crear un administrador con el mismo RUN de quien lo crea se rechaza (403). Desde ese momento, la habilitación de cada persona la hace otra persona identificada. |
-| 4. Recuperación administrativa sin modificar la base de datos a mano | `recovery-cli` agrega `--registrar-run <RUN>`. Solo funciona en cuentas sin identidad, una sola vez. Valida el dígito verificador, no otorga roles ni permisos y queda en la bitácora como `RECUPERACION_LOCAL`, con el usuario y el equipo del sistema operativo. |
-| 5. La regularización no bloquea el acceso ni permite autoelevarse | El ingreso y las demás funciones siguen disponibles. Solo se bloquea la administración de Seguridad hasta registrar el RUN. La regularización (detalle abajo) no otorga ningún privilegio. |
+1. **Administrar Seguridad exige identidad VERIFICADA.** Aplica a crear o modificar cuentas, asignar roles o permisos, desbloquear, restablecer el segundo factor e incompatibilidades. Validar el dígito verificador no basta.
+2. **Roles:** un rol con `security.manage` solo se asigna a cuentas VERIFICADAS. Los demás roles exigen al menos un RUN VALIDADO.
+3. **Sin vinculación automática.** Un RUN que coincide con otra cuenta o ficha nunca se agrega solo:
+   - **Autodeclaración** (incluida la vía local `--registrar-run`): queda como solicitud DECLARADA, o se rechaza en la vía local.
+   - **Registro del RUN por un administrador:** 409.
+   - **Alta de una cuenta con un RUN existente:** requiere `verificacion` (documento, evidencia y `vincular: true`). Sin ella: 409.
+4. **Verificación administrativa** (Seguridad → Usuarios → «Verificar identidad»):
+   - Se digita el RUN desde el documento: si no coincide con el registrado, 409.
+   - Documento (cédula, pasaporte u otro oficial) y evidencia de al menos 20 caracteres.
+   - La vinculación se confirma explícitamente, con la lista de cuentas.
+   - Nadie verifica su propia identidad ni la de sus cuentas.
+5. **Cadena de verificación (anti cuentas alternativas):** nadie puede elevar, verificar, corregir ni administrar (desbloqueo, segundo factor, empresas) a la persona que verificó su identidad, ni a quien verificó a esta, y así sucesivamente.
+   - Tampoco puede ampliar permisos de un rol que posea alguien de esa cadena.
+   - Así, si alguien crea y «verifica» cuentas falsas, ninguna puede elevarlo, ni siquiera con dos niveles de intermediarios.
+   - La habilitación solo fluye hacia abajo de la cadena.
+6. **Administrador inicial: procedimiento excepcional local**, solo en el servidor:
+   - **Única vez:** solo para la cuenta del rol legado ADMIN, y solo mientras no exista ningún administrador verificado. Se cierra en cuanto exista uno, incluida la propia cuenta.
+   - **Requisitos:** documento y evidencia. El RUN no puede ser de una cuenta privilegiada. Las coincidencias con cuentas sin privilegios (por ejemplo, su cuenta personal) deben confirmarse una a una, y solo agregan restricciones.
+   - **Qué no hace:** no otorga roles, permisos, empresas ni contraseñas.
+   - **Pendientes:** si había una declaración pendiente, la resuelve.
+   - **Auditoría:** queda registrado como `RECUPERACION_LOCAL`, con usuario y equipo del sistema operativo, y con nivel `VERIFICADO` vía `INICIAL_EXCEPCIONAL`.
+7. **Corrección de RUN erróneo:**
+   - **Solicitud:** la hace un administrador verificado, con motivo y evidencia. Queda PENDIENTE y sin efecto. Si la cuenta tiene ficha de colaborador, primero se corrige la ficha.
+   - **Aprobación:** la da **otro** administrador: distinto del solicitante, de la persona y de su cadena. Debe digitar el RUN desde el documento.
+   - **Resultado:** el RUN se corrige, queda VERIFICADO vía `CORRECCION` y se cierran las sesiones del portal.
+   - **Garantía en la base de datos:** el trigger de `User` solo permite cambiar el RUN con una corrección APROBADA en la misma transacción.
+8. **Auditoría inalterable:**
+   - Eventos en `SecurityAuditLog` (append-only): `IDENTIDAD_DECLARADA`, `IDENTIDAD_VERIFICADA` (con las cuentas vinculadas), `IDENTIDAD_CORRECCION_SOLICITADA`, `IDENTIDAD_CORREGIDA` e `IDENTIDAD_SOLICITUD_RECHAZADA`.
+   - Un trigger registra **todo** cambio de RUN o nivel como `IDENTIDAD_CAMBIO_REGISTRADO`. Los cambios hechos por SQL directo quedan marcados como `FUERA_DE_LA_APLICACION`.
+   - Las solicitudes no se eliminan y, una vez resueltas, no se modifican.
+9. **Bloqueos que se mantienen:**
+   - no autoasignarse roles;
+   - no ampliar un rol propio;
+   - no administrar las propias cuentas (por RUN, correo o ficha);
+   - incompatibilidades por persona.
 
-Detalle de la regularización (garantía 5):
-- Se hace en Seguridad → panel **«Mi identidad»**, en Roles y perfiles y en Usuarios.
-- Es única, con declaración de que el RUN es propio, y se registra como `IDENTIDAD_REGULARIZADA`.
-- El RUN queda **inmutable** después.
-- Si el RUN ya figura en cuentas **sin privilegios** de la misma persona (por ejemplo, su cuenta personal de colaborador), esas cuentas quedan vinculadas. Eso solo agrega restricciones.
-- Si el RUN figura en una cuenta **con privilegios**, se rechaza: la vinculación la hace otro administrador.
+## 3. Procedimientos
 
-**Visibilidad de la brecha:** «Definición y control de usuarios» muestra las cuentas activas con privilegios sin RUN, con roles o con ADMIN/RRHH legado, para regularizarlas.
+### A. Administrador inicial (`admin@gpr.local`, mientras no exista otro administrador verificado)
 
-**Qué no se modificó:**
-- Ninguna contraseña, identidad, rol ni permiso oficial.
-- `admin@gpr.local` y `veromalverde@gmail.com` siguen sin RUN: su regularización corresponde a las personas o administradores, siguiendo el procedimiento del §3.
-- `veromalverde@gmail.com` conserva su rol actual; mientras no tenga RUN no puede recibir roles nuevos.
+1. Verificar la cédula del titular, idealmente ante un testigo, y anotar serie, vigencia y fecha.
+2. En el servidor:
+   ```bash
+   cd C:\Users\admin\Desktop\GPR_FASE12\apps\api && node dist\security\recovery-cli.js --email admin@gpr.local --motivo "Verificación inicial de identidad" --verificar-inicial <RUN> --documento CEDULA_IDENTIDAD --evidencia "Cédula serie ..., vigente hasta ..., revisada en persona el ... ante ..."
+   ```
+   Si el RUN coincide con su cuenta personal (por ejemplo, `jazocar.ramos@gmail.com`), el comando la lista y exige `--confirmar-coincidencias "jazocar.ramos@gmail.com"`. Esa coincidencia solo agrega restricciones de segregación.
+3. El administrador inicial conserva su acceso legado. **No puede recibir roles de cuentas que él mismo verificó.** Si necesita roles adicionales, se los asigna un administrador verificado fuera de su cadena.
 
-## 3. Procedimiento
+### B. Administradores posteriores
 
-### A. Regularizar la cuenta inicial (`admin@gpr.local`)
+1. El administrador verificado crea la cuenta (OPERADOR, con RUN, **sin** roles de Seguridad). La cuenta queda VALIDADA.
+2. Compara el documento original de la persona y usa «Verificar identidad»: RUN digitado, documento y evidencia.
+3. Asigna el rol, por ejemplo `SYSTEM_ADMIN`.
 
-1. El titular ingresa a GPR como siempre: el acceso no cambia.
-2. Abre Seguridad → **Define Roles y perfiles** (o **Definición y control de usuarios**).
-3. En el panel **«Mi identidad: regularización requerida»**, escribe **su propio RUN**, marca la declaración y pulsa **«Registrar mi identidad»**.
-   - Si el titular ya tiene una cuenta personal de colaborador con ese RUN, el sistema la vincula automáticamente; esa cuenta no tiene privilegios.
-   - Si el RUN aparece en otra cuenta **con privilegios**, el sistema lo rechaza. En ese caso, otro administrador debe verificar y vincular.
-4. Desde ese momento puede administrar Seguridad. El RUN ya no se puede cambiar.
+### C. Cuenta de una persona que ya tiene otra cuenta (mismo RUN)
 
-**Si no puede usar la interfaz** (recuperación local, en el servidor, con un motivo de al menos 10 caracteres):
+Se crea con «verificación de identidad» y se confirma la vinculación, o se verifica después con «vincular». Nunca es automático.
 
-```bash
-cd C:\Users\admin\Desktop\GPR_FASE12\apps\api && node dist\security\recovery-cli.js --email admin@gpr.local --motivo "Regularización de identidad; verificada en persona" --registrar-run 12345678-5
-```
+### D. RUN erróneo
 
-Ejecutar el comando sin `--registrar-run` solo muestra el estado, por ejemplo `identidad=SIN RUN REGISTRADO`.
+1. «Corregir RUN»: RUN correcto, motivo y evidencia. La solicitud queda pendiente.
+2. **Otro** administrador usa «Verificar y aprobar» o «Rechazar» en «Solicitudes de identidad pendientes».
 
-### B. Habilitar un segundo administrador
+### E. Recuperación
 
-1. Con su identidad ya regularizada, el administrador inicial crea en **Definición y control de usuarios** una cuenta para **otra persona**:
-   - tipo OPERADOR;
-   - su RUN real, que el sistema rechaza si coincide con el del creador;
-   - empresas;
-   - rol `SYSTEM_ADMIN`.
-2. La persona nueva ingresa y enrola su segundo factor.
-3. Desde ese momento rige el control de cuatro ojos: el segundo administrador asigna roles al inicial y a las demás personas, y viceversa. Nadie se autoeleva, ni siquiera con otra cuenta.
+`recovery-cli` mantiene desbloqueo, segundo factor, clave temporal y alcance de empresas, sin otorgar roles ni permisos. `--registrar-run` solo declara un RUN único (VALIDADO, sin vincular).
 
-### C. Cuentas privilegiadas existentes sin RUN (hoy `veromalverde@gmail.com`)
+## 4. Estado oficial (sin cambios de identidades, roles, permisos ni contraseñas)
 
-Hay dos vías:
-- **Por otro administrador:** en Usuarios → «Modificar» → «RUN de la persona», tras verificar su identidad.
-- **Por la propia persona:** desde «Mi identidad», si tiene `security.manage`.
+- Respaldo previo: `gpr_pre_migr_idn01_20261114_141808_pg18.backup` (+ sha256), verificado por restauración.
+- Huella de usuarios, roles, permisos, alcances y credenciales antes y después de migrar: `3b4977115acc5a71b9437ce51d84f5b0`, idéntica.
+- Clasificación resultante: 4 cuentas VALIDADAS y 2 sin RUN (`admin@gpr.local` y `veromalverde@gmail.com`). Ninguna VERIFICADA. 0 solicitudes.
+- **Efecto inmediato:** nadie puede administrar Seguridad hasta que `admin@gpr.local` ejecute el procedimiento A.
 
-### D. Riesgo residual (organizacional)
+## 5. Riesgo residual
 
-El RUN se declara: el sistema valida el dígito verificador, la unicidad frente a cuentas privilegiadas y que no cambie, pero no lo contrasta con el Registro Civil. Para cubrirlo:
-- verificar la identidad en persona al crear cada cuenta OPERADOR y al registrar un RUN;
-- revisar periódicamente los eventos `USUARIO_CREADO`, `IDENTIDAD_REGULARIZADA` y `RECUPERACION_LOCAL` en la bitácora de seguridad.
+- El sistema no consulta el Registro Civil.
+- Un verificador puede mentir sobre un documento. Lo mitigan la evidencia obligatoria, la auditoría inalterable y la cadena de verificación: las cuentas falsas que alguien verifique no pueden elevarlo a él.
+- Un superusuario de PostgreSQL podría desactivar los triggers. Ese riesgo se controla con el acceso al servidor.
 
-## 4. Pruebas (copias aisladas de `gpr`, eliminadas al terminar)
+## 6. Pruebas (copias aisladas de `gpr` + migración, eliminadas al terminar)
 
 | Suite | Resultado |
 |---|---|
-| **`test/identidad.functional.mjs` (nueva)** | **37/37** |
-| `test/autonomia.functional.mjs` (ahora regulariza la identidad al inicio) | 82/82 |
-| `test/mnt01-cierre.functional.mjs` (íd.) | 68/68 |
+| **`test/identidad.functional.mjs`** | **64/64** |
+| `test/autonomia.functional.mjs` | 81/81 |
+| `test/mnt01-cierre.functional.mjs` | 68/68 |
 | `test/master-data.functional.mjs` | 62/62 |
 | `test/org-delete-http.functional.mjs` | 42/42 |
-| Unitarias API | 819/819 |
-| Web | 20/20 |
+| Unitarias API / Web | 819/819 · 20/20 |
 
-Cobertura de IDN-01:
-- Acceso conservado sin RUN.
-- 9 operaciones de Seguridad bloqueadas sin identidad.
-- Regularización: declaración obligatoria, dígito verificador, rechazo del RUN de una cuenta con privilegios, vinculación de la cuenta personal sin privilegios, registro inmutable y auditado, y ningún privilegio otorgado.
-- Segundo administrador con el propio RUN rechazado; con RUN distinto, aceptado.
-- Cuenta alternativa sin RUN: no recibe roles. Vinculada a su titular: el titular no puede darle roles.
-- Cuenta existente sin RUN: no recibe roles nuevos hasta que otro administrador registra su RUN.
-- Recuperación local `--registrar-run`: diagnóstico, rechazo del RUN de una cuenta con privilegios, registro y auditoría, inmutabilidad, sin roles.
-- Ninguna respuesta 5xx.
+La suite de identidad cubre:
+- niveles;
+- suplantación (declarar el RUN de otro operador);
+- verificación inicial excepcional (no aplicable a otras cuentas, RUN privilegiado rechazado, evidencia, coincidencias confirmadas, cierre del procedimiento);
+- segundo administrador (rol de Seguridad solo si está verificado, RUN del documento distinto, autoverificación y verificación de su cuenta alternativa);
+- cadena de cuentas alternativas de dos niveles (no elevan al inicial ni amplían roles de su verificador);
+- RUN duplicados y vinculación explícita;
+- solicitud de suplantación rechazada por un tercero;
+- inalterabilidad por SQL;
+- corrección (solicitante ≠ aprobador, RUN digitado, auditoría, cambio por SQL rechazado, bitácora imborrable);
+- registro de cambios fuera de la aplicación;
+- recuperación local.
 
-Verificación en la interfaz, sobre la copia y como `admin@gpr.local`:
-- Se muestra el panel «Mi identidad».
-- Se ve el bloqueo de Seguridad con su mensaje.
-- Un RUN con dígito verificador incorrecto se rechaza.
-- El registro funciona y la lista de usuarios y el aviso se actualizan.
+En la interfaz se verificó sobre una copia:
+- niveles en la lista de usuarios;
+- verificación de una cuenta desde el diálogo (el botón queda deshabilitado con evidencia insuficiente);
+- solicitud de corrección visible en el panel de pendientes;
+- rechazo de la autoaprobación.

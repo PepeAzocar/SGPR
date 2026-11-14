@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Permissions } from '../common/decorators/permissions.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { CreateRoleDto, CreateUserDto, UpdateRoleDto, UpdateUserDto, UserStatusDto } from './dto.js';
 import { SecurityService } from './security.service.js';
 import { RoleIncompatibilityService } from './role-incompatibility.service.js';
+import { IdentityVerificationService, type VerificationInput } from './identity-verification.service.js';
 
 /**
  * Seguridad → Roles y perfiles / Definición y control de usuarios. Consultar exige security.view;
@@ -13,13 +14,25 @@ import { RoleIncompatibilityService } from './role-incompatibility.service.js';
  */
 @Controller('security')
 export class SecurityController {
-  constructor(private readonly service: SecurityService, private readonly incompat: RoleIncompatibilityService) {}
+  constructor(private readonly service: SecurityService, private readonly incompat: RoleIncompatibilityService, private readonly idv: IdentityVerificationService) {}
 
   // SEG-CIERRE: matriz de roles incompatibles (por persona) y operaciones de acceso.
   // IDN-01: identidad de la propia cuenta (regularización única del RUN; no otorga privilegios).
   @Get('me/identity') @Permissions('security.view') myIdentity(@CurrentUser() user: AuthenticatedUser) { return this.service.myIdentity(user); }
   @Post('me/identity') @Permissions('security.manage')
   registerIdentity(@Body() body: { personRut?: string; declaracion?: boolean }, @CurrentUser() user: AuthenticatedUser) { return this.service.registerOwnIdentity(user, body); }
+
+  // IDN-01 (cierre): verificación administrativa, corrección de RUN y solicitudes de identidad.
+  @Post('users/:id/identity/verify') @Permissions('security.manage')
+  verifyIdentity(@Param('id') id: string, @Body() body: VerificationInput, @CurrentUser() user: AuthenticatedUser) { return this.idv.verify(user, id, body ?? {}); }
+  @Post('users/:id/identity/correction') @Permissions('security.manage')
+  requestCorrection(@Param('id') id: string, @Body() body: { rutNuevo?: string; motivo?: string; evidencia?: string }, @CurrentUser() user: AuthenticatedUser) { return this.idv.requestCorrection(user, id, body ?? {}); }
+  @Get('identity-requests') @Permissions('security.view')
+  identityRequests(@Query('estado') estado?: string) { return this.idv.listRequests(estado); }
+  @Post('identity-requests/:id/approve') @Permissions('security.manage')
+  approveIdentity(@Param('id') id: string, @Body() body: VerificationInput, @CurrentUser() user: AuthenticatedUser) { return this.idv.approve(user, id, body ?? {}); }
+  @Post('identity-requests/:id/reject') @Permissions('security.manage')
+  rejectIdentity(@Param('id') id: string, @Body() body: { motivo?: string }, @CurrentUser() user: AuthenticatedUser) { return this.idv.reject(user, id, body?.motivo); }
 
   @Get('role-incompatibilities') @Permissions('security.view') incompatibilities() { return this.incompat.rules(false); }
   @Get('role-conflicts') @Permissions('security.view') conflicts() { return this.incompat.conflicts(); }

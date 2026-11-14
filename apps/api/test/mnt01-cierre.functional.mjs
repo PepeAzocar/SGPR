@@ -3,7 +3,7 @@
 // Estructura), permisos MASTERDATA por operación, asignación desde Seguridad, competencias y requisitos estructurados
 // de Cargos (con conservación del texto libre) y que ninguna respuesta sea 5xx.
 // Uso (desde apps/api):  node test/mnt01-cierre.functional.mjs gpr_tmp_<copia>
-import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { spawn } from 'node:child_process';
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const api = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const db = process.argv[2];
@@ -52,7 +52,9 @@ const tok = (x) => jwt.sign({ sub: x.id, email: x.email, role: x.role, amr: ['pw
 const TA = tok(admin), TAu = tok(userA), TB = tok(userB);
 const statuses = [];
 async function req(method, p, body, token = TAu, raw = false) {
-  const r = await fetch((raw ? `http://localhost:${PORT}` : BASE) + p, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined });
+  // Reintento único: tras una pausa larga (recuperación local síncrona) el servidor cierra la conexión keep-alive.
+  const doFetch = () => fetch((raw ? `http://localhost:${PORT}` : BASE) + p, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined });
+  const r = await doFetch().catch(() => doFetch());
   let b = null; try { b = await r.json(); } catch { /* */ }
   statuses.push({ method, p, s: r.status, m: b?.message });
   return { s: r.status, b };
@@ -159,9 +161,11 @@ r = await req('GET', '/security/permissions', null, TA);
 const md = (r.b ?? []).filter((p) => p.module === 'MASTERDATA');
 ok(r.s === 200 && md.length === 57 && md.some((p) => p.code === 'masterdata.org.import') && md.some((p) => p.code === 'masterdata.org.export'), `permisos MASTERDATA disponibles: ${md.length} (incluye importar y exportar)`);
 // IDN-01: administrar Seguridad exige identidad; el administrador inicial la regulariza (una vez) antes de asignar.
+// IDN-01 (cierre): el administrador inicial se verifica UNA vez con el procedimiento local excepcional (en la copia).
+const verifyInitial = (dbUrl, rutValue) => spawnSync(process.execPath, ['dist/security/recovery-cli.js', '--email', 'admin@gpr.local', '--motivo', 'Prueba: verificación inicial excepcional', '--verificar-inicial', rutValue, '--documento', 'CEDULA_IDENTIDAD', '--evidencia', 'Cédula revisada en persona (prueba en copia aislada)'], { cwd: api, env: { ...process.env, DATABASE_URL: dbUrl, JWT_SECRET: SECRET }, encoding: 'utf8' });
 if (!(await one(`select "personRut" from "User" where id = $1`, admin.id)).personRut) {
-  r = await req('POST', '/security/me/identity', { personRut: '33333333-3', declaracion: true }, TA);
-  ok(r.s === 201, `el administrador inicial regulariza su identidad → ${r.s} ${r.b?.message ?? ''}`);
+  const v = verifyInitial(u.toString(), '33333333-3');
+  ok(v.status === 0, `el administrador inicial verifica su identidad (procedimiento local excepcional) → exit ${v.status} ${v.status ? v.stderr : ''}`);
 }
 r = await req('PUT', `/security/roles/${emptyRole}/permissions`, { permissions: ['masterdata.org.import', 'masterdata.org.export', 'masterdata.org.view', 'masterdata.org.create'] }, TA);
 ok(r.s === 200 && r.b.permissions.includes('masterdata.org.import'), `asignación manual a un rol → ${r.s}`);

@@ -55,7 +55,7 @@ Las reglas se aplican por persona, según su RUN, en todas sus cuentas:
 - No existe ningún procedimiento para otorgar privilegios fuera de la interfaz. La recuperación local (`RECUPERAR_CLAVE_ADMIN.bat` / `seg:recuperar`) solo genera clave temporal, desbloquea, restablece MFA y asigna empresas, todo auditado. **No puede asignar roles ni permisos** (lo verifica la prueba).
 - Importar y exportar exigen el permiso MASTERDATA explícito. El ADMIN legado no los obtiene implícitamente.
 
-> **Actualización IDN-01:** administrar Seguridad ahora exige identidad (RUN). El paso 0 es que el administrador inicial regularice su RUN en Seguridad → «Mi identidad», o por la recuperación local `--registrar-run`. Ver `docs/seguridad/IDN-01_identidad_habilitacion_administrativa.md`.
+> **Actualización IDN-01 (cierre):** administrar Seguridad exige identidad **VERIFICADA**. El paso 0 es que el administrador inicial ejecute la verificación excepcional local (`recovery-cli --verificar-inicial`). Los administradores posteriores se crean sin roles de Seguridad, se verifican con «Verificar identidad» y solo entonces reciben `SYSTEM_ADMIN`. Quien fue verificado por el administrador inicial no puede elevarlo. Ver `docs/seguridad/IDN-01_identidad_habilitacion_administrativa.md`.
 
 ### Pasos cuando solo existe `admin@gpr.local` (ADMIN legado)
 

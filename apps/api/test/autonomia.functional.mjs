@@ -7,7 +7,7 @@
 //   4. Referencias de las plantillas (Cargos, Profesiones, Especialidades, Establecimientos) y selectores inmediatos.
 //   5. Exportación de resultados, denegaciones por interfaz/API y auditoría (usuario, fecha, acción, objeto, cambios).
 // Uso (desde apps/api):  node test/autonomia.functional.mjs gpr_tmp_<copia>
-import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { spawn } from 'node:child_process';
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const api = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const db = process.argv[2];
@@ -37,7 +37,9 @@ for (let i = 0; i < 120; i++) { try { await fetch(`${BASE}/health`); break; } ca
 const tok = (x) => jwt.sign({ sub: x.id, email: x.email, role: x.role ?? 'EMPLOYEE', amr: ['pwd', 'otp'] }, SECRET, { expiresIn: '2h' });
 const statuses = [];
 async function req(method, p, body, token, { raw = false, headers = {} } = {}) {
-  const r = await fetch((raw ? `http://localhost:${PORT}` : BASE) + p, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...headers }, body: body ? JSON.stringify(body) : undefined });
+  // Reintento único: tras una pausa larga (recuperación local síncrona) el servidor cierra la conexión keep-alive.
+  const doFetch = () => fetch((raw ? `http://localhost:${PORT}` : BASE) + p, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...headers }, body: body ? JSON.stringify(body) : undefined });
+  const r = await doFetch().catch(() => doFetch());
   let b = null; const t = await r.text(); try { b = JSON.parse(t); } catch { b = t; }
   statuses.push({ method, p, s: r.status, m: b?.message });
   return { s: r.status, b };
@@ -67,9 +69,11 @@ ok(mdAssignedAtStart === 0, `al inicio no hay permisos MASTERDATA asignados a ni
 const base = 30000000 + Math.floor(Math.random() * 900000);
 r = await req('POST', '/security/roles', { code: `MD_PRE_${SFX}`, name: 'Antes de regularizar' }, TA);
 ok(admin.personRut || (r.s === 403 && /Identidad requerida/.test(msg(r))), `sin RUN registrado no administra Seguridad → ${r.s}`);
+// IDN-01 (cierre): el administrador inicial se verifica UNA vez con el procedimiento local excepcional (en la copia).
+const verifyInitial = (dbUrl, rutValue) => spawnSync(process.execPath, ['dist/security/recovery-cli.js', '--email', 'admin@gpr.local', '--motivo', 'Prueba: verificación inicial excepcional', '--verificar-inicial', rutValue, '--documento', 'CEDULA_IDENTIDAD', '--evidencia', 'Cédula revisada en persona (prueba en copia aislada)'], { cwd: api, env: { ...process.env, DATABASE_URL: dbUrl, JWT_SECRET: SECRET }, encoding: 'utf8' });
 if (!admin.personRut) {
-  r = await req('POST', '/security/me/identity', { personRut: rut(base), declaracion: true }, TA);
-  ok(r.s === 201, `el administrador inicial regulariza su identidad (Mi identidad) → ${r.s} ${msg(r)}`);
+  const v = verifyInitial(u.toString(), rut(base));
+  ok(v.status === 0, `el administrador inicial verifica su identidad (procedimiento local excepcional) → exit ${v.status} ${v.status ? v.stderr : ''}`);
 }
 const roleCodes = { adm: `MD_ADMIN_${SFX}`, ope: `MD_OPERADOR_${SFX}`, con: `MD_CONSULTA_${SFX}` };
 const roles = {};
@@ -103,9 +107,11 @@ const mkUser = async (token, key, roleList, rutN) => {
   const res = await req('POST', '/security/users', { fullName: `Prueba ${key} ${SFX}`, email: `aut-${key}-${SFX.toLowerCase()}@prueba.local`, password: PWD, userType: 'OPERADOR', personRut: rut(rutN), legalEntityIds: [le1.id], roles: roleList }, token);
   return res;
 };
-r = await mkUser(TA, 'admin2', ['SYSTEM_ADMIN'], base + 1);
-ok(r.s === 201, `el administrador inicial habilita un SEGUNDO administrador (otra persona, RUN propio) → ${r.s} ${msg(r)}`);
+r = await mkUser(TA, 'admin2', [], base + 1);
 const admin2 = { id: r.b?.id, email: r.b?.email, role: 'EMPLOYEE' };
+const v2 = await req('POST', `/security/users/${admin2.id}/identity/verify`, { rut: rut(base + 1), documento: 'CEDULA_IDENTIDAD', evidencia: 'Cédula revisada en persona por el administrador inicial' }, TA);
+r = await req('PUT', `/security/users/${admin2.id}/roles`, { roles: ['SYSTEM_ADMIN'] }, TA);
+ok(v2.s === 201 && r.s === 200, `el administrador inicial habilita un SEGUNDO administrador (otra persona, verificada contra documento) → ${v2.s}/${r.s} ${msg(v2)} ${msg(r)}`);
 const abort = (why) => { console.log(`
 PREPARACIÓN FALLIDA: ${why}`); console.log(`Resultado AUT-01: ${pass} OK, ${fail + 1} FALLA`); stop(); process.exit(1); };
 if (!admin2.id) abort('no se pudo crear el segundo administrador');
@@ -124,9 +130,7 @@ for (const [k, roleList, n] of [['mdadm', [roleCodes.adm], 2], ['oper', [roleCod
   ok(r.s === 201, `el segundo administrador crea la cuenta «${k}» con roles [${roleList.join(', ')}] → ${r.s} ${msg(r)}`);
 }
 r = await req('PUT', `/security/users/${admin.id}/roles`, { roles: [roleCodes.adm] }, TA2);
-ok(r.s === 200, `el segundo administrador habilita al administrador inicial (cuatro ojos) → ${r.s} ${msg(r)}`);
-r = await req('PUT', `/security/users/${admin.id}/roles`, { roles: [] }, TA2);
-ok(r.s === 200, `… y lo revoca → ${r.s}`);
+ok(r.s === 403, `quien fue verificado por el administrador inicial no puede elevarlo (cadena de verificación IDN-01) → ${r.s}`);
 if (Object.values(users).some((x) => !x.id)) abort('no se pudieron crear las cuentas de prueba');
 const T = Object.fromEntries(Object.entries(users).map(([k, v]) => [k, tok(v)]));
 

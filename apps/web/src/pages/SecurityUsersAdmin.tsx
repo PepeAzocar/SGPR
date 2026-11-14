@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { IdentityDialog, IdentityRequestsPanel, LevelBadge } from './IdentityAdmin';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { SearchSelect } from '../components/SearchSelect';
@@ -7,7 +8,7 @@ type Role = { id:string; code:string; name:string; description:string|null; isAc
 type LegalEntity = { id:string; code:string; name:string; status:string };
 type UserType = 'COLABORADOR'|'OPERADOR';
 type User = {
-  id:string; email:string; fullName:string|null; userType:UserType|null; legacyRole:string; isActive:boolean; employeeId:string|null; personRut?:string|null; lockedUntil?:string|null; mfaEnabledAt?:string|null; failedCount?:number|null;
+  id:string; email:string; fullName:string|null; userType:UserType|null; legacyRole:string; isActive:boolean; employeeId:string|null; personRut?:string|null; lockedUntil?:string|null; mfaEnabledAt?:string|null; identityLevel?:string|null; identityVerifiedBy?:string|null; identityVerifiedVia?:string|null; failedCount?:number|null;
   roles:string[]; legalEntityIds:string[]; createdAt:string; createdBy:string|null; updatedBy:string|null; deactivatedAt:string|null; deactivatedBy:string|null;
 };
 type AuditEntry = { id:string; action:string; performedBy:string; detail:Record<string, unknown>|null; createdAt:string };
@@ -68,6 +69,7 @@ export function SecurityUsersAdmin() {
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
   const [saving,setSaving]=useState(false);
+  const [identityFor,setIdentityFor]=useState<{ kind:'verify'|'correct'; user:User }|null>(null);
 
   async function load() {
     try {
@@ -151,7 +153,10 @@ export function SecurityUsersAdmin() {
     <h1>Definición y control de usuarios</h1>
     <p className="subtitle">Crea usuarios, los clasifica como colaboradores u operadores, acota sus empresas y asigna uno o varios roles de acceso. Los usuarios no se eliminan: se desactivan y su historial se conserva.</p>
     {error&&<div className="error">{error}</div>}{message&&<div className="success">{message}</div>}
-    {(()=>{ const gaps=users.filter(u=>u.isActive && !u.personRut && (u.roles.length>0 || u.legacyRole==='ADMIN' || u.legacyRole==='RRHH')); return gaps.length ? <div className="error">IDN-01 · {gaps.length} cuenta(s) con privilegios administrativos sin identidad (RUN): {gaps.map(u=>u.email).join(', ')}. No pueden recibir nuevos roles ni administrar Seguridad hasta registrar su RUN (lo registra otro administrador en «Administrar», o la propia persona en «Mi identidad»).</div> : null; })()}
+    {(()=>{ const gaps=users.filter(u=>u.isActive && u.identityLevel!=='VERIFICADO' && (u.roles.length>0 || u.legacyRole==='ADMIN' || u.legacyRole==='RRHH')); return gaps.length ? <div className="error">IDN-01 · {gaps.length} cuenta(s) con privilegios administrativos sin identidad VERIFICADA: {gaps.map(u=>`${u.email} (${u.personRut ? (u.identityLevel ?? 'VALIDADO') : 'sin RUN'})`).join(', ')}. Sin verificación no administran Seguridad ni reciben roles de Seguridad; el dígito verificador no acredita identidad. La verifica otro administrador con «Verificar identidad».</div> : null; })()}
+
+    <IdentityRequestsPanel canManage={!!canManage} onChanged={()=>void load()} />
+    {identityFor && <IdentityDialog mode={identityFor} onClose={()=>setIdentityFor(null)} onDone={async(m)=>{ setIdentityFor(null); setMessage(m); await load(); }} />}
 
     <div className="row-actions" style={{ margin:'0.75rem 0' }}>
       {canManage && <button type="button" onClick={openNew}>Nuevo usuario</button>}
@@ -163,7 +168,7 @@ export function SecurityUsersAdmin() {
       {visible.map(u=><tr key={u.id}>
         <td>{u.fullName ?? <span className="subtitle">Sin nombre registrado</span>}</td>
         <td>{u.email}</td>
-        <td>{u.personRut ?? <span className="legacy-debt">Sin identidad</span>}</td>
+        <td>{u.personRut ?? <span className="legacy-debt">Sin identidad</span>} <LevelBadge level={u.personRut ? (u.identityLevel ?? 'VALIDADO') : null} />{u.identityLevel==='VERIFICADO' && <div className="subtitle">por {u.identityVerifiedBy} ({u.identityVerifiedVia === 'INICIAL_EXCEPCIONAL' ? 'procedimiento inicial excepcional' : u.identityVerifiedVia === 'CORRECCION' ? 'corrección aprobada' : 'verificación administrativa'})</div>}</td>
         <td>{u.userType ? TYPE_LABEL[u.userType] : <span className="subtitle">{u.roles.length?'Colaborador + Operador':'Solo colaborador'} (sin clasificar)</span>}</td>
         <td>{u.roles.join(', ')||'—'}</td>
         <td>{u.legalEntityIds.length ? u.legalEntityIds.map(entityName).join(', ') : <span className="subtitle">Sin restricción</span>}</td>
@@ -175,6 +180,8 @@ export function SecurityUsersAdmin() {
           {canManage && u.id!==me?.id && <button type="button" className={u.isActive?'danger-btn':''} onClick={()=>{ reset(); setDraft(null); setAuditFor(null); setStatusFor({ user:u, reason:'' }); }}>{u.isActive?'Desactivar':'Activar'}</button>}
           {canManage && u.id!==me?.id && u.lockedUntil && new Date(u.lockedUntil) > new Date() && <button type="button" className="secondary" onClick={()=>accessAction(u, 'unlock', 'Motivo del desbloqueo:')}>Desbloquear</button>}
           {canManage && u.id!==me?.id && u.mfaEnabledAt && <button type="button" className="secondary" onClick={()=>accessAction(u, 'mfa-reset', 'Motivo y cómo verificó la identidad de la persona (mínimo 10 caracteres). Deberá enrolar nuevamente su aplicación autenticadora:')}>Restablecer 2 pasos</button>}
+          {canManage && u.id!==me?.id && u.identityLevel!=='VERIFICADO' && <button type="button" className="secondary" onClick={()=>setIdentityFor({ kind:'verify', user:u })}>Verificar identidad</button>}
+          {canManage && u.id!==me?.id && u.personRut && <button type="button" className="secondary" onClick={()=>setIdentityFor({ kind:'correct', user:u })}>Corregir RUN</button>}
           <button type="button" className="secondary" onClick={()=>openAudit(u)}>Historial</button>
         </div></td>
       </tr>)}

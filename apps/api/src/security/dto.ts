@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsEmpty, IsEnum, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsEmpty, IsEnum, IsObject, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { UserType } from '../generated/prisma/enums.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -36,6 +36,10 @@ export class CreateUserDto {
   /** SEG-ID: RUN de la persona dueña de la cuenta (obligatorio para operadores; inmutable una vez registrado). */
   @IsOptional() @Transform(trim) @IsString() @MaxLength(14)
   personRut?: string;
+
+  /** IDN-01: verificación de identidad en el alta (obligatoria si el RUN ya figura en otra cuenta o ficha). */
+  @IsOptional() @IsObject()
+  verificacion?: { rut?: string; documento?: string; evidencia?: string; vincular?: boolean };
 }
 
 /** Modificación: el identificador de acceso no se cambia (preserva la trazabilidad por correo). */
