@@ -23,6 +23,7 @@ import { DivisionsPage } from "./pages/DivisionsPage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
 import { OrgStructurePage } from "./pages/OrgStructurePage";
 import { OrgDesignerPage } from "./pages/OrgDesignerPage";
+import { OrgImportPage } from "./pages/OrgImportPage";
 import { PositionCatalogsPage } from "./pages/PositionCatalogsPage";
 import { UnionOrganizationsPage } from "./pages/UnionOrganizationsPage";
 import { UnionsPage } from "./pages/UnionsPage";
@@ -150,6 +151,7 @@ export default function App() {
               }
             />
             <Route path="/org-designer" element={<OrgDesignerPage />} />
+            <Route path="/org-import" element={<RequireRole roles={["ADMIN"]}><OrgImportPage /></RequireRole>} />
             <Route path="/position-catalogs" element={<PositionCatalogsPage />} />
             <Route path="/salary-bands" element={<SalaryBandsPage />} />
             <Route path="/professions" element={<ProfessionsPage />} />

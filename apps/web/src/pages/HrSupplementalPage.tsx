@@ -1,3 +1,4 @@
+import { vigentes } from '../lib/vigentes';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Contract, CostCenter, Employee, LegalEntity } from '../api/types';
@@ -131,7 +132,7 @@ export function HrSupplementalPage() {
               Centro de costo o establecimiento
               <select value={form.costCenterId} onChange={(e) => setForm({ ...form, costCenterId: e.target.value })} required>
                 <option value="">Seleccionar...</option>
-                {costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
+                {vigentes(costCenters, form.costCenterId).map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
               </select>
             </label>
           )}

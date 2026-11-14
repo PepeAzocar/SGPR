@@ -1,3 +1,4 @@
+import { vigentes } from '../lib/vigentes';
 import { PersonField } from '../components/PersonSearch';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
@@ -692,7 +693,7 @@ export function ContractsPage() {
               required
             >
               <option value="">Seleccionar...</option>
-              {positions.map((p) => (
+              {vigentes(positions, form.positionId).map((p) => (
                 <option key={p.id} value={p.id}>
                   {positionLabel(p)}
                 </option>

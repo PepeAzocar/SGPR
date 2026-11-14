@@ -1,3 +1,4 @@
+import { OrgDeleteDialog, OrgMoveDialog } from '../components/OrgObjectDialogs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
@@ -55,6 +56,8 @@ export function OrgDesignerPage() {
   const [positions, setPositions] = useState<Array<{ id: string; code: string | null; title: string; occupants: number; status: string }> | null>(null);
   const [edit, setEdit] = useState<Record<string, string> | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [orgDel, setOrgDel] = useState<string | null>(null);
+  const [orgMove, setOrgMove] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -103,7 +106,7 @@ export function OrgDesignerPage() {
   // ── Acciones de diseño (directas o al borrador) ──────────────────────
   const addChild = async (parent: Unit | null) => {
     const level = parent ? parent.level + 1 : 1;
-    if (level > 3) { setMsg({ ok: false, text: 'El modelo aprobado tiene tres niveles (N1, N2 y N3)' }); return; }
+    if (level > 5) { setMsg({ ok: false, text: 'El modelo aprobado tiene cinco niveles (N1 a N5)' }); return; }
     const code = window.prompt(`Código de la nueva unidad (${levelName(level)})`); if (!code) return;
     const name = window.prompt('Denominación'); if (!name) return;
     if (draft) { const ref = `ref_${Date.now()}`; setOps([...ops, { op: 'CREATE', ref, level, ...(parent?.draft === 'NEW' ? { parentRef: parent.id } : { parentId: parent?.id ?? null }), code, name }]); setSel(ref); return; }
@@ -207,10 +210,12 @@ export function OrgDesignerPage() {
           </svg>
           {menu && (() => { const u = view.find((x) => x.id === menu.id)!; return (
             <div style={{ position: 'absolute', left: menu.x, top: menu.y, background: '#fff', border: '1px solid #aab', boxShadow: '0 2px 8px #0003', zIndex: 5 }} onMouseDown={(e) => e.stopPropagation()}>
-              {editable && u.level < 3 && <div className="menu-item" onClick={() => { setMenu(null); void addChild(u); }}>Agregar dependiente ({levelName(u.level + 1)})</div>}
+              {editable && u.level < 5 && <div className="menu-item" onClick={() => { setMenu(null); void addChild(u); }}>Agregar dependiente ({levelName(u.level + 1)})</div>}
               {editable && <div className="menu-item" onClick={() => { setMenu(null); setEdit({ code: u.code ?? '', name: u.name, description: u.description ?? '', location: u.location ?? '', reason: '' }); }}>Editar atributos</div>}
               {editable && u.status === 'ACTIVE' && <div className="menu-item" onClick={() => { setMenu(null); void deactivate(u); }}>Desactivar</div>}
               {editable && u.level > 1 && <div className="menu-item" onClick={() => { setMenu(null); void move(u.id, null); }}>Convertir en N1 (raíz)</div>}
+              {editable && <div className="menu-item" onClick={() => { setMenu(null); setOrgMove(u.id); }}>Trasladar…</div>}
+              {editable && <div className="menu-item" onClick={() => { setMenu(null); setOrgDel(u.id); }}>Eliminar…</div>}
               <div className="menu-item" onClick={() => { setMenu(null); void openPositions(u); }}>Ver posiciones</div>
               <div className="menu-item" onClick={() => setMenu(null)}>Cerrar</div>
             </div>); })()}
@@ -222,7 +227,7 @@ export function OrgDesignerPage() {
           <h3>{selected.code} · {selected.name} <small>({levelName(selected.level)})</small></h3>
           <p>{selected.positions} posición(es) · {selected.occupants} ocupante(s){selected.issues.length ? ` · ⚠ ${selected.issues.join(' · ')}` : ''}</p>
           {editable && !edit && <><button className="btn" onClick={() => setEdit({ code: selected.code ?? '', name: selected.name, description: selected.description ?? '', location: selected.location ?? '', reason: '' })}>Editar atributos</button>{' '}
-            {selected.level < 3 && <button className="btn" onClick={() => addChild(selected)}>Agregar dependiente</button>} <button className="btn" onClick={() => openPositions(selected)}>Ver posiciones</button></>}
+            {selected.level < 5 && <button className="btn" onClick={() => addChild(selected)}>Agregar dependiente</button>} <button className="btn" onClick={() => openPositions(selected)}>Ver posiciones</button> <button className="btn" onClick={() => setOrgMove(selected.id)}>Trasladar</button> <button className="btn btn-danger" onClick={() => setOrgDel(selected.id)}>Eliminar</button></>}
           {!editable && <button className="btn" onClick={() => openPositions(selected)}>Ver posiciones</button>}
           {edit && (
             <div className="form-grid">
@@ -238,6 +243,8 @@ export function OrgDesignerPage() {
             <tbody>{positions.length ? positions.map((p) => <tr key={p.id}><td>{p.code}</td><td>{p.title}</td><td>{p.occupants}</td><td>{p.status}</td></tr>) : <tr><td colSpan={4}>Sin posiciones</td></tr>}</tbody></table>}
         </div>
       )}
+      {orgDel && <OrgDeleteDialog kind="unit" id={orgDel} onClose={() => setOrgDel(null)} onDone={(m) => { setOrgDel(null); setSel(null); setMsg({ ok: true, text: m }); load(); }} />}
+      {orgMove && <OrgMoveDialog id={orgMove} onClose={() => setOrgMove(null)} onDone={(m) => { setOrgMove(null); setMsg({ ok: true, text: m }); load(); }} />}
     </div>
   );
 }

@@ -6,5 +6,5 @@ import { MASTER } from '../components/MasterData';
 export function CargosPage() {
   const { user } = useAuth();
   const d = MASTER.cargo;
-  return <OrgMaintainerPage title="Mantenedor de Cargos" resource={d.resource} columns={d.columns} fields={d.fields} historyEntity={d.historyEntity} canWrite={user?.role === 'ADMIN'} />;
+  return <OrgMaintainerPage title="Mantenedor de Cargos" resource={d.resource} columns={d.columns} fields={d.fields} historyEntity={d.historyEntity} orgKind="cargo" canWrite={user?.role === 'ADMIN'} />;
 }

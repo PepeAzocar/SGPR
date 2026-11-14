@@ -1,3 +1,4 @@
+import { vigentes } from '../lib/vigentes';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
@@ -81,7 +82,7 @@ function ImputationEditor({ legalEntityId, value, onChange }: { legalEntityId: s
   const opts = centers.filter((c) => c.status === 'ACTIVE' && (!c.legalEntityId || c.legalEntityId === legalEntityId));
   const rows = value.length ? value : [{ costCenterId: '', percentage: '100' }];
   const set = (i: number, p: Partial<Imp>) => onChange(rows.map((r, n) => (n === i ? { ...r, ...p } : r)));
-  return <>{rows.map((r, i) => <div key={i} className="form-grid"><label>Centro de costos<select value={r.costCenterId} onChange={(e) => set(i, { costCenterId: e.target.value })}><option value="">Definir después</option>{opts.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label><label>Porcentaje<input value={r.percentage} onChange={(e) => set(i, { percentage: e.target.value })} /></label></div>)}<button type="button" className="secondary" onClick={() => onChange([...rows, { costCenterId: '', percentage: '' }])}>Agregar centro</button></>;
+  return <>{rows.map((r, i) => <div key={i} className="form-grid"><label>Centro de costos<select value={r.costCenterId} onChange={(e) => set(i, { costCenterId: e.target.value })}><option value="">Definir después</option>{vigentes(opts, r.costCenterId).map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label><label>Porcentaje<input value={r.percentage} onChange={(e) => set(i, { percentage: e.target.value })} /></label></div>)}<button type="button" className="secondary" onClick={() => onChange([...rows, { costCenterId: '', percentage: '' }])}>Agregar centro</button></>;
 }
 const cleanImp = (v: Imp[]) => v.filter((r) => r.costCenterId);
 
@@ -119,8 +120,8 @@ function ContractList() {
       </div>
       {f.employeeId && <div className="card form-grid"><h3>Nuevo contrato</h3>
         <label>Empresa<select value={f.legalEntityId} onChange={(e) => setF({ ...f, legalEntityId: e.target.value })}><option value="">Seleccione</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label>Establecimiento<select value={f.workplaceId} onChange={(e) => setF({ ...f, workplaceId: e.target.value })}><option value="">No aplica</option>{places.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label>Unidad organizacional<select value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}><option value="">Seleccione</option>{deps.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label>Establecimiento<select value={f.workplaceId} onChange={(e) => setF({ ...f, workplaceId: e.target.value })}><option value="">No aplica</option>{vigentes(places, f.workplaceId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label>Unidad organizacional<select value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}><option value="">Seleccione</option>{vigentes(deps, f.departmentId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <MinisterPicker legalEntityId={f.legalEntityId} providerId={f.employeeId} on={f.startDate || new Date().toISOString().slice(0, 10)} value={f.ministerEmployeeId} onChange={(v) => setF({ ...f, ministerEmployeeId: v })} />
         {f.legalEntityId && <ImputationEditor legalEntityId={f.legalEntityId} value={imp} onChange={setImp} />}
         {inp('serviceObject', 'Objeto del servicio')}{inp('activities', 'Actividades')}{inp('deliverables', 'Entregables')}{inp('startDate', 'Inicio', 'date')}{inp('endDate', 'Término', 'date')}{inp('totalAmount', 'Valor contratado')}{inp('economicTerms', 'Condiciones económicas')}
@@ -157,7 +158,7 @@ function ContractDetail({ id }: { id: string }) {
       {c.status === 'BORRADOR' && <div className="card form-grid"><h3>Completar antecedentes</h3>
         {c.missing.length ? <p className="hint">Antecedentes faltantes: {c.missing.join('; ')}.</p> : <p className="hint">Antecedentes completos.</p>}
         {c.activationRequestedAt && <p className="success">Activación solicitada por {c.activationRequestedBy}.</p>}
-        <label>Unidad organizacional<select value={ed.departmentId} onChange={(e) => setEd({ ...ed, departmentId: e.target.value })}><option value="">Definir después</option>{deps.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label>Unidad organizacional<select value={ed.departmentId} onChange={(e) => setEd({ ...ed, departmentId: e.target.value })}><option value="">Definir después</option>{vigentes(deps, ed.departmentId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <MinisterPicker legalEntityId={c.legalEntityId} providerId={c.employeeId} on={d10(c.startDate)} value={ed.ministerEmployeeId} onChange={(v) => setEd({ ...ed, ministerEmployeeId: v })} />
         <ImputationEditor legalEntityId={c.legalEntityId} value={imp} onChange={setImp} />
         {(['serviceObject', 'activities', 'deliverables', 'totalAmount', 'economicTerms'] as const).map((k) => <label key={k}>{{ serviceObject: 'Objeto del servicio', activities: 'Actividades', deliverables: 'Entregables', totalAmount: 'Valor contratado', economicTerms: 'Condiciones económicas' }[k]}<input value={ed[k]} onChange={(e) => setEd({ ...ed, [k]: e.target.value })} /></label>)}

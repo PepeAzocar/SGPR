@@ -1,3 +1,5 @@
+import { OrgDeleteDialog, OrgMoveDialog } from '../components/OrgObjectDialogs';
+import { vigentes } from '../lib/vigentes';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
@@ -38,6 +40,9 @@ export function OrgStructurePage() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [labels, setLabels] = useState<Level[] | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [orgDel, setOrgDel] = useState<string | null>(null);
+  const [orgMove, setOrgMove] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     api.get<LegalEntity[]>('/legal-entities').then((e) => { setEntities(e); if (e.length && !f.legalEntityId) setF((x) => ({ ...x, legalEntityId: e[0].id })); }).catch(() => setEntities([]));
@@ -93,7 +98,7 @@ export function OrgStructurePage() {
       <td>{u.positions} / {u.occupants}</td>
       <td>{u.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}{f.on ? (u.validAt ? ' · vigente' : ' · no vigente') : ''}</td>
       <td>{day(u.effectiveFrom)} – {day(u.effectiveTo)}</td>
-      <td>{!f.on && <button className="btn" onClick={() => startEdit(u)}>Editar</button>}</td>
+      <td>{!f.on && <button className="btn" onClick={() => startEdit(u)}>Editar</button>}{!f.on && <> <button className="btn" onClick={() => setOrgMove(u.id)}>Trasladar</button> <button className="btn btn-danger" onClick={() => setOrgDel(u.id)}>Eliminar</button></>}</td>
     </tr>
   );
 
@@ -102,16 +107,17 @@ export function OrgStructurePage() {
       <div className="page-header">
         <h1>Mantenedor de Unidades</h1>
         <div>
-          <button className="btn" onClick={() => setLabels(levels.filter((l) => l.level <= 3))}>Denominaciones de niveles</button>{' '}
+          <button className="btn" onClick={() => setLabels(levels.filter((l) => l.level <= 5))}>Denominaciones de niveles</button>{' '}
           <button className="btn btn-primary" disabled={!f.legalEntityId} onClick={() => { setEditing(null); setForm({ ...empty }); }}>Nueva unidad</button>
         </div>
       </div>
+      {notice && <div className="alert alert-success" role="status">{notice} <button className="btn-link" onClick={() => setNotice(null)}>Cerrar</button></div>}
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <div className="card">
         <div className="form-grid">
           <label>Empresa<select value={f.legalEntityId} onChange={(e) => setF({ ...f, legalEntityId: e.target.value, parentId: '' })}>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           <label>Nivel<select value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}><option value="">Todos</option>{levels.map((l) => <option key={l.level} value={l.level}>{l.code} · {l.name}</option>)}</select></label>
-          <label>Unidad superior<select value={f.parentId} onChange={(e) => setF({ ...f, parentId: e.target.value })}><option value="">Todas</option>{units.filter((u) => u.level < 3).map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}</select></label>
+          <label>Unidad superior<select value={f.parentId} onChange={(e) => setF({ ...f, parentId: e.target.value })}><option value="">Todas</option>{units.filter((u) => u.level < 5).map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}</select></label>
           <label>Centro de costo<select value={f.costCenterId} onChange={(e) => setF({ ...f, costCenterId: e.target.value })}><option value="">Todos</option>{costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}</select></label>
           <label>Estado<select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="">Todos</option><option value="ACTIVE">Activa</option><option value="INACTIVE">Inactiva</option></select></label>
           <label>Vigente a la fecha<input type="date" value={f.on} onChange={(e) => setF({ ...f, on: e.target.value })} /></label>
@@ -127,11 +133,12 @@ export function OrgStructurePage() {
       {labels && (
         <div className="card">
           <h3>Denominaciones de niveles ({entities.find((e) => e.id === f.legalEntityId)?.name})</h3>
-          <p><small>Los códigos estándar ORG_N1, ORG_N2 y ORG_N3 se mantienen; la denominación visible es propia de cada empresa (p. ej. Gerencia General / Gerencia / Departamento).</small></p>
+          <p><small>Los códigos estándar ORG_N1 a ORG_N5 se mantienen; la denominación visible es propia de cada empresa (p. ej. Gerencia General / Gerencia / Departamento).</small></p>
           {labels.map((l, i) => (
             <div className="form-grid" key={l.level}>
               <label>{l.code}<input value={l.name} maxLength={100} onChange={(e) => setLabels(labels.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></label>
               <label>Descripción<input value={l.description ?? ''} maxLength={300} onChange={(e) => setLabels(labels.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} /></label>
+              {l.configured && <button type="button" className="btn" title="Elimina la denominación propia; el nivel vuelve a su nombre estándar" onClick={async () => { if (window.confirm(`¿Eliminar la denominación «${l.name}» del nivel ${l.level}? El nivel vuelve a su nombre estándar; las unidades no cambian.`) && await act(() => api.delete(`/org-objects/levels/${f.legalEntityId}/${l.level}`), 'Denominación eliminada')) setLabels(null); }}>Eliminar denominación</button>}
             </div>
           ))}
           <button className="btn btn-primary" onClick={async () => { if (await act(() => api.put('/org-levels', { legalEntityId: f.legalEntityId, levels: labels.map((l) => ({ level: l.level, name: l.name, description: l.description || undefined })) }), 'Denominaciones guardadas')) setLabels(null); }}>Guardar</button>{' '}
@@ -143,12 +150,12 @@ export function OrgStructurePage() {
         <div className="card">
           <h3>{editing ? 'Modificar unidad' : 'Nueva unidad'}</h3>
           <div className="form-grid">
-            <label>Nivel<select value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value, parentId: '' })}>{[1, 2, 3].map((n) => <option key={n} value={n}>ORG_N{n} · {levelName(n)}</option>)}</select></label>
+            <label>Nivel<select value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value, parentId: '' })}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>ORG_N{n} · {levelName(n)}</option>)}</select></label>
             {Number(form.level) > 1 && <label>Unidad superior ({levelName(Number(form.level) - 1)})<select value={form.parentId} onChange={set('parentId')}><option value="">—</option>{parents.map((u) => <option key={u.id} value={u.id}>{u.code} {u.name}</option>)}</select></label>}
             <label>Código<input value={form.code} maxLength={50} onChange={set('code')} /></label>
             <label>Denominación<input value={form.name} maxLength={150} onChange={set('name')} /></label>
             <label>Descripción<input value={form.description} maxLength={500} onChange={set('description')} /></label>
-            <label>Centro de costo principal<select value={form.costCenterId} onChange={set('costCenterId')}><option value="">—</option>{costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}</select></label>
+            <label>Centro de costo principal<select value={form.costCenterId} onChange={set('costCenterId')}><option value="">—</option>{vigentes(costCenters, form.costCenterId).map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}</select></label>
             <label>Responsable<PersonField value={form.responsibleEmployeeId} onChange={set('responsibleEmployeeId')} emptyLabel="sin asignar" /></label>
             <label>Ubicación o establecimiento<input value={form.location} maxLength={200} onChange={set('location')} /></label>
             <label>Vigencia desde<input type="date" value={form.effectiveFrom} onChange={set('effectiveFrom')} /></label>
@@ -187,6 +194,8 @@ export function OrgStructurePage() {
           </table>
         </div>
       )}
+      {orgDel && <OrgDeleteDialog kind="unit" id={orgDel} onClose={() => setOrgDel(null)} onDone={(m) => { setOrgDel(null); load(); setNotice(m); }} />}
+      {orgMove && <OrgMoveDialog id={orgMove} onClose={() => setOrgMove(null)} onDone={(m) => { setOrgMove(null); load(); setNotice(m); }} />}
     </div>
   );
 }

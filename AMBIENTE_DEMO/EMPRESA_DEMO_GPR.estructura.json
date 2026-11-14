@@ -1,0 +1,1216 @@
+{
+  "formato": "GPR-ESTRUCTURA-1",
+  "generadoEl": "2026-11-13T23:36:00.222Z",
+  "origen": "DEMO-GPR · EMPRESA DEMOSTRACIÓN GPR",
+  "empresa": {
+    "code": "DEMO-GPR",
+    "name": "EMPRESA DEMOSTRACIÓN GPR",
+    "description": "Empresa ficticia para pruebas funcionales integrales. No corresponde a ningún empleador real. RUT, razón social, domicilio y naturaleza del empleador pendientes.",
+    "effectiveFrom": "2026-01-01",
+    "employerNature": null
+  },
+  "niveles": [
+    {
+      "level": 1,
+      "name": "Secretaría General",
+      "description": null
+    },
+    {
+      "level": 2,
+      "name": "Línea organizacional",
+      "description": null
+    },
+    {
+      "level": 3,
+      "name": "Dirección",
+      "description": null
+    },
+    {
+      "level": 4,
+      "name": "Departamento / Establecimiento",
+      "description": null
+    },
+    {
+      "level": 5,
+      "name": "Unidad del establecimiento",
+      "description": null
+    }
+  ],
+  "centrosCosto": [
+    {
+      "code": "DEMO-CC-SG",
+      "name": "Secretaría General",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": null,
+      "responsibleUnitCode": "DEMO-SG",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-ADM-DAF",
+      "name": "Dirección de Administración y Finanzas",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SG",
+      "responsibleUnitCode": "DEMO-ADM-DAF",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-ADM-DOP",
+      "name": "Dirección de Operaciones",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SG",
+      "responsibleUnitCode": "DEMO-ADM-DOP",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-ADM-DPE",
+      "name": "Dirección de Personas",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SG",
+      "responsibleUnitCode": "DEMO-ADM-DPE",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-ADM-DTI",
+      "name": "Dirección de TI",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SG",
+      "responsibleUnitCode": "DEMO-ADM-DTI",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-EDU-DIR",
+      "name": "Dirección de Educación",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SG",
+      "responsibleUnitCode": "DEMO-EDU-DIR",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-COL-MET",
+      "name": "Colegio - Metropolitano",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-EDU-DIR",
+      "responsibleUnitCode": "DEMO-EDU-DIR-COL-MET",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-COL-PAT",
+      "name": "Colegio - Patagonia",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-EDU-DIR",
+      "responsibleUnitCode": "DEMO-EDU-DIR-COL-PAT",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-COL-VAL",
+      "name": "Colegio - Valdivia",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-EDU-DIR",
+      "responsibleUnitCode": "DEMO-EDU-DIR-COL-VAL",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-SAL-DIR",
+      "name": "Dirección de Salud",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SG",
+      "responsibleUnitCode": "DEMO-SAL-DIR",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-CESFAM-ACA",
+      "name": "CESFAM - Los Acacios",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SAL-DIR",
+      "responsibleUnitCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-CESFAM-ARO",
+      "name": "CESFAM - Los Aromos",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SAL-DIR",
+      "responsibleUnitCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "accountingCode": null
+    },
+    {
+      "code": "DEMO-CC-DENTAL",
+      "name": "Clínica Dental",
+      "description": "Centro de costo de la empresa ficticia (sin valores presupuestarios)",
+      "effectiveFrom": "2026-01-01",
+      "parentCode": "DEMO-CC-SAL-DIR",
+      "responsibleUnitCode": "DEMO-SAL-DIR-DENTAL",
+      "accountingCode": null
+    }
+  ],
+  "unidades": [
+    {
+      "code": "DEMO-SG",
+      "name": "Secretaría General",
+      "level": 1,
+      "parentCode": null,
+      "description": "Tipo: Secretaría General (raíz)",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-SG",
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM",
+      "name": "Administración",
+      "level": 2,
+      "parentCode": "DEMO-SG",
+      "description": "Tipo: Línea organizacional",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-EDU",
+      "name": "Educación",
+      "level": 2,
+      "parentCode": "DEMO-SG",
+      "description": "Tipo: Línea organizacional",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-SAL",
+      "name": "Salud",
+      "level": 2,
+      "parentCode": "DEMO-SG",
+      "description": "Tipo: Línea organizacional",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-SG-ASE",
+      "name": "Asesor",
+      "level": 2,
+      "parentCode": "DEMO-SG",
+      "description": "Tipo: Dependencia asesora (staff) de Secretaría General. Relación funcional de asesoría, no línea de mando",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF",
+      "name": "Dirección de Administración y Finanzas",
+      "level": 3,
+      "parentCode": "DEMO-ADM",
+      "description": "Tipo: Dirección",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-ADM-DAF",
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DOP",
+      "name": "Dirección de Operaciones",
+      "level": 3,
+      "parentCode": "DEMO-ADM",
+      "description": "Tipo: Dirección",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-ADM-DOP",
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE",
+      "name": "Dirección de Personas",
+      "level": 3,
+      "parentCode": "DEMO-ADM",
+      "description": "Tipo: Dirección",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-ADM-DPE",
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DTI",
+      "name": "Dirección de TI",
+      "level": 3,
+      "parentCode": "DEMO-ADM",
+      "description": "Tipo: Dirección",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-ADM-DTI",
+      "location": null
+    },
+    {
+      "code": "DEMO-EDU-DIR",
+      "name": "Dirección de Educación",
+      "level": 3,
+      "parentCode": "DEMO-EDU",
+      "description": "Tipo: Dirección",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-EDU-DIR",
+      "location": null
+    },
+    {
+      "code": "DEMO-SAL-DIR",
+      "name": "Dirección de Salud",
+      "level": 3,
+      "parentCode": "DEMO-SAL",
+      "description": "Tipo: Dirección",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-SAL-DIR",
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF-ADQ",
+      "name": "Adquisiciones",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DAF",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF-CON",
+      "name": "Contabilidad",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DAF",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF-DIR",
+      "name": "Dirección",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DAF",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF-HON",
+      "name": "Honorarios",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DAF",
+      "description": "Tipo: Área de Servicios (Honorarios). Vincula contratos de honorarios y prestadores independientes",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF-INV",
+      "name": "Control de inventarios",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DAF",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF-PRE",
+      "name": "Presupuesto",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DAF",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DAF-TES",
+      "name": "Tesorería",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DAF",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DOP-DIR",
+      "name": "Dirección",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DOP",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DOP-HON",
+      "name": "Honorarios",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DOP",
+      "description": "Tipo: Área de Servicios (Honorarios). Vincula contratos de honorarios y prestadores independientes",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DOP-MDS",
+      "name": "Mesa de soporte",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DOP",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DOP-SEG",
+      "name": "Seguridad",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DOP",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DOP-SGE",
+      "name": "Servicios Generales",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DOP",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DOP-VEH",
+      "name": "Vehículos",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DOP",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE-DIR",
+      "name": "Dirección",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DPE",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE-GPA",
+      "name": "Gestión de Personas Administración",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DPE",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE-GPE",
+      "name": "Gestión de Personas Educación",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DPE",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE-GPS",
+      "name": "Gestión de Personas Salud",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DPE",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE-HON",
+      "name": "Honorarios",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DPE",
+      "description": "Tipo: Área de Servicios (Honorarios). Vincula contratos de honorarios y prestadores independientes",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE-LME",
+      "name": "Licencias Médicas",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DPE",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DPE-NOM",
+      "name": "Nómina",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DPE",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DTI-BDD",
+      "name": "Bases de Datos",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DTI",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DTI-DEI",
+      "name": "Desarrollo e Integración",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DTI",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DTI-DIR",
+      "name": "Dirección",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DTI",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DTI-HON",
+      "name": "Honorarios",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DTI",
+      "description": "Tipo: Área de Servicios (Honorarios). Vincula contratos de honorarios y prestadores independientes",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DTI-MDS",
+      "name": "Mesa de soporte",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DTI",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-ADM-DTI-TEL",
+      "name": "TELCO & Networking",
+      "level": 4,
+      "parentCode": "DEMO-ADM-DTI",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-MET",
+      "name": "Colegio - Metropolitano",
+      "level": 4,
+      "parentCode": "DEMO-EDU-DIR",
+      "description": "Tipo: Establecimiento (COLEGIO)",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-COL-MET",
+      "location": "Colegio - Metropolitano"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-PAT",
+      "name": "Colegio - Patagonia",
+      "level": 4,
+      "parentCode": "DEMO-EDU-DIR",
+      "description": "Tipo: Establecimiento (COLEGIO)",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-COL-PAT",
+      "location": "Colegio - Patagonia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-VAL",
+      "name": "Colegio - Valdivia",
+      "level": 4,
+      "parentCode": "DEMO-EDU-DIR",
+      "description": "Tipo: Establecimiento (COLEGIO)",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-COL-VAL",
+      "location": "Colegio - Valdivia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-DIR",
+      "name": "Dirección",
+      "level": 4,
+      "parentCode": "DEMO-EDU-DIR",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-EDU-DIR-HON",
+      "name": "Honorarios",
+      "level": 4,
+      "parentCode": "DEMO-EDU-DIR",
+      "description": "Tipo: Área de Servicios (Honorarios). Vincula contratos de honorarios y prestadores independientes",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-EDU-DIR-PRE",
+      "name": "Presupuesto",
+      "level": 4,
+      "parentCode": "DEMO-EDU-DIR",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA",
+      "name": "CESFAM - Los Acacios",
+      "level": 4,
+      "parentCode": "DEMO-SAL-DIR",
+      "description": "Tipo: Establecimiento (CESFAM)",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-CESFAM-ACA",
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO",
+      "name": "CESFAM - Los Aromos",
+      "level": 4,
+      "parentCode": "DEMO-SAL-DIR",
+      "description": "Tipo: Establecimiento (CESFAM)",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-CESFAM-ARO",
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-DENTAL",
+      "name": "Clínica Dental",
+      "level": 4,
+      "parentCode": "DEMO-SAL-DIR",
+      "description": "Tipo: Establecimiento (CLINICA_DENTAL)",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": "DEMO-CC-DENTAL",
+      "location": "Clínica Dental"
+    },
+    {
+      "code": "DEMO-SAL-DIR-DIR",
+      "name": "Dirección",
+      "level": 4,
+      "parentCode": "DEMO-SAL-DIR",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-SAL-DIR-HON",
+      "name": "Honorarios",
+      "level": 4,
+      "parentCode": "DEMO-SAL-DIR",
+      "description": "Tipo: Área de Servicios (Honorarios). Vincula contratos de honorarios y prestadores independientes",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-SAL-DIR-PRE",
+      "name": "Presupuesto",
+      "level": 4,
+      "parentCode": "DEMO-SAL-DIR",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-SAL-DIR-UTE",
+      "name": "Unidad Técnica",
+      "level": 4,
+      "parentCode": "DEMO-SAL-DIR",
+      "description": "Tipo: Departamento / dependencia",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": null
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-MET-AYF",
+      "name": "Administración y Finanzas",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-MET",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Metropolitano"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-MET-DDA",
+      "name": "Departamentos Didácticos / Académicos",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-MET",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Metropolitano"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-MET-JEST",
+      "name": "Jefatura de Estudios / Coordinación Académica",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-MET",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Metropolitano"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-MET-ORI",
+      "name": "Departamento de Orientación / Psicopedagogía",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-MET",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Metropolitano"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-MET-SEC",
+      "name": "Secretaría Escolar",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-MET",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Metropolitano"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-MET-SGM",
+      "name": "Servicios Generales y Mantenimiento",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-MET",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Metropolitano"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-PAT-AYF",
+      "name": "Administración y Finanzas",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-PAT",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Patagonia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-PAT-DDA",
+      "name": "Departamentos Didácticos / Académicos",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-PAT",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Patagonia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-PAT-JEST",
+      "name": "Jefatura de Estudios / Coordinación Académica",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-PAT",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Patagonia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-PAT-ORI",
+      "name": "Departamento de Orientación / Psicopedagogía",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-PAT",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Patagonia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-PAT-SEC",
+      "name": "Secretaría Escolar",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-PAT",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Patagonia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-PAT-SGM",
+      "name": "Servicios Generales y Mantenimiento",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-PAT",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Patagonia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-VAL-AYF",
+      "name": "Administración y Finanzas",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-VAL",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Valdivia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-VAL-DDA",
+      "name": "Departamentos Didácticos / Académicos",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-VAL",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Valdivia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-VAL-JEST",
+      "name": "Jefatura de Estudios / Coordinación Académica",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-VAL",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Valdivia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-VAL-ORI",
+      "name": "Departamento de Orientación / Psicopedagogía",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-VAL",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Valdivia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-VAL-SEC",
+      "name": "Secretaría Escolar",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-VAL",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Valdivia"
+    },
+    {
+      "code": "DEMO-EDU-DIR-COL-VAL-SGM",
+      "name": "Servicios Generales y Mantenimiento",
+      "level": 5,
+      "parentCode": "DEMO-EDU-DIR-COL-VAL",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "Colegio - Valdivia"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-DIR",
+      "name": "Dirección",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-EST",
+      "name": "Esterilización",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-FAR",
+      "name": "Farmacia y PNAC / PACAM",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-LAB",
+      "name": "Laboratorio Clínico",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-OIRS",
+      "name": "OIRS",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-PRO",
+      "name": "Procedimientos, curaciones y Cirugía Menor",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-SOME",
+      "name": "SOME",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ACA-VAC",
+      "name": "Vacunatorio Clínico / toma muestras",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Acacios"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-DIR",
+      "name": "Dirección",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Dependencia Dirección. Agrupa cargos de director, secretaría y personal administrativo",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-EST",
+      "name": "Esterilización",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-FAR",
+      "name": "Farmacia y PNAC / PACAM",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-LAB",
+      "name": "Laboratorio Clínico",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-OIRS",
+      "name": "OIRS",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-PRO",
+      "name": "Procedimientos, curaciones y Cirugía Menor",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-SOME",
+      "name": "SOME",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    },
+    {
+      "code": "DEMO-SAL-DIR-CESFAM-ARO-VAC",
+      "name": "Vacunatorio Clínico / toma muestras",
+      "level": 5,
+      "parentCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "description": "Tipo: Unidad del establecimiento",
+      "effectiveFrom": "2026-01-01",
+      "costCenterCode": null,
+      "location": "CESFAM - Los Aromos"
+    }
+  ],
+  "establecimientos": [
+    {
+      "code": "DEMO-EST-CESFAM-ACA",
+      "name": "CESFAM - Los Acacios",
+      "description": "Establecimiento de la empresa ficticia (dirección física pendiente)",
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-SAL-DIR-CESFAM-ACA",
+      "attributes": {
+        "tipo": "CESFAM",
+        "unidadOrganizacionalCodigo": "DEMO-SAL-DIR-CESFAM-ACA"
+      }
+    },
+    {
+      "code": "DEMO-EST-CESFAM-ARO",
+      "name": "CESFAM - Los Aromos",
+      "description": "Establecimiento de la empresa ficticia (dirección física pendiente)",
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-SAL-DIR-CESFAM-ARO",
+      "attributes": {
+        "tipo": "CESFAM",
+        "unidadOrganizacionalCodigo": "DEMO-SAL-DIR-CESFAM-ARO"
+      }
+    },
+    {
+      "code": "DEMO-EST-COL-MET",
+      "name": "Colegio - Metropolitano",
+      "description": "Establecimiento de la empresa ficticia (dirección física pendiente)",
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-MET",
+      "attributes": {
+        "tipo": "COLEGIO",
+        "unidadOrganizacionalCodigo": "DEMO-EDU-DIR-COL-MET"
+      }
+    },
+    {
+      "code": "DEMO-EST-COL-PAT",
+      "name": "Colegio - Patagonia",
+      "description": "Establecimiento de la empresa ficticia (dirección física pendiente)",
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-PAT",
+      "attributes": {
+        "tipo": "COLEGIO",
+        "unidadOrganizacionalCodigo": "DEMO-EDU-DIR-COL-PAT"
+      }
+    },
+    {
+      "code": "DEMO-EST-COL-VAL",
+      "name": "Colegio - Valdivia",
+      "description": "Establecimiento de la empresa ficticia (dirección física pendiente)",
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-VAL",
+      "attributes": {
+        "tipo": "COLEGIO",
+        "unidadOrganizacionalCodigo": "DEMO-EDU-DIR-COL-VAL"
+      }
+    },
+    {
+      "code": "DEMO-EST-DENTAL",
+      "name": "Clínica Dental",
+      "description": "Establecimiento de la empresa ficticia (dirección física pendiente)",
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-SAL-DIR-DENTAL",
+      "attributes": {
+        "tipo": "CLINICA_DENTAL",
+        "unidadOrganizacionalCodigo": "DEMO-SAL-DIR-DENTAL"
+      }
+    }
+  ],
+  "cargos": [
+    {
+      "code": "DEMO-CAR-COORD-CICLO",
+      "name": "Coordinador(a) de Ciclo, Grado o Nivel",
+      "description": "Cargo creado para EMPRESA DEMOSTRACIÓN GPR (ficticia)",
+      "effectiveFrom": "2026-01-01"
+    },
+    {
+      "code": "DEMO-CAR-DIR-ESC",
+      "name": "Director(a) / Rector(a)",
+      "description": "Cargo creado para EMPRESA DEMOSTRACIÓN GPR (ficticia)",
+      "effectiveFrom": "2026-01-01"
+    },
+    {
+      "code": "DEMO-CAR-JEFE-UTP",
+      "name": "Jefe(a) UTP",
+      "description": "Cargo creado para EMPRESA DEMOSTRACIÓN GPR (ficticia)",
+      "effectiveFrom": "2026-01-01"
+    },
+    {
+      "code": "DEMO-CAR-SUBDIR-ESC",
+      "name": "Subdirector(a) / Vicedirector(a)",
+      "description": "Cargo creado para EMPRESA DEMOSTRACIÓN GPR (ficticia)",
+      "effectiveFrom": "2026-01-01"
+    }
+  ],
+  "posiciones": [
+    {
+      "code": "DEMO-POS-COL-MET-COORD",
+      "title": "Coordinador(a) de Ciclo, Grado o Nivel",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-MET",
+      "cargoCode": "DEMO-CAR-COORD-CICLO",
+      "costCenterCode": "DEMO-CC-COL-MET",
+      "establishmentCode": "DEMO-EST-COL-MET",
+      "workplaceCode": "DEMO-EST-COL-MET",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-MET-DIR",
+      "title": "Director(a) / Rector(a)",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-MET",
+      "cargoCode": "DEMO-CAR-DIR-ESC",
+      "costCenterCode": "DEMO-CC-COL-MET",
+      "establishmentCode": "DEMO-EST-COL-MET",
+      "workplaceCode": "DEMO-EST-COL-MET",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-MET-SUB",
+      "title": "Subdirector(a) / Vicedirector(a)",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-MET",
+      "cargoCode": "DEMO-CAR-SUBDIR-ESC",
+      "costCenterCode": "DEMO-CC-COL-MET",
+      "establishmentCode": "DEMO-EST-COL-MET",
+      "workplaceCode": "DEMO-EST-COL-MET",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-PAT-COORD",
+      "title": "Coordinador(a) de Ciclo, Grado o Nivel",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-PAT",
+      "cargoCode": "DEMO-CAR-COORD-CICLO",
+      "costCenterCode": "DEMO-CC-COL-PAT",
+      "establishmentCode": "DEMO-EST-COL-PAT",
+      "workplaceCode": "DEMO-EST-COL-PAT",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-PAT-DIR",
+      "title": "Director(a) / Rector(a)",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-PAT",
+      "cargoCode": "DEMO-CAR-DIR-ESC",
+      "costCenterCode": "DEMO-CC-COL-PAT",
+      "establishmentCode": "DEMO-EST-COL-PAT",
+      "workplaceCode": "DEMO-EST-COL-PAT",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-PAT-SUB",
+      "title": "Subdirector(a) / Vicedirector(a)",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-PAT",
+      "cargoCode": "DEMO-CAR-SUBDIR-ESC",
+      "costCenterCode": "DEMO-CC-COL-PAT",
+      "establishmentCode": "DEMO-EST-COL-PAT",
+      "workplaceCode": "DEMO-EST-COL-PAT",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-VAL-COORD",
+      "title": "Coordinador(a) de Ciclo, Grado o Nivel",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-VAL",
+      "cargoCode": "DEMO-CAR-COORD-CICLO",
+      "costCenterCode": "DEMO-CC-COL-VAL",
+      "establishmentCode": "DEMO-EST-COL-VAL",
+      "workplaceCode": "DEMO-EST-COL-VAL",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-VAL-DIR",
+      "title": "Director(a) / Rector(a)",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-VAL",
+      "cargoCode": "DEMO-CAR-DIR-ESC",
+      "costCenterCode": "DEMO-CC-COL-VAL",
+      "establishmentCode": "DEMO-EST-COL-VAL",
+      "workplaceCode": "DEMO-EST-COL-VAL",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-COL-VAL-SUB",
+      "title": "Subdirector(a) / Vicedirector(a)",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR-COL-VAL",
+      "cargoCode": "DEMO-CAR-SUBDIR-ESC",
+      "costCenterCode": "DEMO-CC-COL-VAL",
+      "establishmentCode": "DEMO-EST-COL-VAL",
+      "workplaceCode": "DEMO-EST-COL-VAL",
+      "authorizedSlots": 1
+    },
+    {
+      "code": "DEMO-POS-EDU-JEFE-UTP",
+      "title": "Jefe(a) UTP",
+      "description": null,
+      "effectiveFrom": "2026-01-01",
+      "unitCode": "DEMO-EDU-DIR",
+      "cargoCode": "DEMO-CAR-JEFE-UTP",
+      "costCenterCode": "DEMO-CC-EDU-DIR",
+      "establishmentCode": null,
+      "workplaceCode": null,
+      "authorizedSlots": 1
+    }
+  ]
+}

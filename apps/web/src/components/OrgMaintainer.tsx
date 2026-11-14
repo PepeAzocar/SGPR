@@ -1,3 +1,4 @@
+import { OrgDeleteDialog, type OrgKind } from './OrgObjectDialogs';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
@@ -35,6 +36,8 @@ export interface OrgMaintainerConfig {
   fields: FieldConfig[];
   canWrite: boolean;
   rowLabel?: (row: any) => string;
+  /** ORG-DEL: tipo de objeto de la estructura; «Eliminar» abre el análisis de impacto con alternativas. */
+  orgKind?: OrgKind;
   /** Entidad del historial común (MasterDataHistory): habilita «Historial». */
   historyEntity?: string;
   /** Recurso de listado cuando difiere del de escritura (p. ej. con filtros). */
@@ -155,7 +158,8 @@ export function HistoryTable({ entity, id }: { entity: string; id: string }) {
   );
 }
 
-export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, rowLabel, historyEntity, listResource }: OrgMaintainerConfig) {
+export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, rowLabel, historyEntity, listResource, orgKind }: OrgMaintainerConfig) {
+  const [orgDelete, setOrgDelete] = useState<string | null>(null);
   const [items, setItems] = useState<any[]>([]);
   const { cache: optionsCache } = useFieldOptions(fields);
   const [editing, setEditing] = useState<any | null>(null);
@@ -253,6 +257,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
   }
 
   async function handleDelete(row: any) {
+    if (orgKind) { setOrgDelete(row.id); return; }
     if (!window.confirm(`¿Eliminar "${label(row)}"? Solo es posible si no tiene relaciones; en caso contrario, desactívelo.`)) return;
     const why = audited ? window.prompt('Motivo de la eliminación') : '';
     if (why === null) return;
@@ -362,6 +367,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
           )}
         </tbody>
       </table>
+      {orgDelete && orgKind && <OrgDeleteDialog kind={orgKind} id={orgDelete} onClose={() => setOrgDelete(null)} onDone={(m) => { setOrgDelete(null); setError(null); setNotice(m); void load(); }} />}
       {history && historyEntity && (
         <Modal title={`Historial · ${rowLabel ? rowLabel(history) : `${history.code ?? ''} ${history.name ?? ''}`}`} onClose={() => setHistory(null)}>
           <HistoryTable entity={historyEntity} id={history.id} />

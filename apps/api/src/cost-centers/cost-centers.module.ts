@@ -5,5 +5,6 @@ import { CostCentersController } from './cost-centers.controller.js';
 @Module({
   controllers: [CostCentersController],
   providers: [CostCentersService],
+  exports: [CostCentersService],
 })
 export class CostCentersModule {}

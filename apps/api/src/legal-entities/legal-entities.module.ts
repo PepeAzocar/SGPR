@@ -8,5 +8,6 @@ import { SocialAffiliationsController, SocialAffiliationsService } from './socia
   imports: [PayrollDataModule],
   controllers: [LegalEntitiesController, SocialAffiliationsController],
   providers: [LegalEntitiesService, SocialAffiliationsService],
+  exports: [LegalEntitiesService],
 })
 export class LegalEntitiesModule {}

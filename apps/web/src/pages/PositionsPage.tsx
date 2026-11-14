@@ -1,3 +1,5 @@
+import { OrgDeleteDialog } from '../components/OrgObjectDialogs';
+import { vigentes } from '../lib/vigentes';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
@@ -47,6 +49,7 @@ export function PositionsPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [detail, setDetail] = useState<Pos | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [orgDel, setOrgDel] = useState<string | null>(null);
   const [profReqs, setProfReqs] = useState<ProfReq[]>([]);
   const [pick, setPick] = useState({ profession: '', specialty: '', requirement: '' });
   const [quick, setQuick] = useState<{ kind: MasterKind; defaults?: Record<string, string> } | null>(null);
@@ -71,7 +74,7 @@ export function PositionsPage() {
   const profile = useMemo(() => profiles.find((p) => p.id === form?.sectorProfileId) ?? null, [profiles, form?.sectorProfileId]);
   const set = (k: string) => (e: { target: { value: string } }) => setForm((x) => (x ? { ...x, [k]: e.target.value } : x));
   const sel = (k: string, label: string, list: Opt[] | undefined, lab: (o: Opt) => string = (o) => `${o.code ?? ''} ${o.name ?? o.title ?? ''}`) => (
-    <label>{label}<select value={form?.[k] ?? ''} onChange={set(k)}><option value="">—</option>{(list ?? []).map((o) => <option key={o.id} value={o.id}>{lab(o)}</option>)}</select></label>);
+    <label>{label}<select value={form?.[k] ?? ''} onChange={set(k)}><option value="">—</option>{vigentes(list, form?.[k]).map((o) => <option key={o.id} value={o.id}>{lab(o)}</option>)}</select></label>);
 
   // Selector con «+ Nuevo» (creación rápida en modal, sin perder el formulario) y «Ver» (detalle e historial).
   const selPlus = (k: string, label: string, kind: MasterKind) => {
@@ -80,7 +83,7 @@ export function PositionsPage() {
     return (
       <label>{label}
         <span style={{ display: 'flex', gap: 4, minWidth: 0, alignItems: 'center' }}>
-          <select style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form?.[k] ?? ''} onChange={set(k)}><option value="">—</option>{(list ?? []).map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}`}</option>)}</select>
+          <select style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form?.[k] ?? ''} onChange={set(k)}><option value="">—</option>{vigentes(list, form?.[k]).map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}`}</option>)}</select>
           {canWrite && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: { __target: k } })}>+ Nuevo</button>}
           <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} disabled={!cur} onClick={() => cur && setView({ kind, row: cur })}>Ver</button>
         </span>
@@ -162,6 +165,7 @@ export function PositionsPage() {
   return (
     <div className="page">
       <div className="page-header"><h1>Posiciones</h1>{canWrite && <button className="btn btn-primary" onClick={startNew}>Nueva posición</button>}</div>
+      {orgDel && <OrgDeleteDialog kind="position" id={orgDel} onClose={() => setOrgDel(null)} onDone={(m) => { setOrgDel(null); setMsg({ ok: true, text: m }); load(); }} />}
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <div className="card">
         <div className="form-grid">
@@ -176,7 +180,7 @@ export function PositionsPage() {
           <tbody>{rows.map((p) => (
             <tr key={p.id}><td><button className="btn-link" onClick={async () => setDetail(await api.get<Pos>(`/positions/${p.id}`))}>{p.code}</button></td><td>{p.title}</td><td>{p.department ? `N${p.department.level} · ${p.department.name}` : '—'}</td><td>{p.cargo?.name ?? '—'}</td><td>{p.salaryBand?.code ?? '—'}</td>
               <td>{p.capacity?.occupiedSlots ?? 0}/{p.capacity?.authorizedSlots ?? 1}</td><td>{p.capacity?.occupiedHours ?? 0}/{p.capacity?.authorizedHours ?? '—'}{fte(p.capacity)}</td>
-              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" onClick={() => startEdit(p.id)}>Editar</button>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
+              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" onClick={() => startEdit(p.id)}>Editar</button>}{canWrite && <> <button className="btn btn-danger" onClick={() => setOrgDel(p.id)}>Eliminar</button></>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
           ))}</tbody>
         </table>
       </div>

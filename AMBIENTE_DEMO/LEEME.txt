@@ -1,0 +1,51 @@
+GPR - AMBIENTE DEMO y TRASLADO DE LA EMPRESA DEMO
+==================================================
+
+A) VER Y PROBAR LA EMPRESA DEMO (ambiente aislado)
+--------------------------------------------------
+Qué es
+  Una copia separada de GPR (base gpr_tmp_demo) con la EMPRESA DEMOSTRACIÓN GPR y su organigrama
+  completo (84 unidades, 6 establecimientos, 13 centros de costo, 4 cargos y 10 posiciones).
+  Lo que haga aquí NO afecta la base oficial gpr ni el GPR del puerto 3000.
+
+Cómo abrirlo
+  1. Doble clic en INICIAR_AMBIENTE_DEMO.bat
+  2. Espere unos 20 segundos: se abre el navegador en http://localhost:5190
+  3. Ingrese con su cuenta habitual (admin@gpr.local), su contraseña y el código de su autenticador.
+  4. En el selector de compañía (arriba) elija «EMPRESA DEMOSTRACIÓN GPR».
+  5. Organigrama: Gestión de Personas > Estructura Organizacional > Diseñador Organizacional
+     (botones «Expandir todo» y «Ajustar»).
+
+Cómo cerrarlo
+  Cierre las dos ventanas negras «GPR DEMO - API» y «GPR DEMO - Web».
+
+Cómo distinguirlo del GPR oficial
+  Ambiente DEMO: http://localhost:5190  ·  GPR oficial: http://localhost:5173
+  Una sesión abierta en uno no sirve en el otro.
+
+La copia también trae registros de PRUEBA (un colaborador, un contrato y dos contratos de honorarios)
+usados para verificar el funcionamiento. No se trasladan al GPR oficial.
+
+
+B) LLEVAR LA EMPRESA DEMO AL GPR OFICIAL (desde la pantalla de GPR)
+-------------------------------------------------------------------
+Archivo listo: EMPRESA_DEMO_GPR.estructura.json (en esta misma carpeta).
+
+  1. Una sola vez: cierre las ventanas «GPR - Backend API» y «GPR - Frontend Web» y vuelva a abrir GPR
+     con INICIAR_GPR.bat (carpeta GPR_FASE12). Así GPR oficial carga la nueva opción de importación.
+  2. Ingrese a GPR oficial (http://localhost:5173) con admin@gpr.local.
+  3. Menú: Gestión de Personas > Estructura Organizacional > Importar / Exportar estructura.
+  4. En «2. Importar estructura» elija el archivo EMPRESA_DEMO_GPR.estructura.json.
+  5. Revise la previsualización. Debe decir «empresa nueva», sin conflictos y con por crear:
+     empresa 1 · niveles 1 · centros de costo 13 · unidades 84 · establecimientos 6 · cargos 4 ·
+     posiciones 10 · responsables de centros de costo 13 (total 132).
+  6. Marque «Revisé la previsualización y autorizo…» y presione «Importar ahora».
+  7. Al terminar verá el resumen y un enlace al Diseñador Organizacional.
+
+Garantías de la importación
+  - Solo crea registros nuevos: no modifica ni elimina información existente (personas, contratos,
+    liquidaciones, parámetros, usuarios, permisos).
+  - Si se interrumpe, vuelva a importar el mismo archivo: lo ya creado se reutiliza, sin duplicados.
+  - Si algo ya existe con datos distintos, muestra el conflicto y no importa nada.
+  - Queda registrada a su nombre en la bitácora de seguridad (IMPORTACION_ESTRUCTURA).
+  - Respaldo previo verificado: GPR_RESPALDOS_B0_20261020\gpr_pre_importdemo_20261113_203845_pg18.backup

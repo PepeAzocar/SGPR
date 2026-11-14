@@ -6,5 +6,5 @@ import { MASTER } from '../components/MasterData';
 export function CostCentersPage() {
   const { user } = useAuth();
   const d = MASTER.costCenter;
-  return <OrgMaintainerPage title="Mantenedor de Centros de Costos" resource={d.resource} columns={d.columns} fields={d.fields} historyEntity={d.historyEntity} canWrite={user?.role === 'ADMIN'} />;
+  return <OrgMaintainerPage title="Mantenedor de Centros de Costos" resource={d.resource} columns={d.columns} fields={d.fields} historyEntity={d.historyEntity} orgKind="costCenter" canWrite={user?.role === 'ADMIN'} />;
 }

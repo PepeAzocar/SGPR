@@ -80,7 +80,7 @@ export function PositionCatalogsPage() {
         <small>Cargos, centros de costo, bandas salariales, profesiones, especialidades y habilitaciones: Gestión de Personas → Estructura Organizacional.</small>
       </div>
       {tab === 'PROFILES' && <SectorProfiles canWrite={canWrite} />}
-      {tab !== 'PROFILES' && <OrgMaintainerPage key={tab} title={types.find((t) => t.code === tab)?.name ?? tab} resource={`/position-catalogs/${tab}`} columns={CAT_COLUMNS} fields={CAT_FIELDS} historyEntity="PositionCatalogItem" canWrite={canWrite} />}
+      {tab !== 'PROFILES' && <OrgMaintainerPage key={tab} title={types.find((t) => t.code === tab)?.name ?? tab} resource={`/position-catalogs/${tab}`} orgKind={tab === 'WORKPLACE' ? 'workplace' : undefined} columns={CAT_COLUMNS} fields={CAT_FIELDS} historyEntity="PositionCatalogItem" canWrite={canWrite} />}
     </div>
   );
 }

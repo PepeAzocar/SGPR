@@ -1,3 +1,4 @@
+import { vigentes } from '../lib/vigentes';
 import { PersonField } from '../components/PersonSearch';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
@@ -423,7 +424,7 @@ export function EmployeeMovementsPage() {
                           {fieldSpec.kind === 'costCenter' && (
                             <select value={form.newValue} onChange={(e) => setForm({ ...form, newValue: e.target.value })} required>
                               <option value="">Seleccionar...</option>
-                              {costCenters.map((c) => (
+                              {vigentes(costCenters, form.newValue).map((c) => (
                                 <option key={c.id} value={c.id}>
                                   {c.name}
                                 </option>
@@ -433,7 +434,7 @@ export function EmployeeMovementsPage() {
                           {fieldSpec.kind === 'position' && (
                             <select value={form.newValue} onChange={(e) => setForm({ ...form, newValue: e.target.value })} required>
                               <option value="">Seleccionar...</option>
-                              {positions.map((p) => (
+                              {vigentes(positions, form.newValue).map((p) => (
                                 <option key={p.id} value={p.id}>
                                   {p.title}
                                 </option>

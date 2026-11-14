@@ -5,5 +5,6 @@ import { CargosController } from './cargos.controller.js';
 @Module({
   controllers: [CargosController],
   providers: [CargosService],
+  exports: [CargosService],
 })
 export class CargosModule {}

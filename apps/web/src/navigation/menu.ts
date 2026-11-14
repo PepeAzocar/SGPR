@@ -62,6 +62,7 @@ export const menuTree: NavNode[] = [
     group('Estructura Organizacional', [
       link('/org-designer', 'Diseñador Organizacional'),
       link('/org-structure', 'Mantenedor de Unidades'),
+      link('/org-import', 'Importar / Exportar estructura', PEOPLE_ADMIN),
       link('/cargos', 'Mantenedor de Cargos', PEOPLE_ADMIN),
       link('/cost-centers', 'Mantenedor de Centros de Costos', PAYROLL_ADMIN),
       link('/salary-bands', 'Mantenedor de Bandas Salariales'),

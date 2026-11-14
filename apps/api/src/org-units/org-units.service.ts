@@ -7,7 +7,7 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import type { CreateOrgUnitDto, OrgLevelsDto, OrgUnitQuery, OrgUnitStatusDto, ReorganizationDto, UpdateOrgUnitDto } from './dto/org-unit.dto.js';
 
 /** Modelo inicial aprobado: tres niveles estándar; la persistencia admite hasta 9 sin reconstruir la estructura. */
-export const APPROVED_LEVELS = 3;
+export const APPROVED_LEVELS = 5;
 export const DEFAULT_LEVEL_LABELS: Record<number, string> = { 1: 'Unidad Organizacional Superior', 2: 'Unidad Organizacional Intermedia', 3: 'Unidad Organizacional Operativa' };
 const DAY = (s: string) => new Date(`${s}T00:00:00Z`);
 type Tx = Prisma.TransactionClient;
