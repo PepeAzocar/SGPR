@@ -1,0 +1,198 @@
+{
+ "fecha": "2026-11-17T02:41:41.633Z",
+ "base": "gpr",
+ "referencias": {
+  "orig": "gpr_tmp_cierre_orig",
+  "post-salud": "gpr_tmp_cierre_salud",
+  "post-doc": "gpr_tmp_cierre_doc"
+ },
+ "resumen": [
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "lote": "CAT-DEMO",
+   "cargos": 37,
+   "condicionales": 0,
+   "catalogosNuevos": 310,
+   "competencias": 338,
+   "formacion": 37
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "lote": "DOC-19070",
+   "cargos": 44,
+   "condicionales": 14,
+   "catalogosNuevos": 195,
+   "competencias": 431,
+   "formacion": 92
+  },
+  {
+   "regimen": "Código del Trabajo",
+   "lote": "CT-DEMO",
+   "cargos": 98,
+   "condicionales": 15,
+   "catalogosNuevos": 298,
+   "competencias": 882,
+   "formacion": 101
+  }
+ ],
+ "pruebas": 26,
+ "fallas": 0,
+ "results": [
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Cargos presentes y activos",
+   "resultado": "OK",
+   "detalle": "37/37 activos"
+  },
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Vigencia 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "desde 37/37; hasta 37/37"
+  },
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Cinco llaves por cargo, todas de DEMO y activas",
+   "resultado": "OK",
+   "detalle": "185 llaves (37 × 5)"
+  },
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Asociaciones competencia/formación esperadas, sin vínculos a otras empresas",
+   "resultado": "OK",
+   "detalle": "338 competencias + 37 requisitos"
+  },
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Marca de régimen en la descripción",
+   "resultado": "OK",
+   "detalle": "«Categoría APS referencial» en 37/37"
+  },
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Catálogos del lote en DEMO, activos y con vigencia 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "310/310 (CARGO_CLASSIFICATION 7, COMPETENCY 230, COMPETENCY_PROFILE 37, EDUCATION_REQUIREMENT 6, OCCUPATIONAL_FAMILY 18, PROFESSIONAL_CATEGORY 6, RESPONSIBILITY_LEVEL 6)"
+  },
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Filas del lote idénticas al estado posterior a su carga (respaldo post-salud), salvo la vigencia corregida",
+   "resultado": "OK",
+   "detalle": "catálogos, cargos, asociaciones y bitácora del lote sin alteraciones"
+  },
+  {
+   "regimen": "Salud (Ley 19.378 referencial)",
+   "prueba": "Corrección de vigencia: 37 modificaciones en bitácora, solo «Vigente hasta» (y su auditoría)",
+   "resultado": "OK",
+   "detalle": "37 registros; campos: effectiveTo"
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "prueba": "Cargos presentes y activos",
+   "resultado": "OK",
+   "detalle": "44/44 activos"
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "prueba": "Vigencia 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "desde 44/44; hasta 44/44"
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "prueba": "Cinco llaves por cargo, todas de DEMO y activas",
+   "resultado": "OK",
+   "detalle": "220 llaves (44 × 5)"
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "prueba": "Asociaciones competencia/formación esperadas, sin vínculos a otras empresas",
+   "resultado": "OK",
+   "detalle": "431 competencias + 92 requisitos"
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "prueba": "Marca de régimen en la descripción",
+   "resultado": "OK",
+   "detalle": "«Ley 19.070 (DFL 1/1996)» en 44/44"
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "prueba": "Catálogos del lote en DEMO, activos y con vigencia 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "195/195 (CARGO_CLASSIFICATION 4, COMPETENCY 113, COMPETENCY_PROFILE 44, EDUCATION_REQUIREMENT 12, OCCUPATIONAL_FAMILY 14, PROFESSIONAL_CATEGORY 8)"
+  },
+  {
+   "regimen": "Estatuto Docente (Ley 19.070)",
+   "prueba": "Filas del lote idénticas al estado posterior a su carga (respaldo post-doc)",
+   "resultado": "OK",
+   "detalle": "catálogos, cargos, asociaciones y bitácora del lote sin alteraciones"
+  },
+  {
+   "regimen": "Código del Trabajo",
+   "prueba": "Cargos presentes y activos",
+   "resultado": "OK",
+   "detalle": "98/98 activos"
+  },
+  {
+   "regimen": "Código del Trabajo",
+   "prueba": "Vigencia 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "desde 98/98; hasta 98/98"
+  },
+  {
+   "regimen": "Código del Trabajo",
+   "prueba": "Cinco llaves por cargo, todas de DEMO y activas",
+   "resultado": "OK",
+   "detalle": "490 llaves (98 × 5)"
+  },
+  {
+   "regimen": "Código del Trabajo",
+   "prueba": "Asociaciones competencia/formación esperadas, sin vínculos a otras empresas",
+   "resultado": "OK",
+   "detalle": "882 competencias + 101 requisitos"
+  },
+  {
+   "regimen": "Código del Trabajo",
+   "prueba": "Marca de régimen en la descripción",
+   "resultado": "OK",
+   "detalle": "«Código del Trabajo (propuesto)» en 98/98"
+  },
+  {
+   "regimen": "Código del Trabajo",
+   "prueba": "Catálogos del lote en DEMO, activos y con vigencia 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "298/298 (CARGO_CLASSIFICATION 7, COMPETENCY 141, COMPETENCY_PROFILE 98, EDUCATION_REQUIREMENT 24, OCCUPATIONAL_FAMILY 21, PROFESSIONAL_CATEGORY 7)"
+  },
+  {
+   "regimen": "Conjunto",
+   "prueba": "Total de cargos de los tres regímenes",
+   "resultado": "OK",
+   "detalle": "179/179"
+  },
+  {
+   "regimen": "Conjunto",
+   "prueba": "Los 5 cargos descartados (y sus perfiles) no existen",
+   "resultado": "OK",
+   "detalle": "DEMO-ANALR, DEMO-GUARS, DEMO-ADMIS, DEMO-AASEO, DEMO-CONDA, DEMO-PANALR, DEMO-PGUARS, DEMO-PADMIS, DEMO-PAASEO, DEMO-PCONDA"
+  },
+  {
+   "regimen": "Conjunto",
+   "prueba": "Sin códigos repetidos; el Código del Trabajo no duplicó denominaciones existentes",
+   "resultado": "OK",
+   "detalle": "sin duplicados"
+  },
+  {
+   "regimen": "Conjunto",
+   "prueba": "Bitácora de accesos (dp_acceso): filas originales intactas; las nuevas son solo consultas del API",
+   "resultado": "OK",
+   "detalle": "208 originales intactas; 6 nuevas: CONSULTA /api/employees por admin@gpr.local; CONSULTA /api/contracts por admin@gpr.local (2026-11-17T02:20, 2026-11-17T02:20, 2026-11-17T02:20, 2026-11-17T02:20, 2026-11-17T05:34, 2026-11-17T05:34 UTC)"
+  },
+  {
+   "regimen": "Conjunto",
+   "prueba": "Base completa frente al estado original previo a las cargas DEMO (sin las filas de los tres lotes)",
+   "resultado": "OK",
+   "detalle": "351 tablas idénticas"
+  }
+ ]
+}

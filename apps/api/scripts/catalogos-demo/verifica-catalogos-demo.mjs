@@ -29,6 +29,9 @@ async function huella(c, LE, cargoCodes) {
     MasterDataHistory: [`select t::text r from "MasterDataHistory" t where t."performedBy" is distinct from $1`, [ACTOR]],
     Cargo: [`select t::text r from "Cargo" t where not (t.code = any($1))`, [cargoCodes]],
     CargoCatalogItem: [`select t::text r from "CargoCatalogItem" t join "Cargo" g on g.id = t."cargoId" where not (g.code = any($1))`, [cargoCodes]],
+    // Igual que DOC-19070 y CT-DEMO: el proceso programado del API reprograma cada minuto los eventos retenidos (solo
+    // updatedAt y nextAttemptAt); se excluyen esas dos columnas, filas y demás campos se comparan igual.
+    IntegrationEvent: [`select (to_jsonb(t) - 'updatedAt' - 'nextAttemptAt')::text r from "IntegrationEvent" t`, []],
   };
   for (const t of tables) {
     const [sql, params] = special[t] ?? [`select t::text r from "${t}" t`, []];
@@ -99,7 +102,8 @@ async function main() {
     ok('8d. Denominación y habilitación específica del cargo idénticas al Excel', detail.every((g) => g.name === fileNames.get(g.code).name && (g.er ?? '') === fileNames.get(g.code).habil), '');
     // Visualización: misma consulta que GET /position-catalogs/:type?legalEntityId=DEMO&status=ACTIVE&on=hoy (PositionCatalogsService.list).
     const today = new Date().toISOString().slice(0, 10), vis = {};
-    for (const t of types) vis[t] = Number((await c.query(`select count(*) from "PositionCatalogItem" where "catalogType" = $1 and status = 'ACTIVE' and ("legalEntityId" is null or "legalEntityId" = $2) and "effectiveFrom" <= $3::date and ("effectiveTo" is null or "effectiveTo" >= $3::date) and code like 'DEMO-%'`, [t, LE, today])).rows[0].count);
+    // Se cuentan solo los códigos de ESTE archivo: DEMO contiene además los catálogos de las matrices Docente y Código del Trabajo.
+    for (const t of types) vis[t] = Number((await c.query(`select count(*) from "PositionCatalogItem" where "catalogType" = $1 and status = 'ACTIVE' and ("legalEntityId" is null or "legalEntityId" = $2) and "effectiveFrom" <= $3::date and ("effectiveTo" is null or "effectiveTo" >= $3::date) and code = any($4)`, [t, LE, today, v.catalogs.find((k) => k.type === t).items.map((it) => it.code)])).rows[0].count);
     ok('9. Visibles para DEMO como activos y vigentes hoy (filtro del mantenedor)', SHEETS.every(([, t, , n]) => vis[t] === n), JSON.stringify(vis));
     const otherLE = Number((await c.query(`select count(*) from "PositionCatalogItem" where code like 'DEMO-%' and "catalogType" = any($1) and "legalEntityId" is distinct from $2`, [types, LE])).rows[0].count);
     ok('9b. No visibles para otras empresas', otherLE === 0, `${otherLE} registros DEMO-* en otra empresa`);

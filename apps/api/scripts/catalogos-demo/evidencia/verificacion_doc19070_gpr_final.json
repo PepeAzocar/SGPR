@@ -1,0 +1,144 @@
+{
+ "lote": "DOC-19070-ESTATUTO-DOCENTE",
+ "base": "gpr",
+ "fecha": "2026-11-17T02:43:05.825Z",
+ "pruebas": 27,
+ "fallas": 0,
+ "results": [
+  {
+   "prueba": "1. Familias ocupacionales: 14 registros presentes",
+   "resultado": "OK",
+   "detalle": "14/14 (nuevos de este lote 14, reutilizados 0)"
+  },
+  {
+   "prueba": "1. Clasificaciones de cargo: 4 registros presentes",
+   "resultado": "OK",
+   "detalle": "4/4 (nuevos de este lote 4, reutilizados 0)"
+  },
+  {
+   "prueba": "1. Niveles de responsabilidad: 6 registros presentes",
+   "resultado": "OK",
+   "detalle": "6/6 (nuevos de este lote 0, reutilizados 6)"
+  },
+  {
+   "prueba": "1. Categorías profesionales: 8 registros presentes",
+   "resultado": "OK",
+   "detalle": "8/8 (nuevos de este lote 8, reutilizados 0)"
+  },
+  {
+   "prueba": "1. Requisitos de formación: 12 registros presentes",
+   "resultado": "OK",
+   "detalle": "12/12 (nuevos de este lote 12, reutilizados 0)"
+  },
+  {
+   "prueba": "1. Competencias: 117 registros presentes",
+   "resultado": "OK",
+   "detalle": "117/117 (nuevos de este lote 113, reutilizados 4)"
+  },
+  {
+   "prueba": "1. Perfiles de competencias: 44 registros presentes",
+   "resultado": "OK",
+   "detalle": "44/44 (nuevos de este lote 44, reutilizados 0)"
+  },
+  {
+   "prueba": "1b. Reutilizados: 10 (6 niveles de responsabilidad + 4 competencias de la matriz Salud), sin duplicar",
+   "resultado": "OK",
+   "detalle": "DEMO-DIREST, DEMO-PROBID, DEMO-JEFCOR, DEMO-PROAUT, DEMO-TECEJE, DEMO-ADMRES, DEMO-APORES, DEMO-TRAINT, DEMO-COMEFE, DEMO-RESCON"
+  },
+  {
+   "prueba": "2. 205 registros de catálogo en la empresa DEMO (ID interno)",
+   "resultado": "OK",
+   "detalle": "205/205"
+  },
+  {
+   "prueba": "3. Estado Activo",
+   "resultado": "OK",
+   "detalle": "205/205"
+  },
+  {
+   "prueba": "4. Vigencia 01/01/2026 – 31/12/9999 (columna date, sin desplazamiento de zona horaria)",
+   "resultado": "OK",
+   "detalle": "205/205 (comparación en SQL)"
+  },
+  {
+   "prueba": "5. Códigos únicos por catálogo y conformes (DEMO- + 1 a 6 letras)",
+   "resultado": "OK",
+   "detalle": "duplicados 0; longitud máx 11"
+  },
+  {
+   "prueba": "6. Denominación y descripción íntegras (tildes y ñ) en los 195 insertados",
+   "resultado": "OK",
+   "detalle": "202 registros con caracteres acentuados verificados byte a byte"
+  },
+  {
+   "prueba": "6b. Reutilizados: misma denominación; descripción original preservada (no sobrescrita)",
+   "resultado": "OK",
+   "detalle": "las 6 definiciones de Salud conservan su texto; la huella (prueba 13) confirma que no cambiaron"
+  },
+  {
+   "prueba": "7. 431 relaciones perfil–competencia, exactas y referencialmente válidas",
+   "resultado": "OK",
+   "detalle": "431 en 44 perfiles"
+  },
+  {
+   "prueba": "7b. Perfil: referencia al cargo con función, aplicabilidad y papel de cada requisito",
+   "resultado": "OK",
+   "detalle": "44/44"
+  },
+  {
+   "prueba": "8. 44 cargos creados, Activo, código DEMO- + 5 letras",
+   "resultado": "OK",
+   "detalle": "44/44"
+  },
+  {
+   "prueba": "8b. Vigencia de los cargos 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "44/44"
+  },
+  {
+   "prueba": "8c. Denominación, descripción íntegra, habilitación específica y competencias textuales",
+   "resultado": "OK",
+   "detalle": "44/44 idénticos al Excel"
+  },
+  {
+   "prueba": "9. 44 vínculos de cargos: 5 llaves exactas, todas de la empresa DEMO",
+   "resultado": "OK",
+   "detalle": "220 llaves (44 × 5)"
+  },
+  {
+   "prueba": "10. Cargo–competencia 431 y cargo–formación 92, exactas, sin duplicados ni vínculos a otras empresas",
+   "resultado": "OK",
+   "detalle": "431 competencias + 92 requisitos = 523"
+  },
+  {
+   "prueba": "11. Separación de los 14 cargos Condicionada (marca en el cargo y en el perfil)",
+   "resultado": "OK",
+   "detalle": "Condicionada: DEMO-COACA, DEMO-COCIN, DEMO-COPRI, DEMO-COSEG, DEMO-COMED, DEMO-COTPR, DEMO-COPIE, DEMO-CODIF, DEMO-COPAR, DEMO-ENCON, DEMO-COSEP, DEMO-DOTAL, DEMO-DOREF, DEMO-DOINT"
+  },
+  {
+   "prueba": "11b. Cargos «Fuera de alcance» no dados de alta como 19.070",
+   "resultado": "OK",
+   "detalle": "14 exclusiones revisadas; Inspector/a general docente ≠ Inspector/a de patio"
+  },
+  {
+   "prueba": "12. Listas desplegables (GET /position-catalogs/:type?status=ACTIVE) muestran los 7 catálogos",
+   "resultado": "OK",
+   "detalle": "14,4,6,8,12,117,44"
+  },
+  {
+   "prueba": "12b. Cargo localizable por código y por denominación",
+   "resultado": "OK",
+   "detalle": "2 coincidencias (DEMO-DIRES / «Inspector/a general docente»)"
+  },
+  {
+   "prueba": "12c. Bitácora: 195 altas de catálogo, 44 altas de cargo, 44 modificaciones de asociaciones e importación por mantenedor",
+   "resultado": "OK",
+   "detalle": "Cargo/CREACION 44 · Cargo/MODIFICACION 44 · ImportacionMaestros/IMPORTACION 14 · PositionCatalogItem/CREACION 195"
+  },
+  {
+   "prueba": "13. Sin cambios fuera del alcance (huella de todas las tablas; incluye Salud, Imaginadem, contratos, nómina, roles y usuarios)",
+   "resultado": "OK",
+   "detalle": "352 tablas idénticas"
+  }
+ ]
+}

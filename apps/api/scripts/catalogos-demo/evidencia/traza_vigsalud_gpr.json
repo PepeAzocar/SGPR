@@ -1,0 +1,18 @@
+{
+ "operacion": "Vigencia cargos Salud → 9999-12-31",
+ "base": "gpr",
+ "dryRun": false,
+ "inicio": "2026-11-17T02:41:40.303Z",
+ "antes": {
+  "sin término": 37
+ },
+ "actualizados": 37,
+ "sinCambios": 0,
+ "bitacora": 37,
+ "despues": {
+  "9999-12-31 00:00:00": 37
+ },
+ "controles": "sin cambios en otras columnas de los 37 cargos, en otros cargos, en asociaciones ni en catálogos",
+ "resultado": "CONFIRMADO (COMMIT)",
+ "fin": "2026-11-17T02:41:40.378Z"
+}
