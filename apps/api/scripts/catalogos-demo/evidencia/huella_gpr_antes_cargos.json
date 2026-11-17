@@ -1,0 +1,1410 @@
+{
+ "AccessPermission": {
+  "n": 201,
+  "h": "d8eb7fb1f2a0cc16625af1b7b07ff964"
+ },
+ "AccessRole": {
+  "n": 38,
+  "h": "98ff3701bf824f93250b82fa0d448758"
+ },
+ "AccessRolePermission": {
+  "n": 181,
+  "h": "d19f22b6fc2422b48df65791c5fe2c70"
+ },
+ "AddressType": {
+  "n": 4,
+  "h": "702c5169062a08a20524bc6fb6c6684b"
+ },
+ "AfpEntity": {
+  "n": 7,
+  "h": "67420786bb946ff3b1e8689facee5627"
+ },
+ "AgreementEventValue": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsAdministrativeEntityProfile": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsBaseSalaryScale": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsBiennium": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsCareer": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsCareerHistory": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsCareerLevel": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsContractProfile": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsDifficultPerformanceFacility": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsEmployeeAssignment": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsEmployeeCategory": {
+  "n": 6,
+  "h": "3737a920a2bd6451ad93c8d5b70684ec"
+ },
+ "ApsEmployeeDifficultPerformance": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsEmployeeTrainingYear": {
+  "n": 1,
+  "h": "27a128dc34f6efc2fdec91075ad13d7e"
+ },
+ "ApsExperienceRule": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsFacilityType": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsHealthFacility": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsHealthService": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsLaborInstitution": {
+  "n": 1,
+  "h": "b36b2b0d1b6bde6c159c02f1bc884d7a"
+ },
+ "ApsMeritAssignment": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsMeritBand": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsMunicipalTrainingProgram": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsMunicipalTrainingProgramItem": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsNationalMinimumBaseSalary": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsPerformanceEvaluation": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsPostgraduate": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsProfession": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsRecognizedService": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsResponsibilityAssignment": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsResponsibilityType": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsServiceExclusion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsSpecialTemporaryAssignment": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsStaffingPosition": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsTrainingActivity": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsTrainingDurationRule": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsTrainingEvaluationLevel": {
+  "n": 3,
+  "h": "a25544151a4a7c063b184a8683c888e1"
+ },
+ "ApsTrainingTechnicalLevel": {
+  "n": 3,
+  "h": "013eccc65f3a0cbb1d769c2008963732"
+ },
+ "ApsTrainingType": {
+  "n": 9,
+  "h": "6277b2e15ce9af74383b19aae83db67a"
+ },
+ "ApsWorkSchedule": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ApsZoneAssignment": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "Bank": {
+  "n": 13,
+  "h": "e4260be5da05242ccc4e547e14c75b99"
+ },
+ "BankAccountType": {
+  "n": 6,
+  "h": "5aed622d8b544f115746e28803d49edf"
+ },
+ "BienniumFactor": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "BienniumFactorTable": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "BienniumPolicy": {
+  "n": 1,
+  "h": "a1699c91a940d75cf47870e18ede43f4"
+ },
+ "BusinessUnit": {
+  "n": 1,
+  "h": "20bce07c2e7535ec8dc547c94c0a9450"
+ },
+ "CalculationProcedureSimulation": {
+  "n": 1,
+  "h": "6751253612d9aa2a08f30716ce9d0339"
+ },
+ "CalculationProcedureVersion": {
+  "n": 1,
+  "h": "47510967d83664b6f0c7432d0c843c4c"
+ },
+ "Cargo": {
+  "n": 7,
+  "h": "d005c7f41e42ec3ac04a2cdf826b090b"
+ },
+ "CargoCatalogItem": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "Ccaf": {
+  "n": 4,
+  "h": "68b5159186e548f315411e17d543e9cf"
+ },
+ "Clause": {
+  "n": 2,
+  "h": "457ef11e1288b13a28842a21ba4775b2"
+ },
+ "ClauseVersion": {
+  "n": 2,
+  "h": "7f852bf4f6f3e0fde76068c6bcb20ac1"
+ },
+ "Commune": {
+  "n": 336,
+  "h": "3cab844d2004773bf63178f550c56584"
+ },
+ "Contract": {
+  "n": 4,
+  "h": "d2009b043fa70437d72aa10dae997de0"
+ },
+ "ContractAnnex": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "ContractAnnexType": {
+  "n": 2,
+  "h": "87c28cf59fd2fb61da38481f8b7f1daa"
+ },
+ "ContractMatrix": {
+  "n": 1,
+  "h": "6866d0571e48a9e29e6c9f4a4e304b7b"
+ },
+ "ContractTemplate": {
+  "n": 1,
+  "h": "e36208ee71d94228876e630d1e7ee2c4"
+ },
+ "ContractTemplateVersion": {
+  "n": 1,
+  "h": "5cb0b63fab41d77563f168340f805b89"
+ },
+ "ContractType": {
+  "n": 12,
+  "h": "a7882ee4b4921e6242d659b0f1892cb9"
+ },
+ "CostCenter": {
+  "n": 15,
+  "h": "fa0e9b23ad12e3123628b1e68fe55c7f"
+ },
+ "Country": {
+  "n": 20,
+  "h": "8b6801246800dc56fa6aabf45c737600"
+ },
+ "Department": {
+  "n": 92,
+  "h": "012552308a05fa30c1f5bda1c74a4609"
+ },
+ "Division": {
+  "n": 1,
+  "h": "782a773b99b542b57db10d965bf915dc"
+ },
+ "DocumentTokenDefinition": {
+  "n": 56,
+  "h": "03b11337d09f867cb0a5833c36ec454c"
+ },
+ "EconomicIndicator": {
+  "n": 1,
+  "h": "b65d1a3d2685cc52e45e92b44378f099"
+ },
+ "EducationInstitution": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "EducationInstitutionType": {
+  "n": 11,
+  "h": "703dc20af9a7b313a5292a7fcdeeb620"
+ },
+ "EducationType": {
+  "n": 16,
+  "h": "c5f59dceb5876f69315814214eca7d54"
+ },
+ "Employee": {
+  "n": 6,
+  "h": "118fcbd77076d620d8b276cc3d7c7de6"
+ },
+ "EmployeeAcademicBackground": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "EmployeeAddress": {
+  "n": 4,
+  "h": "0646b7599298d4e1b88757090a528fe3"
+ },
+ "EmployeeAfp": {
+  "n": 5,
+  "h": "63b239aeb80470d86482f7e4ba5ab22c"
+ },
+ "EmployeeApsTraining": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "EmployeeApsZoneAssignment": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "EmployeeBankAccount": {
+  "n": 10,
+  "h": "3dbd290e516a1745afe27392dc7ee205"
+ },
+ "EmployeeBankAccountChange": {
+  "n": 3,
+  "h": "d45223dee7d83807756f430479fdc1d7"
+ },
+ "EmployeeEvent": {
+  "n": 5,
+  "h": "9fe1ac3662ceb0f8715afa45adbdb1a2"
+ },
+ "EmployeeEventChange": {
+  "n": 5,
+  "h": "0fadb5f6fc4d59b60633623d85a7784d"
+ },
+ "EmployeeExperienceDocument": {
+  "n": 1,
+  "h": "d23bb520d45a8f763e75d9a3b3e5d746"
+ },
+ "EmployeeExperienceRecord": {
+  "n": 1,
+  "h": "3642519c1b7ad9cc5e51b32701011b71"
+ },
+ "EmployeeExperienceReview": {
+  "n": 6,
+  "h": "393d69fdf6be031cde37335e2f9f570c"
+ },
+ "EmployeePensionSaving": {
+  "n": 2,
+  "h": "0121bfabde8d7fc9d45c705621e21d05"
+ },
+ "EmployeePhone": {
+  "n": 4,
+  "h": "a0a4285520370366e9ca291b4fb351d4"
+ },
+ "EventReason": {
+  "n": 97,
+  "h": "f00fcf3287f41b3001e0c21b1e1c25be"
+ },
+ "EventReasonField": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "EventReasonVersion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "EventType": {
+  "n": 20,
+  "h": "f222e5a63609c74ed2f094e7130451a7"
+ },
+ "GeneratedDocument": {
+  "n": 4,
+  "h": "9098745ebc30d1befc31bafd65fbbbb5"
+ },
+ "GeneratedDocumentToken": {
+  "n": 52,
+  "h": "e52c369d1276d9922c212b30d7e1cdbf"
+ },
+ "HealthAffiliation": {
+  "n": 5,
+  "h": "b686e5c6a05ae9c9057e465b3e1c1c5e"
+ },
+ "HealthInstitution": {
+  "n": 6,
+  "h": "6dbdf401775b58f5950eb4c8f98d7fdb"
+ },
+ "HrSupplementalRecord": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "InstitutionalReimbursement": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "InstitutionalReimbursementDifference": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "InstitutionalReimbursementDocument": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "InstitutionalReimbursementEvent": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "IntegrationEvent": {
+  "n": 70,
+  "h": "98e23074f17861c96818797a2bc91cb6"
+ },
+ "IntegrationException": {
+  "n": 2,
+  "h": "c4cd7b80dfa2ae71a0855c7baf0d2c97"
+ },
+ "IntegrationRetroactivity": {
+  "n": 6,
+  "h": "f55b9fa6e1bc9ae6887181fe35c44b8a"
+ },
+ "IntegrationRetroactivityApplication": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "IntegrationRun": {
+  "n": 68,
+  "h": "71cdf0d144eaba2ba3c110dbe537ca10"
+ },
+ "LaborRegime": {
+  "n": 9,
+  "h": "90818be8e4fde0dc5abdc85390a60696"
+ },
+ "Leave": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "LegalEntity": {
+  "n": 2,
+  "h": "013b108e5d34ced9b4dbb89d31fa1bdf"
+ },
+ "LegalEntitySocialAffiliation": {
+  "n": 1,
+  "h": "89a42a420fd4c5df91e3eddc18438f2e"
+ },
+ "LegalParameter": {
+  "n": 190,
+  "h": "c7ae1f77037fde4f8987aa3b409b5879"
+ },
+ "LegalParameterChange": {
+  "n": 11,
+  "h": "dee64703cab9c1167e2879bedd936cad"
+ },
+ "MasterDataHistory": {
+  "n": 73,
+  "h": "7e073d41613a994cd3c0ed98f9bc016b"
+ },
+ "MatrixClause": {
+  "n": 2,
+  "h": "6a225de505263880b552976db0b00274"
+ },
+ "MedicalLeave": {
+  "n": 2,
+  "h": "ea65375bb36e59053fa32afc6cc5772a"
+ },
+ "MedicalLeaveAudit": {
+  "n": 12,
+  "h": "01708c8ee946eb2c5528190bd4f6bcfb"
+ },
+ "MedicalLeaveContributionType": {
+  "n": 5,
+  "h": "2964fadf53bf4ab27af4ef85deb530bb"
+ },
+ "MedicalLeaveContributionTypeVersion": {
+  "n": 5,
+  "h": "dc9fab686e54eacd2e21d427d07b271f"
+ },
+ "MedicalLeaveDocument": {
+  "n": 2,
+  "h": "3885a25245be254537510122b7f89ec9"
+ },
+ "MedicalLeaveEconomicEntry": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MedicalLeaveEmployerPolicy": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MedicalLeaveRecoveryTerm": {
+  "n": 1,
+  "h": "c59bf1aa6104dc638e45582ead820f43"
+ },
+ "MedicalLeaveType": {
+  "n": 7,
+  "h": "46c77fdccc07cd045e70a537480e9eac"
+ },
+ "MedicalLeaveValuation": {
+  "n": 5,
+  "h": "5c07aaacba342a15dc770224d2f9fdf2"
+ },
+ "Mutuality": {
+  "n": 3,
+  "h": "0b239279fd30cfde983b27f7d8c296b1"
+ },
+ "Nationality": {
+  "n": 21,
+  "h": "83e44155f17562a70d13673ce8ee1a41"
+ },
+ "OrgLevelLabel": {
+  "n": 5,
+  "h": "8bfbb186f4c1aace9bf7f80743244dad"
+ },
+ "OrgReorganization": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "OrgUnitVersion": {
+  "n": 92,
+  "h": "cdb7b9c950726920628bd11dd584b125"
+ },
+ "OvertimeValuationRule": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PaymentBatch": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PaymentInstruction": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PaymentMethod": {
+  "n": 5,
+  "h": "3d8b591253b202ee32e6f9fff7759d0d"
+ },
+ "PayrollAccumulator": {
+  "n": 14,
+  "h": "a90b79bda3ef83d5d561d15943372797"
+ },
+ "PayrollAccumulatorMember": {
+  "n": 5,
+  "h": "c4ed1cc9f65fe724b28e6e796ab6e6be"
+ },
+ "PayrollAccumulatorVersion": {
+  "n": 14,
+  "h": "52839070d4b0504fec4b6d69bfa96132"
+ },
+ "PayrollCalendar": {
+  "n": 2,
+  "h": "9abbf45ebbccd99f7a49ca24ca91bae5"
+ },
+ "PayrollConcept": {
+  "n": 58,
+  "h": "e12aa3d8df4322d9798de310dafe126b"
+ },
+ "PayrollConceptLaborRegime": {
+  "n": 22,
+  "h": "5d0077ed326c3fc628f46a2fde6fa290"
+ },
+ "PayrollConceptSimulation": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PayrollDataClass": {
+  "n": 19,
+  "h": "a0e4e0048eb6ca38d2b9b54aa2eb2435"
+ },
+ "PayrollDataItem": {
+  "n": 84,
+  "h": "b277fdc15aa92b31ae09b55daeb9b31b"
+ },
+ "PayrollDataRecord": {
+  "n": 291,
+  "h": "248499d72603043e48865d83dab5ae6d"
+ },
+ "PayrollFormula": {
+  "n": 22,
+  "h": "37c215d7279257a04bce337e01f04f51"
+ },
+ "PayrollInput": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PayrollParameter": {
+  "n": 2,
+  "h": "f4cff95b3d4462de8cbf6bf22adc49f4"
+ },
+ "PayrollParameterValue": {
+  "n": 2,
+  "h": "619ea4f8c6743192dc8d535fa06bbf0e"
+ },
+ "PayrollPeriod": {
+  "n": 2,
+  "h": "c85ae8b846fff63b739dbc7b0f2307e9"
+ },
+ "PayrollProcess": {
+  "n": 3,
+  "h": "585a8e7f55f181e01076691e12bfe798"
+ },
+ "PayrollProcessEvent": {
+  "n": 12,
+  "h": "0ee9fe414426a50fee50ed3398f75e12"
+ },
+ "PayrollReceivable": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PayrollResult": {
+  "n": 19,
+  "h": "f94e668b1b4248e2d82d9b21e7b2f881"
+ },
+ "PayrollResultAccumulator": {
+  "n": 168,
+  "h": "5c3a0e914da37969e261adebe51228fb"
+ },
+ "PayrollResultContract": {
+  "n": 19,
+  "h": "31da0f7959a6d440c26a7d677b109b26"
+ },
+ "PayrollResultDetail": {
+  "n": 222,
+  "h": "b7400e99d23e741e770bed276e758f48"
+ },
+ "PayrollResultEmployment": {
+  "n": 19,
+  "h": "a1226ed78a8f07270be586ada911c01f"
+ },
+ "PayrollRun": {
+  "n": 23,
+  "h": "27df2a5a7c002023201a907aba94bc5e"
+ },
+ "PayrollRunItem": {
+  "n": 23,
+  "h": "a3f7bff48f426b02828c4a401c9ffc14"
+ },
+ "PayrollSequenceEvent": {
+  "n": 2,
+  "h": "f7504daf241b542be6af1cd0b944b146"
+ },
+ "PayrollSequencePlan": {
+  "n": 1,
+  "h": "035ac53107d8a79d114f60acf9878abd"
+ },
+ "PayrollSequenceStep": {
+  "n": 17,
+  "h": "79d0ce209365b478cbf85d066bd430c0"
+ },
+ "PayrollTable": {
+  "n": 2,
+  "h": "6e63d7c029c443625fa7a18a9ac20beb"
+ },
+ "PayrollTableRow": {
+  "n": 8,
+  "h": "19d27c6edf1aacd25f2abf86b154d291"
+ },
+ "PayrollTargetGroup": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PayrollTargetGroupVersion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PayrollVariable": {
+  "n": 14,
+  "h": "67f5cbbe2abdc09d94000a953f171b88"
+ },
+ "PhoneType": {
+  "n": 5,
+  "h": "88693c732299f328daaf688e20652d93"
+ },
+ "Position": {
+  "n": 14,
+  "h": "efbc4330c38ce1aac7ea00c9e5d18f66"
+ },
+ "PositionCatalogItem": {
+  "n": 22,
+  "h": "c87c9874be3ae8cd028363a306786050"
+ },
+ "PositionCostCenterAllocation": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "PositionLaborRegime": {
+  "n": 1,
+  "h": "7b04d91bd3a726eb058f976c084069ff"
+ },
+ "PositionProfessionalRequirement": {
+  "n": 3,
+  "h": "8bff83a2d77abc9f3918db5b217e0798"
+ },
+ "PositionVersion": {
+  "n": 18,
+  "h": "bde0fb6e974094347e83fe229fc4303c"
+ },
+ "Region": {
+  "n": 16,
+  "h": "b124e689f562854bbc64b1f0f734d4cf"
+ },
+ "RequestReviewAudit": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "SalaryBand": {
+  "n": 1,
+  "h": "3c60d7949f7e544ba4cb801350af9015"
+ },
+ "SectorProfile": {
+  "n": 4,
+  "h": "33caf9965d348f078653eb77f4b6c589"
+ },
+ "SecurityAuditLog": {
+  "n": 98,
+  "h": "3da6c0585ab84f28b9bc71bb38e5c84f"
+ },
+ "StaffCategory": {
+  "n": 6,
+  "h": "6619b0cc8179dde3b565199518c7cbbb"
+ },
+ "TaxBracket": {
+  "n": 104,
+  "h": "5b410e02b4803fe84937a1b0b60249c6"
+ },
+ "TeacherContractProfile": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "UnionAffiliation": {
+  "n": 1,
+  "h": "6cd12e4ba47096fc1d768950764fe9ce"
+ },
+ "UnionAudit": {
+  "n": 4,
+  "h": "c8566580fa60f37c1cf1a583f2809ff0"
+ },
+ "UnionBenefitRequirement": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "UnionEligibilityRule": {
+  "n": 7,
+  "h": "d8019efc7c796e37a28bfd3e68405582"
+ },
+ "UnionFee": {
+  "n": 1,
+  "h": "185eccba8a32bc3ffe0dd526cda69f0e"
+ },
+ "UnionOrganization": {
+  "n": 1,
+  "h": "4fef23b7a0f0bfbddcdf59f8e62fd25c"
+ },
+ "UnionOrganizationEntity": {
+  "n": 1,
+  "h": "ef214e37c61342a2d9f48b69acac807d"
+ },
+ "UnionOrganizationRegime": {
+  "n": 1,
+  "h": "d36c22e66f1411ea17b65bc7a451958d"
+ },
+ "UnionRemittance": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "User": {
+  "n": 6,
+  "h": "4919b688f8cdf60efe0ab7cbb7fef91e"
+ },
+ "UserAccessRole": {
+  "n": 4,
+  "h": "8f4cc155ca3923c980bded9962792dfe"
+ },
+ "UserLegalEntityScope": {
+  "n": 6,
+  "h": "d128668c4412bb0c7885ecf6bde5a865"
+ },
+ "WorkRequest": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "WorkRequestReviewAudit": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "_prisma_migrations": {
+  "n": 117,
+  "h": "988def87b475a2c79d2e14c24c4f68f7"
+ },
+ "af_caso_revision": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "af_catalogo": {
+  "n": 69,
+  "h": "a1482d235d9c6f0517779f2492c1e79d"
+ },
+ "af_compensacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "af_conciliacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "af_importacion_detalle": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "af_importacion_lote": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "af_pago_autorizado": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "af_pago_retroactivo_detalle": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "af_plantilla_importacion": {
+  "n": 2,
+  "h": "09289baa9a27fc750c4f80b11aa02c5b"
+ },
+ "afp_auditoria": {
+  "n": 3,
+  "h": "abe298caecad28ff6679f7d2ba66f442"
+ },
+ "aprobacion_dos_niveles": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "aus_circuito": {
+  "n": 1,
+  "h": "217f7d9da18ed69dd28e952949c86172"
+ },
+ "aus_circuito_paso": {
+  "n": 2,
+  "h": "4161a222856b16b0a8305338c8d34f6f"
+ },
+ "aus_solicitud": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "aus_solicitud_paso": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "aus_tipo": {
+  "n": 8,
+  "h": "e16e4c9fd40ee7a174c08fa1105edf49"
+ },
+ "banco_evento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "banco_formato": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "banco_formato_version": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "banco_lote": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "banco_transferencia": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "cal_anio": {
+  "n": 2,
+  "h": "1d2f05512a9e05cbb2a2ff4cec95761e"
+ },
+ "cal_feriado": {
+  "n": 32,
+  "h": "12a17c589060061d5e1841ae8262a47c"
+ },
+ "cert_emitido": {
+  "n": 2,
+  "h": "7db9df5a9a847ff7f737cfeca20c1b6d"
+ },
+ "cert_tipo": {
+  "n": 3,
+  "h": "deb78adcf37fd01c3c9541e4d04a6640"
+ },
+ "col_auditor_ejecucion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "col_auditoria": {
+  "n": 150,
+  "h": "00b221fa89f713cfd18f1ba1da0c39d5"
+ },
+ "col_correo": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "col_correo_cola": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "col_notificacion": {
+  "n": 2,
+  "h": "de0368c24f74f2a4112c64237fa94364"
+ },
+ "correccion_masiva": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "correccion_masiva_linea": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dc_credito": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dc_pacto": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dj_certificado": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dj_declaracion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dj_detalle": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dj_diseno": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dj_factor": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_acceso": {
+  "n": 212,
+  "h": "567c47fdc4aadc290fa0b12d1fbd4425"
+ },
+ "dp_auditor_ejecucion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_clase": {
+  "n": 19,
+  "h": "ff31bbf0e62304722ee85a5726d2555a"
+ },
+ "dp_decision_auto": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_eipd": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_empresa": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_incidente": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_incidente_evento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_medida": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_politica": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_solicitud": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_solicitud_evento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "dp_tratamiento": {
+  "n": 15,
+  "h": "b5bd93a4a6568bd4ccac7ba00a1f4e7c"
+ },
+ "fe_artefacto": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fe_circuito": {
+  "n": 4,
+  "h": "7149befdbca9ff21de6ead109197492d"
+ },
+ "fe_circuito_paso": {
+  "n": 6,
+  "h": "d87b0724079437c36e0500d1b979a5d0"
+ },
+ "fe_evento": {
+  "n": 7,
+  "h": "96fc49fa2b7db3f14a25b2a52f8e186c"
+ },
+ "fe_evento_externo": {
+  "n": 1,
+  "h": "64f21b12c75249386ac4c7e021495d5e"
+ },
+ "fe_firmante": {
+  "n": 2,
+  "h": "02e832a018a434a7cea18335c6608fe2"
+ },
+ "fe_proveedor": {
+  "n": 1,
+  "h": "323822747f2aa2baa6eab270c4e43c49"
+ },
+ "fe_solicitud": {
+  "n": 1,
+  "h": "27349b30eef327561a2f566e23c45f49"
+ },
+ "fin_aprobacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_auditor_ejecucion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_calculo": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_config": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_control": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_documento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_evento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_expediente": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_pago": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_pago_movimiento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_previsional": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_ratificacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_regimen": {
+  "n": 8,
+  "h": "ebc8856b3845070a9ec12a0810de97ff"
+ },
+ "fin_regla": {
+  "n": 27,
+  "h": "cd1465a4b3ec05e009cf1df9e04cecd8"
+ },
+ "fin_retencion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "fin_tramite": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "gd_auditoria": {
+  "n": 65,
+  "h": "17ef05137834cb5f13348027c195ae66"
+ },
+ "gd_categoria": {
+  "n": 23,
+  "h": "977c78fd2219a44db908d9a9e8c8c9e7"
+ },
+ "gd_consentimiento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "gd_documento": {
+  "n": 7,
+  "h": "c13009647bf429f4333b79e253ed1de9"
+ },
+ "gd_entrega": {
+  "n": 2,
+  "h": "e09a8a7d0cca49bc163700d44bca768e"
+ },
+ "gd_expediente": {
+  "n": 2,
+  "h": "01d87824514af312c6ca7931984c5372"
+ },
+ "gd_version": {
+  "n": 9,
+  "h": "172a17be6bc2e736d01d5cf5f74f5c69"
+ },
+ "gp_carga_condicion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "gp_carga_documento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "gp_carga_reconocimiento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "gp_grupo_familiar": {
+  "n": 1,
+  "h": "323c682f555e03621e8f77528a904a0b"
+ },
+ "gp_grupo_familiar_historial": {
+  "n": 1,
+  "h": "ae3f62c4348f3b5f1323025b16fc55ed"
+ },
+ "hon_boleta": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_boleta_verificacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_configuracion": {
+  "n": 1,
+  "h": "1feaf3abccfd7a551450a6746d35625e"
+ },
+ "hon_contrato": {
+  "n": 1,
+  "h": "ac5fd4f8710bdd2493e0b846eb25cea8"
+ },
+ "hon_contrato_version": {
+  "n": 1,
+  "h": "22b3219ca302e03fb8485040f808a1b3"
+ },
+ "hon_documento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_imputacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_informe": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_ministro_autorizacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_nomina": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_obligacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_pago_extra": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_recepcion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "hon_revision_tributaria": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "lm_aviso_colaborador": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "lre_catalogo": {
+  "n": 1,
+  "h": "0c9cc6e1a80c5173c241daa5a07a50a9"
+ },
+ "lre_emision": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "lre_empleador": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "lre_mapeo": {
+  "n": 1,
+  "h": "38c48862d6817b9ddc66e6b11a8bcdf4"
+ },
+ "lre_mapeo_evento": {
+  "n": 1,
+  "h": "813521697e8c4338652fb6374e88fa42"
+ },
+ "lre_presentacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "lre_prestacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "mantenedor_auditoria": {
+  "n": 2,
+  "h": "99522d556e86d76b39964ae4b3626a1e"
+ },
+ "nl_norma": {
+  "n": 18,
+  "h": "e7744ab7d3526bd14aef4b9856c60869"
+ },
+ "nomina_correccion_aprobacion": {
+  "n": 2,
+  "h": "b1939f96ae7a166842883016daaf3b52"
+ },
+ "nomina_correccion_bitacora": {
+  "n": 5,
+  "h": "0afe5b8ee6a55514887726bfa12cc434"
+ },
+ "nomina_correccion_circuito": {
+  "n": 1,
+  "h": "5ad76c869aa4ac24d990b7ff6b1d412b"
+ },
+ "nomina_correccion_circuito_nivel": {
+  "n": 2,
+  "h": "049b36f3466f98083e0b769daa062c15"
+ },
+ "nomina_correccion_colaborador": {
+  "n": 1,
+  "h": "4348dc5c59c78a7b984c65c83cb35a87"
+ },
+ "pago_extra": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "pago_extra_beneficiario": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "portal_credencial": {
+  "n": 5,
+  "h": "ca67c3934d73fc7a9304a93268ebb686"
+ },
+ "portal_intento": {
+  "n": 26,
+  "h": "93ed7e345750d711986b7503f265773c"
+ },
+ "portal_sesion": {
+  "n": 9,
+  "h": "4c71b1da6efd115afe61b7ebefa35b3d"
+ },
+ "portal_token": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "prev_emision": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "prev_evento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "prev_trabajador": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "regularizacion_aprobacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "regularizacion_conciliacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "regularizacion_correccion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "regularizacion_impacto": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "regularizacion_nivel": {
+  "n": 2,
+  "h": "7624c5960fd435cfdb47a173bce72283"
+ },
+ "regularizacion_politica": {
+  "n": 4,
+  "h": "999a6eb53e4c9dd063a785d6639b2e46"
+ },
+ "regularizacion_solicitud": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_aplicacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_auditor_ejecucion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_beneficiario": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_contabilizacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_cuenta": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_destinatario": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_evento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_incidencia": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_obligacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_pago": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_pago_movimiento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_resolucion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "rj_revision_juridica": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "seg_autorizacion_excepcional": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "seg_codigo_recuperacion_mfa": {
+  "n": 40,
+  "h": "f7174927ffe851ff9f3e579225c2010a"
+ },
+ "seg_identidad_solicitud": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "seg_rol_incompatible": {
+  "n": 22,
+  "h": "3d0e759948458cab59073725182983e4"
+ },
+ "vac_config_empresa": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "vac_movimiento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "vac_propuesta": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "vac_reconocimiento": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "vac_valorizacion": {
+  "n": 0,
+  "h": "d41d8cd98f00b204e9800998ecf8427e"
+ }
+}

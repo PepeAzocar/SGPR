@@ -1,0 +1,2181 @@
+{
+ "lote": "CAT-DEMO-7-PARAMETROS",
+ "base": "gpr",
+ "fuente": {
+  "archivo": "GPR_DEMO_catalogos_7_parametros_carga_masiva.xlsx",
+  "sha256": "4ccd42613136354c3c9986803c929976c98563787406cf092c5a7a7fa3159872"
+ },
+ "dryRun": false,
+ "inicio": "2026-11-16T23:22:36.369Z",
+ "catalogos": [
+  {
+   "hoja": "Familia ocupacional",
+   "catalogType": "OCCUPATIONAL_FAMILY",
+   "mantenedor": "Familias ocupacionales",
+   "esperados": 18,
+   "insertados": 0,
+   "actualizados": 0,
+   "omitidos": 18,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-MEDICI",
+     "id": "cmwjvge6t0be6758fc4874",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-FARMED",
+     "id": "cmwjvge6yd34339b3d39fd",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-LABDIA",
+     "id": "cmwjvge6z95b673011b78a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ODONTO",
+     "id": "cmwjvge704a7f008bb2697",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENFERM",
+     "id": "cmwjvge70cc6d74d15686a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SALREP",
+     "id": "cmwjvge71b0069be359fba",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REHABI",
+     "id": "cmwjvge7289ebfd9fcfbbb",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-NUTRIC",
+     "id": "cmwjvge72ab55a074ddee5",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SALMEN",
+     "id": "cmwjvge737b8d78d0c2159",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRASOC",
+     "id": "cmwjvge74bcbf723c0a1fa",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ADGEST",
+     "id": "cmwjvge756272aa1607cb1",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ADSOME",
+     "id": "cmwjvge75ba70baad73551",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ADFINA",
+     "id": "cmwjvge76b23f72cf502e7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRANSN",
+     "id": "cmwjvge77866a0772681a5",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SERGEN",
+     "id": "cmwjvge77aa8e2b86d2c31",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-LOGINT",
+     "id": "cmwjvge78c41ca87db1760",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGACC",
+     "id": "cmwjvge7988654a994935c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANINF",
+     "id": "cmwjvge79f49307dc77d27",
+     "accion": "OMITIDO (sin cambios)"
+    }
+   ]
+  },
+  {
+   "hoja": "Clasificación cargo",
+   "catalogType": "CARGO_CLASSIFICATION",
+   "mantenedor": "Clasificaciones de cargo",
+   "esperados": 7,
+   "insertados": 0,
+   "actualizados": 0,
+   "omitidos": 7,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-PROASI",
+     "id": "cmwjvge7afa59f3e153881",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROSAN",
+     "id": "cmwjvge7be810b2cce5cba",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROPSI",
+     "id": "cmwjvge7c58fea274df6b6",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TECASI",
+     "id": "cmwjvge7cb901f21ed46eb",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TECADM",
+     "id": "cmwjvge7da9e3d8a40b5ce",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ADMINI",
+     "id": "cmwjvge7efb5c7569d3021",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-APOOPE",
+     "id": "cmwjvge7e8adf6c9fd68a4",
+     "accion": "OMITIDO (sin cambios)"
+    }
+   ]
+  },
+  {
+   "hoja": "Nivel responsabilidad",
+   "catalogType": "RESPONSIBILITY_LEVEL",
+   "mantenedor": "Niveles de responsabilidad",
+   "esperados": 6,
+   "insertados": 0,
+   "actualizados": 0,
+   "omitidos": 6,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIREST",
+     "id": "cmwjvge7f8f8b547833c38",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-JEFCOR",
+     "id": "cmwjvge7gcc85f0d0504e8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROAUT",
+     "id": "cmwjvge7hcd9502873eef9",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TECEJE",
+     "id": "cmwjvge7hf71c30c21fad5",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ADMRES",
+     "id": "cmwjvge7i8170d35f39099",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-APORES",
+     "id": "cmwjvge7jd4d6e843fad29",
+     "accion": "OMITIDO (sin cambios)"
+    }
+   ]
+  },
+  {
+   "hoja": "Categoría profesional",
+   "catalogType": "PROFESSIONAL_CATEGORY",
+   "mantenedor": "Categorías profesionales",
+   "esperados": 6,
+   "insertados": 0,
+   "actualizados": 0,
+   "omitidos": 6,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-PRUNIA",
+     "id": "cmwjvge7kbc11763e8f760",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRUNIB",
+     "id": "cmwjvge7l22f56bbbbfb57",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TECNIV",
+     "id": "cmwjvge7l7824720243442",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-AUXPAR",
+     "id": "cmwjvge7me55edf71b299e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ADMPRO",
+     "id": "cmwjvge7nfa48f1e825063",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-AUXSER",
+     "id": "cmwjvge7o4d0d3e1bbb074",
+     "accion": "OMITIDO (sin cambios)"
+    }
+   ]
+  },
+  {
+   "hoja": "Requisitos formación",
+   "catalogType": "EDUCATION_REQUIREMENT",
+   "mantenedor": "Requisitos de formación",
+   "esperados": 6,
+   "insertados": 0,
+   "actualizados": 0,
+   "omitidos": 6,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-PROUNI",
+     "id": "cmwjvge7p23187f2d690d5",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROOCH",
+     "id": "cmwjvge7pc185da59a7bdd",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TECSUP",
+     "id": "cmwjvge7q8f9dea391d900",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MEDPAR",
+     "id": "cmwjvge7r25b0362bae4ca",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENSMED",
+     "id": "cmwjvge7rd36f6dc9a1eff",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENSBAS",
+     "id": "cmwjvge7s0a8bc56f31c68",
+     "accion": "OMITIDO (sin cambios)"
+    }
+   ]
+  },
+  {
+   "hoja": "Competencias catálogo",
+   "catalogType": "COMPETENCY",
+   "mantenedor": "Competencias",
+   "esperados": 230,
+   "insertados": 0,
+   "actualizados": 0,
+   "omitidos": 230,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-RAZCLI",
+     "id": "cmwjvge7te89fae71bbea1",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIAINT",
+     "id": "cmwjvge7u0845681c347fe",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-URGENC",
+     "id": "cmwjvge7u3d7b946af73b8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MEBAEV",
+     "id": "cmwjvge7va2349c1e27f0a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMEMP",
+     "id": "cmwjvge7w01979c117f44c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REGCLI",
+     "id": "cmwjvge7wc5c3df38af006",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRAINT",
+     "id": "cmwjvge7xcd92e3253acd9",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRADIG",
+     "id": "cmwjvge7y7fced1c24cd81",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONFID",
+     "id": "cmwjvge7y9984b8b89c960",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGPAC",
+     "id": "cmwjvge7za21f3c97d4d1a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRAEQU",
+     "id": "cmwjvge8017619b3b307b2",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-FARMAC",
+     "id": "cmwjvge81f21364971a732",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DISSEG",
+     "id": "cmwjvge824ecaad76091b2",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-NORFAR",
+     "id": "cmwjvge83e44cfbd2afba4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONTER",
+     "id": "cmwjvge8399af08fddd471",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-FARMAA",
+     "id": "cmwjvge84c61b8bc938741",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESINV",
+     "id": "cmwjvge84e34e2c8397655",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROBID",
+     "id": "cmwjvge8527a2df74ec553",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGMED",
+     "id": "cmwjvge864d142de1a2502",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMEFE",
+     "id": "cmwjvge87ed34b50f7af82",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRAZAB",
+     "id": "cmwjvge88ea5da8adc6a93",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-FARCLI",
+     "id": "cmwjvge88975d7a2844ac4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESMED",
+     "id": "cmwjvge89c5cc0c336167d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIRTEC",
+     "id": "cmwjvge8abb1418c9683c9",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-NOREST",
+     "id": "cmwjvge8b3a9a984ed8ed2",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESRIE",
+     "id": "cmwjvge8b0d23462797635",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-LIDTEC",
+     "id": "cmwjvge8c0d50a34063d51",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-BIOCLI",
+     "id": "cmwjvge8d90c4a0b6b74f8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONCAL",
+     "id": "cmwjvge8e00d8ebb77275e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ANARES",
+     "id": "cmwjvge8e2451e0f14cfce",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-BIOSEG",
+     "id": "cmwjvge8fef0a6aedef7af",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-VALMET",
+     "id": "cmwjvge8gad4110c189617",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRAMUE",
+     "id": "cmwjvge8g2d79f53fbcfef",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EXACTI",
+     "id": "cmwjvge8h84517a87c7c93",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMINT",
+     "id": "cmwjvge8i15307fc2b6b52",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIAODO",
+     "id": "cmwjvge8i257c2c03cf7f0",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROCLI",
+     "id": "cmwjvge8j81f359e1832f3",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PREBUC",
+     "id": "cmwjvge8jce31059c440c7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONINF",
+     "id": "cmwjvge8kd0eae93af18c7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-URGODO",
+     "id": "cmwjvge8lb3c0268add6c0",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRAUSU",
+     "id": "cmwjvge8l7d15c07ed5f06",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENFACO",
+     "id": "cmwjvge8me25a713f72166",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONCUI",
+     "id": "cmwjvge8n4705e4e538fb0",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MULTIM",
+     "id": "cmwjvge8ne2aca70ea4e66",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROSAL",
+     "id": "cmwjvge8o2150f33336ebf",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENTCLI",
+     "id": "cmwjvge8pc04126d38da64",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COORED",
+     "id": "cmwjvge8p1b9de82059352",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENFFAM",
+     "id": "cmwjvge8q9ede0ab8832f6",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMUNI",
+     "id": "cmwjvge8r1ae610e90d0a1",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COOINT",
+     "id": "cmwjvge8r9402b2cad707d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATEPRI",
+     "id": "cmwjvge8s8592b41c05c05",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIAFRE",
+     "id": "cmwjvge8td98534a1ba217",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MAINUR",
+     "id": "cmwjvge8t5f4000e549e1b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRESEG",
+     "id": "cmwjvge8ue8e01da7e8e55",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EDUSAN",
+     "id": "cmwjvge8v49b0d9644b26d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DEROPO",
+     "id": "cmwjvge8v0914ab67560f6",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONASI",
+     "id": "cmwjvge8wfb3a5d3b439e1",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATODIN",
+     "id": "cmwjvge8x94df4ee7e9702",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EDUBUC",
+     "id": "cmwjvge8x38893bc58d127",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-OPEBAS",
+     "id": "cmwjvge8y796ff3c8ee408",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMCLI",
+     "id": "cmwjvge8zd9636b01c7dab",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESAGE",
+     "id": "cmwjvge8zfbf66b20261d7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CASEME",
+     "id": "cmwjvge905679c49007468",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESFAR",
+     "id": "cmwjvge91b497b88ad6cdf",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EDSOUS",
+     "id": "cmwjvge92a3a5924525396",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESCUI",
+     "id": "cmwjvge934f8cbfacd344b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EVARIE",
+     "id": "cmwjvge93a62261801d0f6",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROENF",
+     "id": "cmwjvge94510d3a2727d3d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-LIDCLI",
+     "id": "cmwjvge946077ab3c802a3",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-VACUNA",
+     "id": "cmwjvge95755435948d6fa",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EDUSEG",
+     "id": "cmwjvge96847015187ecba",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-HUMCUI",
+     "id": "cmwjvge96d4e804e1934b7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SASERE",
+     "id": "cmwjvge977de09da61a4a7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONPRE",
+     "id": "cmwjvge989a6e4370f8cfc",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONSEJ",
+     "id": "cmwjvge98709db7da052fd",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATERES",
+     "id": "cmwjvge99413a109942fb0",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PESRIE",
+     "id": "cmwjvge9af62acde27ab83",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REGICL",
+     "id": "cmwjvge9b856c793105760",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PERGEN",
+     "id": "cmwjvge9b747b645190914",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRERIE",
+     "id": "cmwjvge9cd0882a3233fe8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EVAFUN",
+     "id": "cmwjvge9d40a1d7d139a09",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REREMO",
+     "id": "cmwjvge9decdaff2fb08cf",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PLATER",
+     "id": "cmwjvge9e7fd999c495537",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGUIM",
+     "id": "cmwjvge9eb8c2874fff574",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EDUAUT",
+     "id": "cmwjvge9ff3ed088f60efe",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONATE",
+     "id": "cmwjvge9g3871be2905af8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EVANUT",
+     "id": "cmwjvge9gb75f6b3319b20",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIETOT",
+     "id": "cmwjvge9hf44bd7f4c2ee7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EDUALI",
+     "id": "cmwjvge9i5bbc6bb164a9f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONMOT",
+     "id": "cmwjvge9i9d1489f7f1178",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GEPRAL",
+     "id": "cmwjvge9ja5169c6206f21",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EDUUSU",
+     "id": "cmwjvge9kf25d2dea3a8f9",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRACOM",
+     "id": "cmwjvge9k067519cba88af",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENFPRE",
+     "id": "cmwjvge9l51ab0bdd8a7ad",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EVAPSI",
+     "id": "cmwjvge9m87794fa943d00",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SAMECO",
+     "id": "cmwjvge9m63d13bc5cc708",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONINI",
+     "id": "cmwjvge9n849678ca6c665",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENFDER",
+     "id": "cmwjvge9ob13b6faee4dba",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRARED",
+     "id": "cmwjvge9p2470f77388cb1",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ESCACT",
+     "id": "cmwjvge9pf91c9f5a9aa66",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESCRI",
+     "id": "cmwjvge9qf0e634a70a957",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIASOC",
+     "id": "cmwjvge9rea6fe7990e80e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESRED",
+     "id": "cmwjvge9s09907df3fd6df",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-INTFAM",
+     "id": "cmwjvge9t8f396ac9e7025",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-VISDOM",
+     "id": "cmwjvge9u0239aaeefcb30",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COORIN",
+     "id": "cmwjvge9u7a978fd5f94da",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EMPATI",
+     "id": "cmwjvge9vd7c396cc7c5bf",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRODIA",
+     "id": "cmwjvge9w9970f48ac348d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANEQU",
+     "id": "cmwjvge9wec1e17c01e266",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CALIDA",
+     "id": "cmwjvge9x1ca363ea65e2a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ANTESE",
+     "id": "cmwjvge9y3f37a26a1e45e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EVCOLE",
+     "id": "cmwjvge9yd9d8ca8cd31e4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REHABT",
+     "id": "cmwjvge9zbc23c28b38a3d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRAEMP",
+     "id": "cmwjvgea056f4c3668dc73",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMINC",
+     "id": "cmwjvgea086092a4620a3e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EVAOCU",
+     "id": "cmwjvgea106ebfb17ff9b8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-INSEO",
+     "id": "cmwjvgea2a02d58235334d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-INCLUS",
+     "id": "cmwjvgea2dc04f3fdc2d17",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ADAACT",
+     "id": "cmwjvgea33e6f1fab8010d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ENFINC",
+     "id": "cmwjvgea4cc1652e4a5c82",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CUBAPR",
+     "id": "cmwjvgea4cc7cdb483f8b4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SIGVIT",
+     "id": "cmwjvgea5e3cf757ba743d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REGIST",
+     "id": "cmwjvgea6ec21015f7591a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-IDALCL",
+     "id": "cmwjvgea75f843dd2127b3",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REGOPO",
+     "id": "cmwjvgea7be2bd7ccfaeae",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DISPRO",
+     "id": "cmwjvgea8e3ba11a8103c1",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ASCLDE",
+     "id": "cmwjvgea9a8c507b3d90c6",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ESTERI",
+     "id": "cmwjvgeaa4a4369d01e1f7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PREMAT",
+     "id": "cmwjvgeaaeb6e1f67d6584",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-AGECLI",
+     "id": "cmwjvgeab0195af6354372",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COOPER",
+     "id": "cmwjvgeac1a7c1d1cb726a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DISASI",
+     "id": "cmwjvgeaca2d1d18f50d7c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-INVENT",
+     "id": "cmwjvgead95472736b34bf",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONMED",
+     "id": "cmwjvgeae0e5b55045d70f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CADFRI",
+     "id": "cmwjvgeae2e85424e60619",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ORDEN",
+     "id": "cmwjvgeaf99dc06ef3c460",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-APOTER",
+     "id": "cmwjvgeafcf6afc4db155e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MOVSEG",
+     "id": "cmwjvgeagc552a3aee440c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANIMP",
+     "id": "cmwjvgeah6a1b91e0ff42e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMPAC",
+     "id": "cmwjvgeah333c564881548",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REPRRI",
+     "id": "cmwjvgeaia0c520456cce4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COLABO",
+     "id": "cmwjvgeaj577b05bbe86d3",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-RESATR",
+     "id": "cmwjvgeaj5adcff99064b4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESDOC",
+     "id": "cmwjvgeakad4ad7a481c85",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MAPLSI",
+     "id": "cmwjvgeal345a6a634ae97",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATEUSU",
+     "id": "cmwjvgeam3921eecaa6a20",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REPORT",
+     "id": "cmwjvgeam85e24f897c2c0",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ORGPRO",
+     "id": "cmwjvgean127792f95648c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANDAT",
+     "id": "cmwjvgeao3cec1446ef67e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATEREQ",
+     "id": "cmwjvgeaoc3bc986b3dded",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CUIAUX",
+     "id": "cmwjvgeap7cc9f2d485577",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROPER",
+     "id": "cmwjvgeap9b8565d568664",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-RECRIE",
+     "id": "cmwjvgeaq91899795335a4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DISREG",
+     "id": "cmwjvgearb43e082e0e6df",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROTOC",
+     "id": "cmwjvgearec54f290509d2",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ASIODO",
+     "id": "cmwjvgeas3320bf109982c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PREEST",
+     "id": "cmwjvgeatafdad0f1af793",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-APOUSU",
+     "id": "cmwjvgeau568bf79185365",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REGBAS",
+     "id": "cmwjvgeau85ad9d5991aa7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REALPR",
+     "id": "cmwjvgeav84e001672a083",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-STOCK",
+     "id": "cmwjvgeaw8c70331b54676",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONSER",
+     "id": "cmwjvgeawc43ea8fbbff88",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONVEN",
+     "id": "cmwjvgeax322bc5bbee621",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGURI",
+     "id": "cmwjvgeaxde0569930b0bd",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATEPUB",
+     "id": "cmwjvgeaybc7b4f8757ba7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANAGE",
+     "id": "cmwjvgeaz965562f3dc720",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRIADM",
+     "id": "cmwjvgeaz270d63620379b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SISCLI",
+     "id": "cmwjvgeb0b9f6d6b6ae192",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMCLA",
+     "id": "cmwjvgeb1aba8b8c3d7d5f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRODAT",
+     "id": "cmwjvgeb161b6d2a2a305c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESTIE",
+     "id": "cmwjvgeb310ae890b2e66a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANCON",
+     "id": "cmwjvgeb3bb22d0c7b1242",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ORGANI",
+     "id": "cmwjvgeb467f9523d04809",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REDACC",
+     "id": "cmwjvgeb5901b5ba129e06",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATETEL",
+     "id": "cmwjvgeb5ba201f9508bc5",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANOFI",
+     "id": "cmwjvgeb6c5f2cd3160f9a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ORIUSU",
+     "id": "cmwjvgeb7f417a2cb30b2a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CAJCUA",
+     "id": "cmwjvgeb8c600d72d55b46",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REGTRA",
+     "id": "cmwjvgeb8529422c92cf3c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONINT",
+     "id": "cmwjvgeb9dced76a8ac5f8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-USSIPA",
+     "id": "cmwjvgeba3e21fc34803ef",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIGEXA",
+     "id": "cmwjvgebae06294f9b2f6a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MASICL",
+     "id": "cmwjvgebb377408c69fa95",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-VALDAT",
+     "id": "cmwjvgebc077bbc97c72ba",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRODUC",
+     "id": "cmwjvgebce56e87a4c19f5",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATEDET",
+     "id": "cmwjvgebdcb08fdb2fa61f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONPRO",
+     "id": "cmwjvgebe6c6628b1e5177",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ELAREP",
+     "id": "cmwjvgebf52c801f7fe829",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGIND",
+     "id": "cmwjvgebg604a81cb37043",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COSEIN",
+     "id": "cmwjvgebh2734b8d0e4731",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COORDI",
+     "id": "cmwjvgebi2cf2acc6bf898",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MEJCON",
+     "id": "cmwjvgebje01bb95ec4427",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONDEF",
+     "id": "cmwjvgebj6687375dd6535",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGVIA",
+     "id": "cmwjvgebkb199c198ca037",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ATEMOP",
+     "id": "cmwjvgeblcdc8e7b6f8414",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRASEG",
+     "id": "cmwjvgebm3fb122c118233",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COMUNO",
+     "id": "cmwjvgebm07e0046f9abb7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRAUBA",
+     "id": "cmwjvgebnef53cb45c8097",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-RESEME",
+     "id": "cmwjvgebo3a3cb62b030dc",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PUNTUA",
+     "id": "cmwjvgebo356491190e21b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-LIMDES",
+     "id": "cmwjvgebpa9efbc754194d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-SEGRES",
+     "id": "cmwjvgebqdc80d3ddb9a6b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-USSEQU",
+     "id": "cmwjvgebq4a444c8f11c19",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-EPP",
+     "id": "cmwjvgebraf468a2c39a61",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PREINF",
+     "id": "cmwjvgebr8b464fbf0cf0b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CUMPRO",
+     "id": "cmwjvgebs0dcda79451675",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DISTSE",
+     "id": "cmwjvgebtefb46a91e9d5f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DILIGE",
+     "id": "cmwjvgebt3edaea8ff5f77",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ORIESP",
+     "id": "cmwjvgebu06ebaa7dc15cb",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRADOC",
+     "id": "cmwjvgebvfbdb677206ffd",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-RESPON",
+     "id": "cmwjvgebve437002912e24",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONACC",
+     "id": "cmwjvgebw6508cf4a4cc09",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PREINC",
+     "id": "cmwjvgebwa02008ebb4e13",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROEME",
+     "id": "cmwjvgebx805271c4a16b8",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-TRARES",
+     "id": "cmwjvgebyabaeec7d5a7c6",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-OBSERV",
+     "id": "cmwjvgebz6f2501bb5fcea",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-RESINC",
+     "id": "cmwjvgec0d2f8eb8ab9108",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-ORIEUS",
+     "id": "cmwjvgec045e6c4d9890b7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-COBAIN",
+     "id": "cmwjvgec14f56a6dbd5b68",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PROEVA",
+     "id": "cmwjvgec23b866a22f5241",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REGRES",
+     "id": "cmwjvgec31dcbee934979f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-CONTAC",
+     "id": "cmwjvgec4405f7ef3cfdee",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-RESCON",
+     "id": "cmwjvgec42c74776634fd3",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-MANPRE",
+     "id": "cmwjvgec50c713413ba30b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-USSEHE",
+     "id": "cmwjvgec68a8313e0cf20b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-DIABAS",
+     "id": "cmwjvgec692f628b0bbabc",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-GESORD",
+     "id": "cmwjvgec7084aff88bd88c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRIORI",
+     "id": "cmwjvgec757bb2779892fc",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PLANIF",
+     "id": "cmwjvgec8f6b7714ef0024",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-REPINC",
+     "id": "cmwjvgec9a992c06b6e0c3",
+     "accion": "OMITIDO (sin cambios)"
+    }
+   ]
+  },
+  {
+   "hoja": "Perfil competencias",
+   "catalogType": "COMPETENCY_PROFILE",
+   "mantenedor": "Perfiles de competencias",
+   "esperados": 37,
+   "insertados": 0,
+   "actualizados": 0,
+   "omitidos": 37,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-PMEDCI",
+     "id": "cmwjvgeca10652bc8c8ae5",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PFARMA",
+     "id": "cmwjvgecb62b9c5d56b5bc",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PQUFAR",
+     "id": "cmwjvgecca3ed4c611e78a",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PBIOQU",
+     "id": "cmwjvgecd68e7c7871f256",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PCIRDE",
+     "id": "cmwjvgeceb5213ec9b1c32",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PMEDFA",
+     "id": "cmwjvgecf2f7f92cf8a7b7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PMEDGE",
+     "id": "cmwjvgecf96cfb79f6481f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PODONT",
+     "id": "cmwjvgecg11192d751b118",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PQFARM",
+     "id": "cmwjvgech8b3e810c0b62b",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PENFER",
+     "id": "cmwjvgeci652a5de66bb4f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PMATRO",
+     "id": "cmwjvgecja93c7ef7f190e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PKINES",
+     "id": "cmwjvgeck3b93839f7e7cb",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PNUTRI",
+     "id": "cmwjvgeck338e83422f59f",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PPSICO",
+     "id": "cmwjvgecl99b9579248173",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTRASO",
+     "id": "cmwjvgecm62a89ad01768d",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTECME",
+     "id": "cmwjvgecn82222124ece17",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PFONOA",
+     "id": "cmwjvgecn2dd6813a06e80",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTEOCO",
+     "id": "cmwjvgecoa28e72de3feaa",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTENSU",
+     "id": "cmwjvgecp75b5d9aa642bd",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTONSU",
+     "id": "cmwjvgecq0efb1357297ea",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTEFAR",
+     "id": "cmwjvgecr877f04544a974",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTEREH",
+     "id": "cmwjvgecsf77954b61e977",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PTEADM",
+     "id": "cmwjvgecta35a1e8d906c4",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PAUPEN",
+     "id": "cmwjvgecueea493dbe7023",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PAUPOD",
+     "id": "cmwjvgecv169fe4548e611",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PAUPFA",
+     "id": "cmwjvgecx1872ab5abe10c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PSOMEA",
+     "id": "cmwjvgecy3395f494bf8da",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PSECRE",
+     "id": "cmwjvgecz49bab4bbc0703",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PRECAU",
+     "id": "cmwjvgeczb69fd459f20f3",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PDIGIT",
+     "id": "cmwjvged0515d4b87379e0",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PADGES",
+     "id": "cmwjvged1f66c9c5b05d26",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PCONAM",
+     "id": "cmwjvged2268ea822bf4a7",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PAUXAS",
+     "id": "cmwjvged39078734a2460c",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PESTAF",
+     "id": "cmwjvged35fd43110a5ddd",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PGUARD",
+     "id": "cmwjvged4f2e1e99bc22fb",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PPORTE",
+     "id": "cmwjvged5e0dacaac47d7e",
+     "accion": "OMITIDO (sin cambios)"
+    },
+    {
+     "code": "DEMO-PMANTE",
+     "id": "cmwjvged682f093ef96422",
+     "accion": "OMITIDO (sin cambios)"
+    }
+   ]
+  }
+ ],
+ "perfilCompetencia": {
+  "esperadas": 338,
+  "registradas": 338,
+  "verificadas": 338,
+  "perfiles": 37,
+  "soporte": "attributes.competencias del perfil (sin tabla relacional perfil–competencia en el modelo)"
+ },
+ "cargos": [
+  {
+   "cargo": "DEMO-MEDCI",
+   "id": "cmwjw2a8db48c58afc94d8",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 12
+  },
+  {
+   "cargo": "DEMO-FARMA",
+   "id": "cmwjw2a8o14e447dafc15b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-QUFAR",
+   "id": "cmwjw2a8v5cefa49761a37",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-BIOQU",
+   "id": "cmwjw2a91f1e7f8ec3db64",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-CIRDE",
+   "id": "cmwjw2a976472d97cff78b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-MEDFA",
+   "id": "cmwjw2a9ea7b8313265c1b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-MEDGE",
+   "id": "cmwjw2a9k1291714a13bdf",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-ODONT",
+   "id": "cmwjw2a9q2cd674a97576c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-QFARM",
+   "id": "cmwjw2a9x9dfd761d98f0b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-ENFER",
+   "id": "cmwjw2aa201b48a65f3311",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-MATRO",
+   "id": "cmwjw2aa887335734bfc48",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-KINES",
+   "id": "cmwjw2aae266346ecd92fc",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-NUTRI",
+   "id": "cmwjw2aak47699ecadf9e1",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-PSICO",
+   "id": "cmwjw2aapf71fc8dd108a5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-TRASO",
+   "id": "cmwjw2aavc1a0406fcefe3",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 9
+  },
+  {
+   "cargo": "DEMO-TECME",
+   "id": "cmwjw2ab077cda78ba291c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 9
+  },
+  {
+   "cargo": "DEMO-FONOA",
+   "id": "cmwjw2ab6085acf206709d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 9
+  },
+  {
+   "cargo": "DEMO-TEOCO",
+   "id": "cmwjw2abc704bf09116fd2",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-TENSU",
+   "id": "cmwjw2abha68898801920b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-TONSU",
+   "id": "cmwjw2abn177986d82784c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-TEFAR",
+   "id": "cmwjw2absdcdac189afa84",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-TEREH",
+   "id": "cmwjw2abx7a2337586a750",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-TEADM",
+   "id": "cmwjw2ac34e92ad9007c94",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-AUPEN",
+   "id": "cmwjw2aca706657d8ef45c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-AUPOD",
+   "id": "cmwjw2acf7f297ea6324f5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-AUPFA",
+   "id": "cmwjw2acmef46296f66212",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-SOMEA",
+   "id": "cmwjw2acr4e1611fff41d3",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 11
+  },
+  {
+   "cargo": "DEMO-SECRE",
+   "id": "cmwjw2acxa12e823752db8",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 9
+  },
+  {
+   "cargo": "DEMO-RECAU",
+   "id": "cmwjw2ad2f205e6b40f60a",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 9
+  },
+  {
+   "cargo": "DEMO-DIGIT",
+   "id": "cmwjw2ad767c77186dc8d2",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-ADGES",
+   "id": "cmwjw2add212aaf4b86d99",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 9
+  },
+  {
+   "cargo": "DEMO-CONAM",
+   "id": "cmwjw2adie8f1d527340c2",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-AUXAS",
+   "id": "cmwjw2adoc83c4b7d93c85",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-ESTAF",
+   "id": "cmwjw2adtfaaf869d4ae9b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-GUARD",
+   "id": "cmwjw2ady3ef6a67eeb4ec",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 9
+  },
+  {
+   "cargo": "DEMO-PORTE",
+   "id": "cmwjw2ae3e692243a7b289",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  },
+  {
+   "cargo": "DEMO-MANTE",
+   "id": "cmwjw2ae9d12592aca310a",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": 10
+  }
+ ],
+ "empresa": {
+  "id": "cmwfmv0ey00052cueypv6s0h9",
+  "code": "DEMO-GPR",
+  "name": "EMPRESA DEMOSTRACIÓN GPR",
+  "status": "ACTIVE"
+ },
+ "fin": "2026-11-16T23:22:36.709Z",
+ "resultado": "CONFIRMADO (COMMIT)"
+}

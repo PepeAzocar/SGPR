@@ -1,0 +1,112 @@
+[
+ {
+  "prueba": "1. 310 registros de catálogo presentes",
+  "resultado": "OK",
+  "detalle": "310 de 310"
+ },
+ {
+  "prueba": "1.OCCUPATIONAL_FAMILY conteo",
+  "resultado": "OK",
+  "detalle": "Familias ocupacionales: 18/18"
+ },
+ {
+  "prueba": "1.CARGO_CLASSIFICATION conteo",
+  "resultado": "OK",
+  "detalle": "Clasificaciones de cargo: 7/7"
+ },
+ {
+  "prueba": "1.RESPONSIBILITY_LEVEL conteo",
+  "resultado": "OK",
+  "detalle": "Niveles de responsabilidad: 6/6"
+ },
+ {
+  "prueba": "1.PROFESSIONAL_CATEGORY conteo",
+  "resultado": "OK",
+  "detalle": "Categorías profesionales: 6/6"
+ },
+ {
+  "prueba": "1.EDUCATION_REQUIREMENT conteo",
+  "resultado": "OK",
+  "detalle": "Requisitos de formación: 6/6"
+ },
+ {
+  "prueba": "1.COMPETENCY conteo",
+  "resultado": "OK",
+  "detalle": "Competencias: 230/230"
+ },
+ {
+  "prueba": "1.COMPETENCY_PROFILE conteo",
+  "resultado": "OK",
+  "detalle": "Perfiles de competencias: 37/37"
+ },
+ {
+  "prueba": "2. Estado ACTIVE en todos",
+  "resultado": "OK",
+  "detalle": "0 distintos"
+ },
+ {
+  "prueba": "3. Vigencia 2026-01-01 → 9999-12-31 exacta",
+  "resultado": "OK",
+  "detalle": "2026-01-01→9999-12-31"
+ },
+ {
+  "prueba": "4. Asociados a la empresa DEMO (id interno)",
+  "resultado": "OK",
+  "detalle": "legalEntityId = cmwfmv0ey00052cueypv6s0h9"
+ },
+ {
+  "prueba": "5. Sin códigos duplicados (global en los 7 catálogos)",
+  "resultado": "OK",
+  "detalle": "310 códigos, 310 distintos"
+ },
+ {
+  "prueba": "5b. Unicidad (catalogType, code) en toda la tabla",
+  "resultado": "OK",
+  "detalle": "0 duplicados"
+ },
+ {
+  "prueba": "6. Denominación y descripción idénticas al Excel (Unicode/tildes)",
+  "resultado": "OK",
+  "detalle": "310/310 idénticas carácter a carácter"
+ },
+ {
+  "prueba": "6b. Códigos conformes ^DEMO-[A-Z]{1,6}$",
+  "resultado": "OK",
+  "detalle": ""
+ },
+ {
+  "prueba": "7. 338 relaciones perfil–competencia válidas y únicas",
+  "resultado": "OK",
+  "detalle": "338 registradas, 338 con competencia DEMO válida, 338 únicas; tipos {\"Técnica\":212,\"Conductual\":126}"
+ },
+ {
+  "prueba": "7b. Perfiles con cargo de referencia y categoría APS referencial (no como código)",
+  "resultado": "OK",
+  "detalle": "37 perfiles"
+ },
+ {
+  "prueba": "8. Cargos del archivo existentes en GPR",
+  "resultado": "OK",
+  "detalle": "0 de 37 existen — vínculos cargo–parámetros PENDIENTES"
+ },
+ {
+  "prueba": "9. Visibles para DEMO como activos y vigentes hoy (filtro del mantenedor)",
+  "resultado": "OK",
+  "detalle": "{\"OCCUPATIONAL_FAMILY\":18,\"CARGO_CLASSIFICATION\":7,\"RESPONSIBILITY_LEVEL\":6,\"PROFESSIONAL_CATEGORY\":6,\"EDUCATION_REQUIREMENT\":6,\"COMPETENCY\":230,\"COMPETENCY_PROFILE\":37}"
+ },
+ {
+  "prueba": "9b. No visibles para otras empresas",
+  "resultado": "OK",
+  "detalle": "0 registros DEMO-* en otra empresa"
+ },
+ {
+  "prueba": "10. Bitácora (trigger) registra la creación de cada registro",
+  "resultado": "OK",
+  "detalle": "[{\"action\":\"CREACION\",\"n\":310}]"
+ },
+ {
+  "prueba": "11. Sin cambios fuera del alcance DEMO (huella de todas las tablas)",
+  "resultado": "OK",
+  "detalle": "352 tablas idénticas (incluye nómina, contratos, cargos, roles, permisos, usuarios y catálogos de otras empresas)"
+ }
+]

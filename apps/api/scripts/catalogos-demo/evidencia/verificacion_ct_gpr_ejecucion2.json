@@ -1,0 +1,155 @@
+{
+ "lote": "CT-DEMO-CODIGO-DEL-TRABAJO",
+ "base": "gpr",
+ "fecha": "2026-11-17T02:24:15.630Z",
+ "pendientesEsperados": {
+  "cargos": [
+   "DEMO-ANALR",
+   "DEMO-GUARS",
+   "DEMO-ADMIS",
+   "DEMO-AASEO",
+   "DEMO-CONDA"
+  ],
+  "perfiles": [
+   "DEMO-PANALR",
+   "DEMO-PGUARS",
+   "DEMO-PADMIS",
+   "DEMO-PAASEO",
+   "DEMO-PCONDA"
+  ]
+ },
+ "pruebas": 26,
+ "fallas": 0,
+ "results": [
+  {
+   "prueba": "1. Familias ocupacionales: 22 filas procesadas",
+   "resultado": "OK",
+   "detalle": "22 presentes (nuevos 21, reutilizados 1)"
+  },
+  {
+   "prueba": "1. Clasificaciones de cargo: 7 filas procesadas",
+   "resultado": "OK",
+   "detalle": "7 presentes (nuevos 7, reutilizados 0)"
+  },
+  {
+   "prueba": "1. Niveles de responsabilidad: 6 filas procesadas",
+   "resultado": "OK",
+   "detalle": "6 presentes (nuevos 0, reutilizados 6)"
+  },
+  {
+   "prueba": "1. Categorías profesionales: 7 filas procesadas",
+   "resultado": "OK",
+   "detalle": "7 presentes (nuevos 7, reutilizados 0)"
+  },
+  {
+   "prueba": "1. Requisitos de formación: 24 filas procesadas",
+   "resultado": "OK",
+   "detalle": "24 presentes (nuevos 24, reutilizados 0)"
+  },
+  {
+   "prueba": "1. Competencias: 168 filas procesadas",
+   "resultado": "OK",
+   "detalle": "168 presentes (nuevos 141, reutilizados 27)"
+  },
+  {
+   "prueba": "1. Perfiles de competencias: 103 filas procesadas",
+   "resultado": "OK",
+   "detalle": "98 presentes (nuevos 98, reutilizados 0), pendientes 5 sin crear"
+  },
+  {
+   "prueba": "1b. Los 34 REUTILIZAR_SIN_SOBRESCRIBIR existen y se reutilizaron, sin duplicar ni sobrescribir",
+   "resultado": "OK",
+   "detalle": "34 reutilizados: 6 niveles, 27 competencias, 1 familia"
+  },
+  {
+   "prueba": "2. Catálogos en la empresa DEMO (ID interno)",
+   "resultado": "OK",
+   "detalle": "332/332"
+  },
+  {
+   "prueba": "3. Estado Activo",
+   "resultado": "OK",
+   "detalle": "332/332"
+  },
+  {
+   "prueba": "4. Vigencia 01/01/2026 – 31/12/9999 (tipo date admite 9999; sin desplazamiento horario)",
+   "resultado": "OK",
+   "detalle": "332/332 (comparación en SQL)"
+  },
+  {
+   "prueba": "5. Códigos únicos por catálogo y conformes; sin denominaciones duplicadas creadas por el lote",
+   "resultado": "OK",
+   "detalle": "duplicados 0; equivalentes 0"
+  },
+  {
+   "prueba": "6. Denominación y descripción íntegras (tildes y ñ) en los insertados",
+   "resultado": "OK",
+   "detalle": "298 insertados idénticos al Excel"
+  },
+  {
+   "prueba": "7. Perfil–competencia: 882 de 927 (las demás pertenecen a perfiles pendientes)",
+   "resultado": "OK",
+   "detalle": "882 en 98 perfiles"
+  },
+  {
+   "prueba": "7b. «Verificación régimen» registrada en el perfil (condición, control legal previo, estado)",
+   "resultado": "OK",
+   "detalle": "98/98"
+  },
+  {
+   "prueba": "8. Cargos creados 98 y pendientes 5 (denominación coincidente), Activo, DEMO- + 5 letras",
+   "resultado": "OK",
+   "detalle": "98 creados; pendientes: DEMO-ANALR, DEMO-GUARS, DEMO-ADMIS, DEMO-AASEO, DEMO-CONDA"
+  },
+  {
+   "prueba": "8b. Vigencia de los cargos 01/01/2026 – 31/12/9999",
+   "resultado": "OK",
+   "detalle": "98/98"
+  },
+  {
+   "prueba": "8c. Denominación, descripción íntegra, habilitación, competencias y observaciones de régimen",
+   "resultado": "OK",
+   "detalle": "98/98 idénticos al Excel"
+  },
+  {
+   "prueba": "9. Vínculos de cargos: 5 llaves exactas, todas de DEMO",
+   "resultado": "OK",
+   "detalle": "98 cargos × 5 = 490 llaves"
+  },
+  {
+   "prueba": "10. Cargo–competencia 882 y cargo–formación 101 (de 927 / 106), exactas y sin duplicados",
+   "resultado": "OK",
+   "detalle": "882 + 101 = 983"
+  },
+  {
+   "prueba": "11. Educación/Salud marcados CONDICIONAL (15 creados de 18) y Administración «CT sujeto a validación»",
+   "resultado": "OK",
+   "detalle": "CONDICIONAL: DEMO-ADMIE, DEMO-SECES, DEMO-ASISA, DEMO-INSPP, DEMO-ENCBI, DEMO-AUXIB, DEMO-TECNL, DEMO-PSICA, DEMO-TRABS, DEMO-ENCCO, DEMO-AUASE, DEMO-JEFSO, DEMO-SECRC, DEMO-DIGIC, DEMO-ENCBO"
+  },
+  {
+   "prueba": "11b. «Fuera de alcance» no origina cargos y no hay cargos fuera del archivo",
+   "resultado": "OK",
+   "detalle": "10 exclusiones revisadas; 98 cargos del lote = 98 del archivo"
+  },
+  {
+   "prueba": "12. Desplegables: GET /position-catalogs/:type?status=ACTIVE&legalEntityId=DEMO muestran los 7 catálogos",
+   "resultado": "OK",
+   "detalle": "22,7,6,7,24,168,98"
+  },
+  {
+   "prueba": "12b. Cargo localizable por código y por denominación",
+   "resultado": "OK",
+   "detalle": "2 coincidencias (DEMO-GEREG / «Director/a de Personas»)"
+  },
+  {
+   "prueba": "12c. Bitácora: altas de catálogo, altas de cargo, modificaciones de asociaciones e importación por mantenedor",
+   "resultado": "OK",
+   "detalle": "Cargo/CREACION 98 · Cargo/MODIFICACION 98 · ImportacionMaestros/IMPORTACION 14 · PositionCatalogItem/CREACION 298"
+  },
+  {
+   "prueba": "13. Sin cambios fuera del alcance (Salud, Docentes, Imaginadem, contratos, nómina, roles y usuarios)",
+   "resultado": "OK",
+   "detalle": "352 tablas idénticas"
+  }
+ ]
+}

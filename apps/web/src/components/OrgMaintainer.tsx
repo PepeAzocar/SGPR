@@ -22,6 +22,23 @@ export interface FieldConfig {
   maxLength?: number;
   options?: FieldOptionSource;
   staticOptions?: { value: string; label: string }[];
+  /**
+   * DOC-19070: al elegir una opción de este select, agrega a `target` (multiselect) los ids de la lista
+   * `option.attributes[attribute]` (p. ej. las competencias de un perfil). Solo suma: no quita lo ya marcado.
+   */
+  fills?: { target: string; attribute: string; hint?: string };
+}
+
+/** Ids que aporta la opción elegida (attributes[attribute] = [{ id }]). */
+export function fillIds(option: any, attribute: string): string[] {
+  const list = option?.attributes?.[attribute];
+  return Array.isArray(list) ? list.map((x: { id?: unknown }) => (typeof x?.id === 'string' ? x.id : '')).filter(Boolean) : [];
+}
+
+/** Une los ids aportados a la selección actual (formato "a,b,c"), sin duplicar ni quitar. */
+export function mergeIds(current: string, add: string[]): string {
+  const sel = current ? current.split(',').filter(Boolean) : [];
+  return [...sel, ...add.filter((id) => !sel.includes(id))].join(',');
 }
 
 export interface ColumnConfig {
@@ -139,7 +156,14 @@ export function MaintainerFields({ fields, form, setForm, options }: { fields: F
           {f.type === 'multiselect' ? (
             <MultiCatalog value={form[f.key] ?? ''} items={options[f.key] ?? []} label={f.label} onChange={(v) => setForm({ ...form, [f.key]: v })} />
           ) : f.type === 'select' || f.type === 'boolean' ? (
-            <select required={f.required} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}>
+            <select required={f.required} value={form[f.key] ?? ''} onChange={(e) => {
+              const next = { ...form, [f.key]: e.target.value };
+              if (f.fills && e.target.value) {
+                const add = fillIds((options[f.key] ?? []).find((o) => o.id === e.target.value), f.fills.attribute);
+                if (add.length) next[f.fills.target] = mergeIds(form[f.fills.target] ?? '', add);
+              }
+              setForm(next);
+            }}>
               {f.type === 'select' && <option value="">-- Seleccionar --</option>}
               {(f.type === 'boolean'
                 ? [{ value: 'true', label: 'Activo' }, { value: 'false', label: 'Inactivo' }]
@@ -157,6 +181,10 @@ export function MaintainerFields({ fields, form, setForm, options }: { fields: F
               value={form[f.key] ?? ''}
               onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
             />
+          )}
+          {f.type === 'select' && f.fills && (
+            <small className="hint">{f.fills.hint ?? 'Al elegir una opción se agregan sus elementos asociados.'}
+              {form[f.key] ? ` (${fillIds((options[f.key] ?? []).find((o) => o.id === form[f.key]), f.fills.attribute).length} asociados a la opción elegida)` : ''}</small>
           )}
         </label>
       ))}

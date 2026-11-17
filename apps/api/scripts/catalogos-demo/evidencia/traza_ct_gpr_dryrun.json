@@ -1,0 +1,4081 @@
+{
+ "lote": "CT-DEMO-CODIGO-DEL-TRABAJO",
+ "base": "gpr",
+ "fuente": {
+  "archivo": "GPR_DEMO_Codigo_del_Trabajo_Cargos_y_Catalogos.xlsx",
+  "sha256": "53bb85d1a973b9fea4681a6fd451235fbc451d283aa3f9d1472a21b325031f03"
+ },
+ "dryRun": true,
+ "inicio": "2026-11-17T02:24:10.584Z",
+ "catalogos": [
+  {
+   "hoja": "Familia ocupacional",
+   "catalogType": "OCCUPATIONAL_FAMILY",
+   "mantenedor": "Familias ocupacionales",
+   "esperados": 22,
+   "insertados": 21,
+   "reutilizados": 1,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRECG",
+     "id": "cmwk2js75b9be82204f544",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FINANC",
+     "id": "cmwk2js79562026af9c2c3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TESORR",
+     "id": "cmwk2js7ad84826f64c273",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIP",
+     "id": "cmwk2js7b6929de9c0913e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RELACL",
+     "id": "cmwk2js7c1ec2e0957f072",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ABASTC",
+     "id": "cmwk2js7d48f99858449ff",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-LOGISE",
+     "id": "cmwk2js7eea4dc347c8d05",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TECNOD",
+     "id": "cmwk2js7fe5efbc64732a1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REDESC",
+     "id": "cmwk2js7h63203d0194df3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-OPERAS",
+     "id": "cmwk2js7i8ad0060493db0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MANINF",
+     "id": "cmwjvge79f49307dc77d27",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-SEGURC",
+     "id": "cmwk2js7k4b545deb8470d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ATENCS",
+     "id": "cmwk2js7l7b99a0fcb3787",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMERC",
+     "id": "cmwk2js7mae0a6ba2228f2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMUND",
+     "id": "cmwk2js7nee20a550e751b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADMINE",
+     "id": "cmwk2js7o08858f859a699",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-APOYOS",
+     "id": "cmwk2js7q1ab40cb36bca6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-APOYOE",
+     "id": "cmwk2js7r8b4f6606ad962",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADMINS",
+     "id": "cmwk2js7s71648020d2546",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SERVIA",
+     "id": "cmwk2js7t8af2488c420fe",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIH",
+     "id": "cmwk2js7u1e1e66a7799ba",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLANIC",
+     "id": "cmwk2js7ve9ca27db44e24",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Clasificación cargo",
+   "catalogType": "CARGO_CLASSIFICATION",
+   "mantenedor": "Clasificaciones de cargo",
+   "esperados": 7,
+   "insertados": 7,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRECE",
+     "id": "cmwk2js7w2af6756864fe9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-JEFATC",
+     "id": "cmwk2js7y465cab425b372",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PROFEE",
+     "id": "cmwk2js806490f714ba0ee",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SOPORT",
+     "id": "cmwk2js81e20166fa39e03",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIA",
+     "id": "cmwk2js82dcef59c192b0a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SERVIO",
+     "id": "cmwk2js83cc9aa8bc3706c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ATENCC",
+     "id": "cmwk2js84e0b53f239b479",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Nivel responsabilidad",
+   "catalogType": "RESPONSIBILITY_LEVEL",
+   "mantenedor": "Niveles de responsabilidad",
+   "esperados": 6,
+   "insertados": 0,
+   "reutilizados": 6,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIREST",
+     "id": "cmwjvge7f8f8b547833c38",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-JEFCOR",
+     "id": "cmwjvge7gcc85f0d0504e8",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PROAUT",
+     "id": "cmwjvge7hcd9502873eef9",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-TECEJE",
+     "id": "cmwjvge7hf71c30c21fad5",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-ADMRES",
+     "id": "cmwjvge7i8170d35f39099",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-APORES",
+     "id": "cmwjvge7jd4d6e843fad29",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    }
+   ]
+  },
+  {
+   "hoja": "Categoría profesional",
+   "catalogType": "PROFESSIONAL_CATEGORY",
+   "mantenedor": "Categorías profesionales",
+   "esperados": 7,
+   "insertados": 7,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIREEJ",
+     "id": "cmwk2js88cd0d996db5eab",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-JEFATS",
+     "id": "cmwk2js89b0c06328d3729",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PROFES",
+     "id": "cmwk2js8a7a6da47596e2f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TECNIE",
+     "id": "cmwk2js8b154d0e4cf20de",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADMING",
+     "id": "cmwk2js8ce6cc9384f3014",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-OPERAO",
+     "id": "cmwk2js8dcac3c9ca8a7ac",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMERA",
+     "id": "cmwk2js8ebedb04b9948f7",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Requisitos formación",
+   "catalogType": "EDUCATION_REQUIREMENT",
+   "mantenedor": "Requisitos de formación",
+   "esperados": 24,
+   "insertados": 24,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-EDUCAM",
+     "id": "cmwk2js8gdc36d71adcf16",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDUCAB",
+     "id": "cmwk2js8h34d55791550d8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TITULP",
+     "id": "cmwk2js8i0f8fb4219b351",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TITUPR",
+     "id": "cmwk2js8j303af0df9e707",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TITPRO",
+     "id": "cmwk2js8ke7e6ac0bd0049",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TIPROF",
+     "id": "cmwk2js8le9f38252aeed1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TPROFE",
+     "id": "cmwk2js8m4f176afcc8d6e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TPPTIT",
+     "id": "cmwk2js8mdcdbee9c13c3e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TPIITI",
+     "id": "cmwk2js8ndd7eb5cdf7872",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TITULT",
+     "id": "cmwk2js8o9576223d43506",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TITUTE",
+     "id": "cmwk2js8p9f603ac832e46",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TPPRTI",
+     "id": "cmwk2js8qc98af62b4ab95",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TITTEC",
+     "id": "cmwk2js8r1f29cc84763ad",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TITECN",
+     "id": "cmwk2js8t3e944fc831835",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-LICENC",
+     "id": "cmwk2js8u1cbbbc7d03c45",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CREDEA",
+     "id": "cmwk2js8w8d04d10ac208b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CERTIS",
+     "id": "cmwk2js8x5810fb7cbd6de",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TPCDTI",
+     "id": "cmwk2js8y9393b97314d58",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FORMAA",
+     "id": "cmwk2js8zcaa18830a1e93",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TPAPTI",
+     "id": "cmwk2js90d3cc5984b58c7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TTECNI",
+     "id": "cmwk2js92c3542fa2300ae",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FORMAT",
+     "id": "cmwk2js93afb4e7d23c0db",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TPTAFT",
+     "id": "cmwk2js94bff7f6c71b38f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CAPACE",
+     "id": "cmwk2js9575b8505823b9e",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Competencias catálogo",
+   "catalogType": "COMPETENCY",
+   "mantenedor": "Competencias",
+   "esperados": 168,
+   "insertados": 141,
+   "reutilizados": 27,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-ACCESD",
+     "id": "cmwk2js97c4252d4392ced",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADAPTA",
+     "id": "cmwk2js99d95b64f813570",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADMINC",
+     "id": "cmwk2js9a97e0810e9d05a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADMINB",
+     "id": "cmwk2js9cd0cc41482bd7f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADMIEQ",
+     "id": "cmwk2js9d8ff8fd20de542",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADMISP",
+     "id": "cmwk2js9f412abefc7f541",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ALMACS",
+     "id": "cmwk2js9g42dbdc7f6596a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANALID",
+     "id": "cmwk2js9h56eb1f22e4aed",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANALIO",
+     "id": "cmwk2js9jd202210f22eec",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANALIR",
+     "id": "cmwk2js9ke284c5a1d1362",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANALIF",
+     "id": "cmwk2js9l28fd170f53ff3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-APOYED",
+     "id": "cmwk2js9n669cbddff1546",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ARQUIT",
+     "id": "cmwk2js9o58fb91588354a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ASEGUC",
+     "id": "cmwk2js9p0cb778dc9cc1e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ATENCE",
+     "id": "cmwk2js9ra3ef38908346a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ATENCU",
+     "id": "cmwk2js9s3c3c4f3088e2e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ATETEL",
+     "id": "cmwjvgeb5ba201f9508bc5",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "atención telefónica",
+       "archivo": "Atención telefónica",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-AUDITI",
+     "id": "cmwk2js9ub2126dbd9bff4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-AUTOMP",
+     "id": "cmwk2js9wa769fd8921d9c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-BIOSEG",
+     "id": "cmwjvge8fef0a6aedef7af",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-CAPACP",
+     "id": "cmwk2js9yfa7fa796e6b1a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CIBERS",
+     "id": "cmwk2js9z469dab4f7da4d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CIERRC",
+     "id": "cmwk2jsa0d8d4c47645c37",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMPAO",
+     "id": "cmwk2jsa256de87ad44099",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMEFE",
+     "id": "cmwjvge87ed34b50f7af82",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-COMUIN",
+     "id": "cmwk2jsa361755c09cdf05",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONCIB",
+     "id": "cmwk2jsa5984488a000f40",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONCIC",
+     "id": "cmwk2jsa62cac47907b110",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONDUS",
+     "id": "cmwk2jsa83c1d39d9aa90a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONFID",
+     "id": "cmwjvge7y9984b8b89c960",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-CONTAF",
+     "id": "cmwk2jsabe3475c3e3c7d0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONTAC",
+     "id": "cmwjvgec4405f7ef3cfdee",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "control de accesos",
+       "archivo": "Control de accesos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-CONTRE",
+     "id": "cmwk2jsadfb2b214854381",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONTRG",
+     "id": "cmwk2jsafd377f96d90dc8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONTRN",
+     "id": "cmwk2jsag239f7d4a5a55d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONTRP",
+     "id": "cmwk2jsahcc3b5b92b0349",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONTPR",
+     "id": "cmwk2jsaj95ccace128844",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONTRR",
+     "id": "cmwk2jsak6f5fe3a86102d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONVEN",
+     "id": "cmwjvgeax322bc5bbee621",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "control de vencimientos",
+       "archivo": "Control de vencimientos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-CONTRD",
+     "id": "cmwk2jsam37a37095543c5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONINT",
+     "id": "cmwjvgeb9dced76a8ac5f8",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "control interno",
+       "archivo": "Control interno",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-CONTPA",
+     "id": "cmwk2jsanbc880562639ff",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONESC",
+     "id": "cmwk1peshfc6e6ce2ae44c",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-COORDA",
+     "id": "cmwk2jsap11a86838c77eb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COORDC",
+     "id": "cmwk2jsar988ba523e1e55",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CUADRC",
+     "id": "cmwk2jsas1d53d4debd037",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CUMPLN",
+     "id": "cmwk2jsau164e02756cf49",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CALCUR",
+     "id": "cmwk2jsav6ee3184771f7f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DESARA",
+     "id": "cmwk2jsax5556780d72c53",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DESARI",
+     "id": "cmwk2jsay6e0d331f1e30e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DESARS",
+     "id": "cmwk2jsazb13a142d196c1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DESPAM",
+     "id": "cmwk2jsb19d9429f940aa9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIAGNC",
+     "id": "cmwk2jsb2caf0adea3c342",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIAGNT",
+     "id": "cmwk2jsb3b0244bab2bbe1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIGITV",
+     "id": "cmwk2jsb4bb64ebed7fd64",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DISENF",
+     "id": "cmwk2jsb65e2c025d88594",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DISENI",
+     "id": "cmwk2jsb805e1806de0318",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DISENG",
+     "id": "cmwk2jsba7d6685233032b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DISTRD",
+     "id": "cmwk2jsbb49c0fb3cfd64c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ELABOI",
+     "id": "cmwk2jsbd212d5abe79ead",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ENTREE",
+     "id": "cmwk2jsbe24d36a316090a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVALUP",
+     "id": "cmwk2jsbf1f5a229a64c5e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FLUJOC",
+     "id": "cmwk2jsbhdfe69e7c077fc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIB",
+     "id": "cmwk2jsbi7a659ab6357ce",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIC",
+     "id": "cmwk2jsbj65abba0987fe9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTAG",
+     "id": "cmwk2jsbk4ed3eca646598",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTBE",
+     "id": "cmwk2jsbmf5b3c574be74a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTCO",
+     "id": "cmwk2jsbo65f647276cea3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESCOM",
+     "id": "cmwk2jsbqa907010e8f5a7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GECONV",
+     "id": "cmwk2jsbs8095c80a82753",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTID",
+     "id": "cmwk2jsbteb6f03be1708d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTDE",
+     "id": "cmwk2jsbuee92e8b4b5986",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIF",
+     "id": "cmwk2jsbw093d1ca7b8dea",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTHO",
+     "id": "cmwk2jsbxeea8574ba4aa9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTII",
+     "id": "cmwk2jsby72c7a6e95d9e8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIN",
+     "id": "cmwk2jsc0ec9171067b9e8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESINV",
+     "id": "cmwjvge84e34e2c8397655",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "gestión de inventarios",
+       "archivo": "Gestión de inventarios",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-GESTIL",
+     "id": "cmwk2jsc17657b1c9536a0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIM",
+     "id": "cmwk2jsc4695bddd02df67",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTMA",
+     "id": "cmwk2jsc7d2b939e784702",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTPE",
+     "id": "cmwk2jsc929372f8855c99",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTPR",
+     "id": "cmwk2jsca75ccdd317a43c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIR",
+     "id": "cmwk2jscc98b75ea1c94c9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESRED",
+     "id": "cmwjvge9s09907df3fd6df",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "gestión de redes",
+       "archivo": "Gestión de redes",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-GESTRE",
+     "id": "cmwk2jscedb5690a0b43cd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTRI",
+     "id": "cmwk2jscf5f2bb28215fce",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIT",
+     "id": "cmwk2jscgcbdb9f11e2330",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTTU",
+     "id": "cmwk2jsch80e80094066dd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIV",
+     "id": "cmwk2jscjd628824a404be",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTIO",
+     "id": "cmwk2jsclaa8d2242c5604",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTTI",
+     "id": "cmwk2jscm2c9dcf60b99af",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESDOC",
+     "id": "cmwjvgeakad4ad7a481c85",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-GESTOP",
+     "id": "cmwk2jscobcba6ae1b6b69",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESPRE",
+     "id": "cmwk2jscq877be696a7b85",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GOBIEC",
+     "id": "cmwk2jscr5138667a96f26",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GOBIET",
+     "id": "cmwk2jsct131028d4ab585",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INCLUE",
+     "id": "cmwk2jscuf25397a7efce6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INCLUT",
+     "id": "cmwk2jscw1a0a5a4b6ff5c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INDICG",
+     "id": "cmwk2jscy4b6b5feb80591",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INSPEV",
+     "id": "cmwk2jsczc64e0119a32ef",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INSTAE",
+     "id": "cmwk2jsd1cb665c9a52ecc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INTEGS",
+     "id": "cmwk2jsd20fc707e492d36",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INTERP",
+     "id": "cmwk2jsd424973b279f49f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INVESI",
+     "id": "cmwk2jsd5148abc39710e2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-JARDIN",
+     "id": "cmwk2jsd764bd53e7326d8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-LEGISL",
+     "id": "cmwk2jsd995284e7909169",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-LIDERE",
+     "id": "cmwk2jsda621f90a7fda2d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-LIMDES",
+     "id": "cmwjvgebpa9efbc754194d",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-MANEJE",
+     "id": "cmwk2jsdca9fc1713b7420",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MANTEH",
+     "id": "cmwk2jsde6f058603c1fcf",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MANTEE",
+     "id": "cmwk2jsdf1dd56d40ceb80",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MANPRE",
+     "id": "cmwjvgec50c713413ba30b",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-MANTES",
+     "id": "cmwk2jsdj439e9ddec7f05",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MARKED",
+     "id": "cmwk2jsdl8d785b09d79e1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MEJCON",
+     "id": "cmwjvgebje01bb95ec4427",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "mejora continua",
+       "archivo": "Mejora continua",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-MODELD",
+     "id": "cmwk2jsdnbb55e2e83ec85",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MODEDA",
+     "id": "cmwk2jsdo6bfc06fa68281",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MODELP",
+     "id": "cmwk2jsdp931abe0e721bc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MONITS",
+     "id": "cmwk2jsdr0bfb15bb37173",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-NEGOCI",
+     "id": "cmwk2jsdsc9d3e538e308d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-NORMAT",
+     "id": "cmwk2jsdtfb5cf877e3794",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-OBRASM",
+     "id": "cmwk2jsdv750e7d5d006cb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-OPERAC",
+     "id": "cmwk2jsdy3349228b32771",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ORIENS",
+     "id": "cmwk2jse1c04bee5a2a05e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLANCA",
+     "id": "cmwk2jse34af9d9bf616b5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLANCO",
+     "id": "cmwk2jse5ed9f399681dbc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLANID",
+     "id": "cmwk2jse7aee8060054ce4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLANIS",
+     "id": "cmwk2jse9fa2f2382333f3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLANSE",
+     "id": "cmwk2jseb1d6fe70bd45fd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLAEST",
+     "id": "cmwk1perp7a83fe1981475",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PLANIL",
+     "id": "cmwk2jsec002e0a17d831d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PRERIE",
+     "id": "cmwjvge9cd0882a3233fe8",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PROBIE",
+     "id": "cmwk2jsef3aba4691c0224",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PRODAT",
+     "id": "cmwjvgeb161b6d2a2a305c",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "protección de datos",
+       "archivo": "Protección de datos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-PROTED",
+     "id": "cmwk2jsehc3a62d6e5bd2a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PROESC",
+     "id": "cmwk1pes24bb39bebe310d",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PRUEBS",
+     "id": "cmwk2jsej2bd5e9df121e7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REDACP",
+     "id": "cmwk2jsekf7a8fcf9e5e42",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REDESS",
+     "id": "cmwk2jsem60b498c7d4ce1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REDECO",
+     "id": "cmwk2jsenb6e9882f1dcda",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REGISC",
+     "id": "cmwk2jsep5d87a8963aeb3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REGISP",
+     "id": "cmwk2jseq0f67348efd52c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REGISR",
+     "id": "cmwk2jses910670776e878",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REGISS",
+     "id": "cmwk2jsetde35364e7b2c8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REGISV",
+     "id": "cmwk2jsev9a6f617e2174c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REGISE",
+     "id": "cmwk2jsexf968bf9c34bbd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RELALA",
+     "id": "cmwk2jsez2d2e6e425dd02",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RESCON",
+     "id": "cmwjvgec42c74776634fd3",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "resolución de conflictos",
+       "archivo": "Resolución de conflictos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-RESPRO",
+     "id": "cmwk1petde5ad34e681113",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-RESPAR",
+     "id": "cmwk2jsf2b442160d2a678",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGUIC",
+     "id": "cmwk2jsf3089671300a84d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGIND",
+     "id": "cmwjvgebg604a81cb37043",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "seguimiento de indicadores",
+       "archivo": "Seguimiento de indicadores",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-SEGLAB",
+     "id": "cmwk1petkee1ebaca89cb9",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-SEGURR",
+     "id": "cmwk2jsf5348ee9a38b48d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGURL",
+     "id": "cmwk2jsf77997051e76d70",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGVIA",
+     "id": "cmwjvgebkb199c198ca037",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "seguridad vial",
+       "archivo": "Seguridad vial",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-SEGURA",
+     "id": "cmwk2jsf9f71f015e2926b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SELECC",
+     "id": "cmwk2jsfb5e4ab0288233a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SOPOTE",
+     "id": "cmwk2jsfe66a225082ad7d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SUPERS",
+     "id": "cmwk2jsfg629d0f94786bd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SUPESE",
+     "id": "cmwk2jsfi8cda3c1f07809",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TRACOL",
+     "id": "cmwk1perud0bd49b7954d1",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-TRAEQU",
+     "id": "cmwjvge8017619b3b307b2",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-TRAZAB",
+     "id": "cmwjvge88ea5da8adc6a93",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-USSEHE",
+     "id": "cmwjvgec68a8313e0cf20b",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "uso seguro de herramientas",
+       "archivo": "Uso seguro de herramientas",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-USOSXX",
+     "id": "cmwk2jsfl46a7486c0322b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-VALIDD",
+     "id": "cmwk2jsfn5c1779881304e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-VENTAC",
+     "id": "cmwk2jsfodeb87eb5d930f",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Perfil competencias",
+   "catalogType": "COMPETENCY_PROFILE",
+   "mantenedor": "Perfiles de competencias",
+   "esperados": 103,
+   "insertados": 98,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 5,
+   "detalle": [
+    {
+     "code": "DEMO-PGEREG",
+     "id": "cmwk2jsfqecae61210a62a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDIREA",
+     "id": "cmwk2jsft4574cc63880af",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDIREP",
+     "id": "cmwk2jsfvc26b973850abf",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDIREO",
+     "id": "cmwk2jsfxb062e2ab034a1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDIRET",
+     "id": "cmwk2jsfz0ec631a3d4319",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PSECEJ",
+     "id": "cmwk2jsg001840327a17fb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PASISG",
+     "id": "cmwk2jsg298bfbb779bcf2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFEC",
+     "id": "cmwk2jsg361653a89af2e1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCONTG",
+     "id": "cmwk2jsg59d5914b1d56e9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALC",
+     "id": "cmwk2jsg6480823adeb3b0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PASISC",
+     "id": "cmwk2jsg7527c28ca6708d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALP",
+     "id": "cmwk2jsg9ee5db4f4ed900",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANACO",
+     "id": "cmwk2jsgb52604327c89fb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PAUDII",
+     "id": "cmwk2jsgd26b7b12d4fdfe",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFET",
+     "id": "cmwk2jsgfc2f59e2cb09cd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTESOR",
+     "id": "cmwk2jsgg93b6b0b014149",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANAPA",
+     "id": "cmwk2jsgi39dc73e448b91",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANCOB",
+     "id": "cmwk2jsgj1196b4aafc1b3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCAJER",
+     "id": "cmwk2jsgle57c5930c2248",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFEG",
+     "id": "cmwk2jsgmd120bc47165e3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALR",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-ANALR, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PASISR",
+     "id": "cmwk2jsgn879b746b0f5f0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALS",
+     "id": "cmwk2jsgpc974f440cc825",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANACA",
+     "id": "cmwk2jsgr1df41e789a91c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANCON",
+     "id": "cmwk2jsgt607edb363d913",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCAB",
+     "id": "cmwk2jsgufb65c409a5584",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCAR",
+     "id": "cmwk2jsgwbf6dd7ae77ccd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PPREVR",
+     "id": "cmwk2jsgyd1cc07fae87b8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANASE",
+     "id": "cmwk2jsgza5db3d3390484",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFEA",
+     "id": "cmwk2jsh0c60786cc07a73",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOMPR",
+     "id": "cmwk2jsh22e954b88d8446",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALL",
+     "id": "cmwk2jsh30de41d4c087e1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PADMIC",
+     "id": "cmwk2jsh442a62747e4b6a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCAA",
+     "id": "cmwk2jsh6dca355ed0e3a2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCAI",
+     "id": "cmwk2jsh82348f100f5cec",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PBODEG",
+     "id": "cmwk2jshaca93f0e75e8eb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-POPERI",
+     "id": "cmwk2jshb6584f71e1fce3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCAC",
+     "id": "cmwk2jshd5c23620895226",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFEI",
+     "id": "cmwk2jshe47c57bf7c5215",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANASI",
+     "id": "cmwk2jshf2a1564023fd12",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDESAF",
+     "id": "cmwk2jshhc30533a598778",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDESAB",
+     "id": "cmwk2jshi88a7848dc265a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDESFR",
+     "id": "cmwk2jshkd2a7146601c6c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANCAL",
+     "id": "cmwk2jshl1e5a6e9bcd296",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PINGEB",
+     "id": "cmwk2jshn2c0b9da5e9038",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PADMIB",
+     "id": "cmwk2jshq0f177dbc4d69b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PINGER",
+     "id": "cmwk2jshr18e8c2324fe80",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTECNS",
+     "id": "cmwk2jshtd0d6889ce529a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-POPERM",
+     "id": "cmwk2jshv288d54e373f17",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCCI",
+     "id": "cmwk2jshx6a5d8922582ef",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTECNT",
+     "id": "cmwk2jshy430344c093ba1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFEO",
+     "id": "cmwk2jsi0bcb1cfb2f22c9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PSUPES",
+     "id": "cmwk2jsi107ef759ddb40b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOORT",
+     "id": "cmwk2jsi347a34a3be5a98",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCONDP",
+     "id": "cmwk2jsi5e0c80aa6ec1ec",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCONDR",
+     "id": "cmwk2jsi7efb40e74b03b4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PSTAFE",
+     "id": "cmwk2jsi8f11bda2f76669",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PAUXIA",
+     "id": "cmwk2jsia602e7d6ba1ae2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJARDI",
+     "id": "cmwk2jsicb92eab0657efb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTECNM",
+     "id": "cmwk2jsid179e85b13e503",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PELECM",
+     "id": "cmwk2jsifeaac5d6305542",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTECNC",
+     "id": "cmwk2jsig75826daaf151e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PGASFM",
+     "id": "cmwk2jsii6aea22c6de9a8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PMAESO",
+     "id": "cmwk2jsij77365710e55d2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFES",
+     "id": "cmwk2jsil9940f4c37098b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PSUPSE",
+     "id": "cmwk2jsind4bd97a890af8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PGUARS",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-GUARS, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PORTER",
+     "id": "cmwk2jsip6e86befe0ed84",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-POPERC",
+     "id": "cmwk2jsira6e71deb96942",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFAT",
+     "id": "cmwk2jsis686e2ab339bc8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PEJECA",
+     "id": "cmwk2jsiubd5796f6a39b6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PRECEP",
+     "id": "cmwk2jsivfa4c32e63e7ca",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PIGITA",
+     "id": "cmwk2jsixd9a9e7550f7a9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTELEF",
+     "id": "cmwk2jsiy3e25891f5ff13",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFCO",
+     "id": "cmwk2jsj0a39b5dd8a4954",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PEJECV",
+     "id": "cmwk2jsj2c92c187dd2210",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PEJECC",
+     "id": "cmwk2jsj45eca1554d20c5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALM",
+     "id": "cmwk2jsj67db18750a1701",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDISEG",
+     "id": "cmwk2jsj7e782169221adb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCRE",
+     "id": "cmwk2jsj9b76263d8480c7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANCOM",
+     "id": "cmwk2jsja663c41a688671",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PADMIE",
+     "id": "cmwk2jsjcb0d75db213b63",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PSECES",
+     "id": "cmwk2jsjde60883e0a21f3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PASISA",
+     "id": "cmwk2jsjf531e0bdcd45b6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PINSPP",
+     "id": "cmwk2jsjg5f54869f2b5d7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCBI",
+     "id": "cmwk2jsjjebeb99c7a85a8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PAUXIB",
+     "id": "cmwk2jsjl5d6f3fac45de7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTECNL",
+     "id": "cmwk2jsjo9f8e4a78224e4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PPSICA",
+     "id": "cmwk2jsjq9ab48e1bf55be",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PTRABS",
+     "id": "cmwk2jsjr0f4e0bfea08cb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCCO",
+     "id": "cmwk2jsjt5512942616e89",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PAUASE",
+     "id": "cmwk2jsjv48c2ded71a53a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFSO",
+     "id": "cmwk2jsjwd2372cdc5d923",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PADMIS",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-ADMIS, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PSECRC",
+     "id": "cmwk2jsjybb7e55b5f7df4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDIGIC",
+     "id": "cmwk2jsk076c1196c763f8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PAASEO",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-AASEO, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PCONDA",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-CONDA, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PENCBO",
+     "id": "cmwk2jsk39037e97805acf",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOORH",
+     "id": "cmwk2jsk527f6a5c4fd05f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALB",
+     "id": "cmwk2jsk634c8e60a98cb0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENREC",
+     "id": "cmwk2jsk8a19fb39ad6db7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PANALT",
+     "id": "cmwk2jsk9c850ddd84fd03",
+     "accion": "INSERTADO"
+    }
+   ]
+  }
+ ],
+ "perfilCompetencia": {
+  "esperadas": 927,
+  "aplicables": 882,
+  "registradas": 882,
+  "verificadas": 882,
+  "perfiles": 98,
+  "soporte": "attributes.competencias del perfil"
+ },
+ "cargos": [
+  {
+   "cargo": "DEMO-GEREG",
+   "denominacion": "Gerente/a general",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jskrd3d0da0b933d1",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DIREA",
+   "denominacion": "Director/a de Administración y Finanzas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsl24112137258721",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DIREP",
+   "denominacion": "Director/a de Personas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsl87cdaec09a31d8",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DIREO",
+   "denominacion": "Director/a de Operaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsle33dcf143b7b6c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DIRET",
+   "denominacion": "Director/a de Tecnología",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jslk722cabab93420",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-SECEJ",
+   "denominacion": "Secretario/a ejecutivo/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jslq701abaa816fd8",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ASISG",
+   "denominacion": "Asistente de gerencia",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jslxaf23a8805751e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEC",
+   "denominacion": "Jefe/a de Contabilidad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsm435496be769cc5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-CONTG",
+   "denominacion": "Contador/a general",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsmb9377b0cd9ac95",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALC",
+   "denominacion": "Analista contable",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsmj42081b80f8826",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ASISC",
+   "denominacion": "Asistente contable",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsmp56d9d20e0aa3c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALP",
+   "denominacion": "Analista de presupuesto",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsmwe9948433edad5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANACO",
+   "denominacion": "Analista de control de gestión",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsn33ff804e65bf03",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-AUDII",
+   "denominacion": "Auditor/a interno/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsnab0f37c6b12986",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFET",
+   "denominacion": "Jefe/a de Tesorería",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsnh181471c5465e3",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-TESOR",
+   "denominacion": "Tesorero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsnnc3d11488cab37",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANAPA",
+   "denominacion": "Analista de pagos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsnu0ba0de1691577",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANCOB",
+   "denominacion": "Analista de cobranzas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jso071c2d42022448",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-CAJER",
+   "denominacion": "Cajero/a recaudador/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jso7d15c8c0a4526d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEG",
+   "denominacion": "Jefe/a de Gestión de Personas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsode5575f2807aaf",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALR",
+   "denominacion": "Analista de Remuneraciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe CARGO-ANALISTA-REM «Analista de Remuneraciones» (sin autor); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ASISR",
+   "denominacion": "Asistente de Remuneraciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsoj7f1e807af52f8",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALS",
+   "denominacion": "Analista de Selección",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsoq5c738b3d15c33",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANACA",
+   "denominacion": "Analista de Capacitación",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsox8b7d24b3c4ced",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANCON",
+   "denominacion": "Analista de Contratos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsp40af33f2ef92e1",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAB",
+   "denominacion": "Encargado/a de Bienestar",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jspbc9917f78bb1e6",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAR",
+   "denominacion": "Encargado/a de Relaciones Laborales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jspia2ca54b3fdcc0",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-PREVR",
+   "denominacion": "Prevencionista de Riesgos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsppd0ad29dd480a6",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANASE",
+   "denominacion": "Analista de Seguridad y Salud Laboral",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jspwe1460c9e8dc87",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEA",
+   "denominacion": "Jefe/a de Adquisiciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsq4d00c3993fe71c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-COMPR",
+   "denominacion": "Comprador/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsqb336374c0124ed",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALL",
+   "denominacion": "Analista de Licitaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsqi51f03ca250979",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIC",
+   "denominacion": "Administrador/a de Contratos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsqqb30ccee0baaa7",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAA",
+   "denominacion": "Encargado/a de Abastecimiento",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsqw110b0efb7afd5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAI",
+   "denominacion": "Encargado/a de Inventarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsr5adf49ea299df0",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-BODEG",
+   "denominacion": "Bodeguero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsraf49fa132d38cc",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-OPERI",
+   "denominacion": "Operador/a de Inventarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsrgb64de77510a6c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAC",
+   "denominacion": "Encargado/a de Control Patrimonial",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsrnd252addf8c508",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEI",
+   "denominacion": "Jefe/a de Informática",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsru99b497317c26e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANASI",
+   "denominacion": "Analista de Sistemas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jss236b42c05b2094",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DESAF",
+   "denominacion": "Desarrollador/a Full Stack",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jssadf19783e566d0",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DESAB",
+   "denominacion": "Desarrollador/a Backend",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsshcb9f401959ab6",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DESFR",
+   "denominacion": "Desarrollador/a Frontend",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsspba6e86ecfe5a5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANCAL",
+   "denominacion": "Analista de Calidad de Software",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jssxa903a9f4f157d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-INGEB",
+   "denominacion": "Ingeniero/a de Bases de Datos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jst482085bc4465da",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIB",
+   "denominacion": "Administrador/a de Bases de Datos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jstc372f04680a3be",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-INGER",
+   "denominacion": "Ingeniero/a de Redes",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jstk14311f38d09b0",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-TECNS",
+   "denominacion": "Técnico/a de Soporte TI",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsts7349f625d3f5f",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-OPERM",
+   "denominacion": "Operador/a de Mesa de Ayuda",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jstz23d39dc55d3c7",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCCI",
+   "denominacion": "Encargado/a de Ciberseguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsu8cac1584afbf55",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-TECNT",
+   "denominacion": "Técnico/a de Telecomunicaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsuh75ea5891b4d74",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEO",
+   "denominacion": "Jefe/a de Operaciones y Servicios Generales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsup4752059f18237",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-SUPES",
+   "denominacion": "Supervisor/a de Servicios Generales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsux0ab4bd102dcec",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-COORT",
+   "denominacion": "Coordinador/a de Transporte",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsv5e47cb4ec13d80",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-CONDP",
+   "denominacion": "Conductor/a profesional",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsvd19d0895c9fb41",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-CONDR",
+   "denominacion": "Conductor/a de reparto",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsvl635150ccb0f96",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-STAFE",
+   "denominacion": "Estafeta",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsvv6d3fdb1fa18e5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-AUXIA",
+   "denominacion": "Auxiliar de aseo",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsw34fc265a137796",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JARDI",
+   "denominacion": "Jardinero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jswa553aff7d0bf42",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-TECNM",
+   "denominacion": "Técnico/a de Mantenimiento",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jswi10b0564cb5445",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ELECM",
+   "denominacion": "Electricista de Mantención",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jswp4da65cff89e98",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-TECNC",
+   "denominacion": "Técnico/a de Climatización",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jswx5bff8c2275ce4",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-GASFM",
+   "denominacion": "Gasfíter de Mantención",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsx3998f2f6ca2487",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-MAESO",
+   "denominacion": "Maestro/a de Obras Menores",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsxa1dedf7132f555",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFES",
+   "denominacion": "Jefe/a de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsxgc2949cf4e22ef",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-SUPSE",
+   "denominacion": "Supervisor/a de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsxm0c4bb7d7c8c78",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-GUARS",
+   "denominacion": "Guardia de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-GUARD «Guardia de Seguridad» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ORTER",
+   "denominacion": "Portero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsxue98882a6a7e9e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-OPERC",
+   "denominacion": "Operador/a de Control de Acceso",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsy053b45b9deb02c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFAT",
+   "denominacion": "Jefe/a de Atención al Usuario",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsy7bb3d63f91b9ec",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-EJECA",
+   "denominacion": "Ejecutivo/a de Atención",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsyfa66d54e6e7fae",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-RECEP",
+   "denominacion": "Recepcionista",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsym04375632dc42b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-IGITA",
+   "denominacion": "Digitador/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsyud7818a5c5e18e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-TELEF",
+   "denominacion": "Telefonista",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsz13d8b6b22469d2",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFCO",
+   "denominacion": "Jefe/a Comercial y Convenios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jsz9d36ae0d3065fd",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-EJECV",
+   "denominacion": "Ejecutivo/a de Ventas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jszfd990483a5288d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-EJECC",
+   "denominacion": "Ejecutivo/a de Convenios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jszoef96e9bb47e96",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALM",
+   "denominacion": "Analista de Marketing",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jszwe81d3f38b5371",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DISEG",
+   "denominacion": "Diseñador/a Gráfico/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jt03a84099095b4f5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCRE",
+   "denominacion": "Encargado/a de Redes Sociales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jt0f7741943241392",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANCOM",
+   "denominacion": "Analista de Comunicaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jt0pca1523845ce74",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIE",
+   "denominacion": "Administrador/a de Establecimiento Educacional",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt0z80cc15daf9859",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-SECES",
+   "denominacion": "Secretario/a Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt17912d06dc0ce2b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ASISA",
+   "denominacion": "Asistente de Aula",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt1f793f616e75e45",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-INSPP",
+   "denominacion": "Inspector/a de Patio no docente",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt1q9e7ad0b6f113f",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCBI",
+   "denominacion": "Encargado/a de Biblioteca Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt225e78ba9d4e837",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-AUXIB",
+   "denominacion": "Auxiliar de Biblioteca",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt295b228719dd4b8",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-TECNL",
+   "denominacion": "Técnico/a de Laboratorio Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt2gaee850068802b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-PSICA",
+   "denominacion": "Psicólogo/a de Apoyo Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt2nc66030cd7011e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-TRABS",
+   "denominacion": "Trabajador/a Social Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt2u2b0fa79cc65b6",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENCCO",
+   "denominacion": "Encargado/a de Convivencia Escolar no docente",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt30e9a8e6041b662",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-AUASE",
+   "denominacion": "Auxiliar de Aseo Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2jt373f5178394dd26",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-JEFSO",
+   "denominacion": "Jefe/a de SOME",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2jt3e74190ae1e473c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIS",
+   "denominacion": "Administrativo/a SOME",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-SOMEA «Administrativo/a SOME» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-SECRC",
+   "denominacion": "Secretario/a de CESFAM",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2jt3k0f67c2d33256d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-DIGIC",
+   "denominacion": "Digitador/a Clínico/a",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2jt3p0258f4ac09958",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-AASEO",
+   "denominacion": "Auxiliar de Aseo Clínico",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-AUXAS «Auxiliar de Aseo Clínico» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CONDA",
+   "denominacion": "Conductor/a de Ambulancia",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-CONAM «Conductor/a de Ambulancia» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCBO",
+   "denominacion": "Encargado/a de Bodega Sanitaria",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2jt3w52dd950c0b562",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-COORH",
+   "denominacion": "Coordinador/a de Honorarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jt4360d06d9d5f68b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALB",
+   "denominacion": "Analista de Boletas de Honorarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jt49cd9f704d27f37",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ENREC",
+   "denominacion": "Encargado/a de Recepción de Servicios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jt4g65f914d92efb5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  },
+  {
+   "cargo": "DEMO-ANALT",
+   "denominacion": "Analista de Transferencias",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jt4n62ce4899ad3ba",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 1
+   }
+  }
+ ],
+ "avisosArchivo": [],
+ "pendientes": [
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PANALR",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-ANALR, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PGUARS",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-GUARS, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PADMIS",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-ADMIS, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PAASEO",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-AASEO, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PCONDA",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-CONDA, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "cargo": "DEMO-ANALR",
+   "denominacion": "Analista de Remuneraciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe CARGO-ANALISTA-REM «Analista de Remuneraciones» (sin autor); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-GUARS",
+   "denominacion": "Guardia de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-GUARD «Guardia de Seguridad» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIS",
+   "denominacion": "Administrativo/a SOME",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-SOMEA «Administrativo/a SOME» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-AASEO",
+   "denominacion": "Auxiliar de Aseo Clínico",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-AUXAS «Auxiliar de Aseo Clínico» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CONDA",
+   "denominacion": "Conductor/a de Ambulancia",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-CONAM «Conductor/a de Ambulancia» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  }
+ ],
+ "empresa": {
+  "id": "cmwfmv0ey00052cueypv6s0h9",
+  "code": "DEMO-GPR",
+  "name": "EMPRESA DEMOSTRACIÓN GPR",
+  "status": "ACTIVE"
+ },
+ "fin": "2026-11-17T02:24:11.837Z",
+ "resultado": "VALIDADO (ROLLBACK, sin escritura)"
+}

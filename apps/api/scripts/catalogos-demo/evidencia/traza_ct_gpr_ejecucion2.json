@@ -1,0 +1,4089 @@
+{
+ "lote": "CT-DEMO-CODIGO-DEL-TRABAJO",
+ "base": "gpr",
+ "fuente": {
+  "archivo": "GPR_DEMO_Codigo_del_Trabajo_Cargos_y_Catalogos.xlsx",
+  "sha256": "53bb85d1a973b9fea4681a6fd451235fbc451d283aa3f9d1472a21b325031f03"
+ },
+ "dryRun": false,
+ "inicio": "2026-11-17T02:24:14.279Z",
+ "catalogos": [
+  {
+   "hoja": "Familia ocupacional",
+   "catalogType": "OCCUPATIONAL_FAMILY",
+   "mantenedor": "Familias ocupacionales",
+   "esperados": 22,
+   "insertados": 0,
+   "reutilizados": 22,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRECG",
+     "id": "cmwk2jtcw0e18fae3c11ce",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-FINANC",
+     "id": "cmwk2jtd0a75f602f34f85",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TESORR",
+     "id": "cmwk2jtd1e98aaeb7f1a86",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIP",
+     "id": "cmwk2jtd2a9d094810e028",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-RELACL",
+     "id": "cmwk2jtd469015c5f8c207",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ABASTC",
+     "id": "cmwk2jtd52fbe7088cf687",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-LOGISE",
+     "id": "cmwk2jtd6180f727f35f10",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TECNOD",
+     "id": "cmwk2jtd8a73568f012ae9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REDESC",
+     "id": "cmwk2jtd91d7e5d0f39e37",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-OPERAS",
+     "id": "cmwk2jtda7b6cc4d4a1efd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MANINF",
+     "id": "cmwjvge79f49307dc77d27",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-SEGURC",
+     "id": "cmwk2jtddcc741e6193263",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ATENCS",
+     "id": "cmwk2jtde71e936d06a066",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-COMERC",
+     "id": "cmwk2jtdf4ead086d853d5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-COMUND",
+     "id": "cmwk2jtdg9f806afc2d30b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADMINE",
+     "id": "cmwk2jtdhcc4db6b47f9f6",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-APOYOS",
+     "id": "cmwk2jtdi1bcb4e0fc3733",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-APOYOE",
+     "id": "cmwk2jtdkf2dce3b12c9f5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADMINS",
+     "id": "cmwk2jtdl648a7474ba386",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SERVIA",
+     "id": "cmwk2jtdmfa484c1d815b2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIH",
+     "id": "cmwk2jtdnc8edcc4007f20",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PLANIC",
+     "id": "cmwk2jtdpc7aa80d219a80",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    }
+   ]
+  },
+  {
+   "hoja": "Clasificación cargo",
+   "catalogType": "CARGO_CLASSIFICATION",
+   "mantenedor": "Clasificaciones de cargo",
+   "esperados": 7,
+   "insertados": 0,
+   "reutilizados": 7,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRECE",
+     "id": "cmwk2jtdq5940d61812a5f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-JEFATC",
+     "id": "cmwk2jtdre15e2c9412c0d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PROFEE",
+     "id": "cmwk2jtds1af3d7f80bedc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SOPORT",
+     "id": "cmwk2jtdtc62f6d194f03b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIA",
+     "id": "cmwk2jtdvbe53116be5250",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SERVIO",
+     "id": "cmwk2jtdw66a61ff95bee1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ATENCC",
+     "id": "cmwk2jtdxb5eb71ebe7015",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    }
+   ]
+  },
+  {
+   "hoja": "Nivel responsabilidad",
+   "catalogType": "RESPONSIBILITY_LEVEL",
+   "mantenedor": "Niveles de responsabilidad",
+   "esperados": 6,
+   "insertados": 0,
+   "reutilizados": 6,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIREST",
+     "id": "cmwjvge7f8f8b547833c38",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-JEFCOR",
+     "id": "cmwjvge7gcc85f0d0504e8",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PROAUT",
+     "id": "cmwjvge7hcd9502873eef9",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-TECEJE",
+     "id": "cmwjvge7hf71c30c21fad5",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-ADMRES",
+     "id": "cmwjvge7i8170d35f39099",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-APORES",
+     "id": "cmwjvge7jd4d6e843fad29",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    }
+   ]
+  },
+  {
+   "hoja": "Categoría profesional",
+   "catalogType": "PROFESSIONAL_CATEGORY",
+   "mantenedor": "Categorías profesionales",
+   "esperados": 7,
+   "insertados": 0,
+   "reutilizados": 7,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIREEJ",
+     "id": "cmwk2jte2d6c21e6719ef5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-JEFATS",
+     "id": "cmwk2jte3f3ec001a838c0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PROFES",
+     "id": "cmwk2jte53295756f74114",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TECNIE",
+     "id": "cmwk2jte6a62575fa9a3fd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADMING",
+     "id": "cmwk2jte7d399537035932",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-OPERAO",
+     "id": "cmwk2jte8d0e50ac057a54",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-COMERA",
+     "id": "cmwk2jte9fb105d144a8b1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    }
+   ]
+  },
+  {
+   "hoja": "Requisitos formación",
+   "catalogType": "EDUCATION_REQUIREMENT",
+   "mantenedor": "Requisitos de formación",
+   "esperados": 24,
+   "insertados": 0,
+   "reutilizados": 24,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-EDUCAM",
+     "id": "cmwk2jteb12fe79b24db1d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-EDUCAB",
+     "id": "cmwk2jteca9f86b4effb39",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TITULP",
+     "id": "cmwk2jtedac2a72e9202fe",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TITUPR",
+     "id": "cmwk2jteebf18e3b5f8750",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TITPRO",
+     "id": "cmwk2jtef837b9de847fbf",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TIPROF",
+     "id": "cmwk2jteg7263c2684229c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TPROFE",
+     "id": "cmwk2jteh3b8de77dcd506",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TPPTIT",
+     "id": "cmwk2jtei1415ab3606195",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TPIITI",
+     "id": "cmwk2jtek6f751f9054ddf",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TITULT",
+     "id": "cmwk2jtelac8becafbc0b0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TITUTE",
+     "id": "cmwk2jtem1dcffbc3d93b8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TPPRTI",
+     "id": "cmwk2jtena6c9a36d93f6a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TITTEC",
+     "id": "cmwk2jtep805a675ee421a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TITECN",
+     "id": "cmwk2jteq7e0c9249f3180",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-LICENC",
+     "id": "cmwk2jterae950fcd2c3c0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CREDEA",
+     "id": "cmwk2jtesa66f7e4f8a1c4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CERTIS",
+     "id": "cmwk2jtet457350d2d8163",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TPCDTI",
+     "id": "cmwk2jteu266d7c0df638e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-FORMAA",
+     "id": "cmwk2jtewa81032a8bffde",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TPAPTI",
+     "id": "cmwk2jtex1cae1256120c5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TTECNI",
+     "id": "cmwk2jtey544c1b91b988a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-FORMAT",
+     "id": "cmwk2jtezf22ff820494ce",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TPTAFT",
+     "id": "cmwk2jtf109415c997cb0c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CAPACE",
+     "id": "cmwk2jtf2abc401d271bc9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    }
+   ]
+  },
+  {
+   "hoja": "Competencias catálogo",
+   "catalogType": "COMPETENCY",
+   "mantenedor": "Competencias",
+   "esperados": 168,
+   "insertados": 0,
+   "reutilizados": 168,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 0,
+   "detalle": [
+    {
+     "code": "DEMO-ACCESD",
+     "id": "cmwk2jtf4a02e228829e93",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADAPTA",
+     "id": "cmwk2jtf637058c77fe73b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADMINC",
+     "id": "cmwk2jtf8c4e98ca9a5629",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADMINB",
+     "id": "cmwk2jtf96ad68d7d4e037",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADMIEQ",
+     "id": "cmwk2jtfb655ed1c374011",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ADMISP",
+     "id": "cmwk2jtfcb79d3f0c26a52",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ALMACS",
+     "id": "cmwk2jtfe0e6b07d6cf121",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ANALID",
+     "id": "cmwk2jtffe802a0a183efb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ANALIO",
+     "id": "cmwk2jtfgcda838559da9a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ANALIR",
+     "id": "cmwk2jtfi07e77700b893c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ANALIF",
+     "id": "cmwk2jtfj29005999e0f01",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-APOYED",
+     "id": "cmwk2jtfld7acbc551a72e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ARQUIT",
+     "id": "cmwk2jtfm0538a606187ab",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ASEGUC",
+     "id": "cmwk2jtfoe24781239275a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ATENCE",
+     "id": "cmwk2jtfp3be6ab3b9d62f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ATENCU",
+     "id": "cmwk2jtfq665ebf836d86a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ATETEL",
+     "id": "cmwjvgeb5ba201f9508bc5",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "atención telefónica",
+       "archivo": "Atención telefónica",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-AUDITI",
+     "id": "cmwk2jtfs4393fbbeea2db",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-AUTOMP",
+     "id": "cmwk2jtft03494077cf95f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-BIOSEG",
+     "id": "cmwjvge8fef0a6aedef7af",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-CAPACP",
+     "id": "cmwk2jtfv5ca488eb72b7c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CIBERS",
+     "id": "cmwk2jtfx94223f04fe361",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CIERRC",
+     "id": "cmwk2jtfz79ddefff04d56",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-COMPAO",
+     "id": "cmwk2jtg1b2dd463da021d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-COMEFE",
+     "id": "cmwjvge87ed34b50f7af82",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-COMUIN",
+     "id": "cmwk2jtg39733fc294f135",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONCIB",
+     "id": "cmwk2jtg4d5e934f24df95",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONCIC",
+     "id": "cmwk2jtg6c0f49fd06dd21",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONDUS",
+     "id": "cmwk2jtg7dec29b5f9ea3d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONFID",
+     "id": "cmwjvge7y9984b8b89c960",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-CONTAF",
+     "id": "cmwk2jtg9f2e0fb817c514",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONTAC",
+     "id": "cmwjvgec4405f7ef3cfdee",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "control de accesos",
+       "archivo": "Control de accesos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-CONTRE",
+     "id": "cmwk2jtgb43d2578b8f053",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONTRG",
+     "id": "cmwk2jtgc6ea6a024cdfff",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONTRN",
+     "id": "cmwk2jtgecd23c3f7d4e8f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONTRP",
+     "id": "cmwk2jtgfab2dbdf9bb0cc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONTPR",
+     "id": "cmwk2jtgh00d1c54878467",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONTRR",
+     "id": "cmwk2jtgiaaa3118002948",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONVEN",
+     "id": "cmwjvgeax322bc5bbee621",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "control de vencimientos",
+       "archivo": "Control de vencimientos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-CONTRD",
+     "id": "cmwk2jtgk7de35875097b2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONINT",
+     "id": "cmwjvgeb9dced76a8ac5f8",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "control interno",
+       "archivo": "Control interno",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-CONTPA",
+     "id": "cmwk2jtgm317b68fc34bbb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CONESC",
+     "id": "cmwk1peshfc6e6ce2ae44c",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-COORDA",
+     "id": "cmwk2jtgo047b419021cd6",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-COORDC",
+     "id": "cmwk2jtgp98ac261ae353b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CUADRC",
+     "id": "cmwk2jtgq4ef40e401c8b2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CUMPLN",
+     "id": "cmwk2jtgrc11ea1b15c50a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-CALCUR",
+     "id": "cmwk2jtgt46cb4e36e51d6",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DESARA",
+     "id": "cmwk2jtgu5a5800f7755a5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DESARI",
+     "id": "cmwk2jtgw02da9541ae7ad",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DESARS",
+     "id": "cmwk2jtgxc47d541b62d87",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DESPAM",
+     "id": "cmwk2jtgz4e12a586bf5a8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DIAGNC",
+     "id": "cmwk2jth0e282209e054cb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DIAGNT",
+     "id": "cmwk2jth243d30ea97a3cc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DIGITV",
+     "id": "cmwk2jth3550cfbd13000e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DISENF",
+     "id": "cmwk2jth50a329ee602d11",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DISENI",
+     "id": "cmwk2jth686c9ee3a8ecec",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DISENG",
+     "id": "cmwk2jth719f71ab1a0795",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-DISTRD",
+     "id": "cmwk2jth967864dc9a4fee",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ELABOI",
+     "id": "cmwk2jthaa1fd3b01dd38b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ENTREE",
+     "id": "cmwk2jthc6aacb70a08407",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-EVALUP",
+     "id": "cmwk2jtheb8ef1d44ecb07",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-FLUJOC",
+     "id": "cmwk2jthf87db2601f1b92",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIB",
+     "id": "cmwk2jthh94a8972ad8045",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIC",
+     "id": "cmwk2jthiba6d29c23c795",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTAG",
+     "id": "cmwk2jthk06a7707200864",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTBE",
+     "id": "cmwk2jthl10a48fba69fad",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTCO",
+     "id": "cmwk2jthmecbaecefadc44",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESCOM",
+     "id": "cmwk2jthn7f0283e65cecd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GECONV",
+     "id": "cmwk2jthpe0f6c4d63cdab",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTID",
+     "id": "cmwk2jthq5472bdb2786d4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTDE",
+     "id": "cmwk2jthr77b4fd4fb9c62",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIF",
+     "id": "cmwk2jthta07a2f13b5a60",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTHO",
+     "id": "cmwk2jthu4ddb6d6744494",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTII",
+     "id": "cmwk2jthw6da66c823d61c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIN",
+     "id": "cmwk2jthy1b0307ea12b79",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESINV",
+     "id": "cmwjvge84e34e2c8397655",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "gestión de inventarios",
+       "archivo": "Gestión de inventarios",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-GESTIL",
+     "id": "cmwk2jthzbf245ac9204bc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIM",
+     "id": "cmwk2jti1208cc750bc45d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTMA",
+     "id": "cmwk2jti257fbb8d291236",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTPE",
+     "id": "cmwk2jti49332add697581",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTPR",
+     "id": "cmwk2jti54d6c6fba0c489",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIR",
+     "id": "cmwk2jti7f4857179d96e9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESRED",
+     "id": "cmwjvge9s09907df3fd6df",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "gestión de redes",
+       "archivo": "Gestión de redes",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-GESTRE",
+     "id": "cmwk2jti9cd09f4aebda4b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTRI",
+     "id": "cmwk2jtia94daac60f9aff",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIT",
+     "id": "cmwk2jtic073c7afe50f73",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTTU",
+     "id": "cmwk2jtid474601d602740",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIV",
+     "id": "cmwk2jtif55c29aa8c33e0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTIO",
+     "id": "cmwk2jtigc948532ebfdac",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESTTI",
+     "id": "cmwk2jtii7e8e8411b28a9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESDOC",
+     "id": "cmwjvgeakad4ad7a481c85",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-GESTOP",
+     "id": "cmwk2jtij07ae425371223",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GESPRE",
+     "id": "cmwk2jtilb9c2bddf266e7",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GOBIEC",
+     "id": "cmwk2jtim89e1c392eb4dd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-GOBIET",
+     "id": "cmwk2jtio33c685e18dae7",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INCLUE",
+     "id": "cmwk2jtipc5ef5b862b783",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INCLUT",
+     "id": "cmwk2jtis3fa4cd85617de",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INDICG",
+     "id": "cmwk2jtiu009ff1787fb0c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INSPEV",
+     "id": "cmwk2jtiw5ece2e0f6daf1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INSTAE",
+     "id": "cmwk2jtixfcf8beb1020ad",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INTEGS",
+     "id": "cmwk2jtiz2e77562a4e36b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INTERP",
+     "id": "cmwk2jtj06f2adfe49774d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-INVESI",
+     "id": "cmwk2jtj196af92b4248f9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-JARDIN",
+     "id": "cmwk2jtj309b54636952dd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-LEGISL",
+     "id": "cmwk2jtj5a8f647a7f9244",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-LIDERE",
+     "id": "cmwk2jtj60268b14c7025f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-LIMDES",
+     "id": "cmwjvgebpa9efbc754194d",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-MANEJE",
+     "id": "cmwk2jtj9a676c1747e5d3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MANTEH",
+     "id": "cmwk2jtjaa227eada282c1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MANTEE",
+     "id": "cmwk2jtjc99e77683cc18f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MANPRE",
+     "id": "cmwjvgec50c713413ba30b",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-MANTES",
+     "id": "cmwk2jtjf438081d20d2e1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MARKED",
+     "id": "cmwk2jtjg923958d9594b8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MEJCON",
+     "id": "cmwjvgebje01bb95ec4427",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "mejora continua",
+       "archivo": "Mejora continua",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-MODELD",
+     "id": "cmwk2jtjib22da18834406",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MODEDA",
+     "id": "cmwk2jtjjb65b1d0b83314",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MODELP",
+     "id": "cmwk2jtjlda8edd061db11",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-MONITS",
+     "id": "cmwk2jtjmef276730a632a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-NEGOCI",
+     "id": "cmwk2jtjnc996dda6880cb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-NORMAT",
+     "id": "cmwk2jtjp9a88671f011d2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-OBRASM",
+     "id": "cmwk2jtjqade653f0175fc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-OPERAC",
+     "id": "cmwk2jtjs62d1a934d6e73",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-ORIENS",
+     "id": "cmwk2jtju57abee1ab3a93",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PLANCA",
+     "id": "cmwk2jtjve5dd9c1117dca",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PLANCO",
+     "id": "cmwk2jtjwe0e932a507bb0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PLANID",
+     "id": "cmwk2jtjy9c718a8318298",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PLANIS",
+     "id": "cmwk2jtjzdad061576bfb6",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PLANSE",
+     "id": "cmwk2jtk19c88178af4800",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PLAEST",
+     "id": "cmwk1perp7a83fe1981475",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PLANIL",
+     "id": "cmwk2jtk28dd3c51bb0303",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PRERIE",
+     "id": "cmwjvge9cd0882a3233fe8",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PROBIE",
+     "id": "cmwk2jtk4c1dd3f1885818",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PRODAT",
+     "id": "cmwjvgeb161b6d2a2a305c",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "protección de datos",
+       "archivo": "Protección de datos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-PROTED",
+     "id": "cmwk2jtk632a873c37f308",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PROESC",
+     "id": "cmwk1pes24bb39bebe310d",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-PRUEBS",
+     "id": "cmwk2jtk8330878cd10629",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REDACP",
+     "id": "cmwk2jtka2837a76db5b22",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REDESS",
+     "id": "cmwk2jtkb1f4e944c928dd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REDECO",
+     "id": "cmwk2jtkc4ae9d544d215e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REGISC",
+     "id": "cmwk2jtkeb28e03a8cc4a3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REGISP",
+     "id": "cmwk2jtkf153e10a620e0e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REGISR",
+     "id": "cmwk2jtkgd663a3909a81d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REGISS",
+     "id": "cmwk2jtkidcb335182ab00",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REGISV",
+     "id": "cmwk2jtkj379c6d8e5b3ca",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-REGISE",
+     "id": "cmwk2jtkk963baa764188f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-RELALA",
+     "id": "cmwk2jtkmeb1356a9a1bd0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-RESCON",
+     "id": "cmwjvgec42c74776634fd3",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "resolución de conflictos",
+       "archivo": "Resolución de conflictos",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-RESPRO",
+     "id": "cmwk1petde5ad34e681113",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-RESPAR",
+     "id": "cmwk2jtko333c8b62e8072",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SEGUIC",
+     "id": "cmwk2jtkq48bc2d1e292af",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SEGIND",
+     "id": "cmwjvgebg604a81cb37043",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "seguimiento de indicadores",
+       "archivo": "Seguimiento de indicadores",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-SEGLAB",
+     "id": "cmwk1petkee1ebaca89cb9",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-SEGURR",
+     "id": "cmwk2jtksf2eab1cd9c692",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SEGURL",
+     "id": "cmwk2jtku2164296cda690",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SEGVIA",
+     "id": "cmwjvgebkb199c198ca037",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "seguridad vial",
+       "archivo": "Seguridad vial",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-SEGURA",
+     "id": "cmwk2jtkwa520a447b83b4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SELECC",
+     "id": "cmwk2jtkx61bf0988d90f4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SOPOTE",
+     "id": "cmwk2jtkz1821136f0fa54",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SUPERS",
+     "id": "cmwk2jtl063aef6d1471fc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-SUPESE",
+     "id": "cmwk2jtl2dd94e21007e55",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-TRACOL",
+     "id": "cmwk1perud0bd49b7954d1",
+     "accion": "REUTILIZADO",
+     "origen": "DOC-19070 carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-TRAEQU",
+     "id": "cmwjvge8017619b3b307b2",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-TRAZAB",
+     "id": "cmwjvge88ea5da8adc6a93",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR"
+    },
+    {
+     "code": "DEMO-USSEHE",
+     "id": "cmwjvgec68a8313e0cf20b",
+     "accion": "REUTILIZADO",
+     "origen": "CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "REUTILIZAR_SIN_SOBRESCRIBIR",
+     "diferenciasConservadas": {
+      "denominacion": {
+       "existente": "uso seguro de herramientas",
+       "archivo": "Uso seguro de herramientas",
+       "tipo": "solo mayúsculas"
+      }
+     }
+    },
+    {
+     "code": "DEMO-USOSXX",
+     "id": "cmwk2jtl40a377fb6edc1f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-VALIDD",
+     "id": "cmwk2jtl6bd343ff7035a3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-VENTAC",
+     "id": "cmwk2jtl7876c5266d3585",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    }
+   ]
+  },
+  {
+   "hoja": "Perfil competencias",
+   "catalogType": "COMPETENCY_PROFILE",
+   "mantenedor": "Perfiles de competencias",
+   "esperados": 103,
+   "insertados": 0,
+   "reutilizados": 98,
+   "actualizados": 0,
+   "rechazados": 0,
+   "pendientes": 5,
+   "detalle": [
+    {
+     "code": "DEMO-PGEREG",
+     "id": "cmwk2jtl9222c4c8a5a136",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDIREA",
+     "id": "cmwk2jtlbf8b97281e6b50",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDIREP",
+     "id": "cmwk2jtld5515ed899fada",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDIREO",
+     "id": "cmwk2jtlec39042c5d994b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDIRET",
+     "id": "cmwk2jtlge49fd4912e742",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PSECEJ",
+     "id": "cmwk2jtlie6a8fd92799b9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PASISG",
+     "id": "cmwk2jtlkfa8bfbb957f65",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFEC",
+     "id": "cmwk2jtlm20810d6613c78",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PCONTG",
+     "id": "cmwk2jtlnc2c414f44ea1f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALC",
+     "id": "cmwk2jtlp77b3651be5398",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PASISC",
+     "id": "cmwk2jtlq7985c90d9fe8b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALP",
+     "id": "cmwk2jtls8ea4adbfd561d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANACO",
+     "id": "cmwk2jtlt405135f20a9d7",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PAUDII",
+     "id": "cmwk2jtlvff85494bcca39",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFET",
+     "id": "cmwk2jtlwcc60d337c40d9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTESOR",
+     "id": "cmwk2jtly66e7c835741a1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANAPA",
+     "id": "cmwk2jtlz9af3c46afdfd9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANCOB",
+     "id": "cmwk2jtm1efa35f62dbd78",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PCAJER",
+     "id": "cmwk2jtm2909eb288e5f9f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFEG",
+     "id": "cmwk2jtm4e1e855b80ebb2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALR",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-ANALR, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PASISR",
+     "id": "cmwk2jtm570807750f9af3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALS",
+     "id": "cmwk2jtm758bc5b645104d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANACA",
+     "id": "cmwk2jtm832d8868662776",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANCON",
+     "id": "cmwk2jtm960c90f4fff562",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCAB",
+     "id": "cmwk2jtmb7aea38d8aded0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCAR",
+     "id": "cmwk2jtmc45aaddba5d7a0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PPREVR",
+     "id": "cmwk2jtmd6db4a698a09bc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANASE",
+     "id": "cmwk2jtmff5edff099b73b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFEA",
+     "id": "cmwk2jtmg313d89b14b592",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PCOMPR",
+     "id": "cmwk2jtmi804cd6b05f024",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALL",
+     "id": "cmwk2jtmk04c8d79eaa700",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PADMIC",
+     "id": "cmwk2jtmm4a532d41240a5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCAA",
+     "id": "cmwk2jtmn6a7c317b93829",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCAI",
+     "id": "cmwk2jtmo957d79f686a66",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PBODEG",
+     "id": "cmwk2jtmq063484b1fbebe",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-POPERI",
+     "id": "cmwk2jtmr1e3731c7f1f16",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCAC",
+     "id": "cmwk2jtms0c7eeb5d39a81",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFEI",
+     "id": "cmwk2jtmub6ca63314f80f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANASI",
+     "id": "cmwk2jtmved77ee6c3b852",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDESAF",
+     "id": "cmwk2jtmw09983547c7e31",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDESAB",
+     "id": "cmwk2jtmyf0c8caf78d314",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDESFR",
+     "id": "cmwk2jtn09c4a3946404c5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANCAL",
+     "id": "cmwk2jtn1bacf335a569ce",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PINGEB",
+     "id": "cmwk2jtn3f47267c12a082",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PADMIB",
+     "id": "cmwk2jtn53bcf70a830d56",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PINGER",
+     "id": "cmwk2jtn6710065d269e71",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTECNS",
+     "id": "cmwk2jtn7dec1f9a348ffb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-POPERM",
+     "id": "cmwk2jtn931e2f95850a9f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCCI",
+     "id": "cmwk2jtnaaa1d29eae2e49",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTECNT",
+     "id": "cmwk2jtnca08a20580f81d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFEO",
+     "id": "cmwk2jtne5932739958527",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PSUPES",
+     "id": "cmwk2jtngad14e3c8bec48",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PCOORT",
+     "id": "cmwk2jtni18aa93b6d4c01",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PCONDP",
+     "id": "cmwk2jtnk52c0752ed4463",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PCONDR",
+     "id": "cmwk2jtnl9c12590bda3da",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PSTAFE",
+     "id": "cmwk2jtnm1168779acb1f1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PAUXIA",
+     "id": "cmwk2jtnofbdff57a9b856",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJARDI",
+     "id": "cmwk2jtnpc52c4a4887bf1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTECNM",
+     "id": "cmwk2jtnr9181279759694",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PELECM",
+     "id": "cmwk2jtnte93317a83e2e9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTECNC",
+     "id": "cmwk2jtnv132d29a053d7f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PGASFM",
+     "id": "cmwk2jtnxfc4699c46e06e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PMAESO",
+     "id": "cmwk2jtnz2c944523f6353",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFES",
+     "id": "cmwk2jto018a9123e6d577",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PSUPSE",
+     "id": "cmwk2jto1e5183f667656f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PGUARS",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-GUARS, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PORTER",
+     "id": "cmwk2jto327c17653eb3c0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-POPERC",
+     "id": "cmwk2jto4bcee56dc25982",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFAT",
+     "id": "cmwk2jto6e44a21ac929a2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PEJECA",
+     "id": "cmwk2jto75d02ed2db47e0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PRECEP",
+     "id": "cmwk2jto90ec01ce7c3d62",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PIGITA",
+     "id": "cmwk2jtob60e73e9dc7080",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTELEF",
+     "id": "cmwk2jtod100ab558b56c4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFCO",
+     "id": "cmwk2jtof8ea8be2d9d07a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PEJECV",
+     "id": "cmwk2jtogfde934dbaca6b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PEJECC",
+     "id": "cmwk2jtoi98b9b10301fd8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALM",
+     "id": "cmwk2jtoj671439f3f2029",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDISEG",
+     "id": "cmwk2jtol76c9cb82e2e1b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCRE",
+     "id": "cmwk2jtom5ff598b405db1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANCOM",
+     "id": "cmwk2jtoofd4c3156a083b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PADMIE",
+     "id": "cmwk2jtop2001add5f09d8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PSECES",
+     "id": "cmwk2jtoraac50062cd43e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PASISA",
+     "id": "cmwk2jtot79d4dc0680634",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PINSPP",
+     "id": "cmwk2jtou31c76822a99a1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCBI",
+     "id": "cmwk2jtow733f48f144daa",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PAUXIB",
+     "id": "cmwk2jtox355c4f30135a5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTECNL",
+     "id": "cmwk2jtp16f6db7b2341c5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PPSICA",
+     "id": "cmwk2jtp35465f12011bae",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PTRABS",
+     "id": "cmwk2jtp5399683bde9c53",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENCCO",
+     "id": "cmwk2jtp706af834924337",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PAUASE",
+     "id": "cmwk2jtp89ad3a9f2ceff0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PJEFSO",
+     "id": "cmwk2jtpa0d88ba982b40c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PADMIS",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-ADMIS, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PSECRC",
+     "id": "cmwk2jtpc70104cedbb7ed",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PDIGIC",
+     "id": "cmwk2jtpe01db4404c8d54",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PAASEO",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-AASEO, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PCONDA",
+     "accion": "PENDIENTE",
+     "motivo": "Perfil del cargo DEMO-CONDA, detenido por denominación coincidente con un cargo existente"
+    },
+    {
+     "code": "DEMO-PENCBO",
+     "id": "cmwk2jtpg2da2d72e923bd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PCOORH",
+     "id": "cmwk2jtph345c40b5bb66b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALB",
+     "id": "cmwk2jtpj497ed11f61858",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PENREC",
+     "id": "cmwk2jtpl396af5db4ae62",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    },
+    {
+     "code": "DEMO-PANALT",
+     "id": "cmwk2jtpmd83ec286804cb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "CT-DEMO carga masiva local (operación autorizada por el responsable GPR)",
+     "accionSugerida": "CREAR"
+    }
+   ]
+  }
+ ],
+ "perfilCompetencia": {
+  "esperadas": 927,
+  "aplicables": 882,
+  "registradas": 882,
+  "verificadas": 882,
+  "perfiles": 98,
+  "soporte": "attributes.competencias del perfil"
+ },
+ "cargos": [
+  {
+   "cargo": "DEMO-GEREG",
+   "denominacion": "Gerente/a general",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtq63a87d7dde257b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DIREA",
+   "denominacion": "Director/a de Administración y Finanzas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtqh893749d0c1676",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DIREP",
+   "denominacion": "Director/a de Personas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtqoedf6fd781961a",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DIREO",
+   "denominacion": "Director/a de Operaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtqv276d1f568c630",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DIRET",
+   "denominacion": "Director/a de Tecnología",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtr2c44e7f10a602f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-SECEJ",
+   "denominacion": "Secretario/a ejecutivo/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtr995597c0c2ca00",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ASISG",
+   "denominacion": "Asistente de gerencia",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtrg63e422a385943",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEC",
+   "denominacion": "Jefe/a de Contabilidad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtrn765796ecab53a",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CONTG",
+   "denominacion": "Contador/a general",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtrt04e8cdc6dbb71",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALC",
+   "denominacion": "Analista contable",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jts0e4b23b7714767",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ASISC",
+   "denominacion": "Asistente contable",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jts6c7aadd0d6fdd6",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALP",
+   "denominacion": "Analista de presupuesto",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtsc8bcf4687fd8b9",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANACO",
+   "denominacion": "Analista de control de gestión",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtsj217d0dd1de7dc",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-AUDII",
+   "denominacion": "Auditor/a interno/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtsqc226f3f5e1e5f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFET",
+   "denominacion": "Jefe/a de Tesorería",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtsw3bdfe8c758af0",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TESOR",
+   "denominacion": "Tesorero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtt354794efdbb6bb",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANAPA",
+   "denominacion": "Analista de pagos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtt977502681d7106",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANCOB",
+   "denominacion": "Analista de cobranzas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jttf10177f7949b9d",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CAJER",
+   "denominacion": "Cajero/a recaudador/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jttkebaa67c2f1e7e",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEG",
+   "denominacion": "Jefe/a de Gestión de Personas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jttpcf9eb22e4f108",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALR",
+   "denominacion": "Analista de Remuneraciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe CARGO-ANALISTA-REM «Analista de Remuneraciones» (sin autor); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ASISR",
+   "denominacion": "Asistente de Remuneraciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jttu5a4baca5cc5ef",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALS",
+   "denominacion": "Analista de Selección",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtu08cbe2567b14c8",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANACA",
+   "denominacion": "Analista de Capacitación",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtu50499dabc5e3de",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANCON",
+   "denominacion": "Analista de Contratos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtubb61572ca109e3",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAB",
+   "denominacion": "Encargado/a de Bienestar",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtuha831292572c5b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAR",
+   "denominacion": "Encargado/a de Relaciones Laborales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtumccd17fbe61463",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-PREVR",
+   "denominacion": "Prevencionista de Riesgos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtus37ba938904fb0",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANASE",
+   "denominacion": "Analista de Seguridad y Salud Laboral",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtuz4bce7a4d8de91",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEA",
+   "denominacion": "Jefe/a de Adquisiciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtv5b79aff67f52f7",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COMPR",
+   "denominacion": "Comprador/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtvb1d03c417852e7",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALL",
+   "denominacion": "Analista de Licitaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtvh371d1306b3036",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIC",
+   "denominacion": "Administrador/a de Contratos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtvnbf1fbd9b0bf79",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAA",
+   "denominacion": "Encargado/a de Abastecimiento",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtvt3a70ba45324c7",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAI",
+   "denominacion": "Encargado/a de Inventarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtvy6d0f29b6f1fe9",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-BODEG",
+   "denominacion": "Bodeguero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtw468b272084fbba",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-OPERI",
+   "denominacion": "Operador/a de Inventarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtwbb419bd66ea1ea",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCAC",
+   "denominacion": "Encargado/a de Control Patrimonial",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtwi5352b3be381f9",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEI",
+   "denominacion": "Jefe/a de Informática",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtwo209bb97e9fad2",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANASI",
+   "denominacion": "Analista de Sistemas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtwv58f0ab5528dd7",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DESAF",
+   "denominacion": "Desarrollador/a Full Stack",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtx11a39b09fdfb93",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DESAB",
+   "denominacion": "Desarrollador/a Backend",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtx8eff4e07454f30",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DESFR",
+   "denominacion": "Desarrollador/a Frontend",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtxd3ca5e6f2ef96e",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANCAL",
+   "denominacion": "Analista de Calidad de Software",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtxjbdc5d584f048b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-INGEB",
+   "denominacion": "Ingeniero/a de Bases de Datos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtxq7d0648fd47556",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIB",
+   "denominacion": "Administrador/a de Bases de Datos",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtxv09e7b6793dd3b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-INGER",
+   "denominacion": "Ingeniero/a de Redes",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jty0494474c1d8d27",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TECNS",
+   "denominacion": "Técnico/a de Soporte TI",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jty6583b49a176132",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-OPERM",
+   "denominacion": "Operador/a de Mesa de Ayuda",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtyb629ff5c51afd4",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCCI",
+   "denominacion": "Encargado/a de Ciberseguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtyh77790ab2c6087",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TECNT",
+   "denominacion": "Técnico/a de Telecomunicaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtyn112cbf9373e56",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFEO",
+   "denominacion": "Jefe/a de Operaciones y Servicios Generales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtys2ac85b0b20058",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-SUPES",
+   "denominacion": "Supervisor/a de Servicios Generales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtyxda711982169e2",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COORT",
+   "denominacion": "Coordinador/a de Transporte",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtz2a5b59fd122536",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CONDP",
+   "denominacion": "Conductor/a profesional",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtz707f8bf675512f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CONDR",
+   "denominacion": "Conductor/a de reparto",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtzcedf4ca0cc49a6",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-STAFE",
+   "denominacion": "Estafeta",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtzi448023e1621b1",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-AUXIA",
+   "denominacion": "Auxiliar de aseo",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtzqa015fe8a76853",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JARDI",
+   "denominacion": "Jardinero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2jtzv394785adcea71",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TECNM",
+   "denominacion": "Técnico/a de Mantenimiento",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju00f6f285d649eec",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ELECM",
+   "denominacion": "Electricista de Mantención",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju052c835711daa60",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TECNC",
+   "denominacion": "Técnico/a de Climatización",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju0b535223b6a35b0",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-GASFM",
+   "denominacion": "Gasfíter de Mantención",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju0h210e4a878eeaf",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-MAESO",
+   "denominacion": "Maestro/a de Obras Menores",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju0o2d558c368be4e",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFES",
+   "denominacion": "Jefe/a de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju0u6054084cc40af",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-SUPSE",
+   "denominacion": "Supervisor/a de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju112e1017c1f9b3f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-GUARS",
+   "denominacion": "Guardia de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-GUARD «Guardia de Seguridad» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ORTER",
+   "denominacion": "Portero/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju17b56ca426bcbab",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-OPERC",
+   "denominacion": "Operador/a de Control de Acceso",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju1d33aefcbb9a3f9",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFAT",
+   "denominacion": "Jefe/a de Atención al Usuario",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju1k919658e781ccb",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-EJECA",
+   "denominacion": "Ejecutivo/a de Atención",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju1q368bee2e46adb",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-RECEP",
+   "denominacion": "Recepcionista",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju1xeb4114e928a24",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-IGITA",
+   "denominacion": "Digitador/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju22a2bc1fa68361f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TELEF",
+   "denominacion": "Telefonista",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju28178a1740a3388",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFCO",
+   "denominacion": "Jefe/a Comercial y Convenios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju2f8487d86bdd3d1",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-EJECV",
+   "denominacion": "Ejecutivo/a de Ventas",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju2la2442218bb355",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-EJECC",
+   "denominacion": "Ejecutivo/a de Convenios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju2q02804bf5f9165",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALM",
+   "denominacion": "Analista de Marketing",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju2xced5eeca14346",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DISEG",
+   "denominacion": "Diseñador/a Gráfico/a",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju321ae52fa8438e9",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCRE",
+   "denominacion": "Encargado/a de Redes Sociales",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju39f450a33ef0768",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANCOM",
+   "denominacion": "Analista de Comunicaciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju3efe259d7e7ad00",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIE",
+   "denominacion": "Administrador/a de Establecimiento Educacional",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju3k079e4502dafb4",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-SECES",
+   "denominacion": "Secretario/a Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju3p43a088a678648",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ASISA",
+   "denominacion": "Asistente de Aula",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju3vb714e429f308e",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-INSPP",
+   "denominacion": "Inspector/a de Patio no docente",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju4165b9ea66e9fba",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCBI",
+   "denominacion": "Encargado/a de Biblioteca Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju4868be5a45b6d3d",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-AUXIB",
+   "denominacion": "Auxiliar de Biblioteca",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju4e1b83d5eec5f9e",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TECNL",
+   "denominacion": "Técnico/a de Laboratorio Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju4l99ff58e4586f4",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-PSICA",
+   "denominacion": "Psicólogo/a de Apoyo Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju4r922be81d97611",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-TRABS",
+   "denominacion": "Trabajador/a Social Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju4xfde9b02d1e409",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCCO",
+   "denominacion": "Encargado/a de Convivencia Escolar no docente",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju54b2e4618cb905f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-AUASE",
+   "denominacion": "Auxiliar de Aseo Escolar",
+   "area": "Educación",
+   "aplicabilidad": "CONDICIONAL · Educación Ley 19.464 / Ley 21.109 / sostenedor",
+   "id": "cmwk2ju5bb1016aecd7756",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFSO",
+   "denominacion": "Jefe/a de SOME",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2ju5h29897ac6d8867",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIS",
+   "denominacion": "Administrativo/a SOME",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-SOMEA «Administrativo/a SOME» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-SECRC",
+   "denominacion": "Secretario/a de CESFAM",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2ju5of131745c9ced4",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DIGIC",
+   "denominacion": "Digitador/a Clínico/a",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2ju5u1f49cf24f5869",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-AASEO",
+   "denominacion": "Auxiliar de Aseo Clínico",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-AUXAS «Auxiliar de Aseo Clínico» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CONDA",
+   "denominacion": "Conductor/a de Ambulancia",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-CONAM «Conductor/a de Ambulancia» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCBO",
+   "denominacion": "Encargado/a de Bodega Sanitaria",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "id": "cmwk2ju6127404cb21753b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COORH",
+   "denominacion": "Coordinador/a de Honorarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju69cc54c8526dcbd",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALB",
+   "denominacion": "Analista de Boletas de Honorarios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju6f67a5af6c06e89",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENREC",
+   "denominacion": "Encargado/a de Recepción de Servicios",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju6mf4d8d345180eb",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ANALT",
+   "denominacion": "Analista de Transferencias",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "id": "cmwk2ju6t35510e0ce353b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  }
+ ],
+ "avisosArchivo": [],
+ "pendientes": [
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PANALR",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-ANALR, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PGUARS",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-GUARS, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PADMIS",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-ADMIS, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PAASEO",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-AASEO, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "hoja": "Perfil competencias",
+   "code": "DEMO-PCONDA",
+   "accion": "PENDIENTE",
+   "motivo": "Perfil del cargo DEMO-CONDA, detenido por denominación coincidente con un cargo existente"
+  },
+  {
+   "cargo": "DEMO-ANALR",
+   "denominacion": "Analista de Remuneraciones",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe CARGO-ANALISTA-REM «Analista de Remuneraciones» (sin autor); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-GUARS",
+   "denominacion": "Guardia de Seguridad",
+   "area": "Administración",
+   "aplicabilidad": "CT sujeto a validación",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-GUARD «Guardia de Seguridad» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ADMIS",
+   "denominacion": "Administrativo/a SOME",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-SOMEA «Administrativo/a SOME» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-AASEO",
+   "denominacion": "Auxiliar de Aseo Clínico",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-AUXAS «Auxiliar de Aseo Clínico» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CONDA",
+   "denominacion": "Conductor/a de Ambulancia",
+   "area": "Salud",
+   "aplicabilidad": "CONDICIONAL · Salud Ley 19.378 / función y empleador",
+   "accion": "PENDIENTE (denominación coincidente)",
+   "motivo": "Ya existe DEMO-CONAM «Conductor/a de Ambulancia» (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR)); el modelo no admite un cargo multi-régimen (una familia y un perfil por cargo) y reutilizarlo exigiría sobrescribir sus llaves o tocar un cargo de otra empresa: se detiene solo este cargo",
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  }
+ ],
+ "empresa": {
+  "id": "cmwfmv0ey00052cueypv6s0h9",
+  "code": "DEMO-GPR",
+  "name": "EMPRESA DEMOSTRACIÓN GPR",
+  "status": "ACTIVE"
+ },
+ "fin": "2026-11-17T02:24:14.834Z",
+ "resultado": "CONFIRMADO (COMMIT)"
+}

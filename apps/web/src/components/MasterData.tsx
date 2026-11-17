@@ -37,7 +37,9 @@ export const MASTER: Record<MasterKind, MasterDef> = {
       { key: 'classificationId', label: 'Clasificación del cargo', type: 'select', options: cat('CARGO_CLASSIFICATION') },
       { key: 'responsibilityLevelId', label: 'Nivel de responsabilidad', type: 'select', options: cat('RESPONSIBILITY_LEVEL') },
       { key: 'professionalCategoryId', label: 'Categoría profesional', type: 'select', options: cat('PROFESSIONAL_CATEGORY') },
-      { key: 'competencyProfileId', label: 'Perfil de competencias', type: 'select', options: cat('COMPETENCY_PROFILE') },
+      { key: 'competencyProfileId', label: 'Perfil de competencias', type: 'select', options: cat('COMPETENCY_PROFILE'),
+        // DOC-19070: el perfil propone sus competencias (attributes.competencias); se suman a las marcadas, sin quitar ninguna.
+        fills: { target: 'competencyIds', attribute: 'competencias', hint: 'Al elegir el perfil se agregan sus competencias a «Competencias (catálogo)»; puede quitar o agregar otras.' } },
       // MNT-01b: asociación estructurada a los catálogos; los textos libres se conservan como detalle (sin pérdida).
       { key: 'competencyIds', label: 'Competencias (catálogo)', type: 'multiselect', options: { resource: '/position-catalogs/COMPETENCY' } },
       { key: 'competencies', label: 'Competencias — detalle en texto libre', type: 'textarea', maxLength: 1000 },

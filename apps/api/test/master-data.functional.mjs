@@ -125,7 +125,9 @@ r = await req('GET', '/master-data/cargos/template');
 ok(r.s === 200 && Buffer.from(r.b.base64, 'base64').subarray(0, 2).toString() === 'PK', 'plantilla oficial .xlsx');
 r = await req('GET', '/master-data/cargos/template', null, TA);
 ok(r.s === 403 && /masterdata\.org\.import/.test(r.b.message), `ADMIN sin permiso explícito de importación → ${r.s}`);
-const famOk = (await one(`select code from "PositionCatalogItem" where "catalogType" = 'OCCUPATIONAL_FAMILY' and status = 'ACTIVE' order by code limit 1`)).code;
+// La familia debe estar dentro del alcance del operador (común o de su empresa): con catálogos de otras empresas
+// (p. ej. DEMO) la importación la rechaza correctamente por alcance.
+const famOk = (await one(`select code from "PositionCatalogItem" where "catalogType" = 'OCCUPATIONAL_FAMILY' and status = 'ACTIVE' and ("legalEntityId" is null or "legalEntityId" = $1) order by code limit 1`, le1.id)).code;
 const H = ['Código [code]', 'Denominación [name]', 'Familia ocupacional [occupationalFamilyId]', 'Vigencia desde [effectiveFrom]', 'Estado [status]', 'Competencias [competencies]'];
 const file = xlsx([H,
   ['ZZ-IMP-1', 'Analista importado', famOk, '2026-01-01', 'ACTIVO', 'Trabajo en equipo'],

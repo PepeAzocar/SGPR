@@ -1,0 +1,2068 @@
+{
+ "lote": "DOC-19070-ESTATUTO-DOCENTE",
+ "base": "gpr",
+ "fuente": {
+  "archivo": "GPR_DEMO_Estatuto_Docente_19070_Cargos_y_Catalogos.xlsx",
+  "sha256": "2c0422c6134552630cba2362c538cc891673be6d5765d0af403280102552e2a6"
+ },
+ "dryRun": false,
+ "inicio": "2026-11-17T02:00:33.484Z",
+ "catalogos": [
+  {
+   "hoja": "Familia ocupacional",
+   "catalogType": "OCCUPATIONAL_FAMILY",
+   "mantenedor": "Familias ocupacionales",
+   "esperados": 14,
+   "insertados": 14,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRESC",
+     "id": "cmwk1peqb588b1474255d1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESTEC",
+     "id": "cmwk1peqf7fd77a480816d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COCINI",
+     "id": "cmwk1peqg6b48a631d9553",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ORICON",
+     "id": "cmwk1peqi6933fbebd22c9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDUPAR",
+     "id": "cmwk1peqjf0c248a6b5d5b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDGEBA",
+     "id": "cmwk1peqk8db597dc882d9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDMEHC",
+     "id": "cmwk1peqla7aff926ed604",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDDIIN",
+     "id": "cmwk1peqm9bbcec0d6aa2f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDUTEC",
+     "id": "cmwk1peqn9d16e617b39e8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDPEJA",
+     "id": "cmwk1peqoecd0aae4f0ac3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDRUMU",
+     "id": "cmwk1peqpc646ea72f8714",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDUINT",
+     "id": "cmwk1peqq06b4a8b29cca9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-APOREF",
+     "id": "cmwk1peqr1b970fd3ef473",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FORDOC",
+     "id": "cmwk1peqsaf5af29ff7b80",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Clasificación cargo",
+   "catalogType": "CARGO_CLASSIFICATION",
+   "mantenedor": "Clasificaciones de cargo",
+   "esperados": 4,
+   "insertados": 4,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-FUNDOC",
+     "id": "cmwk1peqtd51177211c9c9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FUNTEC",
+     "id": "cmwk1pequbaad22ebdbb39",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DOCAUL",
+     "id": "cmwk1peqv5a4f679e2d0d6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DOMOES",
+     "id": "cmwk1peqw6edfef0976d81",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Nivel responsabilidad",
+   "catalogType": "RESPONSIBILITY_LEVEL",
+   "mantenedor": "Niveles de responsabilidad",
+   "esperados": 6,
+   "insertados": 0,
+   "reutilizados": 6,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIREST",
+     "id": "cmwjvge7f8f8b547833c38",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Conducción institucional y decisiones estratégicas. Aplicación: No corresponde por defecto a los 37 puestos listados.",
+       "archivo": "Dirección estratégica: conducción del establecimiento o unidad con responsabilidad integral sobre proyecto educativo, recursos y resultados."
+      }
+     }
+    },
+    {
+     "code": "DEMO-JEFCOR",
+     "id": "cmwjvge7gcc85f0d0504e8",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Supervisa equipos y procesos por designación formal. Aplicación: Asignar por cargo/función de jefatura, no por título.",
+       "archivo": "Jefatura o coordinación formal: dirección de equipos, procesos y resultados con delegación o designación expresa."
+      }
+     }
+    },
+    {
+     "code": "DEMO-PROAUT",
+     "id": "cmwjvge7hcd9502873eef9",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Ejerce juicio y responsabilidad profesional dentro de sus atribuciones. Aplicación: Médicos y demás profesionales.",
+       "archivo": "Profesional autónomo: ejercicio profesional docente o técnico-pedagógico con responsabilidad por decisiones propias de su función."
+      }
+     }
+    },
+    {
+     "code": "DEMO-TECEJE",
+     "id": "cmwjvge7hf71c30c21fad5",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Realiza labores técnicas sujetas a protocolos y alcance de habilitación. Aplicación: TNS y auxiliares paramédicos.",
+       "archivo": "Técnico ejecutor: ejecución de tareas técnicas supervisadas; no utilizarlo para un docente sólo por su nivel educativo."
+      }
+     }
+    },
+    {
+     "code": "DEMO-ADMRES",
+     "id": "cmwjvge7i8170d35f39099",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Gestiona documentación, agenda, caja, digitación y soporte administrativo. Aplicación: SOME, secretaría, recaudación.",
+       "archivo": "Administrativo: gestión administrativa y tramitación institucional; normalmente fuera del ámbito de 19.070."
+      }
+     }
+    },
+    {
+     "code": "DEMO-APORES",
+     "id": "cmwjvge7jd4d6e843fad29",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Ejecuta servicios de apoyo, logística y mantención. Aplicación: Aseo, estafeta, conducción, portería.",
+       "archivo": "Apoyo operativo: tareas de apoyo y servicios; normalmente fuera del ámbito de 19.070."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "hoja": "Categoría profesional",
+   "catalogType": "PROFESSIONAL_CATEGORY",
+   "mantenedor": "Categorías profesionales",
+   "esperados": 8,
+   "insertados": 8,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRECT",
+     "id": "cmwk1per220100bdc5e1c6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TECNIC",
+     "id": "cmwk1per356d22b7993b5c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PARVUL",
+     "id": "cmwk1per46904b80e1821a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-BASICA",
+     "id": "cmwk1per5b6d3a465bcbd9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MEDHCX",
+     "id": "cmwk1per647883e92d104e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MEDTPX",
+     "id": "cmwk1per7da6845bb74f45",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIFERE",
+     "id": "cmwk1per8ebf7584305358",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADULTO",
+     "id": "cmwk1per9b187f79d3d0d6",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Requisitos formación",
+   "catalogType": "EDUCATION_REQUIREMENT",
+   "mantenedor": "Requisitos de formación",
+   "esperados": 12,
+   "insertados": 12,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-TIDOHA",
+     "id": "cmwk1pera65ca5910a892f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DILIPE",
+     "id": "cmwk1perbad3c65398e901",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PERTEC",
+     "id": "cmwk1perce136cfe12e9b2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TIEDPA",
+     "id": "cmwk1perd4fb7db04d7179",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TIPREB",
+     "id": "cmwk1pere7f7b188af84cc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TIDOEM",
+     "id": "cmwk1perf8e78e104d6abd",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TIDOED",
+     "id": "cmwk1pergb358d1db232c2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-HADOTE",
+     "id": "cmwk1perhb15089d63d648",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FOEDAD",
+     "id": "cmwk1peri87cc63ec7ab94",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CEENRE",
+     "id": "cmwk1perj32c8be8e49002",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FOEDIN",
+     "id": "cmwk1perl47a0bd490cfda",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FOMURU",
+     "id": "cmwk1permc400447064fec",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Competencias catálogo",
+   "catalogType": "COMPETENCY",
+   "mantenedor": "Competencias",
+   "esperados": 117,
+   "insertados": 113,
+   "reutilizados": 4,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-LIDPED",
+     "id": "cmwk1pern1454eed30cbc6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESINS",
+     "id": "cmwk1perobd46236459fd4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLAEST",
+     "id": "cmwk1perp7a83fe1981475",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESEQU",
+     "id": "cmwk1perq96e84622d5082",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESNOR",
+     "id": "cmwk1perq478ad409a9d94",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVARES",
+     "id": "cmwk1perr67ff052bdd559",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PROBID",
+     "id": "cmwjvge8527a2df74ec553",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-COMEFE",
+     "id": "cmwjvge87ed34b50f7af82",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-TRACOL",
+     "id": "cmwk1perud0bd49b7954d1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INCEDU",
+     "id": "cmwk1perv3dc099e1523dc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PROEST",
+     "id": "cmwk1perwa52dacb27e75d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COOEQU",
+     "id": "cmwk1perxd875bc26612bf",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESESC",
+     "id": "cmwk1perzd6bcb37de21ed",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGMET",
+     "id": "cmwk1pes087eeaac1e7277",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RESCON",
+     "id": "cmwjvgec42c74776634fd3",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-GESCON",
+     "id": "cmwk1pes1d7da708c40822",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PROESC",
+     "id": "cmwk1pes24bb39bebe310d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MEDESC",
+     "id": "cmwk1pes33b54ee8bfadac",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESCUR",
+     "id": "cmwk1pes43f317cc993bb5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVAAPR",
+     "id": "cmwk1pes5c2fd8492007a7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ACODOC",
+     "id": "cmwk1pes6fc4e6a99c42e3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANDAED",
+     "id": "cmwk1pes7a7317125e12f8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COOPED",
+     "id": "cmwk1pes8499a5f423811f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-MONAPR",
+     "id": "cmwk1pes88a517c40dbbdb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DISCUR",
+     "id": "cmwk1pes977b54d01917bc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLADID",
+     "id": "cmwk1pesab84db1f62c1aa",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANACUR",
+     "id": "cmwk1pesbd2e2181f0b720",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INVPED",
+     "id": "cmwk1pescf3080a5e3f249",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DISINS",
+     "id": "cmwk1pesd873c028a91560",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RETFOR",
+     "id": "cmwk1pese3ae974dea5ed9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ORIVOC",
+     "id": "cmwk1pesf4480a03e31c04",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ACOSOC",
+     "id": "cmwk1pesgfd9143419fd82",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CONESC",
+     "id": "cmwk1peshfc6e6ce2ae44c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ENTEDU",
+     "id": "cmwk1pesif7221434056f8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ARENNI",
+     "id": "cmwk1pesj65745a35ca2a4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DESINF",
+     "id": "cmwk1pesk6edd9e33ff6d6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ALFINI",
+     "id": "cmwk1peslee640edb87869",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GEESTP",
+     "id": "cmwk1pesm73a3aae546daa",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ARTFOR",
+     "id": "cmwk1pesn1f8203b451314",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLAMOD",
+     "id": "cmwk1peso6dc148101b759",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-VINENT",
+     "id": "cmwk1peso12cc068fa140b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGTAL",
+     "id": "cmwk1pespc716405f990a4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIUNAP",
+     "id": "cmwk1pesqe65e90a13b2b1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESPIE",
+     "id": "cmwk1pesr86bb77e7b0d30",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADECUR",
+     "id": "cmwk1pess19447208b440e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CODOCE",
+     "id": "cmwk1pestc59306dd98a9f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-TRAINT",
+     "id": "cmwjvge7xcd92e3253acd9",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-GEAPED",
+     "id": "cmwk1peswa86feda827bb8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-BACUPA",
+     "id": "cmwk1pesx8c9151775e3e8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-OBSPED",
+     "id": "cmwk1pesy786bab3bfd0b5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DEPRDO",
+     "id": "cmwk1pesy19d59400b26b1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDUSOC",
+     "id": "cmwk1pesz0969578e2bd1a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PLAMEJ",
+     "id": "cmwk1pet02239f4f1cacc3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RENGES",
+     "id": "cmwk1pet19bc0c3a811700",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GEAUMU",
+     "id": "cmwk1pet2d06c81e139b8d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-VINFAM",
+     "id": "cmwk1pet3bb98ab608d1f6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ADACUR",
+     "id": "cmwk1pet418a816a30acb2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVAFOR",
+     "id": "cmwk1pet5598d78e130242",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-JUEPED",
+     "id": "cmwk1pet6da6aec067a367",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ENSDIF",
+     "id": "cmwk1pet76ac731453939a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESAUL",
+     "id": "cmwk1pet86d376b1e9e147",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDLEN",
+     "id": "cmwk1pet98aca0c5a6c36e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMLEC",
+     "id": "cmwk1petac2d13edfc85cc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PROESP",
+     "id": "cmwk1petb3dc1c0a5588a8",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDMAT",
+     "id": "cmwk1petce69991cececb0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RESPRO",
+     "id": "cmwk1petde5ad34e681113",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RAZMAT",
+     "id": "cmwk1pete28969149047a2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DICISO",
+     "id": "cmwk1petffceb5a71352c5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENHIS",
+     "id": "cmwk1petf23aa6eb7d09eb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDUCIU",
+     "id": "cmwk1peth620cc4fb05bee",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANAFUE",
+     "id": "cmwk1petia43161e98ab4b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDCIE",
+     "id": "cmwk1peti1b868f467ceb5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INDCIE",
+     "id": "cmwk1petjb8b331b3a7b0c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGLAB",
+     "id": "cmwk1petkee1ebaca89cb9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-BIOESC",
+     "id": "cmwk1petl0ab6c362c7f85",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-FISESC",
+     "id": "cmwk1petmda505ebee59f9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EXPSEG",
+     "id": "cmwk1petn0a43ab7f80ba7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-RAZCIE",
+     "id": "cmwk1peto9495da42b5d17",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-QUIESC",
+     "id": "cmwk1petp19f02142019cc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDING",
+     "id": "cmwk1petqbaec164df3e40",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMCOM",
+     "id": "cmwk1petr3196541b3a6b3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-REDIED",
+     "id": "cmwk1petsba77604126e8f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIEDFI",
+     "id": "cmwk1pettfb764b4e3e186",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ACFISE",
+     "id": "cmwk1petub2e216747662f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DESMOT",
+     "id": "cmwk1petvf73ef9ad224f6",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDMUS",
+     "id": "cmwk1petwdc3cf1f8bd370",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-INTMUS",
+     "id": "cmwk1petxca06f1c9a229d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-APRART",
+     "id": "cmwk1pety8e98f29347205",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-CREMUS",
+     "id": "cmwk1petyb0740157ca2d2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDART",
+     "id": "cmwk1petz3fe5b73b4f2ae",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EXPVIS",
+     "id": "cmwk1peu0b77ab2fc07ec3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVAPRO",
+     "id": "cmwk1peu1c9c387dc95187",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDTEC",
+     "id": "cmwk1peu279a05bd31252b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DISPRD",
+     "id": "cmwk1peu31194661318aab",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ALFDIG",
+     "id": "cmwk1peu380f5d7a08af34",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDFIL",
+     "id": "cmwk1peu493ea1bb9f4a75",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCRI",
+     "id": "cmwk1peu5aa9dbc362271a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ARGUME",
+     "id": "cmwk1peu6414cd014f638f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIAREF",
+     "id": "cmwk1peu7480f8fb8702aa",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PAREST",
+     "id": "cmwk1peu81d42df558210a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDREL",
+     "id": "cmwk1peu98470fc23db173",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIAIND",
+     "id": "cmwk1peua089916d08e71a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-LIBCON",
+     "id": "cmwk1peub42cb3dfef511f",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVPSED",
+     "id": "cmwk1peuc5ad80ec6593f9",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDTED",
+     "id": "cmwk1peud5535c9911fe82",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVACOM",
+     "id": "cmwk1peud61258e10ef09b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ENSPRA",
+     "id": "cmwk1peue76548d6828e95",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-GESEQG",
+     "id": "cmwk1peuf34746ab201d95",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ANDRAG",
+     "id": "cmwk1peug7ff780f87072b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EDUFLE",
+     "id": "cmwk1peuhc7f460f512175",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-ACOTRA",
+     "id": "cmwk1peuidd9c0947447de",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-NIVAPR",
+     "id": "cmwk1peuibef91928c4716",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-EVADIA",
+     "id": "cmwk1peuj11b3ebcd64a2c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-SEGAPR",
+     "id": "cmwk1peuka5bbaf6934e87",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DIDINT",
+     "id": "cmwk1peul5cb9c951a0f77",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-COMBIL",
+     "id": "cmwk1peum3732087637170",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-DICUCO",
+     "id": "cmwk1peunb4a3c2845d42c",
+     "accion": "INSERTADO"
+    }
+   ]
+  },
+  {
+   "hoja": "Perfil competencias",
+   "catalogType": "COMPETENCY_PROFILE",
+   "mantenedor": "Perfiles de competencias",
+   "esperados": 44,
+   "insertados": 44,
+   "reutilizados": 0,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-PDIRES",
+     "id": "cmwk1peup0ca3f3bdcb3fa",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PSUBDI",
+     "id": "cmwk1peurd7833c3f8c8f2",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PINSPE",
+     "id": "cmwk1peus709c196539ac1",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PJEFUT",
+     "id": "cmwk1peut06ee8ad219ff3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOACA",
+     "id": "cmwk1peuu4814d31f225f4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOCUR",
+     "id": "cmwk1peuv5f05b842f73fb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PEVAPE",
+     "id": "cmwk1peuw35e899b928ae5",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PORIED",
+     "id": "cmwk1peuxd6c83b880a826",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOCIN",
+     "id": "cmwk1peuye8ee4a3f16019",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOPRI",
+     "id": "cmwk1peuzbf872eeca7272",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOSEG",
+     "id": "cmwk1pev11377e6410280a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOMED",
+     "id": "cmwk1pev25a85fd38593c0",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOTPR",
+     "id": "cmwk1pev33dc4c57ef56b7",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOPIE",
+     "id": "cmwk1pev4a79e52420d52d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCODIF",
+     "id": "cmwk1pev677952f40dfcca",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOPAR",
+     "id": "cmwk1pev78354a837aaf0b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOFOR",
+     "id": "cmwk1pev85ecd025f14a47",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PENCON",
+     "id": "cmwk1pev90e2e92210263d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PCOSEP",
+     "id": "cmwk1pevad19efb9158b2d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PPRURA",
+     "id": "cmwk1pevb51e09027d433c",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PEDPAR",
+     "id": "cmwk1pevcd48253f0712df",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDGBAS",
+     "id": "cmwk1pevd89f6648e7dadb",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOLEN",
+     "id": "cmwk1peve4834173f1ad9b",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOMAT",
+     "id": "cmwk1pevfb2a63a10cc99e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOHIS",
+     "id": "cmwk1pevg3a2ccc26ac9b3",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOCNA",
+     "id": "cmwk1pevi73a5894088903",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOBIO",
+     "id": "cmwk1pevjbce85f1316c8a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOFIS",
+     "id": "cmwk1pevk31758d3323e61",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOQUI",
+     "id": "cmwk1pevl39ebe1acba591",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOING",
+     "id": "cmwk1pevn0cbd86fd6775d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOEFI",
+     "id": "cmwk1pevo1ce69be3859ea",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOMUS",
+     "id": "cmwk1pevpdc12f7fd42465",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOART",
+     "id": "cmwk1pevqe7118ee011539",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOTEC",
+     "id": "cmwk1pevr5fed8820a0dae",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOFIL",
+     "id": "cmwk1pevs94b71c2e6d349",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOCIU",
+     "id": "cmwk1pevt19656e72541fc",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOREL",
+     "id": "cmwk1pevu5235375f09d9a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDODIF",
+     "id": "cmwk1pevv89a47dae12b9e",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOTPR",
+     "id": "cmwk1pevx005672229906a",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOTAL",
+     "id": "cmwk1pevy8e10ad62c9818",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOADU",
+     "id": "cmwk1pevzfc675a8267955",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOMUL",
+     "id": "cmwk1pew16eb6dd37852d4",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOREF",
+     "id": "cmwk1pew2266900af48a7d",
+     "accion": "INSERTADO"
+    },
+    {
+     "code": "DEMO-PDOINT",
+     "id": "cmwk1pew3512f744524e3d",
+     "accion": "INSERTADO"
+    }
+   ]
+  }
+ ],
+ "perfilCompetencia": {
+  "esperadas": 431,
+  "registradas": 431,
+  "verificadas": 431,
+  "perfiles": 44,
+  "soporte": "attributes.competencias del perfil"
+ },
+ "cargos": [
+  {
+   "cargo": "DEMO-DIRES",
+   "denominacion": "Director/a de establecimiento",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1pewc5f5fa1aef1419",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 11,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-SUBDI",
+   "denominacion": "Subdirector/a de establecimiento",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1pewlca70023202995",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-INSPE",
+   "denominacion": "Inspector/a general docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1pewse28a8b94c5b1d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-JEFUT",
+   "denominacion": "Jefe/a de Unidad Técnico-Pedagógica",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pewx59103bdef9d43",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COACA",
+   "denominacion": "Coordinador/a académico/a docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pex4fb20e7104afbe",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COCUR",
+   "denominacion": "Curriculista docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pex98f28433e7d980",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-EVAPE",
+   "denominacion": "Evaluador/a pedagógico/a docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pexf9821f9bf61906",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-ORIED",
+   "denominacion": "Orientador/a educacional docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pexl506d63270a405",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COCIN",
+   "denominacion": "Coordinador/a ciclo inicial docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pexrb3619a330ae1d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COPRI",
+   "denominacion": "Coordinador/a primer ciclo básico docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pexw62617457d0093",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COSEG",
+   "denominacion": "Coordinador/a segundo ciclo básico docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pey2c3b8545d98223",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COMED",
+   "denominacion": "Coordinador/a enseñanza media docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pey8490a765846e5c",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COTPR",
+   "denominacion": "Coordinador/a área técnico-profesional docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1peye37024b006dcea",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COPIE",
+   "denominacion": "Coordinador/a PIE docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1peyj49a3b8bdc8a01",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-CODIF",
+   "denominacion": "Coordinador/a educación diferencial docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1peyp0f74d86a49d6a",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COPAR",
+   "denominacion": "Coordinador/a educación parvularia docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1peyu38b41d4d6b4f7",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COFOR",
+   "denominacion": "Coordinador/a desarrollo profesional docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pez0fbb31e44cb276",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-ENCON",
+   "denominacion": "Encargado/a convivencia escolar docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pez62c54c1a2143d2",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-COSEP",
+   "denominacion": "Coordinador/a SEP docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1pezb30de8a803dfef",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-PRURA",
+   "denominacion": "Profesor/a encargado/a escuela rural",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1pezhed79d8b12fb6b",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 3
+   }
+  },
+  {
+   "cargo": "DEMO-EDPAR",
+   "denominacion": "Educador/a de párvulos",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pezmca67739848a48",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DGBAS",
+   "denominacion": "Profesor/a educación general básica",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1peztf0c048a64c46e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOLEN",
+   "denominacion": "Docente de Lenguaje y Comunicación",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pezzc7f07d493ccbd",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOMAT",
+   "denominacion": "Docente de Matemática",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf045c45ddd444ca3",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOHIS",
+   "denominacion": "Docente de Historia y Ciencias Sociales",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf0a5aa0fd6084aea",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOCNA",
+   "denominacion": "Docente de Ciencias Naturales",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf0f80bdb6e90412a",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOBIO",
+   "denominacion": "Docente de Biología",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf0l91f130bc183db",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOFIS",
+   "denominacion": "Docente de Física",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf0r5442d01d94946",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOQUI",
+   "denominacion": "Docente de Química",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf0xd9b082f11856f",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOING",
+   "denominacion": "Docente de Inglés",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf12156ab5ced7f01",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOEFI",
+   "denominacion": "Docente de Educación Física y Salud",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf1813c077246f1c5",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOMUS",
+   "denominacion": "Docente de Música",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf1ecb375568d6a40",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOART",
+   "denominacion": "Docente de Artes Visuales",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf1jb68c31d41a167",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOTEC",
+   "denominacion": "Docente de Tecnología",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf1odd826d45d7391",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOFIL",
+   "denominacion": "Docente de Filosofía",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf1t77426fe2b6f2d",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOCIU",
+   "denominacion": "Docente de Educación Ciudadana",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf1z219663080bd88",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOREL",
+   "denominacion": "Docente de Religión",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf2499da76f310198",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 3
+   }
+  },
+  {
+   "cargo": "DEMO-DODIF",
+   "denominacion": "Educador/a diferencial",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf2aaa9df696b0359",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOTPR",
+   "denominacion": "Docente de especialidad técnico-profesional",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf2fd6234204ace31",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOTAL",
+   "denominacion": "Docente de talleres técnico-profesionales",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf2lfe088eeff6d54",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOADU",
+   "denominacion": "Docente educación de jóvenes y adultos",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf2qbe17d2965eb2e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOMUL",
+   "denominacion": "Docente escuela rural multigrado",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf2wb77a4b676d6c2",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 3
+   }
+  },
+  {
+   "cargo": "DEMO-DOREF",
+   "denominacion": "Docente apoyo pedagógico y reforzamiento",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf3243980e18245a0",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 10,
+    "requisitosFormacion": 2
+   }
+  },
+  {
+   "cargo": "DEMO-DOINT",
+   "denominacion": "Docente educación intercultural bilingüe",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1pf3799027c69baf9e",
+   "accion": "CREADO Y VINCULADO",
+   "llavesAsignadas": [
+    "occupationalFamilyId",
+    "classificationId",
+    "responsibilityLevelId",
+    "professionalCategoryId",
+    "competencyProfileId"
+   ],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 9,
+    "requisitosFormacion": 3
+   }
+  }
+ ],
+ "avisosArchivo": [
+  "«Perfil competencia» fila 17: DEMO-RESCON difiere solo en mayúsculas («Resolución de conflictos» vs catálogo «resolución de conflictos»); la relación es por código y se conserva la denominación del catálogo",
+  "«Perfil competencia» fila 133: DEMO-TRAINT difiere solo en mayúsculas («Trabajo interdisciplinario» vs catálogo «trabajo interdisciplinario»); la relación es por código y se conserva la denominación del catálogo"
+ ],
+ "empresa": {
+  "id": "cmwfmv0ey00052cueypv6s0h9",
+  "code": "DEMO-GPR",
+  "name": "EMPRESA DEMOSTRACIÓN GPR",
+  "status": "ACTIVE"
+ },
+ "fin": "2026-11-17T02:00:33.961Z",
+ "resultado": "CONFIRMADO (COMMIT)"
+}

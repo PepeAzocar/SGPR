@@ -1,0 +1,5846 @@
+{
+ "Familia ocupacional": [
+  [
+   "Código",
+   "Denominación",
+   "Descripción",
+   "Empresa",
+   "Estado",
+   "Vigente desde",
+   "Vigente hasta"
+  ],
+  [
+   "DEMO-MEDICI",
+   "Medicina",
+   "Prestación médica en atención primaria: evaluación, diagnóstico, tratamiento, prevención, derivación y seguimiento clínico.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-FARMED",
+   "Farmacia y medicamentos",
+   "Uso seguro, dispensación, conservación, control y trazabilidad de medicamentos e insumos farmacéuticos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-LABDIA",
+   "Laboratorio y diagnóstico",
+   "Obtención, procesamiento, validación y control de calidad de pruebas y procedimientos diagnósticos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ODONTO",
+   "Odontología",
+   "Prevención, diagnóstico, tratamiento y rehabilitación de la salud bucal, con control de infecciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENFERM",
+   "Enfermería",
+   "Gestión y ejecución del cuidado de enfermería, controles, procedimientos, educación y continuidad de atención.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SALREP",
+   "Salud sexual y reproductiva",
+   "Atención de salud sexual y reproductiva, controles, consejería, pesquisa y seguimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REHABI",
+   "Rehabilitación",
+   "Evaluación funcional, recuperación y promoción de autonomía mediante intervenciones terapéuticas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-NUTRIC",
+   "Nutrición",
+   "Evaluación y consejería nutricional, intervenciones dietéticas y gestión de programas alimentarios.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SALMEN",
+   "Salud mental",
+   "Evaluación e intervención psicosocial y clínica en salud mental, apoyo y articulación comunitaria.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRASOC",
+   "Trabajo social y comunidad",
+   "Intervención social, gestión de redes y prestaciones comunitarias orientadas a personas y familias.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ADGEST",
+   "Administración y gestión",
+   "Soporte administrativo, gestión documental, digitación, informes y coordinación de procesos internos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ADSOME",
+   "Admisión y SOME",
+   "Admisión, registro, citación, agenda y orientación de usuarios en establecimientos de salud.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ADFINA",
+   "Administración y finanzas",
+   "Recaudación, control de caja, documentación financiera y soporte de administración presupuestaria.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRANSN",
+   "Transporte sanitario",
+   "Conducción y operación segura de vehículos para transporte sanitario y traslado de personas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SERGEN",
+   "Servicios generales",
+   "Aseo, limpieza, desinfección, orden y apoyo al funcionamiento material de establecimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-LOGINT",
+   "Logística interna",
+   "Traslado interno de documentación y elementos autorizados, mensajería y trazabilidad logística.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGACC",
+   "Seguridad y accesos",
+   "Control de accesos, orientación inicial, prevención de incidentes y aplicación de protocolos de seguridad.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANINF",
+   "Mantención e infraestructura",
+   "Mantención preventiva y correctiva básica de instalaciones, equipos e infraestructura institucional.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ]
+ ],
+ "Clasificación cargo": [
+  [
+   "Código",
+   "Denominación",
+   "Descripción",
+   "Empresa",
+   "Estado",
+   "Vigente desde",
+   "Vigente hasta"
+  ],
+  [
+   "DEMO-PROASI",
+   "Profesional asistencial",
+   "Atención y evaluación directa de pacientes. Criterio: Médicos, dentistas, enfermería, kinesiología.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROSAN",
+   "Profesional sanitario",
+   "Responsabilidad profesional en farmacia o diagnóstico. Criterio: Farmacia, bioquímica, tecnólogos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROPSI",
+   "Profesional psicosocial",
+   "Acciones en salud mental y articulación comunitaria. Criterio: Psicología clínica y trabajo social.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TECASI",
+   "Técnico asistencial",
+   "Soporte técnico para prestaciones de salud. Criterio: TENS, TONS, farmacia, auxiliares paramédicos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TECADM",
+   "Técnico administrativo",
+   "Soporte técnico profesionalizado de administración. Criterio: TNS administración, si cumple funciones técnicas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ADMINI",
+   "Administrativo",
+   "Atención administrativa, registro, caja, gestión documental. Criterio: SOME, digitación, secretarías.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-APOOPE",
+   "Apoyo operativo y servicios",
+   "Operación física y servicios generales. Criterio: Conducción, aseo, estafetas, portería.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ]
+ ],
+ "Nivel responsabilidad": [
+  [
+   "Código",
+   "Denominación",
+   "Descripción",
+   "Empresa",
+   "Estado",
+   "Vigente desde",
+   "Vigente hasta"
+  ],
+  [
+   "DEMO-DIREST",
+   "R1 · Dirección estratégica",
+   "Conducción institucional y decisiones estratégicas. Aplicación: No corresponde por defecto a los 37 puestos listados.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-JEFCOR",
+   "R2 · Jefatura / coordinación",
+   "Supervisa equipos y procesos por designación formal. Aplicación: Asignar por cargo/función de jefatura, no por título.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROAUT",
+   "R3 · Profesional autónomo",
+   "Ejerce juicio y responsabilidad profesional dentro de sus atribuciones. Aplicación: Médicos y demás profesionales.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TECEJE",
+   "R4 · Técnico ejecutor",
+   "Realiza labores técnicas sujetas a protocolos y alcance de habilitación. Aplicación: TNS y auxiliares paramédicos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ADMRES",
+   "R5 · Administrativo",
+   "Gestiona documentación, agenda, caja, digitación y soporte administrativo. Aplicación: SOME, secretaría, recaudación.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-APORES",
+   "R6 · Apoyo operativo",
+   "Ejecuta servicios de apoyo, logística y mantención. Aplicación: Aseo, estafeta, conducción, portería.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ]
+ ],
+ "Categoría profesional": [
+  [
+   "Código",
+   "Denominación",
+   "Descripción",
+   "Empresa",
+   "Estado",
+   "Vigente desde",
+   "Vigente hasta"
+  ],
+  [
+   "DEMO-PRUNIA",
+   "Profesional universitario categoría A",
+   "Profesionales expresamente enumerados en el art. 5 a). Criterio: No sustituye la validación de título. Correspondencia referencial con categoría APS A de la Ley 19.378; validar funciones, título y habilitación.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRUNIB",
+   "Profesional universitario categoría B",
+   "Otros profesionales, sujetos a requisitos legales. Criterio: Considerar título de al menos 8 semestres. Correspondencia referencial con categoría APS B de la Ley 19.378; validar funciones, título y habilitación.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TECNIV",
+   "Técnico nivel superior",
+   "Títulos TNS reconocidos. Criterio: La función también debe ser pertinente. Correspondencia referencial con categoría APS C de la Ley 19.378; validar funciones, título y habilitación.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-AUXPAR",
+   "Auxiliar paramédico habilitado",
+   "Formación en salud aplicable a categoría D. Criterio: Validar capacitación y habilitación MINSAL. Correspondencia referencial con categoría APS D de la Ley 19.378; validar funciones, título y habilitación.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ADMPRO",
+   "Administrativo",
+   "Personal que cumple función administrativa. Criterio: No confundir nivel académico adicional con cargo. Correspondencia referencial con categoría APS E de la Ley 19.378; validar funciones, título y habilitación.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-AUXSER",
+   "Auxiliar de servicios",
+   "Servicios generales y apoyo operativo. Criterio: Verificar funciones y dependencia. Correspondencia referencial con categoría APS F de la Ley 19.378; validar funciones, título y habilitación.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ]
+ ],
+ "Requisitos formación": [
+  [
+   "Código",
+   "Denominación",
+   "Descripción",
+   "Empresa",
+   "Estado",
+   "Vigente desde",
+   "Vigente hasta"
+  ],
+  [
+   "DEMO-PROUNI",
+   "Profesional universitario",
+   "Carrera profesional reglamentariamente habilitante. Criterio de aplicación: Categoría A, más requisitos específicos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROOCH",
+   "Profesional universitario (≥ 8 semestres)",
+   "Carrera profesional de ocho semestres o más. Criterio de aplicación: Categoría B.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TECSUP",
+   "Técnico de nivel superior",
+   "Título TNS legalmente reconocido. Criterio de aplicación: Categoría C.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MEDPAR",
+   "Enseñanza media + curso de auxiliar paramédico habilitante",
+   "Requisitos normativos de categoría D. Criterio de aplicación: Curso de 1.500 horas acreditado; verificar reglas especiales.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENSMED",
+   "Enseñanza media",
+   "Licencia de enseñanza media. Criterio de aplicación: Categoría E.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENSBAS",
+   "Enseñanza básica",
+   "Licencia de enseñanza básica. Criterio de aplicación: Categoría F.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ]
+ ],
+ "Competencias catálogo": [
+  [
+   "Código",
+   "Denominación",
+   "Descripción",
+   "Empresa",
+   "Estado",
+   "Vigente desde",
+   "Vigente hasta"
+  ],
+  [
+   "DEMO-RAZCLI",
+   "Razonamiento clínico",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de razonamiento clínico en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIAINT",
+   "diagnóstico integral",
+   "Competencia técnica. Desarrollar diagnóstico integral con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-URGENC",
+   "urgencias",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de urgencias en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MEBAEV",
+   "medicina basada en evidencia",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de medicina basada en evidencia en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMEMP",
+   "comunicación empática",
+   "Competencia técnica. Aplicar comunicación empática con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REGCLI",
+   "registro clínico",
+   "Competencia técnica y conductual. Desarrollar registro clínico con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRAINT",
+   "trabajo interdisciplinario",
+   "Competencia técnica y conductual. Aplicar conocimientos, procedimientos y buenas prácticas de trabajo interdisciplinario en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Orientación usuaria, respeto y trato adecuado. Aplicación: Todos los cargos con contacto usuaria/o.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Protección de antecedentes clínicos y personales. Aplicación: Todos los accesos autorizados.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGPAC",
+   "Seguridad del paciente",
+   "Prevención de incidentes asistenciales. Aplicación: Cargos clínicos y técnicos de salud.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRAEQU",
+   "Trabajo en equipo",
+   "Colaboración y coordinación. Aplicación: Todos los cargos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-FARMAC",
+   "Farmacología",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de farmacología en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DISSEG",
+   "dispensación segura",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de dispensación segura en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-NORFAR",
+   "normativa farmacéutica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de normativa farmacéutica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONTER",
+   "conciliación terapéutica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de conciliación terapéutica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-FARMAA",
+   "farmacovigilancia",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de farmacovigilancia en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESINV",
+   "gestión de inventarios",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión de inventarios, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROBID",
+   "Probidad",
+   "Conducta íntegra y respeto de controles. Aplicación: Todos los cargos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGMED",
+   "seguridad del medicamento",
+   "Competencia conductual. Aplicar prácticas de seguridad del medicamento para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMEFE",
+   "Comunicación efectiva",
+   "Escucha, claridad y reporte oportuno. Aplicación: Todos los cargos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Registro oportuno y verificable de actuaciones. Aplicación: Farmacia, SOME, logística, administración.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-FARCLI",
+   "Farmacia clínica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de farmacia clínica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESMED",
+   "gestión de medicamentos",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión de medicamentos, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIRTEC",
+   "dirección técnica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de dirección técnica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-NOREST",
+   "normativas de estupefacientes",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de normativas de estupefacientes en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESRIE",
+   "gestión del riesgo",
+   "Competencia conductual. Planificar, ejecutar y coordinar actividades de gestión del riesgo, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-LIDTEC",
+   "liderazgo técnico",
+   "Competencia técnica y conductual. Planificar, ejecutar y coordinar actividades de liderazgo técnico, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-BIOCLI",
+   "Bioquímica clínica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de bioquímica clínica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONCAL",
+   "control de calidad",
+   "Competencia técnica. Aplicar prácticas de control de calidad para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ANARES",
+   "análisis de resultados",
+   "Competencia técnica. Desarrollar análisis de resultados con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Aplicación de medidas preventivas sanitarias. Aplicación: Clínicos, técnicos, aseo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-VALMET",
+   "validación de métodos",
+   "Competencia técnica. Desarrollar validación de métodos con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRAMUE",
+   "trazabilidad de muestras",
+   "Competencia técnica. Aplicar prácticas de trazabilidad de muestras para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EXACTI",
+   "Exactitud",
+   "Competencia conductual. Demostrar exactitud de manera consistente en el desempeño, el trato con personas y el cumplimiento de procedimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMINT",
+   "comunicación interdisciplinaria",
+   "Competencia conductual. Aplicar comunicación interdisciplinaria con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIAODO",
+   "Diagnóstico odontológico",
+   "Competencia técnica. Desarrollar diagnóstico odontológico con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROCLI",
+   "procedimientos clínicos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de procedimientos clínicos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PREBUC",
+   "prevención bucal",
+   "Competencia técnica. Aplicar prácticas de prevención bucal para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONINF",
+   "control de infecciones",
+   "Competencia técnica. Aplicar prácticas de control de infecciones para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-URGODO",
+   "urgencia odontológica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de urgencia odontológica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRAUSU",
+   "trato usuario",
+   "Competencia técnica. Aplicar trato usuario con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENFACO",
+   "Enfoque familiar y comunitario",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de enfoque familiar y comunitario en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONCUI",
+   "continuidad del cuidado",
+   "Competencia técnica y conductual. Aplicar conocimientos, procedimientos y buenas prácticas de continuidad del cuidado en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MULTIM",
+   "multimorbilidad",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de multimorbilidad en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROSAL",
+   "promoción de salud",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de promoción de salud en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENTCLI",
+   "entrevista clínica",
+   "Competencia técnica. Aplicar entrevista clínica con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COORED",
+   "coordinación de redes",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de coordinación de redes, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENFFAM",
+   "Enfoque familiar",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de enfoque familiar en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMUNI",
+   "comunicación",
+   "Competencia técnica y conductual. Aplicar comunicación con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COOINT",
+   "coordinación interdisciplinaria",
+   "Competencia técnica y conductual. Planificar, ejecutar y coordinar actividades de coordinación interdisciplinaria, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATEPRI",
+   "Atención primaria",
+   "Competencia técnica. Aplicar atención primaria con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIAFRE",
+   "diagnóstico frecuente",
+   "Competencia técnica. Desarrollar diagnóstico frecuente con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MAINUR",
+   "manejo inicial de urgencias",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de manejo inicial de urgencias en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRESEG",
+   "prescripción segura",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de prescripción segura en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EDUSAN",
+   "educación sanitaria",
+   "Competencia técnica. Aplicar educación sanitaria con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DEROPO",
+   "derivación oportuna",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de derivación oportuna en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONASI",
+   "continuidad asistencial",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de continuidad asistencial en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATODIN",
+   "Atención odontológica integral",
+   "Competencia técnica. Aplicar atención odontológica integral con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EDUBUC",
+   "educación bucal",
+   "Competencia técnica. Aplicar educación bucal con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-OPEBAS",
+   "operatoria básica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de operatoria básica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMCLI",
+   "comunicación clínica",
+   "Competencia técnica. Aplicar comunicación clínica con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESAGE",
+   "gestión de agenda",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión de agenda, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CASEME",
+   "calidad y seguridad de medicamentos",
+   "Competencia técnica. Aplicar prácticas de calidad y seguridad de medicamentos para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESFAR",
+   "gestión farmacéutica",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión farmacéutica, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EDSOUS",
+   "educación sobre uso seguro",
+   "Competencia técnica. Aplicar educación sobre uso seguro con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESCUI",
+   "Gestión del cuidado",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión del cuidado, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EVARIE",
+   "evaluación de riesgos",
+   "Competencia técnica. Desarrollar evaluación de riesgos con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROENF",
+   "procedimientos de enfermería",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de procedimientos de enfermería en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-LIDCLI",
+   "liderazgo clínico",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de liderazgo clínico, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-VACUNA",
+   "vacunas",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de vacunas en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EDUSEG",
+   "educación y seguimiento",
+   "Competencia técnica. Aplicar educación y seguimiento con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-HUMCUI",
+   "Humanización del cuidado",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de humanización del cuidado en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SASERE",
+   "Salud sexual y reproductiva",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de salud sexual y reproductiva en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONPRE",
+   "control prenatal",
+   "Competencia técnica. Aplicar prácticas de control prenatal para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONSEJ",
+   "consejería",
+   "Competencia técnica. Aplicar consejería con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATERES",
+   "atención respetuosa",
+   "Competencia técnica. Aplicar atención respetuosa con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PESRIE",
+   "pesquisa de riesgo",
+   "Competencia técnica. Desarrollar pesquisa de riesgo con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REGICL",
+   "registros clínicos",
+   "Competencia técnica. Desarrollar registros clínicos con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PERGEN",
+   "Perspectiva de género",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de perspectiva de género en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRERIE",
+   "Prevención de riesgos",
+   "Identificación y control de riesgos del trabajo. Aplicación: Todos, particularmente servicios.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EVAFUN",
+   "Evaluación funcional",
+   "Competencia técnica. Desarrollar evaluación funcional con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REREMO",
+   "rehabilitación respiratoria y motora",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de rehabilitación respiratoria y motora en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PLATER",
+   "planes terapéuticos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de planes terapéuticos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGUIM",
+   "seguimiento",
+   "Competencia técnica y conductual. Planificar, ejecutar y coordinar actividades de seguimiento, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EDUAUT",
+   "educación de autocuidado",
+   "Competencia técnica. Aplicar educación de autocuidado con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONATE",
+   "continuidad de atención",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de continuidad de atención en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EVANUT",
+   "Evaluación nutricional",
+   "Competencia técnica. Desarrollar evaluación nutricional con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIETOT",
+   "dietoterapia",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de dietoterapia en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EDUALI",
+   "educación alimentaria",
+   "Competencia técnica. Aplicar educación alimentaria con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONMOT",
+   "consejería motivacional",
+   "Competencia técnica. Aplicar consejería motivacional con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GEPRAL",
+   "gestión de programas alimentarios",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión de programas alimentarios, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EDUUSU",
+   "Educación usuaria",
+   "Competencia conductual. Aplicar educación usuaria con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRACOM",
+   "trabajo comunitario",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de trabajo comunitario en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENFPRE",
+   "enfoque preventivo",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de enfoque preventivo en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EVAPSI",
+   "Evaluación psicológica",
+   "Competencia técnica. Desarrollar evaluación psicológica con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SAMECO",
+   "salud mental comunitaria",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de salud mental comunitaria en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONINI",
+   "contención inicial",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de contención inicial en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENFDER",
+   "enfoque de derechos",
+   "Competencia técnica y conductual. Aplicar conocimientos, procedimientos y buenas prácticas de enfoque de derechos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRARED",
+   "trabajo en red",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de trabajo en red en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ESCACT",
+   "Escucha activa",
+   "Competencia conductual. Aplicar escucha activa con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESCRI",
+   "gestión de crisis",
+   "Competencia conductual. Planificar, ejecutar y coordinar actividades de gestión de crisis, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIASOC",
+   "Diagnóstico social",
+   "Competencia técnica. Desarrollar diagnóstico social con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESRED",
+   "gestión de redes",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión de redes, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-INTFAM",
+   "intervención familiar",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de intervención familiar en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-VISDOM",
+   "visitas domiciliarias",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de visitas domiciliarias en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COORIN",
+   "coordinación intersectorial",
+   "Competencia técnica y conductual. Planificar, ejecutar y coordinar actividades de coordinación intersectorial, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EMPATI",
+   "Empatía",
+   "Competencia conductual. Demostrar empatía de manera consistente en el desempeño, el trato con personas y el cumplimiento de procedimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRODIA",
+   "Procesos diagnósticos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de procesos diagnósticos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANEQU",
+   "manejo de equipos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de manejo de equipos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CALIDA",
+   "calidad",
+   "Competencia técnica. Aplicar prácticas de calidad para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ANTESE",
+   "análisis técnico y seguridad del paciente",
+   "Competencia técnica. Desarrollar análisis técnico y seguridad del paciente con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EVCOLE",
+   "Evaluación de comunicación, lenguaje, voz y deglución",
+   "Competencia técnica. Desarrollar evaluación de comunicación, lenguaje, voz y deglución con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REHABT",
+   "rehabilitación",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de rehabilitación en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRAEMP",
+   "trato empático",
+   "Competencia técnica. Aplicar trato empático con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMINC",
+   "Comunicación inclusiva",
+   "Competencia conductual. Aplicar comunicación inclusiva con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EVAOCU",
+   "Evaluación ocupacional",
+   "Competencia técnica. Desarrollar evaluación ocupacional con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-INSEO",
+   "integración sensorial o funcional según área",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de integración sensorial o funcional según área en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-INCLUS",
+   "inclusión",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de inclusión en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ADAACT",
+   "adaptación de actividades",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de adaptación de actividades en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ENFINC",
+   "Enfoque de inclusión",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de enfoque de inclusión en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CUBAPR",
+   "Cuidados básicos y procedimientos delegados",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de cuidados básicos y procedimientos delegados en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SIGVIT",
+   "signos vitales",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de signos vitales en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REGIST",
+   "registro",
+   "Competencia técnica. Desarrollar registro con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-IDALCL",
+   "identificación de alertas clínicas",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de identificación de alertas clínicas en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REGOPO",
+   "registro oportuno",
+   "Competencia conductual. Desarrollar registro oportuno con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DISPRO",
+   "disciplina de protocolos",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de disciplina de protocolos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ASCLDE",
+   "Asistencia clínica dental",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de asistencia clínica dental en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ESTERI",
+   "esterilización",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de esterilización en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PREMAT",
+   "preparación de materiales",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de preparación de materiales en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-AGECLI",
+   "agenda clínica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de agenda clínica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COOPER",
+   "cooperación",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de cooperación en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DISASI",
+   "Dispensación asistida",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de dispensación asistida en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-INVENT",
+   "inventarios",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de inventarios en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONMED",
+   "conservación de medicamentos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de conservación de medicamentos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CADFRI",
+   "cadena de frío",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de cadena de frío en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ORDEN",
+   "orden",
+   "Competencia técnica y conductual. Demostrar orden de manera consistente en el desempeño, el trato con personas y el cumplimiento de procedimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-APOTER",
+   "Apoyo terapéutico",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de apoyo terapéutico en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MOVSEG",
+   "movilización segura",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de movilización segura en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANIMP",
+   "manejo de implementos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de manejo de implementos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMPAC",
+   "comunicación con pacientes",
+   "Competencia técnica. Aplicar comunicación con pacientes con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REPRRI",
+   "registros y prevención de riesgos",
+   "Competencia técnica. Desarrollar registros y prevención de riesgos con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COLABO",
+   "colaboración",
+   "Competencia conductual. Demostrar colaboración de manera consistente en el desempeño, el trato con personas y el cumplimiento de procedimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-RESATR",
+   "respeto de atribuciones",
+   "Competencia conductual. Demostrar respeto de atribuciones de manera consistente en el desempeño, el trato con personas y el cumplimiento de procedimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESDOC",
+   "Gestión documental",
+   "Competencia técnica y conductual. Planificar, ejecutar y coordinar actividades de gestión documental, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MAPLSI",
+   "manejo de planillas y sistemas",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de manejo de planillas y sistemas en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATEUSU",
+   "atención usuaria",
+   "Competencia técnica y conductual. Aplicar atención usuaria con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REPORT",
+   "reportabilidad",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de reportabilidad en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ORGPRO",
+   "organización de procesos",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de organización de procesos, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANDAT",
+   "manejo de datos",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de manejo de datos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATEREQ",
+   "atención de requerimientos",
+   "Competencia conductual. Aplicar atención de requerimientos con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CUIAUX",
+   "Cuidados auxiliares",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de cuidados auxiliares en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROPER",
+   "procedimientos permitidos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de procedimientos permitidos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-RECRIE",
+   "reconocimiento de riesgos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de reconocimiento de riesgos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DISREG",
+   "disciplina de registro",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de disciplina de registro en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROTOC",
+   "protocolos",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de protocolos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ASIODO",
+   "Asistencia odontológica",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de asistencia odontológica en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PREEST",
+   "preparación y esterilización",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de preparación y esterilización en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-APOUSU",
+   "apoyo al usuario",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de apoyo al usuario en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REGBAS",
+   "registros básicos",
+   "Competencia técnica. Desarrollar registros básicos con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REALPR",
+   "Recepción y almacenamiento de productos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de recepción y almacenamiento de productos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-STOCK",
+   "stock",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de stock en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONSER",
+   "conservación",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de conservación en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONVEN",
+   "control de vencimientos",
+   "Competencia técnica. Aplicar prácticas de control de vencimientos para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGURI",
+   "seguridad",
+   "Competencia técnica. Aplicar prácticas de seguridad para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATEPUB",
+   "Atención de público",
+   "Competencia técnica. Aplicar atención de público con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANAGE",
+   "manejo de agenda",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de manejo de agenda en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRIADM",
+   "priorización administrativa",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de priorización administrativa en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SISCLI",
+   "sistemas clínicos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de sistemas clínicos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMCLA",
+   "comunicación clara",
+   "Competencia técnica. Aplicar comunicación clara con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRODAT",
+   "protección de datos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de protección de datos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESTIE",
+   "gestión de tiempos",
+   "Competencia conductual. Planificar, ejecutar y coordinar actividades de gestión de tiempos, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANCON",
+   "Manejo de conflictos",
+   "Resolución pacífica y escalamiento adecuado. Aplicación: SOME, guardias, portería.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ORGANI",
+   "Organización",
+   "Competencia técnica y conductual. Planificar, ejecutar y coordinar actividades de organización, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REDACC",
+   "redacción",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de redacción en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATETEL",
+   "atención telefónica",
+   "Competencia técnica. Aplicar atención telefónica con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANOFI",
+   "manejo ofimático",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de manejo ofimático en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ORIUSU",
+   "orientación usuaria",
+   "Competencia conductual. Aplicar orientación usuaria con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CAJCUA",
+   "Caja y cuadratura",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de caja y cuadratura en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REGTRA",
+   "registro de transacciones",
+   "Competencia técnica. Desarrollar registro de transacciones con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONINT",
+   "control interno",
+   "Competencia técnica y conductual. Aplicar prácticas de control interno para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-USSIPA",
+   "uso de sistemas de pago",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de uso de sistemas de pago en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIGEXA",
+   "Digitación exacta",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de digitación exacta en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MASICL",
+   "manejo de sistemas clínicos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de manejo de sistemas clínicos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-VALDAT",
+   "validación de datos",
+   "Competencia técnica. Desarrollar validación de datos con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRODUC",
+   "productividad",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de productividad en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATEDET",
+   "atención al detalle",
+   "Competencia conductual. Aplicar atención al detalle con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONPRO",
+   "Control de procesos",
+   "Competencia técnica. Aplicar prácticas de control de procesos para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ELAREP",
+   "elaboración de reportes",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de elaboración de reportes en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGIND",
+   "seguimiento de indicadores",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de seguimiento de indicadores, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COSEIN",
+   "coordinación y servicio interno",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de coordinación y servicio interno, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COORDI",
+   "coordinación",
+   "Competencia conductual. Planificar, ejecutar y coordinar actividades de coordinación, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MEJCON",
+   "mejora continua",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de mejora continua en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONDEF",
+   "Conducción defensiva",
+   "Competencia técnica y conductual. Aplicar conocimientos, procedimientos y buenas prácticas de conducción defensiva en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGVIA",
+   "seguridad vial",
+   "Competencia técnica. Aplicar prácticas de seguridad vial para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ATEMOP",
+   "atención a emergencias operativas",
+   "Competencia técnica. Aplicar atención a emergencias operativas con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRASEG",
+   "traslado seguro",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de traslado seguro en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COMUNO",
+   "comunicaciones",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de comunicaciones en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRAUBA",
+   "primeros auxilios básicos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de primeros auxilios básicos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-RESEME",
+   "respuesta a emergencias",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de respuesta a emergencias en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PUNTUA",
+   "puntualidad",
+   "Competencia conductual. Demostrar puntualidad de manera consistente en el desempeño, el trato con personas y el cumplimiento de procedimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-LIMDES",
+   "Limpieza y desinfección",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de limpieza y desinfección en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-SEGRES",
+   "segregación de residuos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de segregación de residuos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-USSEQU",
+   "uso seguro de químicos",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de uso seguro de químicos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-EPP",
+   "EPP",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de epp en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PREINF",
+   "prevención de infecciones",
+   "Competencia conductual. Aplicar prácticas de prevención de infecciones para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CUMPRO",
+   "cumplimiento de protocolos",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de cumplimiento de protocolos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DISTSE",
+   "Distribución segura",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de distribución segura en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DILIGE",
+   "diligencia",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de diligencia en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ORIESP",
+   "orientación espacial",
+   "Competencia técnica. Aplicar orientación espacial con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRADOC",
+   "trazabilidad documental",
+   "Competencia técnica. Aplicar prácticas de trazabilidad documental para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-RESPON",
+   "responsabilidad",
+   "Competencia conductual. Demostrar responsabilidad de manera consistente en el desempeño, el trato con personas y el cumplimiento de procedimientos.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONACC",
+   "Control de acceso",
+   "Competencia técnica. Aplicar prácticas de control de acceso para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PREINC",
+   "prevención de incidentes",
+   "Competencia técnica. Aplicar prácticas de prevención de incidentes para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROEME",
+   "protocolos de emergencia",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de protocolos de emergencia en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-TRARES",
+   "trato respetuoso",
+   "Competencia técnica y conductual. Aplicar trato respetuoso con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-OBSERV",
+   "observación",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de observación en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-RESINC",
+   "respuesta a incidentes",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de respuesta a incidentes en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-ORIEUS",
+   "Orientación de usuarios",
+   "Competencia técnica. Aplicar orientación de usuarios con claridad, respeto y enfoque centrado en las personas, dentro de las funciones asignadas.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-COBAIN",
+   "control básico de ingreso",
+   "Competencia técnica. Aplicar prácticas de control básico de ingreso para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PROEVA",
+   "protocolo de evacuación",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de protocolo de evacuación en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REGRES",
+   "registro y respeto",
+   "Competencia técnica. Desarrollar registro y respeto con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-CONTAC",
+   "control de accesos",
+   "Competencia conductual. Aplicar prácticas de control de accesos para prevenir riesgos, cumplir protocolos y mantener evidencia del trabajo realizado.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-RESCON",
+   "resolución de conflictos",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de resolución de conflictos en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-MANPRE",
+   "Mantención preventiva",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de mantención preventiva en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-USSEHE",
+   "uso seguro de herramientas",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de uso seguro de herramientas en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-DIABAS",
+   "diagnóstico básico",
+   "Competencia técnica. Desarrollar diagnóstico básico con criterios técnicos, precisión y registros adecuados al ámbito de desempeño.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-GESORD",
+   "gestión de órdenes",
+   "Competencia técnica. Planificar, ejecutar y coordinar actividades de gestión de órdenes, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRIORI",
+   "priorización",
+   "Competencia técnica. Aplicar conocimientos, procedimientos y buenas prácticas de priorización en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PLANIF",
+   "planificación",
+   "Competencia conductual. Planificar, ejecutar y coordinar actividades de planificación, utilizando criterios verificables y trabajo colaborativo.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-REPINC",
+   "reporte de incidentes",
+   "Competencia conductual. Aplicar conocimientos, procedimientos y buenas prácticas de reporte de incidentes en las labores pertinentes al cargo y dentro de sus atribuciones.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ]
+ ],
+ "Perfil competencias": [
+  [
+   "Código",
+   "Denominación",
+   "Descripción",
+   "Empresa",
+   "Estado",
+   "Vigente desde",
+   "Vigente hasta"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "Perfil de competencias - Médico cirujano",
+   "Perfil para el cargo Médico cirujano. Competencias técnicas: Razonamiento clínico; diagnóstico integral; urgencias; medicina basada en evidencia; comunicación empática; registro clínico; trabajo interdisciplinario. Competencias conductuales y transversales: Trato digno; confidencialidad; seguridad del paciente; trabajo en equipo. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PFARMA",
+   "Perfil de competencias - Farmacéutico/a",
+   "Perfil para el cargo Farmacéutico/a. Competencias técnicas: Farmacología; dispensación segura; normativa farmacéutica; conciliación terapéutica; farmacovigilancia; gestión de inventarios. Competencias conductuales y transversales: Probidad; seguridad del medicamento; comunicación efectiva; trazabilidad. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "Perfil de competencias - Químico/a farmacéutico/a",
+   "Perfil para el cargo Químico/a farmacéutico/a. Competencias técnicas: Farmacia clínica; gestión de medicamentos; dirección técnica; farmacovigilancia; normativas de estupefacientes; seguridad del paciente. Competencias conductuales y transversales: Probidad; seguridad del medicamento; gestión del riesgo; liderazgo técnico. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "Perfil de competencias - Bioquímico/a",
+   "Perfil para el cargo Bioquímico/a. Competencias técnicas: Bioquímica clínica; control de calidad; análisis de resultados; bioseguridad; validación de métodos; trazabilidad de muestras. Competencias conductuales y transversales: Exactitud; bioseguridad; trazabilidad; comunicación interdisciplinaria. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "Perfil de competencias - Cirujano/a dentista",
+   "Perfil para el cargo Cirujano/a dentista. Competencias técnicas: Diagnóstico odontológico; procedimientos clínicos; prevención bucal; control de infecciones; urgencia odontológica; trato usuario. Competencias conductuales y transversales: Trato digno; bioseguridad; seguridad del paciente; trabajo en equipo. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "Perfil de competencias - Médico/a de familia",
+   "Perfil para el cargo Médico/a de familia. Competencias técnicas: Enfoque familiar y comunitario; continuidad del cuidado; multimorbilidad; promoción de salud; entrevista clínica; coordinación de redes. Competencias conductuales y transversales: Enfoque familiar; continuidad del cuidado; comunicación; coordinación interdisciplinaria. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "Perfil de competencias - Médico/a general",
+   "Perfil para el cargo Médico/a general. Competencias técnicas: Atención primaria; diagnóstico frecuente; manejo inicial de urgencias; prescripción segura; educación sanitaria; derivación oportuna. Competencias conductuales y transversales: Trato digno; confidencialidad; continuidad asistencial; trabajo en equipo. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PODONT",
+   "Perfil de competencias - Odontólogo/a",
+   "Perfil para el cargo Odontólogo/a. Competencias técnicas: Atención odontológica integral; educación bucal; operatoria básica; control de infecciones; comunicación clínica; gestión de agenda. Competencias conductuales y transversales: Trato digno; seguridad del paciente; registro clínico; bioseguridad. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PQFARM",
+   "Perfil de competencias - Químico/a farmacéutico/a",
+   "Perfil para el cargo Químico/a farmacéutico/a. Competencias técnicas: Farmacovigilancia; calidad y seguridad de medicamentos; gestión farmacéutica; educación sobre uso seguro; liderazgo técnico. Competencias conductuales y transversales: Probidad; trazabilidad; seguridad del medicamento; gestión del riesgo. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PENFER",
+   "Perfil de competencias - Enfermero/a",
+   "Perfil para el cargo Enfermero/a. Competencias técnicas: Gestión del cuidado; evaluación de riesgos; procedimientos de enfermería; liderazgo clínico; vacunas; educación y seguimiento. Competencias conductuales y transversales: Humanización del cuidado; bioseguridad; comunicación; trabajo en equipo. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PMATRO",
+   "Perfil de competencias - Matrón/a",
+   "Perfil para el cargo Matrón/a. Competencias técnicas: Salud sexual y reproductiva; control prenatal; consejería; atención respetuosa; pesquisa de riesgo; registros clínicos. Competencias conductuales y transversales: Perspectiva de género; confidencialidad; trato digno; prevención de riesgos. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PKINES",
+   "Perfil de competencias - Kinesiólogo/a",
+   "Perfil para el cargo Kinesiólogo/a. Competencias técnicas: Evaluación funcional; rehabilitación respiratoria y motora; planes terapéuticos; seguimiento; educación de autocuidado. Competencias conductuales y transversales: Trabajo interdisciplinario; trato digno; comunicación; continuidad de atención. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "Perfil de competencias - Nutricionista",
+   "Perfil para el cargo Nutricionista. Competencias técnicas: Evaluación nutricional; dietoterapia; educación alimentaria; consejería motivacional; gestión de programas alimentarios. Competencias conductuales y transversales: Educación usuaria; trabajo comunitario; comunicación; enfoque preventivo. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PPSICO",
+   "Perfil de competencias - Psicólogo/a",
+   "Perfil para el cargo Psicólogo/a. Competencias técnicas: Evaluación psicológica; entrevista clínica; salud mental comunitaria; contención inicial; enfoque de derechos; trabajo en red. Competencias conductuales y transversales: Escucha activa; confidencialidad; trato digno; gestión de crisis. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTRASO",
+   "Perfil de competencias - Trabajador/a social",
+   "Perfil para el cargo Trabajador/a social. Competencias técnicas: Diagnóstico social; gestión de redes; intervención familiar; enfoque de derechos; visitas domiciliarias; coordinación intersectorial. Competencias conductuales y transversales: Empatía; coordinación intersectorial; confidencialidad; enfoque de derechos. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTECME",
+   "Perfil de competencias - Tecnólogo/a médico/a",
+   "Perfil para el cargo Tecnólogo/a médico/a. Competencias técnicas: Procesos diagnósticos; manejo de equipos; calidad; bioseguridad; trazabilidad; análisis técnico y seguridad del paciente. Competencias conductuales y transversales: Exactitud; seguridad del paciente; bioseguridad; trazabilidad. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PFONOA",
+   "Perfil de competencias - Fonoaudiólogo/a",
+   "Perfil para el cargo Fonoaudiólogo/a. Competencias técnicas: Evaluación de comunicación, lenguaje, voz y deglución; rehabilitación; trato empático; coordinación interdisciplinaria. Competencias conductuales y transversales: Comunicación inclusiva; trabajo interdisciplinario; empatía; trato digno. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "Perfil de competencias - Terapeuta ocupacional",
+   "Perfil para el cargo Terapeuta ocupacional. Competencias técnicas: Evaluación ocupacional; integración sensorial o funcional según área; inclusión; rehabilitación; adaptación de actividades. Competencias conductuales y transversales: Enfoque de inclusión; comunicación; trabajo en equipo; seguimiento. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTENSU",
+   "Perfil de competencias - TENS",
+   "Perfil para el cargo TENS. Competencias técnicas: Cuidados básicos y procedimientos delegados; signos vitales; control de infecciones; registro; identificación de alertas clínicas. Competencias conductuales y transversales: Bioseguridad; trato digno; registro oportuno; disciplina de protocolos. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTONSU",
+   "Perfil de competencias - Técnico/a en Odontología de Nivel Superior",
+   "Perfil para el cargo Técnico/a en Odontología de Nivel Superior. Competencias técnicas: Asistencia clínica dental; esterilización; preparación de materiales; bioseguridad; agenda clínica; trato usuario. Competencias conductuales y transversales: Bioseguridad; seguridad del paciente; trazabilidad; cooperación. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "Perfil de competencias - Técnico/a en Farmacia",
+   "Perfil para el cargo Técnico/a en Farmacia. Competencias técnicas: Dispensación asistida; inventarios; conservación de medicamentos; cadena de frío; trazabilidad; trato usuario. Competencias conductuales y transversales: Seguridad del medicamento; orden; trazabilidad; confidencialidad. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTEREH",
+   "Perfil de competencias - Técnico/a en Rehabilitación",
+   "Perfil para el cargo Técnico/a en Rehabilitación. Competencias técnicas: Apoyo terapéutico; movilización segura; manejo de implementos; comunicación con pacientes; registros y prevención de riesgos. Competencias conductuales y transversales: Trato digno; bioseguridad; colaboración; respeto de atribuciones. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PTEADM",
+   "Perfil de competencias - Técnico/a en Administración",
+   "Perfil para el cargo Técnico/a en Administración. Competencias técnicas: Gestión documental; manejo de planillas y sistemas; atención usuaria; reportabilidad; organización de procesos; confidencialidad. Competencias conductuales y transversales: Orden; manejo de datos; probidad; atención de requerimientos. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "Perfil de competencias - Auxiliar paramédico/a de Enfermería",
+   "Perfil para el cargo Auxiliar paramédico/a de Enfermería. Competencias técnicas: Cuidados auxiliares; bioseguridad; movilización segura; procedimientos permitidos; reconocimiento de riesgos; disciplina de registro. Competencias conductuales y transversales: Bioseguridad; trato digno; cooperación; protocolos. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "Perfil de competencias - Auxiliar paramédico/a de Odontología",
+   "Perfil para el cargo Auxiliar paramédico/a de Odontología. Competencias técnicas: Asistencia odontológica; preparación y esterilización; control de infecciones; apoyo al usuario; registros básicos. Competencias conductuales y transversales: Bioseguridad; trato digno; cooperación; protocolos. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "Perfil de competencias - Auxiliar paramédico/a de Farmacia",
+   "Perfil para el cargo Auxiliar paramédico/a de Farmacia. Competencias técnicas: Recepción y almacenamiento de productos; stock; trazabilidad; conservación; control de vencimientos; seguridad. Competencias conductuales y transversales: Bioseguridad; orden; trazabilidad; respeto de atribuciones. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "Perfil de competencias - Administrativo/a SOME",
+   "Perfil para el cargo Administrativo/a SOME. Competencias técnicas: Atención de público; manejo de agenda; priorización administrativa; sistemas clínicos; comunicación clara; protección de datos. Competencias conductuales y transversales: Atención usuaria; confidencialidad; gestión de tiempos; manejo de conflictos. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PSECRE",
+   "Perfil de competencias - Secretario/a de Salud",
+   "Perfil para el cargo Secretario/a de Salud. Competencias técnicas: Organización; gestión documental; redacción; atención telefónica; confidencialidad; manejo ofimático. Competencias conductuales y transversales: Comunicación; organización; confidencialidad; orientación usuaria. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PRECAU",
+   "Perfil de competencias - Recaudador/a",
+   "Perfil para el cargo Recaudador/a. Competencias técnicas: Caja y cuadratura; registro de transacciones; control interno; probidad; atención de público; uso de sistemas de pago. Competencias conductuales y transversales: Probidad; exactitud; control interno; atención usuaria. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "Perfil de competencias - Digitador/a de Salud",
+   "Perfil para el cargo Digitador/a de Salud. Competencias técnicas: Digitación exacta; manejo de sistemas clínicos; validación de datos; confidencialidad; productividad; trazabilidad. Competencias conductuales y transversales: Exactitud; confidencialidad; manejo de datos; atención al detalle. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PADGES",
+   "Perfil de competencias - Administrativo/a de Gestión",
+   "Perfil para el cargo Administrativo/a de Gestión. Competencias técnicas: Control de procesos; elaboración de reportes; seguimiento de indicadores; gestión documental; coordinación y servicio interno. Competencias conductuales y transversales: Gestión documental; coordinación; probidad; mejora continua. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PCONAM",
+   "Perfil de competencias - Conductor/a de Ambulancia",
+   "Perfil para el cargo Conductor/a de Ambulancia. Competencias técnicas: Conducción defensiva; seguridad vial; atención a emergencias operativas; traslado seguro; comunicaciones; primeros auxilios básicos. Competencias conductuales y transversales: Conducción defensiva; respuesta a emergencias; puntualidad; trato digno. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "Perfil de competencias - Auxiliar de Aseo Clínico",
+   "Perfil para el cargo Auxiliar de Aseo Clínico. Competencias técnicas: Limpieza y desinfección; control de infecciones; segregación de residuos; uso seguro de químicos; EPP; orden. Competencias conductuales y transversales: Bioseguridad; prevención de infecciones; cumplimiento de protocolos; orden. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PESTAF",
+   "Perfil de competencias - Estafeta de Salud",
+   "Perfil para el cargo Estafeta de Salud. Competencias técnicas: Distribución segura; diligencia; orientación espacial; organización; confidencialidad; trazabilidad documental. Competencias conductuales y transversales: Confidencialidad; gestión de tiempos; trazabilidad; responsabilidad. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PGUARD",
+   "Perfil de competencias - Guardia de Seguridad",
+   "Perfil para el cargo Guardia de Seguridad. Competencias técnicas: Control de acceso; prevención de incidentes; manejo de conflictos; protocolos de emergencia; trato respetuoso; comunicación. Competencias conductuales y transversales: Manejo de conflictos; observación; trato respetuoso; respuesta a incidentes. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PPORTE",
+   "Perfil de competencias - Portero/a - Control de acceso",
+   "Perfil para el cargo Portero/a - Control de acceso. Competencias técnicas: Orientación de usuarios; control básico de ingreso; comunicación; protocolo de evacuación; registro y respeto. Competencias conductuales y transversales: Atención usuaria; control de accesos; resolución de conflictos; observación. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ],
+  [
+   "DEMO-PMANTE",
+   "Perfil de competencias - Auxiliar de Mantenimiento",
+   "Perfil para el cargo Auxiliar de Mantenimiento. Competencias técnicas: Mantención preventiva; uso seguro de herramientas; diagnóstico básico; prevención de riesgos; gestión de órdenes; priorización. Competencias conductuales y transversales: Prevención de riesgos; planificación; reporte de incidentes; trabajo en equipo. Aplicar según atribuciones, habilitación y contexto del establecimiento.",
+   "DEMO",
+   "Activo",
+   "01/01/2026",
+   "31/12/9999"
+  ]
+ ],
+ "Vinculos cargos": [
+  [
+   "Código cargo",
+   "Denominación cargo",
+   "Familia ocupacional código",
+   "Clasificación cargo código",
+   "Responsabilidad código",
+   "Categoría profesional código",
+   "Formación mínima código",
+   "Perfil competencias código",
+   "Categoría APS referencial",
+   "Habilitación específica",
+   "Observaciones y validación"
+  ],
+  [
+   "DEMO-MEDCI",
+   "Médico cirujano",
+   "DEMO-MEDICI",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PMEDCI",
+   "A · Profesionales art. 5 a)",
+   "Título profesional de Médico Cirujano, legalmente habilitado en Chile. Para contratación médica en APS municipal: EUNACOM aprobado o excepción legal acreditada; comprobar registro y antecedentes pertinentes.",
+   "Nombre del título habilitante; puede desempeñar medicina general o especializada según competencias. EUNACOM: considerar excepciones legales."
+  ],
+  [
+   "DEMO-FARMA",
+   "Farmacéutico/a",
+   "DEMO-FARMED",
+   "DEMO-PROSAN",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PFARMA",
+   "A · Profesionales art. 5 a)",
+   "Título profesional de Farmacéutico/a reconocido y habilitación legal aplicable; comprobar antecedentes en RNPI.",
+   "No homologar de manera automática con Químico-Farmacéutico; validar título efectivo y atribuciones profesionales."
+  ],
+  [
+   "DEMO-QUFAR",
+   "Químico/a farmacéutico/a",
+   "DEMO-FARMED",
+   "DEMO-PROSAN",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PQUFAR",
+   "A · Profesionales art. 5 a)",
+   "Título profesional de Químico/a Farmacéutico/a legalmente habilitado; antecedentes verificables en RNPI.",
+   "Distinto nombre original de 'químico farmacéutico'; se conserva para trazabilidad. Funciones de director técnico según autorización del establecimiento."
+  ],
+  [
+   "DEMO-BIOQU",
+   "Bioquímico/a",
+   "DEMO-LABDIA",
+   "DEMO-PROSAN",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PBIOQU",
+   "A · Profesionales art. 5 a)",
+   "Título profesional de Bioquímico/a legalmente habilitado; verificar antecedentes y área de desempeño.",
+   "La ejecución de prestaciones y dirección técnica dependen de habilitación, cartera de servicios y organización del laboratorio."
+  ],
+  [
+   "DEMO-CIRDE",
+   "Cirujano/a dentista",
+   "DEMO-ODONTO",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PCIRDE",
+   "A · Profesionales art. 5 a)",
+   "Título profesional de Cirujano/a Dentista legalmente habilitado; especialidad certificada si el puesto la exige.",
+   "Título profesional equivalente al uso ocupacional 'odontólogo'; conservar ambos registros sólo si se requiere distinguir plazas."
+  ],
+  [
+   "DEMO-MEDFA",
+   "Médico/a de familia",
+   "DEMO-MEDICI",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PMEDFA",
+   "A · Profesionales art. 5 a)",
+   "MED + formación o especialidad en Medicina Familiar cuando se contrate como especialista; verificar certificación de especialidad si se declara.",
+   "Especialidad en Medicina Familiar: verificar certificación cuando el puesto se publique como especialista."
+  ],
+  [
+   "DEMO-MEDGE",
+   "Médico/a general",
+   "DEMO-MEDICI",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PMEDGE",
+   "A · Profesionales art. 5 a)",
+   "Título profesional de Médico Cirujano, legalmente habilitado en Chile. Para contratación médica en APS municipal: EUNACOM aprobado o excepción legal acreditada; comprobar registro y antecedentes pertinentes.",
+   "No es un título diferente de Médico Cirujano; es una función/cargo no especialista."
+  ],
+  [
+   "DEMO-ODONT",
+   "Odontólogo/a",
+   "DEMO-ODONTO",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PODONT",
+   "A · Profesionales art. 5 a)",
+   "Título de Cirujano/a Dentista legalmente habilitado en Chile; especialidad solo si exigida.",
+   "Equivalente ocupacional de 'Cirujano-Dentista'; posible duplicado para catálogo de cargos."
+  ],
+  [
+   "DEMO-QFARM",
+   "Químico/a farmacéutico/a",
+   "DEMO-FARMED",
+   "DEMO-PROSAN",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIA",
+   "DEMO-PROUNI",
+   "DEMO-PQFARM",
+   "A · Profesionales art. 5 a)",
+   "Título de Químico/a Farmacéutico/a legalmente habilitado; revisar RNPI.",
+   "Duplicado de 'Químico-Farmacéuticos' en la lista original; mantener sólo una clave maestra de cargo si son idénticos."
+  ],
+  [
+   "DEMO-ENFER",
+   "Enfermero/a",
+   "DEMO-ENFERM",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PENFER",
+   "B · Otros profesionales",
+   "Título profesional de Enfermero/a legalmente habilitado; validar antecedentes según prestación.",
+   "Categoría B referencial si cumple requisito de título profesional de al menos ocho semestres del art. 6."
+  ],
+  [
+   "DEMO-MATRO",
+   "Matrón/a",
+   "DEMO-SALREP",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PMATRO",
+   "B · Otros profesionales",
+   "Título profesional de Matrón/a legalmente habilitado; verificar RNPI.",
+   "Delimitar prestaciones conforme a competencias y protocolos del establecimiento."
+  ],
+  [
+   "DEMO-KINES",
+   "Kinesiólogo/a",
+   "DEMO-REHABI",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PKINES",
+   "B · Otros profesionales",
+   "Título profesional de Kinesiólogo/a legalmente habilitado; validar RNPI.",
+   "Funciones específicas dependen de cartera de rehabilitación y protocolos locales."
+  ],
+  [
+   "DEMO-NUTRI",
+   "Nutricionista",
+   "DEMO-NUTRIC",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PNUTRI",
+   "B · Otros profesionales",
+   "Título profesional de Nutricionista legalmente habilitado; verificar RNPI.",
+   "Puede trabajar en PNAC/PACAM y programas crónicos según designación institucional."
+  ],
+  [
+   "DEMO-PSICO",
+   "Psicólogo/a",
+   "DEMO-SALMEN",
+   "DEMO-PROPSI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PPSICO",
+   "B · Otros profesionales",
+   "Título profesional de Psicólogo/a habilitado; RNPI y formación clínica pertinente según las prestaciones asignadas.",
+   "Distinguir atención clínica de funciones laborales/organizacionales; categoría depende del cargo y requisitos art. 6."
+  ],
+  [
+   "DEMO-TRASO",
+   "Trabajador/a social",
+   "DEMO-TRASOC",
+   "DEMO-PROPSI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PTRASO",
+   "B · Otros profesionales",
+   "Título profesional de Trabajo Social o Servicio Social; en APS categoría B si cumple duración mínima exigida por art. 6.",
+   "Para categoría B, verificar duración efectiva del título (mínimo ocho semestres)."
+  ],
+  [
+   "DEMO-TECME",
+   "Tecnólogo/a médico/a",
+   "DEMO-LABDIA",
+   "DEMO-PROSAN",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PTECME",
+   "B · Otros profesionales",
+   "Título profesional de Tecnólogo/a Médico/a legalmente habilitado, con mención pertinente al área de servicio.",
+   "Definir mención del tecnólogo médico en la ficha."
+  ],
+  [
+   "DEMO-FONOA",
+   "Fonoaudiólogo/a",
+   "DEMO-REHABI",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PFONOA",
+   "B · Otros profesionales",
+   "Título profesional de Fonoaudiólogo/a legalmente habilitado; verificar RNPI.",
+   "Definir foco asistencial del cargo y pertinencia de certificaciones adicionales."
+  ],
+  [
+   "DEMO-TEOCO",
+   "Terapeuta ocupacional",
+   "DEMO-REHABI",
+   "DEMO-PROASI",
+   "DEMO-PROAUT",
+   "DEMO-PRUNIB",
+   "DEMO-PROOCH",
+   "DEMO-PTEOCO",
+   "B · Otros profesionales",
+   "Título profesional de Terapeuta Ocupacional legalmente habilitado; verificar RNPI.",
+   "Aplicable a rehabilitación física, psicosocial y comunitaria según cartera de servicios."
+  ],
+  [
+   "DEMO-TENSU",
+   "TENS",
+   "DEMO-ENFERM",
+   "DEMO-TECASI",
+   "DEMO-TECEJE",
+   "DEMO-TECNIV",
+   "DEMO-TECSUP",
+   "DEMO-PTENSU",
+   "C · Técnicos nivel superior",
+   "Título de Técnico de Nivel Superior en Enfermería reconocido; habilitación acorde al Código Sanitario y prestación.",
+   "No confundir con auxiliar paramédico categoría D: TNS corresponde referencialmente a C."
+  ],
+  [
+   "DEMO-TONSU",
+   "Técnico/a en Odontología de Nivel Superior",
+   "DEMO-ODONTO",
+   "DEMO-TECASI",
+   "DEMO-TECEJE",
+   "DEMO-TECNIV",
+   "DEMO-TECSUP",
+   "DEMO-PTONSU",
+   "C · Técnicos nivel superior",
+   "Título de Técnico de Nivel Superior en Odontología o equivalente habilitante reconocido.",
+   "Evitar prácticas reservadas al profesional; en algunos lugares se denomina TONS."
+  ],
+  [
+   "DEMO-TEFAR",
+   "Técnico/a en Farmacia",
+   "DEMO-FARMED",
+   "DEMO-TECASI",
+   "DEMO-TECEJE",
+   "DEMO-TECNIV",
+   "DEMO-TECSUP",
+   "DEMO-PTEFAR",
+   "C · Técnicos nivel superior",
+   "Título de Técnico de Nivel Superior en Farmacia para categoría C; si posee otra habilitación, evaluar categoría según antecedentes.",
+   "Confirmar título de nivel superior: de lo contrario revisar encasillamiento."
+  ],
+  [
+   "DEMO-TEREH",
+   "Técnico/a en Rehabilitación",
+   "DEMO-REHABI",
+   "DEMO-TECASI",
+   "DEMO-TECEJE",
+   "DEMO-TECNIV",
+   "DEMO-TECSUP",
+   "DEMO-PTEREH",
+   "C · Técnicos nivel superior",
+   "Título técnico de nivel superior pertinente para categoría C; revisar denominación y reconocimiento formal del programa.",
+   "Confirmar título técnico de nivel superior y atribuciones específicas."
+  ],
+  [
+   "DEMO-TEADM",
+   "Técnico/a en Administración",
+   "DEMO-ADGEST",
+   "DEMO-TECADM",
+   "DEMO-TECEJE",
+   "DEMO-TECNIV",
+   "DEMO-TECSUP",
+   "DEMO-PTEADM",
+   "C · Técnicos nivel superior",
+   "Título de Técnico de Nivel Superior en Administración para categoría C; verificar correspondencia de funciones y antecedentes.",
+   "Categoría C solo si exige título TNS y las funciones corresponden; en labores administrativas generales revisar E."
+  ],
+  [
+   "DEMO-AUPEN",
+   "Auxiliar paramédico/a de Enfermería",
+   "DEMO-ENFERM",
+   "DEMO-TECASI",
+   "DEMO-TECEJE",
+   "DEMO-AUXPAR",
+   "DEMO-MEDPAR",
+   "DEMO-PAUPEN",
+   "D · Técnicos de salud",
+   "En categoría D de Ley 19.378: enseñanza media y curso auxiliar paramédico de al menos 1.500 horas acreditado ante MINSAL, sin perjuicio de habilitaciones reconocidas aplicables.",
+   "No equiparar auxiliares paramédicos con TENS; verificar habilitación y curso exigido."
+  ],
+  [
+   "DEMO-AUPOD",
+   "Auxiliar paramédico/a de Odontología",
+   "DEMO-ODONTO",
+   "DEMO-TECASI",
+   "DEMO-TECEJE",
+   "DEMO-AUXPAR",
+   "DEMO-MEDPAR",
+   "DEMO-PAUPOD",
+   "D · Técnicos de salud",
+   "En categoría D: enseñanza media y formación/habilitación de auxiliar paramédico acreditada (referencia 1.500 horas), o título/habilitación previa legalmente reconocida según caso.",
+   "Verificar habilitación de auxiliar paramédico y requisitos de reconocimiento transitorio, si aplica."
+  ],
+  [
+   "DEMO-AUPFA",
+   "Auxiliar paramédico/a de Farmacia",
+   "DEMO-FARMED",
+   "DEMO-TECASI",
+   "DEMO-TECEJE",
+   "DEMO-AUXPAR",
+   "DEMO-MEDPAR",
+   "DEMO-PAUPFA",
+   "D · Técnicos de salud",
+   "En categoría D: enseñanza media y formación/habilitación de auxiliar paramédico acreditada (referencia 1.500 horas), o habilitación previa legalmente reconocida.",
+   "Verificar habilitación de auxiliar paramédico y requisitos de reconocimiento transitorio, si aplica."
+  ],
+  [
+   "DEMO-SOMEA",
+   "Administrativo/a SOME",
+   "DEMO-ADSOME",
+   "DEMO-ADMINI",
+   "DEMO-ADMRES",
+   "DEMO-ADMPRO",
+   "DEMO-ENSMED",
+   "DEMO-PSOMEA",
+   "E · Administrativos salud",
+   "Licencia de enseñanza media (mínimo categoría E); manejo de sistemas de agenda y terminología sanitaria deseables.",
+   "SOME es unidad funcional, no título profesional; no incluye diagnóstico ni triage clínico por sí mismo."
+  ],
+  [
+   "DEMO-SECRE",
+   "Secretario/a de Salud",
+   "DEMO-ADGEST",
+   "DEMO-ADMINI",
+   "DEMO-ADMRES",
+   "DEMO-ADMPRO",
+   "DEMO-ENSMED",
+   "DEMO-PSECRE",
+   "E · Administrativos salud",
+   "Licencia de enseñanza media para categoría E; formación en secretariado o administración deseable.",
+   "Si se exige TNS para un cargo de funciones técnicas, revisar C."
+  ],
+  [
+   "DEMO-RECAU",
+   "Recaudador/a",
+   "DEMO-ADFINA",
+   "DEMO-ADMINI",
+   "DEMO-ADMRES",
+   "DEMO-ADMPRO",
+   "DEMO-ENSMED",
+   "DEMO-PRECAU",
+   "E · Administrativos salud",
+   "Licencia de enseñanza media para categoría E; formación en caja/contabilidad básica deseable.",
+   "Definir autorización de caja, acceso a medios de pago y controles antifraude."
+  ],
+  [
+   "DEMO-DIGIT",
+   "Digitador/a de Salud",
+   "DEMO-ADGEST",
+   "DEMO-ADMINI",
+   "DEMO-ADMRES",
+   "DEMO-ADMPRO",
+   "DEMO-ENSMED",
+   "DEMO-PDIGIT",
+   "E · Administrativos salud",
+   "Licencia de enseñanza media para categoría E; manejo de herramientas digitales y registro clínico deseable.",
+   "No asignar permisos clínicos adicionales por tener acceso al sistema."
+  ],
+  [
+   "DEMO-ADGES",
+   "Administrativo/a de Gestión",
+   "DEMO-ADGEST",
+   "DEMO-ADMINI",
+   "DEMO-ADMRES",
+   "DEMO-ADMPRO",
+   "DEMO-ENSMED",
+   "DEMO-PADGES",
+   "E · Administrativos salud",
+   "Licencia de enseñanza media para categoría E; formación técnica de gestión deseable, según complejidad.",
+   "Si el puesto requiere TNS y labores técnicas, revisar C."
+  ],
+  [
+   "DEMO-CONAM",
+   "Conductor/a de Ambulancia",
+   "DEMO-TRANSN",
+   "DEMO-APOOPE",
+   "DEMO-APORES",
+   "DEMO-AUXSER",
+   "DEMO-ENSBAS",
+   "DEMO-PCONAM",
+   "F · Auxiliares servicios",
+   "En APS categoría F: licencia de enseñanza básica como mínimo legal; además licencia de conducir profesional apropiada al vehículo y condiciones de operación; capacitación pertinente.",
+   "Verificar licencia de conducir profesional que corresponda al vehículo real."
+  ],
+  [
+   "DEMO-AUXAS",
+   "Auxiliar de Aseo Clínico",
+   "DEMO-SERGEN",
+   "DEMO-APOOPE",
+   "DEMO-APORES",
+   "DEMO-AUXSER",
+   "DEMO-ENSBAS",
+   "DEMO-PAUXAS",
+   "F · Auxiliares servicios",
+   "Licencia de enseñanza básica (mínimo categoría F); capacitación en IAAS, limpieza clínica y REAS recomendable.",
+   "Funciones y capacitación deben distinguir áreas generales, clínicas y residuos especiales."
+  ],
+  [
+   "DEMO-ESTAF",
+   "Estafeta de Salud",
+   "DEMO-LOGINT",
+   "DEMO-APOOPE",
+   "DEMO-APORES",
+   "DEMO-AUXSER",
+   "DEMO-ENSBAS",
+   "DEMO-PESTAF",
+   "F · Auxiliares servicios",
+   "Licencia de enseñanza básica (mínimo categoría F); competencias de mensajería y logística deseables.",
+   "Transporte de muestras debe cumplir condiciones específicas; no asignar custodia de información sin controles."
+  ],
+  [
+   "DEMO-GUARD",
+   "Guardia de Seguridad",
+   "DEMO-SEGACC",
+   "DEMO-APOOPE",
+   "DEMO-APORES",
+   "DEMO-AUXSER",
+   "DEMO-ENSBAS",
+   "DEMO-PGUARD",
+   "F · Auxiliares servicios",
+   "Licencia de enseñanza básica como base categoría F; además acreditación y habilitaciones de seguridad privada aplicables a sus funciones.",
+   "Acreditación en seguridad privada, cuando corresponda, y modalidad contractual."
+  ],
+  [
+   "DEMO-PORTE",
+   "Portero/a - Control de acceso",
+   "DEMO-SEGACC",
+   "DEMO-APOOPE",
+   "DEMO-APORES",
+   "DEMO-AUXSER",
+   "DEMO-ENSBAS",
+   "DEMO-PPORTE",
+   "F · Auxiliares servicios",
+   "Licencia de enseñanza básica como base categoría F; capacitación de atención usuaria y emergencias recomendable.",
+   "Distinguir portería simple de seguridad privada con acreditación."
+  ],
+  [
+   "DEMO-MANTE",
+   "Auxiliar de Mantenimiento",
+   "DEMO-MANINF",
+   "DEMO-APOOPE",
+   "DEMO-APORES",
+   "DEMO-AUXSER",
+   "DEMO-ENSBAS",
+   "DEMO-PMANTE",
+   "F · Auxiliares servicios",
+   "Licencia de enseñanza básica como base categoría F; formación técnica/oficio en electricidad, gasfitería u otra área según funciones.",
+   "Para instalaciones reguladas, exigir habilitación de quien realice trabajos especializados."
+  ]
+ ],
+ "Perfil competencia": [
+  [
+   "Código perfil",
+   "Código cargo",
+   "Código competencia",
+   "Denominación competencia",
+   "Tipo fuente"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-RAZCLI",
+   "Razonamiento clínico",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-DIAINT",
+   "diagnóstico integral",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-URGENC",
+   "urgencias",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-MEBAEV",
+   "medicina basada en evidencia",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-COMEMP",
+   "comunicación empática",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-REGCLI",
+   "registro clínico",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-TRAINT",
+   "trabajo interdisciplinario",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-SEGPAC",
+   "Seguridad del paciente",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDCI",
+   "DEMO-MEDCI",
+   "DEMO-TRAEQU",
+   "Trabajo en equipo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-FARMAC",
+   "Farmacología",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-DISSEG",
+   "dispensación segura",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-NORFAR",
+   "normativa farmacéutica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-CONTER",
+   "conciliación terapéutica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-FARMAA",
+   "farmacovigilancia",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-GESINV",
+   "gestión de inventarios",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-PROBID",
+   "Probidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-SEGMED",
+   "seguridad del medicamento",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-COMEFE",
+   "Comunicación efectiva",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFARMA",
+   "DEMO-FARMA",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-FARCLI",
+   "Farmacia clínica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-GESMED",
+   "gestión de medicamentos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-DIRTEC",
+   "dirección técnica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-FARMAA",
+   "farmacovigilancia",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-NOREST",
+   "normativas de estupefacientes",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-SEGPAC",
+   "Seguridad del paciente",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-PROBID",
+   "Probidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-SEGMED",
+   "seguridad del medicamento",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-GESRIE",
+   "gestión del riesgo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQUFAR",
+   "DEMO-QUFAR",
+   "DEMO-LIDTEC",
+   "liderazgo técnico",
+   "Conductual"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-BIOCLI",
+   "Bioquímica clínica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-CONCAL",
+   "control de calidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-ANARES",
+   "análisis de resultados",
+   "Técnica"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-VALMET",
+   "validación de métodos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-TRAMUE",
+   "trazabilidad de muestras",
+   "Técnica"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-EXACTI",
+   "Exactitud",
+   "Conductual"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PBIOQU",
+   "DEMO-BIOQU",
+   "DEMO-COMINT",
+   "comunicación interdisciplinaria",
+   "Conductual"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-DIAODO",
+   "Diagnóstico odontológico",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-PROCLI",
+   "procedimientos clínicos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-PREBUC",
+   "prevención bucal",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-CONINF",
+   "control de infecciones",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-URGODO",
+   "urgencia odontológica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-TRAUSU",
+   "trato usuario",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-SEGPAC",
+   "Seguridad del paciente",
+   "Conductual"
+  ],
+  [
+   "DEMO-PCIRDE",
+   "DEMO-CIRDE",
+   "DEMO-TRAEQU",
+   "Trabajo en equipo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-ENFACO",
+   "Enfoque familiar y comunitario",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-CONCUI",
+   "continuidad del cuidado",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-MULTIM",
+   "multimorbilidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-PROSAL",
+   "promoción de salud",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-ENTCLI",
+   "entrevista clínica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-COORED",
+   "coordinación de redes",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-ENFFAM",
+   "Enfoque familiar",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDFA",
+   "DEMO-MEDFA",
+   "DEMO-COOINT",
+   "coordinación interdisciplinaria",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-ATEPRI",
+   "Atención primaria",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-DIAFRE",
+   "diagnóstico frecuente",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-MAINUR",
+   "manejo inicial de urgencias",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-PRESEG",
+   "prescripción segura",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-EDUSAN",
+   "educación sanitaria",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-DEROPO",
+   "derivación oportuna",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-CONASI",
+   "continuidad asistencial",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMEDGE",
+   "DEMO-MEDGE",
+   "DEMO-TRAEQU",
+   "Trabajo en equipo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-ATODIN",
+   "Atención odontológica integral",
+   "Técnica"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-EDUBUC",
+   "educación bucal",
+   "Técnica"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-OPEBAS",
+   "operatoria básica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-CONINF",
+   "control de infecciones",
+   "Técnica"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-COMCLI",
+   "comunicación clínica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-GESAGE",
+   "gestión de agenda",
+   "Técnica"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-SEGPAC",
+   "Seguridad del paciente",
+   "Conductual"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-REGCLI",
+   "registro clínico",
+   "Conductual"
+  ],
+  [
+   "DEMO-PODONT",
+   "DEMO-ODONT",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-FARMAA",
+   "farmacovigilancia",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-CASEME",
+   "calidad y seguridad de medicamentos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-GESFAR",
+   "gestión farmacéutica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-EDSOUS",
+   "educación sobre uso seguro",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-LIDTEC",
+   "liderazgo técnico",
+   "Técnica"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-PROBID",
+   "Probidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-SEGMED",
+   "seguridad del medicamento",
+   "Conductual"
+  ],
+  [
+   "DEMO-PQFARM",
+   "DEMO-QFARM",
+   "DEMO-GESRIE",
+   "gestión del riesgo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-GESCUI",
+   "Gestión del cuidado",
+   "Técnica"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-EVARIE",
+   "evaluación de riesgos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-PROENF",
+   "procedimientos de enfermería",
+   "Técnica"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-LIDCLI",
+   "liderazgo clínico",
+   "Técnica"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-VACUNA",
+   "vacunas",
+   "Técnica"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-EDUSEG",
+   "educación y seguimiento",
+   "Técnica"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-HUMCUI",
+   "Humanización del cuidado",
+   "Conductual"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PENFER",
+   "DEMO-ENFER",
+   "DEMO-TRAEQU",
+   "Trabajo en equipo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-SASERE",
+   "Salud sexual y reproductiva",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-CONPRE",
+   "control prenatal",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-CONSEJ",
+   "consejería",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-ATERES",
+   "atención respetuosa",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-PESRIE",
+   "pesquisa de riesgo",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-REGICL",
+   "registros clínicos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-PERGEN",
+   "Perspectiva de género",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMATRO",
+   "DEMO-MATRO",
+   "DEMO-PRERIE",
+   "Prevención de riesgos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-EVAFUN",
+   "Evaluación funcional",
+   "Técnica"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-REREMO",
+   "rehabilitación respiratoria y motora",
+   "Técnica"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-PLATER",
+   "planes terapéuticos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-SEGUIM",
+   "seguimiento",
+   "Técnica"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-EDUAUT",
+   "educación de autocuidado",
+   "Técnica"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-TRAINT",
+   "trabajo interdisciplinario",
+   "Conductual"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PKINES",
+   "DEMO-KINES",
+   "DEMO-CONATE",
+   "continuidad de atención",
+   "Conductual"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-EVANUT",
+   "Evaluación nutricional",
+   "Técnica"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-DIETOT",
+   "dietoterapia",
+   "Técnica"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-EDUALI",
+   "educación alimentaria",
+   "Técnica"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-CONMOT",
+   "consejería motivacional",
+   "Técnica"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-GEPRAL",
+   "gestión de programas alimentarios",
+   "Técnica"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-EDUUSU",
+   "Educación usuaria",
+   "Conductual"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-TRACOM",
+   "trabajo comunitario",
+   "Conductual"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PNUTRI",
+   "DEMO-NUTRI",
+   "DEMO-ENFPRE",
+   "enfoque preventivo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-EVAPSI",
+   "Evaluación psicológica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-ENTCLI",
+   "entrevista clínica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-SAMECO",
+   "salud mental comunitaria",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-CONINI",
+   "contención inicial",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-ENFDER",
+   "enfoque de derechos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-TRARED",
+   "trabajo en red",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-ESCACT",
+   "Escucha activa",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPSICO",
+   "DEMO-PSICO",
+   "DEMO-GESCRI",
+   "gestión de crisis",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-DIASOC",
+   "Diagnóstico social",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-GESRED",
+   "gestión de redes",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-INTFAM",
+   "intervención familiar",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-ENFDER",
+   "enfoque de derechos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-VISDOM",
+   "visitas domiciliarias",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-COORIN",
+   "coordinación intersectorial",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-EMPATI",
+   "Empatía",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTRASO",
+   "DEMO-TRASO",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-PRODIA",
+   "Procesos diagnósticos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-MANEQU",
+   "manejo de equipos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-CALIDA",
+   "calidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-ANTESE",
+   "análisis técnico y seguridad del paciente",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-EXACTI",
+   "Exactitud",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTECME",
+   "DEMO-TECME",
+   "DEMO-SEGPAC",
+   "Seguridad del paciente",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-EVCOLE",
+   "Evaluación de comunicación, lenguaje, voz y deglución",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-REHABT",
+   "rehabilitación",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-TRAEMP",
+   "trato empático",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-COOINT",
+   "coordinación interdisciplinaria",
+   "Técnica"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-COMINC",
+   "Comunicación inclusiva",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-TRAINT",
+   "trabajo interdisciplinario",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-EMPATI",
+   "Empatía",
+   "Conductual"
+  ],
+  [
+   "DEMO-PFONOA",
+   "DEMO-FONOA",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-EVAOCU",
+   "Evaluación ocupacional",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-INSEO",
+   "integración sensorial o funcional según área",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-INCLUS",
+   "inclusión",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-REHABT",
+   "rehabilitación",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-ADAACT",
+   "adaptación de actividades",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-ENFINC",
+   "Enfoque de inclusión",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-TRAEQU",
+   "Trabajo en equipo",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEOCO",
+   "DEMO-TEOCO",
+   "DEMO-SEGUIM",
+   "seguimiento",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-CUBAPR",
+   "Cuidados básicos y procedimientos delegados",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-SIGVIT",
+   "signos vitales",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-CONINF",
+   "control de infecciones",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-REGIST",
+   "registro",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-IDALCL",
+   "identificación de alertas clínicas",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-REGOPO",
+   "registro oportuno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTENSU",
+   "DEMO-TENSU",
+   "DEMO-DISPRO",
+   "disciplina de protocolos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-ASCLDE",
+   "Asistencia clínica dental",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-ESTERI",
+   "esterilización",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-PREMAT",
+   "preparación de materiales",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-AGECLI",
+   "agenda clínica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-TRAUSU",
+   "trato usuario",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-SEGPAC",
+   "Seguridad del paciente",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTONSU",
+   "DEMO-TONSU",
+   "DEMO-COOPER",
+   "cooperación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-DISASI",
+   "Dispensación asistida",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-INVENT",
+   "inventarios",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-CONMED",
+   "conservación de medicamentos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-CADFRI",
+   "cadena de frío",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-TRAUSU",
+   "trato usuario",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-SEGMED",
+   "seguridad del medicamento",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-ORDEN",
+   "orden",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEFAR",
+   "DEMO-TEFAR",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-APOTER",
+   "Apoyo terapéutico",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-MOVSEG",
+   "movilización segura",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-MANIMP",
+   "manejo de implementos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-COMPAC",
+   "comunicación con pacientes",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-REPRRI",
+   "registros y prevención de riesgos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-COLABO",
+   "colaboración",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEREH",
+   "DEMO-TEREH",
+   "DEMO-RESATR",
+   "respeto de atribuciones",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-GESDOC",
+   "Gestión documental",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-MAPLSI",
+   "manejo de planillas y sistemas",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-ATEUSU",
+   "atención usuaria",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-REPORT",
+   "reportabilidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-ORGPRO",
+   "organización de procesos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-ORDEN",
+   "orden",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-MANDAT",
+   "manejo de datos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-PROBID",
+   "Probidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PTEADM",
+   "DEMO-TEADM",
+   "DEMO-ATEREQ",
+   "atención de requerimientos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-CUIAUX",
+   "Cuidados auxiliares",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-MOVSEG",
+   "movilización segura",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-PROPER",
+   "procedimientos permitidos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-RECRIE",
+   "reconocimiento de riesgos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-DISREG",
+   "disciplina de registro",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-COOPER",
+   "cooperación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPEN",
+   "DEMO-AUPEN",
+   "DEMO-PROTOC",
+   "protocolos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-ASIODO",
+   "Asistencia odontológica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-PREEST",
+   "preparación y esterilización",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-CONINF",
+   "control de infecciones",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-APOUSU",
+   "apoyo al usuario",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-REGBAS",
+   "registros básicos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-COOPER",
+   "cooperación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPOD",
+   "DEMO-AUPOD",
+   "DEMO-PROTOC",
+   "protocolos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-REALPR",
+   "Recepción y almacenamiento de productos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-STOCK",
+   "stock",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-CONSER",
+   "conservación",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-CONVEN",
+   "control de vencimientos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-SEGURI",
+   "seguridad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-ORDEN",
+   "orden",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUPFA",
+   "DEMO-AUPFA",
+   "DEMO-RESATR",
+   "respeto de atribuciones",
+   "Conductual"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-ATEPUB",
+   "Atención de público",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-MANAGE",
+   "manejo de agenda",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-PRIADM",
+   "priorización administrativa",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-SISCLI",
+   "sistemas clínicos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-COMCLA",
+   "comunicación clara",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-PRODAT",
+   "protección de datos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-ATEUSU",
+   "atención usuaria",
+   "Conductual"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-GESTIE",
+   "gestión de tiempos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PSOMEA",
+   "DEMO-SOMEA",
+   "DEMO-MANCON",
+   "Manejo de conflictos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-ORGANI",
+   "Organización",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-GESDOC",
+   "Gestión documental",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-REDACC",
+   "redacción",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-ATETEL",
+   "atención telefónica",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-MANOFI",
+   "manejo ofimático",
+   "Técnica"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PSECRE",
+   "DEMO-SECRE",
+   "DEMO-ORIUSU",
+   "orientación usuaria",
+   "Conductual"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-CAJCUA",
+   "Caja y cuadratura",
+   "Técnica"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-REGTRA",
+   "registro de transacciones",
+   "Técnica"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-CONINT",
+   "control interno",
+   "Técnica"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-PROBID",
+   "Probidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-ATEPUB",
+   "Atención de público",
+   "Técnica"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-USSIPA",
+   "uso de sistemas de pago",
+   "Técnica"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-EXACTI",
+   "Exactitud",
+   "Conductual"
+  ],
+  [
+   "DEMO-PRECAU",
+   "DEMO-RECAU",
+   "DEMO-ATEUSU",
+   "atención usuaria",
+   "Conductual"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-DIGEXA",
+   "Digitación exacta",
+   "Técnica"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-MASICL",
+   "manejo de sistemas clínicos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-VALDAT",
+   "validación de datos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-PRODUC",
+   "productividad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-EXACTI",
+   "Exactitud",
+   "Conductual"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-MANDAT",
+   "manejo de datos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PDIGIT",
+   "DEMO-DIGIT",
+   "DEMO-ATEDET",
+   "atención al detalle",
+   "Conductual"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-CONPRO",
+   "Control de procesos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-ELAREP",
+   "elaboración de reportes",
+   "Técnica"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-SEGIND",
+   "seguimiento de indicadores",
+   "Técnica"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-GESDOC",
+   "Gestión documental",
+   "Técnica"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-COSEIN",
+   "coordinación y servicio interno",
+   "Técnica"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-COORDI",
+   "coordinación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-PROBID",
+   "Probidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PADGES",
+   "DEMO-ADGES",
+   "DEMO-MEJCON",
+   "mejora continua",
+   "Conductual"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-CONDEF",
+   "Conducción defensiva",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-SEGVIA",
+   "seguridad vial",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-ATEMOP",
+   "atención a emergencias operativas",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-TRASEG",
+   "traslado seguro",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-COMUNO",
+   "comunicaciones",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-PRAUBA",
+   "primeros auxilios básicos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-RESEME",
+   "respuesta a emergencias",
+   "Conductual"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-PUNTUA",
+   "puntualidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PCONAM",
+   "DEMO-CONAM",
+   "DEMO-TRADIG",
+   "Trato digno",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-LIMDES",
+   "Limpieza y desinfección",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-CONINF",
+   "control de infecciones",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-SEGRES",
+   "segregación de residuos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-USSEQU",
+   "uso seguro de químicos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-EPP",
+   "EPP",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-ORDEN",
+   "orden",
+   "Técnica"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-BIOSEG",
+   "Bioseguridad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-PREINF",
+   "prevención de infecciones",
+   "Conductual"
+  ],
+  [
+   "DEMO-PAUXAS",
+   "DEMO-AUXAS",
+   "DEMO-CUMPRO",
+   "cumplimiento de protocolos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-DISTSE",
+   "Distribución segura",
+   "Técnica"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-DILIGE",
+   "diligencia",
+   "Técnica"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-ORIESP",
+   "orientación espacial",
+   "Técnica"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-ORGANI",
+   "Organización",
+   "Técnica"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-CONFID",
+   "Confidencialidad",
+   "Técnica"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-TRADOC",
+   "trazabilidad documental",
+   "Técnica"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-GESTIE",
+   "gestión de tiempos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-TRAZAB",
+   "Trazabilidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PESTAF",
+   "DEMO-ESTAF",
+   "DEMO-RESPON",
+   "responsabilidad",
+   "Conductual"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-CONACC",
+   "Control de acceso",
+   "Técnica"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-PREINC",
+   "prevención de incidentes",
+   "Técnica"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-MANCON",
+   "Manejo de conflictos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-PROEME",
+   "protocolos de emergencia",
+   "Técnica"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-TRARES",
+   "trato respetuoso",
+   "Técnica"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Técnica"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-OBSERV",
+   "observación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PGUARD",
+   "DEMO-GUARD",
+   "DEMO-RESINC",
+   "respuesta a incidentes",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-ORIEUS",
+   "Orientación de usuarios",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-COBAIN",
+   "control básico de ingreso",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-COMUNI",
+   "comunicación",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-PROEVA",
+   "protocolo de evacuación",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-REGRES",
+   "registro y respeto",
+   "Técnica"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-ATEUSU",
+   "atención usuaria",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-CONTAC",
+   "control de accesos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-RESCON",
+   "resolución de conflictos",
+   "Conductual"
+  ],
+  [
+   "DEMO-PPORTE",
+   "DEMO-PORTE",
+   "DEMO-OBSERV",
+   "observación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-MANPRE",
+   "Mantención preventiva",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-USSEHE",
+   "uso seguro de herramientas",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-DIABAS",
+   "diagnóstico básico",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-PRERIE",
+   "Prevención de riesgos",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-GESORD",
+   "gestión de órdenes",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-PRIORI",
+   "priorización",
+   "Técnica"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-PLANIF",
+   "planificación",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-REPINC",
+   "reporte de incidentes",
+   "Conductual"
+  ],
+  [
+   "DEMO-PMANTE",
+   "DEMO-MANTE",
+   "DEMO-TRAEQU",
+   "Trabajo en equipo",
+   "Conductual"
+  ]
+ ],
+ "LEEME": [
+  [
+   "ARCHIVO DE CARGA MASIVA GPR - EMPRESA DEMO",
+   null
+  ],
+  [
+   "Objetivo",
+   "Cargar 7 catálogos en la empresa DEMO, sin modificar datos de otras empresas ni del ambiente oficial."
+  ],
+  [
+   "Fuente base",
+   "Matriz Perfiles de cargos Salud - GPR DEMO - Clasificación completa; 37 cargos y catálogo de desplegables."
+  ],
+  [
+   "Campo código",
+   "Formato DEMO- + contracción alfabética en mayúsculas de 1 a 6 letras; único por cada catálogo."
+  ],
+  [
+   "Vigencia",
+   "Las dos fechas están almacenadas como texto DD/MM/AAAA, incluido el término 31/12/9999; convertir explícitamente al importar."
+  ],
+  [
+   "Estado / empresa",
+   "Activo / DEMO en todas las filas; identificar a la empresa por su ID real y no solo por nombre."
+  ],
+  [
+   "Orden propuesto (1)",
+   "Familia ocupacional, Clasificación cargo, Nivel responsabilidad, Categoría profesional, Requisitos formación."
+  ],
+  [
+   "Orden propuesto (2)",
+   "Competencias catálogo, Perfil competencias."
+  ],
+  [
+   "Relaciones",
+   "Vinculos cargos: enlaza cada cargo existente con 6 parámetros; Perfil competencia: asociar competencias individuales a perfiles."
+  ],
+  [
+   "Familia ocupacional",
+   "18"
+  ],
+  [
+   "Clasificación cargo",
+   "7"
+  ],
+  [
+   "Nivel responsabilidad",
+   "6"
+  ],
+  [
+   "Categoría profesional",
+   "6"
+  ],
+  [
+   "Requisitos formación",
+   "6"
+  ],
+  [
+   "Competencias catálogo",
+   "230"
+  ],
+  [
+   "Perfil competencias",
+   "37"
+  ],
+  [
+   "Total catálogo",
+   "310"
+  ],
+  [
+   "Vínculos cargos",
+   "37"
+  ],
+  [
+   "Relaciones perfil-competencia",
+   "338"
+  ],
+  [
+   "Decisión de categoría profesional",
+   "Se utiliza la clasificación de grupo profesional interno de la matriz (6 registros); la categoría APS A–F queda señalada como correspondencia referencial."
+  ],
+  [
+   "Origen de denominaciones",
+   "Extraídas de la última matriz. Descripciones de familias y competencias adicionales ampliadas funcionalmente desde los campos técnicos/conductuales."
+  ],
+  [
+   "Idempotencia",
+   "Actualizar/omitir registros DEMO con igual código, según política vigente; nunca crear duplicados por reejecución."
+  ],
+  [
+   "Seguridad",
+   "Probar en copia aislada; respaldar; no alterar controles de seguridad, roles, datos salariales ni cierres de nómina."
+  ],
+  [
+   "Validaciones legales",
+   "Categoría APS y requisitos clínicos son referenciales: confirmar títulos, habilitaciones, EUNACOM/excepciones y funciones según puesto."
+  ],
+  [
+   "Advertencia sobre perfiles",
+   "37 perfiles (uno por cargo), incluso donde el catálogo de cargos conserva denominaciones equivalentes de forma temporal."
+  ]
+ ],
+ "__fuente__": {
+  "archivo": "GPR_DEMO_catalogos_7_parametros_carga_masiva.xlsx",
+  "sha256": "4ccd42613136354c3c9986803c929976c98563787406cf092c5a7a7fa3159872"
+ }
+}

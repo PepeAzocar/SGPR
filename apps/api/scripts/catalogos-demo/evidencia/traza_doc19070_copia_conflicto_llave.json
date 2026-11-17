@@ -1,0 +1,2001 @@
+{
+ "lote": "DOC-19070-ESTATUTO-DOCENTE",
+ "base": "gpr_tmp_doc19070",
+ "fuente": {
+  "archivo": "GPR_DEMO_Estatuto_Docente_19070_Cargos_y_Catalogos.xlsx",
+  "sha256": "2c0422c6134552630cba2362c538cc891673be6d5765d0af403280102552e2a6"
+ },
+ "dryRun": false,
+ "inicio": "2026-11-17T01:59:26.464Z",
+ "catalogos": [
+  {
+   "hoja": "Familia ocupacional",
+   "catalogType": "OCCUPATIONAL_FAMILY",
+   "mantenedor": "Familias ocupacionales",
+   "esperados": 14,
+   "insertados": 0,
+   "reutilizados": 14,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRESC",
+     "id": "cmwk1nij98a6c2eb96cdb5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESTEC",
+     "id": "cmwk1nijdb620ff58cf33c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-COCINI",
+     "id": "cmwk1nijf443b1daec093c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ORICON",
+     "id": "cmwk1nijgd60d92bceeeb2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDUPAR",
+     "id": "cmwk1nijh74991f308f541",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDGEBA",
+     "id": "cmwk1nijid4bb7e18efe89",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDMEHC",
+     "id": "cmwk1nijk4f9b7ab03a14c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDDIIN",
+     "id": "cmwk1nijl00d42d2457e1e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDUTEC",
+     "id": "cmwk1nijmd55af006be01c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDPEJA",
+     "id": "cmwk1nijn80215311af861",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDRUMU",
+     "id": "cmwk1nijp69d9a46fd8e80",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDUINT",
+     "id": "cmwk1nijqd6e24b61118fa",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-APOREF",
+     "id": "cmwk1nijq5e5576f65b5d9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-FORDOC",
+     "id": "cmwk1nijr736979e74ce05",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    }
+   ]
+  },
+  {
+   "hoja": "Clasificación cargo",
+   "catalogType": "CARGO_CLASSIFICATION",
+   "mantenedor": "Clasificaciones de cargo",
+   "esperados": 4,
+   "insertados": 0,
+   "reutilizados": 4,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-FUNDOC",
+     "id": "cmwk1nijt3a5de4514c58d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-FUNTEC",
+     "id": "cmwk1niju8fcd3e6b156c2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DOCAUL",
+     "id": "cmwk1nijv814219a5ee731",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DOMOES",
+     "id": "cmwk1nijwca09fb5302cf0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    }
+   ]
+  },
+  {
+   "hoja": "Nivel responsabilidad",
+   "catalogType": "RESPONSIBILITY_LEVEL",
+   "mantenedor": "Niveles de responsabilidad",
+   "esperados": 6,
+   "insertados": 0,
+   "reutilizados": 6,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIREST",
+     "id": "cmwjvge7f8f8b547833c38",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Conducción institucional y decisiones estratégicas. Aplicación: No corresponde por defecto a los 37 puestos listados.",
+       "archivo": "Dirección estratégica: conducción del establecimiento o unidad con responsabilidad integral sobre proyecto educativo, recursos y resultados."
+      }
+     }
+    },
+    {
+     "code": "DEMO-JEFCOR",
+     "id": "cmwjvge7gcc85f0d0504e8",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Supervisa equipos y procesos por designación formal. Aplicación: Asignar por cargo/función de jefatura, no por título.",
+       "archivo": "Jefatura o coordinación formal: dirección de equipos, procesos y resultados con delegación o designación expresa."
+      }
+     }
+    },
+    {
+     "code": "DEMO-PROAUT",
+     "id": "cmwjvge7hcd9502873eef9",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Ejerce juicio y responsabilidad profesional dentro de sus atribuciones. Aplicación: Médicos y demás profesionales.",
+       "archivo": "Profesional autónomo: ejercicio profesional docente o técnico-pedagógico con responsabilidad por decisiones propias de su función."
+      }
+     }
+    },
+    {
+     "code": "DEMO-TECEJE",
+     "id": "cmwjvge7hf71c30c21fad5",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Realiza labores técnicas sujetas a protocolos y alcance de habilitación. Aplicación: TNS y auxiliares paramédicos.",
+       "archivo": "Técnico ejecutor: ejecución de tareas técnicas supervisadas; no utilizarlo para un docente sólo por su nivel educativo."
+      }
+     }
+    },
+    {
+     "code": "DEMO-ADMRES",
+     "id": "cmwjvge7i8170d35f39099",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Gestiona documentación, agenda, caja, digitación y soporte administrativo. Aplicación: SOME, secretaría, recaudación.",
+       "archivo": "Administrativo: gestión administrativa y tramitación institucional; normalmente fuera del ámbito de 19.070."
+      }
+     }
+    },
+    {
+     "code": "DEMO-APORES",
+     "id": "cmwjvge7jd4d6e843fad29",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))",
+     "diferenciasConservadas": {
+      "descripcion": {
+       "existente": "Ejecuta servicios de apoyo, logística y mantención. Aplicación: Aseo, estafeta, conducción, portería.",
+       "archivo": "Apoyo operativo: tareas de apoyo y servicios; normalmente fuera del ámbito de 19.070."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "hoja": "Categoría profesional",
+   "catalogType": "PROFESSIONAL_CATEGORY",
+   "mantenedor": "Categorías profesionales",
+   "esperados": 8,
+   "insertados": 0,
+   "reutilizados": 8,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-DIRECT",
+     "id": "cmwk1nik2fbdf59a1a95c2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-TECNIC",
+     "id": "cmwk1nik4eaca7545d634e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PARVUL",
+     "id": "cmwk1nik5a7925087b2b94",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-BASICA",
+     "id": "cmwk1nik638d9ac755fcd9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-MEDHCX",
+     "id": "cmwk1nik7e330c9b1f74bf",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-MEDTPX",
+     "id": "cmwk1nik8d4bd87f697959",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIFERE",
+     "id": "cmwk1nik93078e14cc3e23",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ADULTO",
+     "id": "cmwk1nika389bda4466bd2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    }
+   ]
+  },
+  {
+   "hoja": "Requisitos formación",
+   "catalogType": "EDUCATION_REQUIREMENT",
+   "mantenedor": "Requisitos de formación",
+   "esperados": 12,
+   "insertados": 0,
+   "reutilizados": 12,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-TIDOHA",
+     "id": "cmwk1nikb178679f0cd148",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DILIPE",
+     "id": "cmwk1nikc8b5e9649bee5d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PERTEC",
+     "id": "cmwk1nikd9c435425ecfb4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-TIEDPA",
+     "id": "cmwk1nike17488598e67cf",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-TIPREB",
+     "id": "cmwk1nikfd8cc73fcbea39",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-TIDOEM",
+     "id": "cmwk1nikg53aa8b655e075",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-TIDOED",
+     "id": "cmwk1nikh8168d4b41dc9a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-HADOTE",
+     "id": "cmwk1niki5082eddfb0b84",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-FOEDAD",
+     "id": "cmwk1nikjae66a56596275",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-CEENRE",
+     "id": "cmwk1nikk9f97783640ede",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-FOEDIN",
+     "id": "cmwk1nikla1096c5a6d67d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-FOMURU",
+     "id": "cmwk1nikm593466eff63ca",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    }
+   ]
+  },
+  {
+   "hoja": "Competencias catálogo",
+   "catalogType": "COMPETENCY",
+   "mantenedor": "Competencias",
+   "esperados": 117,
+   "insertados": 0,
+   "reutilizados": 117,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-LIDPED",
+     "id": "cmwk1nikn15eddb074f80c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESINS",
+     "id": "cmwk1niko4a4f7bd195816",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PLAEST",
+     "id": "cmwk1nikpbf5ed7284bbf5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESEQU",
+     "id": "cmwk1nikq6fec7dd06f8bb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESNOR",
+     "id": "cmwk1nikr2df2089021eba",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EVARES",
+     "id": "cmwk1niks6bb82a12e0b4b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PROBID",
+     "id": "cmwjvge8527a2df74ec553",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-COMEFE",
+     "id": "cmwjvge87ed34b50f7af82",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-TRACOL",
+     "id": "cmwk1nikv5c82b0b715cd7",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-INCEDU",
+     "id": "cmwk1nikw59b7feeeaa093",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PROEST",
+     "id": "cmwk1nikxa106ee5af29fc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-COOEQU",
+     "id": "cmwk1niky53d13262b5e0b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESESC",
+     "id": "cmwk1niky6fdb79649c956",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-SEGMET",
+     "id": "cmwk1nil057797f62e1daa",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-RESCON",
+     "id": "cmwjvgec42c74776634fd3",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-GESCON",
+     "id": "cmwk1nil10cca72326f056",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PROESC",
+     "id": "cmwk1nil263db8651f8556",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-MEDESC",
+     "id": "cmwk1nil3af48d1ecb76a2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESCUR",
+     "id": "cmwk1nil45c6d3576b04e4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EVAAPR",
+     "id": "cmwk1nil533c72d23fb49e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ACODOC",
+     "id": "cmwk1nil630eab3cb8d1b6",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ANDAED",
+     "id": "cmwk1nil7c616d6595dd59",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-COOPED",
+     "id": "cmwk1nil888f19ff1e0336",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-MONAPR",
+     "id": "cmwk1nil92c9f599512fdf",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DISCUR",
+     "id": "cmwk1nilaab82f4516be01",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PLADID",
+     "id": "cmwk1nilb134b18f24fbff",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ANACUR",
+     "id": "cmwk1nilc89fdea5e4db44",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-INVPED",
+     "id": "cmwk1nild98cceaf6e402c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DISINS",
+     "id": "cmwk1nile58bd284c18ecc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-RETFOR",
+     "id": "cmwk1nilf2dfccf509a198",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ORIVOC",
+     "id": "cmwk1nilg2d7e25ea4d027",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ACOSOC",
+     "id": "cmwk1nilh04d2bf288aec3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-CONESC",
+     "id": "cmwk1nilic733452f6b164",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ENTEDU",
+     "id": "cmwk1niljadb6359189cbd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ARENNI",
+     "id": "cmwk1nilk5894df3e5240c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DESINF",
+     "id": "cmwk1nille22f65c287115",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ALFINI",
+     "id": "cmwk1nilm9e258f758e144",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GEESTP",
+     "id": "cmwk1niln52e74ef656e95",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ARTFOR",
+     "id": "cmwk1niloc5b3d69ffc5ef",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PLAMOD",
+     "id": "cmwk1nilpd829a4e83380f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-VINENT",
+     "id": "cmwk1nilq719a261848cde",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-SEGTAL",
+     "id": "cmwk1nilre032ae66cee30",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIUNAP",
+     "id": "cmwk1nils1a8cd8fd21668",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESPIE",
+     "id": "cmwk1niltc0ec2f163356f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ADECUR",
+     "id": "cmwk1nilufe9553a2301bc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-CODOCE",
+     "id": "cmwk1nilv1e549eca32762",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-TRAINT",
+     "id": "cmwjvge7xcd92e3253acd9",
+     "accion": "REUTILIZADO",
+     "origen": "registro previo (CAT-DEMO carga masiva local (operación autorizada por el responsable GPR))"
+    },
+    {
+     "code": "DEMO-GEAPED",
+     "id": "cmwk1nilxe5e7c919a9650",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-BACUPA",
+     "id": "cmwk1nily2ed047d4704fe",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-OBSPED",
+     "id": "cmwk1nilz28cd03b61f95d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DEPRDO",
+     "id": "cmwk1nim025e189958336b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDUSOC",
+     "id": "cmwk1nim18de7727714400",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PLAMEJ",
+     "id": "cmwk1nim2a8ca837d578ce",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-RENGES",
+     "id": "cmwk1nim36493d5f80958c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GEAUMU",
+     "id": "cmwk1nim4bb63bfa864180",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-VINFAM",
+     "id": "cmwk1nim516a7b751ea275",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ADACUR",
+     "id": "cmwk1nim672a8a4b83f598",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EVAFOR",
+     "id": "cmwk1nim78a657ce9cd7fd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-JUEPED",
+     "id": "cmwk1nim871d62f137b903",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ENSDIF",
+     "id": "cmwk1nim928c887464deea",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESAUL",
+     "id": "cmwk1nima0b5f40a67eb35",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDLEN",
+     "id": "cmwk1nimbf57018184bcd5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-COMLEC",
+     "id": "cmwk1nimc07a632e7f46ce",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PROESP",
+     "id": "cmwk1nimdb579eee83ae5e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDMAT",
+     "id": "cmwk1nime6d46f417303a0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-RESPRO",
+     "id": "cmwk1nimfccc6157950122",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-RAZMAT",
+     "id": "cmwk1nimh08d8cf7efb84e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DICISO",
+     "id": "cmwk1nimhe59a382343893",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PENHIS",
+     "id": "cmwk1nimj392068f3b4bf8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDUCIU",
+     "id": "cmwk1nimj3b2c857f2d22e",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ANAFUE",
+     "id": "cmwk1nimlb695917780195",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDCIE",
+     "id": "cmwk1nimm0aaf82ce2d1d8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-INDCIE",
+     "id": "cmwk1nimmb929d180ee5f3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-SEGLAB",
+     "id": "cmwk1nimn68f7df88398b5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-BIOESC",
+     "id": "cmwk1nimo80a75d449f0e3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-FISESC",
+     "id": "cmwk1nimpc8c89cbc3f55f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EXPSEG",
+     "id": "cmwk1nimq4f2cbca873d16",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-RAZCIE",
+     "id": "cmwk1nimrce51882ae69e4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-QUIESC",
+     "id": "cmwk1nimsb894f7d60067a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDING",
+     "id": "cmwk1nimt75ac184957bd1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-COMCOM",
+     "id": "cmwk1nimu955bde3aa13f1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-REDIED",
+     "id": "cmwk1nimua39891da10574",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIEDFI",
+     "id": "cmwk1nimwf90f3703f9c18",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ACFISE",
+     "id": "cmwk1nimx408068fed5587",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DESMOT",
+     "id": "cmwk1nimy3ef8c8079e2cd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDMUS",
+     "id": "cmwk1nimzc0ef2a4d2b594",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-INTMUS",
+     "id": "cmwk1nin0179b4da8f743c",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-APRART",
+     "id": "cmwk1nin17cc88ee72fea0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-CREMUS",
+     "id": "cmwk1nin2b187a3c4f0597",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDART",
+     "id": "cmwk1nin371e892439ccde",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EXPVIS",
+     "id": "cmwk1nin4c95fe0df144cd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EVAPRO",
+     "id": "cmwk1nin5e375fdef949c3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDTEC",
+     "id": "cmwk1nin63664e9f03a493",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DISPRD",
+     "id": "cmwk1nin64dd2a7834c5e5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ALFDIG",
+     "id": "cmwk1nin77187d3c07a96d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDFIL",
+     "id": "cmwk1nin867a0819a50805",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PENCRI",
+     "id": "cmwk1nin9ba29b78563e0b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ARGUME",
+     "id": "cmwk1ninadd92cad163c49",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIAREF",
+     "id": "cmwk1ninb43fee643d8f85",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PAREST",
+     "id": "cmwk1ninc3b1264e0604b8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDREL",
+     "id": "cmwk1nind1c24d0d4f4f17",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIAIND",
+     "id": "cmwk1nine7f8ad86d324c6",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-LIBCON",
+     "id": "cmwk1ninf267178a0aec85",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EVPSED",
+     "id": "cmwk1ning30e189ffba0f5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDTED",
+     "id": "cmwk1ninh11dc94b8468d8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EVACOM",
+     "id": "cmwk1ninia233aa97647c2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ENSPRA",
+     "id": "cmwk1ninj8b6c71cb22b7b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-GESEQG",
+     "id": "cmwk1ninke0a49a7ba51dc",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ANDRAG",
+     "id": "cmwk1nink8be1074148717",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EDUFLE",
+     "id": "cmwk1ninl9b52729af0c22",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-ACOTRA",
+     "id": "cmwk1ninm06b47d5a13169",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-NIVAPR",
+     "id": "cmwk1ninn5877f42d72e74",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-EVADIA",
+     "id": "cmwk1ninoe17f2b68aa141",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-SEGAPR",
+     "id": "cmwk1ninp64ff3285d4b80",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DIDINT",
+     "id": "cmwk1ninq7202776404083",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-COMBIL",
+     "id": "cmwk1ninr5c2397000ad63",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-DICUCO",
+     "id": "cmwk1ninrbac64a16c5c65",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    }
+   ]
+  },
+  {
+   "hoja": "Perfil competencias",
+   "catalogType": "COMPETENCY_PROFILE",
+   "mantenedor": "Perfiles de competencias",
+   "esperados": 44,
+   "insertados": 0,
+   "reutilizados": 44,
+   "actualizados": 0,
+   "rechazados": 0,
+   "detalle": [
+    {
+     "code": "DEMO-PDIRES",
+     "id": "cmwk1nint4938879fd9513",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PSUBDI",
+     "id": "cmwk1ninvdf195aee1d92a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PINSPE",
+     "id": "cmwk1ninw0c816821d3f9a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PJEFUT",
+     "id": "cmwk1ninya5adb6cd42c02",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOACA",
+     "id": "cmwk1ninz683a284881aa4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOCUR",
+     "id": "cmwk1nio06f4e2d99f66e9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PEVAPE",
+     "id": "cmwk1nio1d646a62d9bcfb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PORIED",
+     "id": "cmwk1nio31c5fc669e1525",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOCIN",
+     "id": "cmwk1nio4cf7a64928a7dd",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOPRI",
+     "id": "cmwk1nio5dad6a854feef5",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOSEG",
+     "id": "cmwk1nio654dfc1e7fc6a7",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOMED",
+     "id": "cmwk1nio78ee869eb4e31b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOTPR",
+     "id": "cmwk1nio879c23cb902636",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOPIE",
+     "id": "cmwk1nioa977fc4c7ee4f3",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCODIF",
+     "id": "cmwk1niob11874704cc024",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOPAR",
+     "id": "cmwk1niod8a4daa608969d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOFOR",
+     "id": "cmwk1nioe1bfe17e597df2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PENCON",
+     "id": "cmwk1niof6da9e9c61e929",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PCOSEP",
+     "id": "cmwk1niog8f78d611df3d4",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PPRURA",
+     "id": "cmwk1nioi1cd51c7eb495b",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PEDPAR",
+     "id": "cmwk1nioj746ecec7e1983",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDGBAS",
+     "id": "cmwk1nioka34b9b5835d44",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOLEN",
+     "id": "cmwk1niol9ce4842389e1f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOMAT",
+     "id": "cmwk1niomc7a24932fe504",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOHIS",
+     "id": "cmwk1niona9a1ce37de157",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOCNA",
+     "id": "cmwk1niop7e4bdc130aa92",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOBIO",
+     "id": "cmwk1nioq63f356c2008d6",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOFIS",
+     "id": "cmwk1nios7dd3b7b78dc24",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOQUI",
+     "id": "cmwk1niot23f7a1c43b6c9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOING",
+     "id": "cmwk1niovad69d61238004",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOEFI",
+     "id": "cmwk1niow82116e8cd384d",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOMUS",
+     "id": "cmwk1niox1eed663611825",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOART",
+     "id": "cmwk1nioy368bae702d7c2",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOTEC",
+     "id": "cmwk1nip04880771ceb6f8",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOFIL",
+     "id": "cmwk1nip1e5f31560faf18",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOCIU",
+     "id": "cmwk1nip2a50fc66ebc238",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOREL",
+     "id": "cmwk1nip33904947628c6a",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDODIF",
+     "id": "cmwk1nip5f1749172138fb",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOTPR",
+     "id": "cmwk1nip6e4cf82cd6d4a9",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOTAL",
+     "id": "cmwk1nip84c3e8ede7d0d0",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOADU",
+     "id": "cmwk1nip98678d9bdc95ae",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOMUL",
+     "id": "cmwk1nipbbff98992731a1",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOREF",
+     "id": "cmwk1nipcfd940905e011f",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    },
+    {
+     "code": "DEMO-PDOINT",
+     "id": "cmwk1nipd0ad45a4894919",
+     "accion": "OMITIDO (ya cargado por este lote)",
+     "origen": "este lote (reejecución)"
+    }
+   ]
+  }
+ ],
+ "perfilCompetencia": {
+  "esperadas": 431,
+  "registradas": 431,
+  "verificadas": 431,
+  "perfiles": 44,
+  "soporte": "attributes.competencias del perfil"
+ },
+ "cargos": [
+  {
+   "cargo": "DEMO-DIRES",
+   "denominacion": "Director/a de establecimiento",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1nipm247cc7570249f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-SUBDI",
+   "denominacion": "Subdirector/a de establecimiento",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1nipwf4261690d30b8",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-INSPE",
+   "denominacion": "Inspector/a general docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1niq3c32bf7bdb7e00",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-JEFUT",
+   "denominacion": "Jefe/a de Unidad Técnico-Pedagógica",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niq969bb7785bdc91",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COACA",
+   "denominacion": "Coordinador/a académico/a docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niqga6868b53a75b0",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COCUR",
+   "denominacion": "Curriculista docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niqlc1a351a064f50",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-EVAPE",
+   "denominacion": "Evaluador/a pedagógico/a docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niqr8663530816da6",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ORIED",
+   "denominacion": "Orientador/a educacional docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niqy7bed58a0de5ea",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COCIN",
+   "denominacion": "Coordinador/a ciclo inicial docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nir4617603c912812",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COPRI",
+   "denominacion": "Coordinador/a primer ciclo básico docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niraf3bba5fc4e46a",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COSEG",
+   "denominacion": "Coordinador/a segundo ciclo básico docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nirg6dcad6e53cf52",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COMED",
+   "denominacion": "Coordinador/a enseñanza media docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nirm5ca3ca4f90275",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COTPR",
+   "denominacion": "Coordinador/a área técnico-profesional docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nirt7be12add3b3b5",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COPIE",
+   "denominacion": "Coordinador/a PIE docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niry148b2697162aa",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-CODIF",
+   "denominacion": "Coordinador/a educación diferencial docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nis4013cd8d7da898",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COPAR",
+   "denominacion": "Coordinador/a educación parvularia docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nis93a66fd6765940",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COFOR",
+   "denominacion": "Coordinador/a desarrollo profesional docente",
+   "aplicabilidad": "Directa",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nise2920a08a81048",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-ENCON",
+   "denominacion": "Encargado/a convivencia escolar docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1niskf79e681a6422f",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-COSEP",
+   "denominacion": "Coordinador/a SEP docente",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Técnico-pedagógica",
+   "id": "cmwk1nisq62d6433eff658",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-PRURA",
+   "denominacion": "Profesor/a encargado/a escuela rural",
+   "aplicabilidad": "Directa",
+   "funcion": "Directiva",
+   "id": "cmwk1niswb9c7de480b29e",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-EDPAR",
+   "denominacion": "Educador/a de párvulos",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nit2f1c7a3fd31670",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DGBAS",
+   "denominacion": "Profesor/a educación general básica",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nit93ca2fd2517ba7",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOLEN",
+   "denominacion": "Docente de Lenguaje y Comunicación",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nitg7bc7cd6bbc245",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOMAT",
+   "denominacion": "Docente de Matemática",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nitlb61e5e96bcb64",
+   "accion": "PARCIAL (conflicto de llaves)",
+   "llavesAsignadas": [],
+   "conflictos": [
+    "occupationalFamilyId"
+   ],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOHIS",
+   "denominacion": "Docente de Historia y Ciencias Sociales",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nitrca8efb5cba29d",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOCNA",
+   "denominacion": "Docente de Ciencias Naturales",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nitxcc04feafc2aad",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOBIO",
+   "denominacion": "Docente de Biología",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niu3654d869137597",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOFIS",
+   "denominacion": "Docente de Física",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niu814fb996593f9a",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOQUI",
+   "denominacion": "Docente de Química",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niueaf0ab58f240d6",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOING",
+   "denominacion": "Docente de Inglés",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niuj5b5aaca8294b4",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOEFI",
+   "denominacion": "Docente de Educación Física y Salud",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niuodd6857551911b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOMUS",
+   "denominacion": "Docente de Música",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niuv3901e10808bbe",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOART",
+   "denominacion": "Docente de Artes Visuales",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niv0fe494aa83f4a6",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOTEC",
+   "denominacion": "Docente de Tecnología",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niv555f9cc3550344",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOFIL",
+   "denominacion": "Docente de Filosofía",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nivb93fb00f0a2194",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOCIU",
+   "denominacion": "Docente de Educación Ciudadana",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nivh52b8d296d0aa0",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOREL",
+   "denominacion": "Docente de Religión",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nivmc317bed6e3b20",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DODIF",
+   "denominacion": "Educador/a diferencial",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nivs810848602c92b",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOTPR",
+   "denominacion": "Docente de especialidad técnico-profesional",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1nivx1b2dfd48da461",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOTAL",
+   "denominacion": "Docente de talleres técnico-profesionales",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niw3ac21979a9b785",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOADU",
+   "denominacion": "Docente educación de jóvenes y adultos",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niw93a88bdb22fa56",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOMUL",
+   "denominacion": "Docente escuela rural multigrado",
+   "aplicabilidad": "Directa",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niwe03cb02d6ea1c2",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOREF",
+   "denominacion": "Docente apoyo pedagógico y reforzamiento",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niwk8b628641d34a1",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  },
+  {
+   "cargo": "DEMO-DOINT",
+   "denominacion": "Docente educación intercultural bilingüe",
+   "aplicabilidad": "Condicionada",
+   "funcion": "Docencia de aula",
+   "id": "cmwk1niwq902547d76d859",
+   "accion": "OMITIDO (ya cargado y vinculado)",
+   "llavesAsignadas": [],
+   "conflictos": [],
+   "asociacionesNuevas": {
+    "competencias": 0,
+    "requisitosFormacion": 0
+   }
+  }
+ ],
+ "avisosArchivo": [
+  "«Perfil competencia» fila 17: DEMO-RESCON difiere solo en mayúsculas («Resolución de conflictos» vs catálogo «resolución de conflictos»); la relación es por código y se conserva la denominación del catálogo",
+  "«Perfil competencia» fila 133: DEMO-TRAINT difiere solo en mayúsculas («Trabajo interdisciplinario» vs catálogo «trabajo interdisciplinario»); la relación es por código y se conserva la denominación del catálogo"
+ ],
+ "empresa": {
+  "id": "cmwfmv0ey00052cueypv6s0h9",
+  "code": "DEMO-GPR",
+  "name": "EMPRESA DEMOSTRACIÓN GPR",
+  "status": "ACTIVE"
+ },
+ "resultado": "REVERTIDO",
+ "error": "Hay cargos existentes con llaves distintas a las del archivo: se revierte la carga completa"
+}
