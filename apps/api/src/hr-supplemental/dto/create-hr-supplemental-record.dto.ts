@@ -44,3 +44,15 @@ export class CancelHrSupplementalRecordDto {
   @MaxLength(300)
   reason: string;
 }
+
+/** MOV-01: término con Fecha Efectiva: último día en que el antecedente rige. */
+export class TerminateHrSupplementalRecordDto {
+  @IsDate({ message: 'El último día de vigencia debe ser una fecha válida (AAAA-MM-DD)' })
+  @Transform(({ obj, key }) => toDateOnly((obj as Record<string, unknown>)[key]))
+  validTo: Date;
+
+  @IsString()
+  @MinLength(5, { message: 'Indique el motivo del término (mínimo 5 caracteres)' })
+  @MaxLength(300)
+  reason: string;
+}

@@ -353,7 +353,9 @@ function FichaView({ f }: { f: Ficha }) {
  * de respaldo en almacenamiento privado (acceso auditado). Los documentos y la auditoría solo se
  * muestran a perfiles con el permiso correspondiente.
  */
-export function MedicalLeavesPage() {
+export function MedicalLeavesPage({ employeeId: fixedEmployee }: { employeeId?: string } = {}) {
+  // FICHA-ACC: con employeeId la pantalla queda fijada a la persona de la ficha (listado filtrado en el
+  // backend, alta precargada y sin cambio de colaborador). Las validaciones y permisos son los mismos.
   const { user } = useAuth();
   const can = (p: string) => user?.role === 'ADMIN' || (user?.permissions ?? []).includes(p);
   const [types, setTypes] = useState<LeaveType[]>([]);
@@ -387,6 +389,7 @@ export function MedicalLeavesPage() {
   async function load(p = page) {
     const params = new URLSearchParams({ page: String(p), pageSize: '20', sort: sort.key, dir: sort.dir });
     Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, String(v)); });
+    if (fixedEmployee) params.set('employeeId', fixedEmployee);
     setResult(await api.get(`/medical-leaves?${params.toString()}`));
   }
   useEffect(() => { void load().catch((err) => fail(err, 'No se pudo cargar el listado')); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [page, sort]);
@@ -413,7 +416,11 @@ export function MedicalLeavesPage() {
 
   async function open(id: string) {
     setError(null); setInfo(null); setAudit(null); setForm(null); setResolving(null);
-    try { setDetail(await api.get<Detail>(`/medical-leaves/${id}`)); } catch (err) { fail(err, 'No se pudo abrir la licencia'); }
+    try {
+      const d = await api.get<Detail>(`/medical-leaves/${id}`);
+      if (fixedEmployee && d.employeeId !== fixedEmployee) { setDetail(null); setError('La licencia no corresponde a la persona de la ficha'); return; }
+      setDetail(d);
+    } catch (err) { fail(err, 'No se pudo abrir la licencia'); }
   }
 
   async function run(action: () => Promise<unknown>, ok: string, reopen?: string) {
@@ -421,7 +428,7 @@ export function MedicalLeavesPage() {
     try { await action(); setInfo(ok); await load(); if (reopen) await open(reopen); } catch (err) { fail(err, 'Acción no permitida'); }
   }
 
-  const startCreate = () => { setDetail(null); setEditing(null); setForm(emptyForm()); setError(null); setInfo(null); };
+  const startCreate = () => { setDetail(null); setEditing(null); setForm({ ...emptyForm(), employeeId: fixedEmployee ?? '' }); setError(null); setInfo(null); };
   const startEdit = (d: Detail) => {
     setEditing(d.id);
     setForm({
@@ -490,11 +497,11 @@ export function MedicalLeavesPage() {
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Licencias Médicas</h1>
+        {!fixedEmployee && <h1>Licencias Médicas</h1>}
         <div>
-          {can('medical_leaves.finance') && <button className="btn" onClick={() => setPanel(panel === 'reports' ? null : 'reports')}>Reportes económicos</button>}{' '}
-          {can('medical_leaves.finance') && <button className="btn" onClick={() => setPanel(panel === 'reimbursements' ? null : 'reimbursements')}>Reintegros institucionales</button>}{' '}
-          {can('medical_leaves.policies') && <button className="btn" onClick={() => setPanel(panel === 'policies' ? null : 'policies')}>Políticas de aportes</button>}{' '}
+          {!fixedEmployee && can('medical_leaves.finance') && <button className="btn" onClick={() => setPanel(panel === 'reports' ? null : 'reports')}>Reportes económicos</button>}{' '}
+          {!fixedEmployee && can('medical_leaves.finance') && <button className="btn" onClick={() => setPanel(panel === 'reimbursements' ? null : 'reimbursements')}>Reintegros institucionales</button>}{' '}
+          {!fixedEmployee && can('medical_leaves.policies') && <button className="btn" onClick={() => setPanel(panel === 'policies' ? null : 'policies')}>Políticas de aportes</button>}{' '}
           {can('medical_leaves.manage') && <button className="btn btn-primary" onClick={startCreate}>Registrar licencia</button>}
         </div>
       </div>
@@ -508,7 +515,7 @@ export function MedicalLeavesPage() {
 
       <div className="card">
         <div className="form-grid">
-          <label>Buscar<input placeholder="RUT, nombre o N° de licencia" value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} /></label>
+          <label>Buscar<input placeholder={fixedEmployee ? 'N° de licencia' : 'RUT, nombre o N° de licencia'} value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} /></label>
           <label>Empresa<select value={filters.legalEntityId} onChange={(e) => setFilters({ ...filters, legalEntityId: e.target.value })}><option value="">Todas</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           <label>Pagador<select value={filters.payerType} onChange={(e) => setFilters({ ...filters, payerType: e.target.value })}><option value="">Todos</option>{PAYERS.map((p) => <option key={p}>{p}</option>)}</select></label>
           <label>Determinación del pagador<select value={filters.payerStatus} onChange={(e) => setFilters({ ...filters, payerStatus: e.target.value })}><option value="">Todas</option>{Object.entries(PAYER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -535,7 +542,7 @@ export function MedicalLeavesPage() {
               <td>{ADMIN_STATUS[r.adminStatus] ?? r.adminStatus}</td><td>{FIN_STATUS[r.financialStatus] ?? r.financialStatus}</td><td>{r._count.documents}</td>
             </tr>
           ))}
-          {!result.items.length && <tr><td colSpan={11}>Sin licencias para los criterios indicados</td></tr>}
+          {!result.items.length && <tr><td colSpan={11} className="empty">{fixedEmployee ? 'La persona no registra licencias médicas para los criterios indicados.' : 'Sin licencias para los criterios indicados'}</td></tr>}
         </tbody>
       </table>
       <div className="pagination">
@@ -548,7 +555,7 @@ export function MedicalLeavesPage() {
         <div className="card">
           <h2>{editing ? `Modificar licencia ${form.leaveNumber}` : 'Registrar licencia médica'}</h2>
           <div className="form-grid">
-            <label>Colaborador *<PersonField value={form.employeeId} onChange={(e) => setForm((f) => (f ? { ...f, employeeId: e.target.value, contractId: '' } : f))} disabled={!!editing} /></label>
+            <label>Colaborador *<PersonField value={form.employeeId} onChange={(e) => setForm((f) => (f ? { ...f, employeeId: e.target.value, contractId: '' } : f))} disabled={!!editing || !!fixedEmployee} /></label>
             <label>N° de licencia *<input value={form.leaveNumber} onChange={set('leaveNumber')} /></label>
             <label>Tipo *<select value={form.leaveTypeCode} onChange={set('leaveTypeCode')}><option value="">Seleccione</option>{types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></label>
             <label>Modalidad *<select value={form.modality} onChange={set('modality')}><option value="ELECTRONICA">Electrónica</option><option value="PAPEL">Papel</option></select></label>

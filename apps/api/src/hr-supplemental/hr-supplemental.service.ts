@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
@@ -50,7 +51,7 @@ export class HrSupplementalService {
     });
   }
 
-  private emit(tx: Prisma.TransactionClient, r: { id: string; employeeId: string | null; legalEntityId: string | null; validFrom: Date; validTo: Date | null; updatedAt: Date }, operation: 'CREATE' | 'CANCEL') {
+  private emit(tx: Prisma.TransactionClient, r: { id: string; employeeId: string | null; legalEntityId: string | null; validFrom: Date; validTo: Date | null; updatedAt: Date }, operation: 'CREATE' | 'CANCEL' | 'UPDATE') {
     const collective = !r.employeeId;
     return this.outbox.record(tx, {
       aggregateType: collective ? 'LEGAL_ENTITY' : 'EMPLOYEE', aggregateId: (collective ? r.legalEntityId : r.employeeId)!,
@@ -110,10 +111,46 @@ export class HrSupplementalService {
       if (!dto.dateValue) throw new BadRequestException(`${item.name} requiere una fecha`);
       value.dateValue = dto.dateValue;
     }
+    // MOV-01: no se aceptan dos tramos activos del mismo elemento y sujeto que se traslapen.
+    // Un cambio de valor es un término del tramo vigente (Fecha Efectiva − 1) y un tramo nuevo.
+    const overlapping = await this.prisma.hrSupplementalRecord.findFirst({
+      where: {
+        dataItemId: item.id, status: 'ACTIVE', employeeId, contractId, legalEntityId, instanceKey,
+        ...(dto.validTo ? { validFrom: { lte: dto.validTo } } : {}),
+        OR: [{ validTo: null }, { validTo: { gte: dto.validFrom } }],
+      },
+    });
+    if (overlapping) {
+      const d = (x: Date | null) => (x ? x.toISOString().slice(0, 10) : 'sin término');
+      throw new ConflictException(`${item.name}: ya existe un tramo activo (${d(overlapping.validFrom)} a ${d(overlapping.validTo)}) que se superpone. Para cambiar el valor, termine primero ese tramo con la Fecha Efectiva que corresponda`);
+    }
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.hrSupplementalRecord.create({ data: { ...value, document: dto.document, notes: dto.notes, createdBy: user }, include });
       await this.emit(tx, created, 'CREATE');
       return created;
+    });
+  }
+
+  /**
+   * MOV-01: término con Fecha Efectiva (baja funcional, no anulación). El tramo se conserva y
+   * deja de regir desde el día siguiente a `validTo`: lo ya aplicable se mantiene en la
+   * historia (p. ej. un descuento vigente hasta noviembre que termina desde diciembre).
+   * Solo acorta la vigencia; ampliarla o reabrirla exige un tramo nuevo.
+   */
+  async terminate(id: string, validTo: Date, reason: string, user: string | null) {
+    const current = await this.prisma.hrSupplementalRecord.findUnique({ where: { id }, include });
+    if (!current) throw new NotFoundException('Antecedente no encontrado');
+    if (current.status !== 'ACTIVE') throw new BadRequestException('Solo se termina un antecedente activo');
+    if (validTo < current.validFrom) throw new BadRequestException('El último día de vigencia no puede ser anterior al inicio del tramo');
+    if (current.validTo && validTo >= current.validTo) throw new BadRequestException('El término solo puede acortar la vigencia vigente; para extenderla registre un tramo nuevo');
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.hrSupplementalRecord.update({ where: { id }, data: { validTo }, include });
+      await recordMaintainerAudit(tx, {
+        entity: 'HrSupplementalRecord', entityId: id, action: 'TERMINO', employeeId: current.employeeId, reason, performedBy: user ?? 'sistema',
+        before: { validTo: current.validTo }, after: { validTo },
+      });
+      await this.emit(tx, updated, 'UPDATE');
+      return updated;
     });
   }
 

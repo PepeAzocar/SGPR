@@ -11,7 +11,8 @@ const employeeSelect = { id: true, firstName: true, lastName: true, secondLastNa
 const include = {
   employee: { select: employeeSelect },
   trainings: {
-    include: { trainingActivity: { include: { trainingType: true, technicalLevel: true } } },
+    // FICHA-ACC: la institución capacitadora se incluye para la consulta desde la Ficha del Colaborador.
+    include: { trainingActivity: { include: { trainingType: true, technicalLevel: true, institution: { select: { id: true, code: true, name: true } } } } },
     orderBy: { registrationDate: 'asc' as const },
   },
 };

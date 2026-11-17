@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { ReturnToFicha } from './person-related/ReturnToFicha';
 import { useAuth, type AuthUser } from '../auth/AuthContext';
 import { api } from '../api/client';
 import { Icon } from './Icon';
@@ -223,6 +224,7 @@ export function Layout() {
           </div>
         </header>
         <main className="content">
+          <ReturnToFicha />
           <Outlet />
         </main>
       </div>

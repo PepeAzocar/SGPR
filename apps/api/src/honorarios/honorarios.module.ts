@@ -12,6 +12,7 @@ import { SecurityModule } from '../security/security.module.js';
 import { PayrollDataModule } from '../payroll-data/payroll-data.module.js';
 import { HonorariosService, type ContractDto, type ResponsibleFunction } from './honorarios.service.js';
 import type { NonBusiness } from './hon-rules.js';
+import { HON_VIEW_PERMISSIONS } from './hon-constants.js';
 
 type U = AuthenticatedUser;
 const DAY = /^\d{4}-\d{2}-\d{2}$/, MONEY = /^\d+(\.\d{1,2})?$/, PERIOD = /^\d{4}-\d{2}$/;
@@ -39,7 +40,7 @@ class PayrollDto { @IsString() legalEntityId: string; @Matches(PERIOD) periodKey
 class ExtraDto { @IsString() obligationId: string; @IsString() @Length(20, 1000) reason: string; }
 class DecisionDto { @IsIn(['APROBAR', 'RECHAZAR']) decision: 'APROBAR' | 'RECHAZAR'; @IsOptional() @IsString() comment?: string; }
 
-const V = ['honorarios.view', 'honorarios.contract.manage', 'honorarios.contract.activate', 'honorarios.document.register', 'honorarios.sii.validate', 'honorarios.reception', 'honorarios.enable', 'honorarios.tax.review', 'honorarios.extra.request', 'honorarios.extra.review', 'honorarios.extra.approve', 'honorarios.config'];
+const V = HON_VIEW_PERMISSIONS;
 const MM = 'honorarios.minister.manage', M = 'honorarios.contract.manage', Do = 'honorarios.document.register', En = 'honorarios.enable';
 
 /** Cada operación valida además su permiso propio y la segregación por persona en el servicio. */
@@ -61,7 +62,7 @@ export class HonorariosController {
   @AnyPermissions(...V) @Get('imputations') imputations() { return this.s.imputations(); }
   @AnyPermissions(...V) @Get('providers') providers() { return this.s.providers(); }
   @AnyPermissions(...V) @Get('providers/:id') provider(@Param('id') id: string) { return this.s.provider(id); }
-  @AnyPermissions(...V) @Get('obligations') queue(@Query('periodKey') periodKey?: string, @Query('state') state?: string) { return this.s.queue({ periodKey, state }); }
+  @AnyPermissions(...V) @Get('obligations') queue(@Query('periodKey') periodKey?: string, @Query('state') state?: string, @Query('employeeId') employeeId?: string) { return this.s.queue({ periodKey, state, employeeId }); }
   @AnyPermissions(Do) @Post('obligations/:id/documents') addDoc(@Param('id') id: string, @Body() d: DocLinkDto, @CurrentUser() u: U) { return this.s.addObligationDocument(id, d, u); }
   @AnyPermissions(...V) @Get('history') history(@Query('entity') entity?: string) { return this.s.history({ entity }); }
   @AnyPermissions(...V) @Get('reports/:legalEntityId/:year') yearReport(@Param('legalEntityId') id: string, @Param('year', ParseIntPipe) y: number) { return this.s.report(id, y); }

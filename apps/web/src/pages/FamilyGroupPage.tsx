@@ -32,10 +32,12 @@ const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(
  * Gestión de Personas → Grupo Familiar (ASF-02): registro del integrante (independiente del derecho),
  * reconocimiento legal y autorización de pago, condiciones/acreditaciones y documentos de respaldo.
  */
-export function FamilyGroupPage() {
+export function FamilyGroupPage({ employeeId: fixedEmployee, personLabel, rut }: { employeeId?: string; personLabel?: string; rut?: string | null } = {}) {
+  // FICHA-ACC: con employeeId la pantalla queda fijada a la persona de la ficha (sin buscador ni cambio de
+  // colaborador). Integrantes, reconocimientos, condiciones y documentos usan los mismos endpoints y permisos.
   const [q, setQ] = useState('');
   const [emps, setEmps] = useState<Emp[]>([]);
-  const [emp, setEmp] = useState<Emp | null>(null);
+  const [emp, setEmp] = useState<Emp | null>(fixedEmployee ? { id: fixedEmployee, rut: rut ?? null, name: personLabel ?? '', status: '', members: 0 } : null);
   const [data, setData] = useState<{ members: Member[]; tramo: Condition[]; canSeeSensitive: boolean } | null>(null);
   const [cat, setCat] = useState<Catalogs>({});
   const [ccafs, setCcafs] = useState<Ccaf[]>([]);
@@ -103,14 +105,14 @@ export function FamilyGroupPage() {
 
   return (
     <div>
-      <div className="page-header"><h1>Grupo Familiar</h1></div>
+      {!fixedEmployee && <div className="page-header"><h1>Grupo Familiar</h1></div>}
       <p className="hint">El registro del grupo familiar es independiente del derecho a pago y se conserva históricamente. El reconocimiento legal, la autorización de pago y las acreditaciones se registran por separado. El pago se basa en la valorización oficial de la entidad (Asignación Familiar → Importación Masiva).</p>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
-      <form className="contract-filter" onSubmit={search}>
+      {!fixedEmployee && <form className="contract-filter" onSubmit={search}>
         <label>Colaborador (RUN o nombre)<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="12.345.678-5 o apellido" /></label>
         <button type="submit">Buscar</button>
         <button type="button" onClick={() => downloadFile('/family-allowance/reports/grupo-familiar?format=xlsx', 'grupo_familiar.xlsx').catch((x) => setMsg({ ok: false, text: errText(x, 'No se pudo exportar') }))}>Exportar grupo familiar (todos)</button>
-      </form>
+      </form>}
       {emps.length > 0 && !emp && (
         <table className="table"><thead><tr><th>RUN</th><th>Colaborador</th><th>Integrantes</th><th></th></tr></thead>
           <tbody>{emps.map((e) => <tr key={e.id}><td>{e.rut}</td><td>{e.name}</td><td>{e.members}</td><td><button onClick={() => setEmp(e)}>Abrir</button></td></tr>)}</tbody></table>
@@ -123,10 +125,10 @@ export function FamilyGroupPage() {
               <button onClick={() => { setMemberForm({ ...emptyMember }); setEditing(null); }}>Agregar integrante</button>
               <button onClick={() => setCondForm({ ...emptyCond, kind: 'TRAMO' })}>Registrar tramo</button>
               <button onClick={() => downloadFile(`/family-allowance/reports/historico?format=xlsx&employeeId=${emp.id}`, 'historico.xlsx')}>Histórico de beneficios</button>
-              <button onClick={() => { setEmp(null); setData(null); }}>Volver</button>
+              {!fixedEmployee && <button onClick={() => { setEmp(null); setData(null); }}>Volver</button>}
             </div>
           </div>
-          <p className="hint">{members.length} integrante(s) registrado(s); {paying} carga(s) reconocida(s) con pago autorizado. {!data.canSeeSensitive && 'Los antecedentes sensibles (invalidez y documentos reservados) requieren el permiso family_allowance.sensitive.'}</p>
+          <p className="hint">{members.length} integrante(s) registrado(s); {members.filter((m) => m.recognitions.some((r) => r.status === 'VIGENTE')).length} con reconocimiento legal vigente como carga; {paying} carga(s) reconocida(s) con pago autorizado. {!data.canSeeSensitive && 'Los antecedentes sensibles (invalidez y documentos reservados) requieren el permiso family_allowance.sensitive.'}</p>
           {data.tramo.length > 0 && <p className="hint">Tramo acreditado: {data.tramo.map((t) => `${t.tramo} (${d(t.validFrom)} → ${t.validTo ? d(t.validTo) : 'vigente'}${t.averageIncome ? `, ingreso promedio $${Number(t.averageIncome).toLocaleString('es-CL')}` : ''}${t.source ? `, ${t.source}` : ''})`).join(' · ')}</p>}
 
           {memberForm && (
@@ -185,7 +187,7 @@ export function FamilyGroupPage() {
           <table className="table">
             <thead><tr><th>Integrante</th><th>Parentesco / vínculo</th><th>Reconocimientos</th><th>Condiciones</th><th>Documentos</th><th></th></tr></thead>
             <tbody>
-              {members.length === 0 && <tr><td colSpan={6} className="empty">Sin integrantes registrados.</td></tr>}
+              {members.length === 0 && <tr><td colSpan={6} className="empty">{fixedEmployee ? 'La persona no registra integrantes del grupo familiar ni cargas familiares.' : 'Sin integrantes registrados.'}</td></tr>}
               {members.map((m) => (
                 <tr key={m.id}>
                   <td><strong>{m.firstNames} {m.paternalLastName} {m.maternalLastName ?? ''}</strong><div className="hint">{m.run ?? 'sin RUN'} · nac. {d(m.birthDate)}</div>

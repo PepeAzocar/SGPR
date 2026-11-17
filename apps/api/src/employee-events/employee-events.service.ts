@@ -4,6 +4,7 @@ import { CreateEmployeeEventDto } from './dto/create-employee-event.dto.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
 import { canonicalNumber, dayOf, EVENT_CONTRACT_FIELDS } from '../payroll-data/timeline.js';
+import { assertEventReasonUsable } from './event-validation.js';
 
 const include = {
   employee: true,
@@ -60,12 +61,10 @@ export class EmployeeEventsService {
     if (!employee) throw new NotFoundException('Colaborador no encontrado');
 
     const eventType = await this.prisma.eventType.findUnique({ where: { id: dto.eventTypeId } });
-    if (!eventType) throw new BadRequestException('Tipo de evento no válido');
-
     const eventReason = await this.prisma.eventReason.findUnique({ where: { id: dto.eventReasonId } });
-    if (!eventReason || eventReason.eventTypeId !== dto.eventTypeId) {
-      throw new BadRequestException('El motivo seleccionado no corresponde al evento elegido');
-    }
+    // MOV-01: evento y motivo activos, relacionados y vigentes a la Fecha Efectiva.
+    assertEventReasonUsable(eventType, eventReason, dto.effectiveDate);
+    if (!eventType || !eventReason) throw new BadRequestException('Tipo de evento no válido');
 
     // Un cambio de régimen jurídico es un nuevo contrato (D3/D10), no un evento que
     // reescriba el contrato vigente.

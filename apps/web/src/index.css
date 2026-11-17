@@ -1354,6 +1354,64 @@ a.kpi-card:hover {
   cursor: not-allowed;
 }
 
+/* FICHA-ACC: diez accesos agrupados, compactos (sin grandes bloques visuales). */
+.related-access-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.6rem 1.25rem;
+  margin-top: 0.5rem;
+}
+
+.related-access-group h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.related-access-group .related-access-grid {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0;
+}
+
+.related-access-group .related-access-btn {
+  padding: 0.6rem 0.4rem;
+  font-size: 0.8rem;
+}
+
+/* Las tablas anchas de los módulos reutilizados se desplazan dentro del modal, no en la página. */
+.modal {
+  overflow-x: auto;
+}
+
+.person-context-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: -0.25rem 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+
+.person-context-bar strong {
+  color: var(--text);
+}
+
+.ficha-return {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  font-size: 0.85rem;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

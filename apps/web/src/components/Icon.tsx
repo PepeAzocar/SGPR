@@ -26,6 +26,13 @@ const PATHS: Record<string, string> = {
   phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
   signature: 'M15.5 4.5l4 4L9 19H5v-4zM13 7l4 4M3 21h18',
+  medical: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
+  family: 'M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM2 21v-3a6 6 0 0 1 12 0v3m1 0v-2a4 4 0 0 1 7 -2.6',
+  graduation: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6',
+  contract: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h6m-6 4h3m2 1l1.5 1.5L18 15',
+  briefcase: 'M3 7h18v13H3zM9 7V4h6v3M3 13h18M11 13v2h2v-2',
+  scale: 'M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM8 21h8',
+  exit: 'M15 4h4v16h-4M10 16l-4-4 4-4M6 12h10',
 };
 
 export function Icon({ name, size = 18, className }: { name: keyof typeof PATHS | string; size?: number; className?: string }) {

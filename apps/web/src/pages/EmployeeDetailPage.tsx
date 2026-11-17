@@ -32,8 +32,16 @@ export function EmployeeDetailPage() {
     setEmployee(await api.get<Employee>(`/employees/${id}`));
   }
 
+  // FICHA-ACC: al cambiar de persona se descarta la ficha anterior antes de cargar la nueva.
   useEffect(() => {
-    load().catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar'));
+    let alive = true;
+    setEmployee(null);
+    setError(null);
+    setTab('datos');
+    if (id) api.get<Employee>(`/employees/${id}`)
+      .then((e) => { if (alive) setEmployee(e.id === id ? e : null); })
+      .catch((err) => { if (alive) setError(err instanceof ApiError ? err.message : 'Error al cargar'); });
+    return () => { alive = false; };
   }, [id]);
 
   if (error) return <p className="error">{error}</p>;
@@ -145,6 +153,7 @@ function PersonalDataTab({ employee }: { employee: Employee }) {
       </table>
       <PersonRelatedAccess
         employeeId={employee.id}
+        expectedRut={employee.rut}
         personLabel={`${employee.socialName || employee.firstName} ${employee.lastName}`}
       />
     </div>

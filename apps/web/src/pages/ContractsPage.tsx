@@ -1,6 +1,7 @@
 import { vigentes } from '../lib/vigentes';
 import { PersonField } from '../components/PersonSearch';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
 import { AGREEMENT_VALIDITY, fmtDay, periodLabel } from '../lib/effectiveRecords';
@@ -436,7 +437,13 @@ export function ContractsPage() {
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
   const [matrices, setMatrices] = useState<ContractMatrix[]>([]);
   const [reasons, setReasons] = useState<EventReason[]>([]);
-  const [employeeFilter, setEmployeeFilter] = useState('');
+  // FICHA-ACC: desde el acceso Contratos de la ficha se llega con ?employeeId= (solo preselecciona el filtro;
+  // la API aplica los mismos permisos).
+  const [searchParams] = useSearchParams();
+  const [employeeFilter, setEmployeeFilter] = useState(() => {
+    const v = searchParams.get('employeeId') ?? '';
+    return /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '';
+  });
   const [documentContract, setDocumentContract] = useState<Contract | null>(null);
   const [annexContract, setAnnexContract] = useState<Contract | null>(null);
   const { canManage } = usePeoplePermissions();

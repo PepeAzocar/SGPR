@@ -356,9 +356,10 @@ export class HonorariosService {
     return { employeeId: p.id, rut: p.rut, name: name(p), laborContracts: labor.map((c) => ({ id: c.id, contractNumber: c.contractNumber, cargo: c.position.cargo?.name ?? c.position.title, from: dayOf(c.startDate) })), contracts, documents: links };
   }
 
-  async queue(q: { periodKey?: string; state?: string }) {
+  async queue(q: { periodKey?: string; state?: string; employeeId?: string }) {
     const scope = await this.scope.where('legalEntityId');
-    const rows = await describeObligations(this.prisma, await this.prisma.honObligation.findMany({ where: { ...scope, status: { not: 'ANULADA' }, ...(q.periodKey ? { periodKey: q.periodKey } : {}) }, include: OBLIGATION_INCLUDE, orderBy: { number: 'desc' }, take: 500 }));
+    // FICHA-ACC: el filtro por persona se suma al alcance por empresa (nunca lo reemplaza).
+    const rows = await describeObligations(this.prisma, await this.prisma.honObligation.findMany({ where: { ...scope, status: { not: 'ANULADA' }, ...(q.periodKey ? { periodKey: q.periodKey } : {}), ...(q.employeeId ? { employeeId: q.employeeId } : {}) }, include: OBLIGATION_INCLUDE, orderBy: { number: 'desc' }, take: 500 }));
     const people = await this.prisma.employee.findMany({ where: { id: { in: rows.map((r) => r.obligation.employeeId) } }, select: { id: true, rut: true, firstName: true, lastName: true } });
     return rows.filter((r) => !q.state || r.state === q.state).map((r) => { const p = people.find((x) => x.id === r.obligation.employeeId); return { ...this.present(r), rut: p?.rut ?? null, person: p ? name(p) : '' }; });
   }
