@@ -7,7 +7,7 @@
  * - Estatuto Docente (Ley 19.070): hasta 44 horas cronológicas semanales por empleador;
  *   docencia de aula hasta 28 h 30 min en 44 h (art. 69, Ley 20.903), proporcional si es menor.
  * - Atención Primaria (Ley 19.378, art. 15): jornada ordinaria de 44 horas semanales; en
- *   jornada parcial, técnicos, administrativos y auxiliares (categorías C a F) no menos de 22.
+ *   jornada parcial, las categorías d), e) y f) no menos de 22 (MREG-03: antes incluía la C, que la ley no menciona).
  * - Honorarios: prestación de servicios sin relación laboral: sin gratificación ni exclusión de
  *   jornada del Código del Trabajo; las horas registradas solo describen el servicio convenido.
  */
@@ -19,7 +19,7 @@ export const STATUTE_MAX_WEEKLY_HOURS = 44;
 /** Docencia de aula máxima por hora contratada: 28,5 h por cada 44 h (art. 69 Estatuto Docente). */
 export const TEACHING_RATIO = 28.5 / 44;
 export const APS_PART_TIME_MIN_HOURS = 22;
-export const APS_PART_TIME_MIN_CATEGORIES = ['C', 'D', 'E', 'F'];
+export const APS_PART_TIME_MIN_CATEGORIES = ['D', 'E', 'F'];
 const PUBLIC_EDUCATION = ['MUNICIPALIDAD', 'CORPORACION_MUNICIPAL', 'SLEP'];
 
 export type RegimeTermsInput = {

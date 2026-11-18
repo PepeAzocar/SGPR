@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
+import { dayOf } from '../contracts/agreement-validity.js';
 import { CreateApsContractProfileDto } from './dto/create-aps-contract-profile.dto.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { APS_PART_TIME_MIN_CATEGORIES, APS_PART_TIME_MIN_HOURS, STATUTE_MAX_WEEKLY_HOURS } from '../contracts/regime-rules.js';
@@ -16,7 +19,7 @@ function sum(...values: (number | null | undefined)[]): number {
 // que PayrollFormula y ContractTemplateVersion.
 @Injectable()
 export class ApsContractProfilesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private outbox: IntegrationOutboxService, private scope: EmployerScopeService) {}
 
   private async assertApsContract(contractId: string) {
     const contract = await this.prisma.contract.findUnique({
@@ -24,6 +27,7 @@ export class ApsContractProfilesService {
       include: { laborRegime: true },
     });
     if (!contract) throw new NotFoundException('Contrato no encontrado');
+    await this.scope.assert([contract.legalEntityId]);
     if (contract.laborRegime.code !== 'LEY_19378') {
       throw new BadRequestException(
         'El perfil remuneracional APS sólo aplica a contratos bajo el Estatuto de Atención Primaria de Salud Municipal (Ley N°19.378)',
@@ -43,7 +47,8 @@ export class ApsContractProfilesService {
     return profile;
   }
 
-  history(contractId: string) {
+  async history(contractId: string) {
+    await this.assertApsContract(contractId);
     return this.prisma.apsContractProfile.findMany({
       where: { contractId },
       include,
@@ -82,13 +87,31 @@ export class ApsContractProfilesService {
           orderBy: { version: 'desc' },
         });
 
-        const now = new Date();
+        // MREG-03: la versión rige desde su Fecha Efectiva (no desde el registro); la anterior se cierra el día previo.
+        const from = dto.effectiveFrom;
+        const fromDay = dayOf(from);
+        if (fromDay < dayOf(contract.startDate) || (contract.endDate && fromDay > dayOf(contract.endDate))) {
+          throw new BadRequestException('La Fecha Efectiva del perfil debe estar dentro de la vigencia del contrato');
+        }
+        if (previous && fromDay <= dayOf(previous.effectiveFrom)) {
+          throw new BadRequestException(`La nueva versión debe regir después de la vigente (desde ${dayOf(previous.effectiveFrom)})`);
+        }
+        const reached = await tx.payrollProcess.findMany({
+          where: { type: 'REGULAR', status: { not: 'PLANNED' }, legalEntityId: contract.legalEntityId, laborRegimeId: contract.laborRegimeId },
+          select: { payrollPeriod: { select: { year: true, month: true } } },
+        });
+        const hit = reached.find(({ payrollPeriod: p }) => new Date(Date.UTC(p.year, p.month, 0)).toISOString().slice(0, 10) >= fromDay);
+        if (hit) throw new BadRequestException(`La Fecha Efectiva ${fromDay} alcanza un período de nómina iniciado o cerrado (${String(hit.payrollPeriod.month).padStart(2, '0')}-${hit.payrollPeriod.year}): use una fecha posterior`);
         if (previous) {
           await tx.apsContractProfile.update({
             where: { id: previous.id },
-            data: { status: 'SUPERSEDED', effectiveTo: now },
+            data: { status: 'SUPERSEDED', effectiveTo: new Date(from.getTime() - 86_400_000) },
           });
         }
+        await this.outbox.record(tx, {
+          aggregateId: contract.employeeId, sourceType: 'CONTRACT_PROFILE', sourceTable: 'ApsContractProfile', sourceId: contractId, operation: previous ? 'UPDATE' : 'CREATE',
+          effectiveFrom: from, effectiveTo: contract.endDate, payload: { fields: ['CTR.CATEGORIA_FUNCIONARIA', 'CTR.NIVEL'], version: (previous?.version ?? 0) + 1 },
+        });
 
         return tx.apsContractProfile.create({
           data: {
@@ -97,7 +120,7 @@ export class ApsContractProfilesService {
             totalApsAssignments,
             version: (previous?.version ?? 0) + 1,
             status: 'ACTIVE',
-            effectiveFrom: now,
+            effectiveFrom: from,
           },
           include,
         });
