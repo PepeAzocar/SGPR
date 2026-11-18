@@ -1,7 +1,7 @@
 import { vigentes } from '../lib/vigentes';
 import { PersonField } from '../components/PersonSearch';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError, isRouteMissing } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
 import { AGREEMENT_VALIDITY, fmtDay, periodLabel } from '../lib/effectiveRecords';
@@ -465,7 +465,14 @@ export function ContractsPage() {
   const [form, setForm] = useState(emptyForm);
   const [hiring, setHiring] = useState<HiringContext | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>('closed');
+  // Regreso desde Honorarios (?asistente=1): reabre el asistente con el empleador y el prestador seleccionados.
+  const returnTo = (() => {
+    const ok = (v: string | null) => (v && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '');
+    return searchParams.get('asistente') === '1'
+      ? { legalEntityId: ok(searchParams.get('legalEntityId')), employeeId: ok(searchParams.get('employeeId')), kind: searchParams.get('vinculacion') === 'HONORARIOS' ? ('HONORARIOS' as const) : undefined }
+      : null;
+  })();
+  const [mode, setMode] = useState<Mode>(returnTo ? 'classify' : 'closed');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   // MREG-01: perfiles de contratación por régimen; en un alta, empleador y régimen vienen de la clasificación.
@@ -696,6 +703,7 @@ export function ContractsPage() {
         <h1>Contratos</h1>
         <div className="row-actions">
           <button onClick={handlePdf}>Generar PDF</button>
+          <Link className="button secondary" to={`/vinculaciones${employeeFilter ? `?employeeId=${employeeFilter}` : ''}`}>Vinculaciones</Link>
           {canManage && <button onClick={mode === 'closed' ? startCreate : closeForm}>{mode === 'closed' ? 'Nueva contratación' : 'Cancelar'}</button>}
         </div>
       </div>
@@ -708,7 +716,7 @@ export function ContractsPage() {
         </label>
       </div>
 
-      {mode === 'classify' && <HiringClassification key={resumeDraft?.id ?? 'nuevo'} initialEmployeeId={employeeFilter} draft={resumeDraft} onCancel={closeForm} onContinue={continueClassified} onUnavailable={() => setMode('create')} onSaved={loadDrafts} />}
+      {mode === 'classify' && <HiringClassification key={resumeDraft?.id ?? 'nuevo'} initialEmployeeId={returnTo?.employeeId || employeeFilter} initialLegalEntityId={returnTo?.legalEntityId} initialKind={returnTo?.kind} draft={resumeDraft} onCancel={closeForm} onContinue={continueClassified} onUnavailable={() => setMode('create')} onSaved={loadDrafts} />}
 
       {mode === 'closed' && drafts && drafts.length > 0 && (
         <div className="card" data-testid="hiring-drafts">

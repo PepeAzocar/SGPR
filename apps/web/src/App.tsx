@@ -35,6 +35,7 @@ import { PositionsPage } from "./pages/PositionsPage";
 import { ContractsPage } from "./pages/ContractsPage";
 import { ContractRegimesPage } from "./pages/ContractRegimesPage";
 import { EventReasonConfigPage } from "./pages/EventReasonConfigPage";
+import { PersonRelationsPage } from "./pages/PersonRelationsPage";
 import { LeavesPage } from "./pages/LeavesPage";
 import { MedicalLeavesPage } from "./pages/MedicalLeavesPage";
 import { EconomicControlPage } from "./pages/EconomicControlPage";
@@ -182,6 +183,7 @@ export default function App() {
             <Route path="/contracts" element={<ContractsPage />} />
             <Route path="/contract-regimes" element={<ContractRegimesPage />} />
             <Route path="/event-reason-config" element={<EventReasonConfigPage />} />
+            <Route path="/vinculaciones" element={<PersonRelationsPage />} />
             <Route path="/leaves" element={<LeavesPage />} />
             <Route path="/medical-leaves" element={<MedicalLeavesPage />} />
             <Route path="/medical-leaves/economic-control" element={<EconomicControlPage />} />

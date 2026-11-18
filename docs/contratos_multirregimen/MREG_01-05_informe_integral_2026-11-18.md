@@ -186,3 +186,35 @@ Todas son aditivas. La única excepción es la desactivación de los tres tipos 
    - definir el régimen aplicable al personal traspasado a SLEP.
 7. **Estructura remuneracional y motores de cálculo** de cada estatuto (fase de Nómina).
 8. **Modo de firma de los contratos CT:** queda «por definir» en la configuración. El circuito de firma existente no se modificó.
+
+## 9. Ajuste posterior — Honorarios en el asistente (2026-11-18)
+
+- **Paso 1:** se titula «Tipo de vinculación o contratación» y tiene cinco alternativas:
+  - Código del Trabajo;
+  - Estatuto Docente;
+  - APS;
+  - **Asistentes de la Educación — Normativa especial**: una sola tarjeta que resuelve la Ley 19.464 o la 21.109 según la naturaleza del empleador, y pide elegir si no está informada;
+  - **Honorarios — Prestación de servicios**: tarjeta de ancho completo, identificada como vinculación civil y no como régimen laboral.
+- **Honorarios:**
+  - se elige el tipo de prestador: persona natural, o persona jurídica, que se informa como no administrada porque GPR no tiene contratos de proveedores;
+  - se busca por RUN o nombre (también personas sin relaciones) o se ingresa el RUN de un externo;
+  - se muestran sus relaciones vigentes;
+  - luego se deriva al **módulo Honorarios existente** (`/honorarios?nuevo=1&rut=…&legalEntityId=…&origen=contratacion`), con el empleador y el prestador preseleccionados;
+  - el módulo ofrece «Volver al asistente de contratación» (`/contracts?asistente=1&vinculacion=HONORARIOS&…`), que reabre el asistente con la misma selección.
+- **Permisos:** la tarjeta solo aparece con permisos de Honorarios y solo es seleccionable con `honorarios.contract.manage`. Los permisos de Contratos no habilitan Honorarios: la API responde 403.
+- **Consulta consolidada «Vinculaciones»** (`/vinculaciones`, solo lectura):
+  - muestra en secciones separadas los contratos laborales (`/contracts`) y las prestaciones de servicios (`/honorarios/contracts`);
+  - filtra por persona, empleador, tipo de relación y vigencia;
+  - cada sección exige el permiso de su módulo.
+- **Implementación:** sin cambios de API ni migraciones.
+- **Pruebas en una copia aislada, con la interfaz real y login con TOTP:**
+  - las cinco alternativas;
+  - el flujo del Código del Trabajo intacto;
+  - la elección de la ley de Asistentes;
+  - un trabajador con contrato vigente contratado a honorarios: se creó el borrador en el módulo; los contratos laborales quedaron idénticos, sin duplicar la persona y sin eventos de integración laboral;
+  - un prestador externo, para el que el módulo ofrece crear la ficha única;
+  - la persona jurídica, informada como no administrada;
+  - el regreso al asistente con la selección conservada;
+  - «Vinculaciones» y su filtro;
+  - un operador sin permisos de Honorarios: no ve la tarjeta ni las prestaciones, y la API le responde 403;
+  - el Estatuto Docente sigue bloqueado.

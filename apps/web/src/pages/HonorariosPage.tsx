@@ -1,6 +1,6 @@
 import { vigentes } from '../lib/vigentes';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, isRouteMissing } from '../api/client';
 import { PersonSearch } from '../components/PersonSearch';
 import { postForm } from '../lib/documentFiles';
@@ -94,28 +94,38 @@ export function HonorariosPage() {
 const EMPTY = { employeeId: '', legalEntityId: '', workplaceId: '', departmentId: '', ministerEmployeeId: '', serviceObject: '', activities: '', deliverables: '', startDate: '', endDate: '', totalAmount: '', economicTerms: '' };
 function ContractList() {
   const nav = useNavigate();
+  // Derivación desde Nueva contratación (Contratos): conserva el empleador y el prestador seleccionados.
+  const [params] = useSearchParams();
+  const fromHiring = params.get('origen') === 'contratacion';
+  const okId = (v: string | null) => (v && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '');
+  const initialRut = (params.get('rut') ?? '').slice(0, 15);
+  const initialEntity = okId(params.get('legalEntityId'));
   const entities = useEntities();
   const [rows, setRows] = useState<Array<{ id: string; number: number; person: string; rut: string | null; status: string; startDate: string; endDate: string; totalAmount: string; serviceObject: string }>>([]);
   const [deps, setDeps] = useState<Named[]>([]);
   const [places, setPlaces] = useState<Named[]>([]);
   const [imp, setImp] = useState<Imp[]>([]);
-  const [rut, setRut] = useState('');
+  const [rut, setRut] = useState(initialRut);
   const [p, setP] = useState<{ rut: string; found: boolean; person?: { id: string; firstName: string; lastName: string }; situation?: string; honorariosContracts?: Array<{ id: string; number: number; status: string; startDate: string; endDate: string }> } | null>(null);
   const [np, setNp] = useState({ firstName: '', lastName: '' });
-  const [f, setF] = useState(EMPTY);
+  const [f, setF] = useState({ ...EMPTY, legalEntityId: initialEntity });
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.get<typeof rows>('/honorarios/contracts').then(setRows).catch((e) => setError(msg(e))); api.get<Named[]>('/departments').then(setDeps).catch(() => setDeps([])); api.get<Named[]>('/position-catalogs/WORKPLACE').then(setPlaces).catch(() => setPlaces([])); }, []);
   const search = async (value = rut) => { setError(null); try { const r = await api.get<NonNullable<typeof p>>(`/honorarios/persons?rut=${encodeURIComponent(value)}`); setP(r); if (r.person) setF((x) => ({ ...x, employeeId: r.person!.id })); } catch (e) { setP(null); setError(msg(e)); } };
   const create = async () => { setError(null); try { const r = await api.post<{ person: { id: string } }>('/honorarios/persons', { rut, ...np }); setF((x) => ({ ...x, employeeId: r.person.id })); await search(); } catch (e) { setError(msg(e)); } };
   const save = async () => { setError(null); try { const c = await api.post<{ id: string }>('/honorarios/contracts', { ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), imputations: cleanImp(imp) }); nav(`/honorarios/contratos/${c.id}`); } catch (e) { setError(msg(e)); } };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialRut) void search(initialRut); }, []);
+  const back = `/contracts?asistente=1&vinculacion=HONORARIOS${initialEntity ? `&legalEntityId=${initialEntity}` : ''}${okId(params.get('employeeId')) ? `&employeeId=${okId(params.get('employeeId'))}` : ''}`;
   const inp = (k: keyof typeof EMPTY, label: string, type = 'text') => <label>{label}<input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
   return (
     <div>
       <div className="page-header"><h1>Honorarios</h1></div><Tabs /><PaymentsNotice />
+      {fromHiring && <p className="hint" data-testid="from-hiring">Contratación de servicios iniciada desde <strong>Nueva contratación</strong>: el empleador y el prestador vienen preseleccionados. <Link to={back}>Volver al asistente de contratación</Link></p>}
       <p className="hint">Una persona tiene una sola ficha por RUN. El contrato de honorarios es independiente de su contrato laboral y su incorporación a la estructura no implica subordinación.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="card"><div className="form-grid"><PersonSearch label="Persona registrada" value={null} onChange={(x: { rut: string | null } | null) => { if (x?.rut) { setRut(x.rut); void search(x.rut); } }} /><label>RUN de una persona sin ficha<input value={rut} onChange={(e) => setRut(e.target.value)} /></label><div className="form-actions"><button onClick={() => search()} disabled={!rut}>Buscar persona</button></div></div>
-        {p?.found && <p><strong>{p.person!.firstName} {p.person!.lastName}</strong> · {p.situation} · {p.honorariosContracts!.length} contrato(s) de honorarios</p>}
+        {p?.found && <p data-testid="hon-person"><strong>{p.person!.firstName} {p.person!.lastName}</strong> · {p.situation} · {p.honorariosContracts!.length} contrato(s) de honorarios</p>}
         {p && !p.found && <div className="form-grid"><p className="hint">RUN {p.rut} sin ficha. Se creará una única ficha personal.</p><label>Nombres<input value={np.firstName} onChange={(e) => setNp({ ...np, firstName: e.target.value })} /></label><label>Apellido<input value={np.lastName} onChange={(e) => setNp({ ...np, lastName: e.target.value })} /></label><div className="form-actions"><button disabled={!np.firstName || !np.lastName} onClick={create}>Crear ficha</button></div></div>}
       </div>
       {f.employeeId && <div className="card form-grid"><h3>Nuevo contrato</h3>

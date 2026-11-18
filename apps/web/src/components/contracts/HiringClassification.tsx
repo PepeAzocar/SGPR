@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
 import { api, ApiError, isRouteMissing } from '../../api/client';
 import { PersonField } from '../PersonSearch';
 import { AGREEMENT_VALIDITY, fmtDay } from '../../lib/effectiveRecords';
@@ -91,7 +92,11 @@ function optionsOf(f: RegimeField, p: RegimeProfile, regimes: RegimeProfile[], a
 
 type Option = { id: string; label: string };
 
-export function HiringClassification({ onContinue, onCancel, onUnavailable, onSaved, initialEmployeeId = '', draft }: {
+/** Permisos del módulo Honorarios (los mismos que exige su API; los de Contratos no habilitan Honorarios). */
+const HON_VIEW = ['honorarios.view', 'honorarios.contract.manage', 'honorarios.contract.activate', 'honorarios.document.register', 'honorarios.sii.validate', 'honorarios.reception', 'honorarios.enable', 'honorarios.tax.review', 'honorarios.extra.request', 'honorarios.extra.review', 'honorarios.extra.approve', 'honorarios.config'];
+const AE_CODES = ['AE', 'AEP'];
+
+export function HiringClassification({ onContinue, onCancel, onUnavailable, onSaved, initialEmployeeId = '', initialLegalEntityId = '', initialKind, draft }: {
   onContinue: (c: { legalEntityId: string; laborRegimeId: string; employeeId: string; contractTypeId?: string | null }) => void;
   onCancel: () => void;
   /** La API en ejecución no tiene la clasificación multirrégimen (versión anterior): se usa el formulario vigente. */
@@ -99,15 +104,30 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
   /** Registro incompleto guardado. */
   onSaved?: () => void;
   initialEmployeeId?: string;
+  initialLegalEntityId?: string;
+  /** Regreso desde Honorarios: reabre la tarjeta de prestación de servicios. */
+  initialKind?: 'HONORARIOS';
   draft?: DraftSeed | null;
 }) {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const perms = user?.permissions ?? [];
+  const isAdmin = user?.role === 'ADMIN';
+  const canHonView = isAdmin || perms.some((p) => HON_VIEW.includes(p));
+  const canHonManage = isAdmin || perms.includes('honorarios.contract.manage');
+  // HONORARIOS: prestación de servicios (no es un régimen laboral); se formaliza en su módulo.
+  const [kind, setKind] = useState<'REGIME' | 'HONORARIOS'>(initialKind === 'HONORARIOS' ? 'HONORARIOS' : 'REGIME');
+  const [personType, setPersonType] = useState<'NATURAL' | 'JURIDICA'>('NATURAL');
+  const [providerRut, setProviderRut] = useState('');
+  const [relations, setRelations] = useState<{ found: boolean; situation?: string; honorariosContracts?: unknown[]; laborContracts?: unknown[] } | null>(null);
+  const [aeOpen, setAeOpen] = useState(false);
   const [step, setStep] = useState(draft ? 3 : 1);
   const [profiles, setProfiles] = useState<RegimeProfile[]>([]);
   const [employers, setEmployers] = useState<RegimeEmployer[]>([]);
   const [apsCategories, setApsCategories] = useState<{ id: string; code: string; name: string }[]>([]);
   const [catalogs, setCatalogs] = useState<{ positions: Option[]; costCenters: Option[]; facilities: Option[] }>({ positions: [], costCenters: [], facilities: [] });
   const [replaceable, setReplaceable] = useState<Option[]>([]);
-  const [legalEntityId, setLegalEntityId] = useState(draft?.legalEntityId ?? '');
+  const [legalEntityId, setLegalEntityId] = useState(draft?.legalEntityId ?? initialLegalEntityId);
   const [profileId, setProfileId] = useState('');
   const [contractTypeId, setContractTypeId] = useState(draft?.contractTypeId ?? '');
   const [employeeId, setEmployeeId] = useState(draft?.employeeId ?? initialEmployeeId);
@@ -123,7 +143,7 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
       .then(([p, e]) => {
         const active = p.filter((x) => x.hiringStatus !== 'INACTIVO');
         setProfiles(active); setEmployers(e);
-        if (!draft && e.length === 1) setLegalEntityId(e[0].id);
+        if (!draft && !initialLegalEntityId && e.length === 1) setLegalEntityId(e[0].id);
         if (draft) setProfileId(active.find((x) => x.laborRegime.id === draft.laborRegimeId)?.id ?? '');
       })
       .catch((err) => { if (isRouteMissing(err)) onUnavailable(); else setError(err instanceof ApiError ? err.message : 'No se pudo cargar la configuración de regímenes'); });
@@ -200,6 +220,18 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
   }
 
   async function next() {
+    if (kind === 'HONORARIOS') {
+      setError(null);
+      if (step === 1) { setStep(2); return; }
+      if (personType === 'JURIDICA') return;
+      // Deriva al proceso de contratación del módulo Honorarios (mismas validaciones, aprobaciones y documentos).
+      let rut = providerRut.trim();
+      if (!rut && employeeId) rut = (await api.get<{ rut: string | null }[]>(`/people/brief?ids=${encodeURIComponent(employeeId)}&unassigned=true`).catch(() => []))[0]?.rut ?? '';
+      if (!rut) { setError('Indique el RUN del prestador o seleccione una persona registrada'); return; }
+      const q = new URLSearchParams({ nuevo: '1', rut, legalEntityId, origen: 'contratacion', ...(employeeId ? { employeeId } : {}) });
+      navigate(`/honorarios?${q}`);
+      return;
+    }
     if (step === 1) {
       if (profile && !profile.formalizationEnabled && modalities.length && !contractTypeId) { setError('Seleccione la modalidad de vinculación'); return; }
       const r = await verify(false);
@@ -224,7 +256,7 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
       <ol className="hiring-steps" aria-label="Pasos de la contratación">
         {stepTitle.map((t, i) => <li key={t} aria-current={step === i + 1 ? 'step' : undefined} style={{ fontWeight: step === i + 1 ? 700 : 400 }}>Paso {i + 1} — {t}</li>)}
       </ol>
-      {profile && step > 1 && (
+      {kind === 'REGIME' && profile && step > 1 && (
         <p className="hint" data-testid="hiring-status">
           {employer?.name} · {profile.name}{modality ? ` · ${modality.contractType.name}` : ''} — <strong>{STATUS_LABEL[profile.hiringStatus]}</strong>
           {rv && <> · <strong>{rv.recordStatus === 'REGISTRO_COMPLETO' ? 'Registro completo' : 'Registro incompleto'}</strong></>}
@@ -244,23 +276,52 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
           <small className="hint">Solo las empresas asignadas a su cuenta. Naturaleza jurídica: <strong data-testid="employer-nature">{nature ? NATURE_LABEL[nature] ?? nature : 'no informada'}</strong>{!nature && ' (los regímenes estatutarios la requieren para determinar la normativa)'}.</small>
         </label>
         <fieldset style={{ border: 0, padding: 0 }}>
-          <legend>Régimen laboral de la relación</legend>
+          <legend>Tipo de vinculación o contratación</legend>
           <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
-            {profiles.map((p) => {
+            {profiles.filter((p) => !AE_CODES.includes(p.code)).map((p) => {
               const ok = allowed(p);
               const reason = employer?.configured && !employer.laborRegimeIds.includes(p.laborRegime.id) ? 'El empleador no tiene habilitado este régimen.' : !ok ? `Se aplica a: ${natureList(p.employerNatures)}.` : null;
               return (
-                <label key={p.id} className="card" style={{ cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : 0.6, margin: 0, borderColor: profileId === p.id ? 'var(--accent, #2563eb)' : undefined }}>
-                  <span><input type="radio" name="regime" aria-label={p.name} value={p.id} checked={profileId === p.id} disabled={!ok} onChange={() => { setProfileId(p.id); setContractTypeId(''); setCheck(null); }} /> <strong>{p.name}</strong></span>
+                <label key={p.id} className="card" style={{ cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : 0.6, margin: 0, borderColor: kind === 'REGIME' && profileId === p.id ? 'var(--accent, #2563eb)' : undefined }}>
+                  <span><input type="radio" name="regime" aria-label={p.name} value={p.id} checked={kind === 'REGIME' && profileId === p.id} disabled={!ok} onChange={() => { setKind('REGIME'); setProfileId(p.id); setContractTypeId(''); setCheck(null); }} /> <strong>{p.name}</strong></span>
                   <small style={{ display: 'block' }}>{p.description}</small>
                   <small style={{ display: 'block' }}>Estado: <strong>{STATUS_LABEL[p.hiringStatus]}</strong></small>
                   {reason && <small style={{ display: 'block' }}>{reason}</small>}
                 </label>
               );
             })}
+            {(() => {
+              // Asistentes: una sola tarjeta; la ley la determina la naturaleza del empleador (SLEP → 21.109; otros → 19.464).
+              const ae = profiles.filter((p) => AE_CODES.includes(p.code));
+              if (!ae.length) return null;
+              const fits = ae.filter((p) => allowed(p));
+              const selected = kind === 'REGIME' && ae.some((p) => p.id === profileId);
+              const pick = () => { setKind('REGIME'); setContractTypeId(''); setCheck(null); if (fits.length === 1) { setProfileId(fits[0].id); setAeOpen(false); } else { setProfileId(''); setAeOpen(true); } };
+              return (
+                <label className="card" style={{ cursor: fits.length ? 'pointer' : 'not-allowed', opacity: fits.length ? 1 : 0.6, margin: 0, borderColor: selected || aeOpen ? 'var(--accent, #2563eb)' : undefined }} data-testid="card-asistentes">
+                  <span><input type="radio" name="regime" aria-label="Asistentes de la Educación — Normativa especial" checked={selected || (kind === 'REGIME' && aeOpen)} disabled={!fits.length} onChange={pick} /> <strong>Asistentes de la Educación — Normativa especial</strong></span>
+                  <small style={{ display: 'block' }}>Ley 19.464 (municipal, corporaciones, particular subvencionado) o Ley 21.109 (Servicios Locales de Educación Pública), según el empleador. No pertenecen por ello al Estatuto Docente.</small>
+                  {selected && <small style={{ display: 'block' }}>Normativa aplicable: <strong>{profiles.find((p) => p.id === profileId)?.name}</strong> · {STATUS_LABEL[profiles.find((p) => p.id === profileId)!.hiringStatus]}</small>}
+                  {kind === 'REGIME' && aeOpen && fits.length > 1 && (
+                    <span style={{ display: 'block' }}>
+                      <small>Sin naturaleza jurídica del empleador no es posible determinarla; elija:</small>
+                      {fits.map((p) => <label key={p.id} style={{ display: 'block' }}><input type="radio" name="ae-law" aria-label={p.name} checked={profileId === p.id} onChange={() => setProfileId(p.id)} /> {p.name}</label>)}
+                    </span>
+                  )}
+                  {!fits.length && <small style={{ display: 'block' }}>No corresponde a este empleador ({nature ? NATURE_LABEL[nature] ?? nature : 'naturaleza no informada'}).</small>}
+                </label>
+              );
+            })()}
+            {canHonView && (
+              <label className="card" data-testid="card-honorarios" style={{ gridColumn: '1 / -1', cursor: canHonManage ? 'pointer' : 'not-allowed', opacity: canHonManage ? 1 : 0.6, margin: 0, borderStyle: 'dashed', borderColor: kind === 'HONORARIOS' ? 'var(--accent, #2563eb)' : undefined }}>
+                <span><input type="radio" name="regime" aria-label="Honorarios — Prestación de servicios" checked={kind === 'HONORARIOS'} disabled={!canHonManage} onChange={() => { setKind('HONORARIOS'); setProfileId(''); setContractTypeId(''); setCheck(null); }} /> <strong>Honorarios — Prestación de servicios</strong></span>
+                <small style={{ display: 'block' }}>Vinculación civil de prestación de servicios, <strong>no es un régimen laboral</strong>: se contrata, aprueba, documenta y paga en el módulo Honorarios, fuera de la Nómina laboral. Una persona puede tenerla junto a un contrato de trabajo; ambas relaciones son independientes.</small>
+                {!canHonManage && <small style={{ display: 'block' }}>Requiere el permiso de contratos de Honorarios.</small>}
+              </label>
+            )}
           </div>
         </fieldset>
-        {profile && modalities.length > 0 && (
+        {kind === 'REGIME' && profile && modalities.length > 0 && (
           <label>
             Modalidad de vinculación permitida
             <select value={contractTypeId} onChange={(e) => { setContractTypeId(e.target.value); setCheck(null); }} aria-label="Modalidad de vinculación">
@@ -272,10 +333,34 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
         )}
         {profile && !modalities.length && !profile.formalizationEnabled && <p className="legacy-debt">No hay modalidades configuradas para este régimen y la naturaleza del empleador ({nature ? NATURE_LABEL[nature] ?? nature : 'no informada'}).</p>}
         {check && check.blockers.length > 0 && <ul className="error" data-testid="classification-blockers">{check.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
-        <p><small>Honorarios no es un régimen laboral: las prestaciones de servicios se registran en <Link to="/honorarios">Honorarios</Link>.</small></p>
       </>}
 
-      {step === 2 && <>
+      {kind === 'HONORARIOS' && step === 2 && (
+        <div data-testid="honorarios-identification">
+          <p className="hint">Prestación de servicios para <strong>{employer?.name ?? '—'}</strong>. Al continuar se abre el proceso de contratación del módulo Honorarios con este empleador y el prestador.</p>
+          <fieldset style={{ border: 0, padding: 0 }}>
+            <legend>Tipo de prestador</legend>
+            <label><input type="radio" name="ptype" aria-label="Persona natural" checked={personType === 'NATURAL'} onChange={() => setPersonType('NATURAL')} /> Persona natural (boleta de honorarios)</label>{' '}
+            <label><input type="radio" name="ptype" aria-label="Persona jurídica" checked={personType === 'JURIDICA'} onChange={() => setPersonType('JURIDICA')} /> Persona jurídica (empresa)</label>
+          </fieldset>
+          {personType === 'JURIDICA' ? (
+            <p className="legacy-debt" role="status" data-testid="juridica-pending">Una persona jurídica no emite boletas de honorarios personales: su contratación corresponde a un contrato de servicios con proveedores, que GPR aún no administra. No se registra en Honorarios.</p>
+          ) : <>
+            <label>Persona registrada (RUN o nombre)
+              <PersonField value={employeeId} onChange={async (e) => {
+                setEmployeeId(e.target.value); setProviderRut(''); setRelations(null);
+                if (!e.target.value) return;
+                const hit = (await api.get<{ rut: string | null }[]>(`/people/brief?ids=${encodeURIComponent(e.target.value)}&unassigned=true`).catch(() => []))[0];
+                if (hit?.rut) { setProviderRut(hit.rut); api.get<typeof relations>(`/honorarios/persons?rut=${encodeURIComponent(hit.rut)}`).then(setRelations).catch(() => setRelations(null)); }
+              }} label="Prestador (RUN o nombre)" includeUnassigned />
+            </label>
+            <label>RUN de un prestador externo sin ficha<input aria-label="RUN del prestador" value={employeeId ? '' : providerRut} disabled={!!employeeId} placeholder="12.345.678-9" onChange={(e) => { setProviderRut(e.target.value); setRelations(null); }} /></label>
+            {relations?.found && <p className="hint" data-testid="provider-relations">{relations.situation} · {relations.honorariosContracts?.length ?? 0} contrato(s) de honorarios. La prestación de servicios no modifica su contrato laboral ni entra a la Nómina laboral.</p>}
+          </>}
+        </div>
+      )}
+
+      {kind === 'REGIME' && step === 2 && <>
         <label>Colaborador (RUN o nombre)
           <PersonField value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setCheck(null); }} required label="Colaborador (RUN o nombre)" includeUnassigned />
         </label>
@@ -339,8 +424,9 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
 
       <div className="form-actions row-actions">
         {step > 1 && <button type="button" onClick={() => setStep(step - 1)}>Anterior</button>}
-        {step === 1 && <button type="button" disabled={!legalEntityId || !profile} onClick={next}>Continuar</button>}
-        {step === 2 && <button type="button" disabled={!employeeId} onClick={next}>{profile?.formalizationEnabled ? 'Continuar al formulario contractual' : 'Continuar'}</button>}
+        {step === 1 && <button type="button" disabled={!legalEntityId || (kind === 'REGIME' ? !profile : !canHonManage)} onClick={next}>Continuar</button>}
+        {kind === 'HONORARIOS' && step === 2 && personType === 'NATURAL' && <button type="button" disabled={!employeeId && !providerRut.trim()} onClick={next}>Continuar en el módulo Honorarios</button>}
+        {kind === 'REGIME' && step === 2 && <button type="button" disabled={!employeeId} onClick={next}>{profile?.formalizationEnabled ? 'Continuar al formulario contractual' : 'Continuar'}</button>}
         {step === 3 && <button type="button" onClick={next}>Revisar</button>}
         {step === 4 && <button type="button" onClick={next}>Continuar a formalización</button>}
         {step >= 3 && profile && !profile.formalizationEnabled && <button type="button" onClick={saveDraft}>{draftId ? 'Guardar cambios del registro' : 'Guardar registro incompleto'}</button>}
