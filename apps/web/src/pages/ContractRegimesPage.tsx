@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { groupFields, REQUIREMENT_LABEL, RegimeStructure, STATUS_LABEL, type RegimeEmployer, type RegimeProfile } from '../components/contracts/HiringClassification';
+import { groupFields, NATURE_LABEL, REQUIREMENT_LABEL, RegimeStructure, STATUS_LABEL, type LegalSource, type RegimeEmployer, type RegimeProfile } from '../components/contracts/HiringClassification';
 
 /**
  * MREG-01 — Regímenes contractuales: perfiles de contratación por régimen (solo lectura: el paso de
  * PREPARADO a OPERATIVO se hace por migración revisada), matriz de campos comunes y específicos, y
  * compatibilidad empleador–régimen (editable por el administrador, con motivo y auditoría).
  */
+const COLUMN: Record<string, string> = { CT: 'Código del Trabajo', ED: 'Docente', APS: 'APS', AE: 'Asistentes (Ley 19.464)', AEP: 'Asistentes (Ley 21.109)' };
+
 export function ContractRegimesPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN' || (user?.permissions ?? []).includes('people.manage');
   const [profiles, setProfiles] = useState<RegimeProfile[]>([]);
+  const [sources, setSources] = useState<LegalSource[]>([]);
   const [employers, setEmployers] = useState<RegimeEmployer[]>([]);
   const [apsCategories, setApsCategories] = useState<{ code: string; name: string }[]>([]);
   const [selected, setSelected] = useState('');
@@ -25,6 +28,7 @@ export function ContractRegimesPage() {
     const [p, e] = await Promise.all([api.get<RegimeProfile[]>('/contract-regimes'), api.get<RegimeEmployer[]>('/contract-regimes/employers')]);
     setProfiles(p);
     setEmployers(e);
+    api.get<LegalSource[]>('/contract-regimes/sources').then(setSources).catch(() => setSources([]));
   }
   useEffect(() => {
     load().catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo cargar la configuración'));
@@ -84,7 +88,7 @@ export function ContractRegimesPage() {
 
       <h3 className="section-title">Matriz de campos por régimen</h3>
       <table className="table" data-testid="regime-matrix">
-        <thead><tr><th>Campo</th><th>Grupo</th><th>Tipo</th>{profiles.map((p) => <th key={p.id}>{p.code === 'CT' ? 'Código del Trabajo' : p.code === 'ED' ? 'Docente' : p.code === 'APS' ? 'APS' : p.code === 'AE' ? 'Asistentes' : p.name}</th>)}</tr></thead>
+        <thead><tr><th>Campo</th><th>Grupo</th><th>Tipo</th>{profiles.map((p) => <th key={p.id}>{COLUMN[p.code] ?? p.name}</th>)}</tr></thead>
         <tbody>{matrix.map((r) => (
           <tr key={r.code}>
             <td>{r.label}</td><td>{r.group}</td><td>{r.origin.has('COMUN') ? 'Común' : 'Específico'}</td>
@@ -93,13 +97,24 @@ export function ContractRegimesPage() {
         ))}</tbody>
       </table>
 
+      <h3 className="section-title">Fuentes normativas</h3>
+      <p className="hint">Textos oficiales consultados en LeyChile (Biblioteca del Congreso Nacional). Cada regla, modalidad y requisito cita su fuente; lo que no tiene fuente verificada queda pendiente y no bloquea.</p>
+      <table className="table" data-testid="regime-sources">
+        <thead><tr><th>Norma</th><th>Artículo</th><th>Contenido</th><th>Versión del texto</th><th>Estado</th></tr></thead>
+        <tbody>{sources.map((s) => (
+          <tr key={s.code}><td>{s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.norm}</a> : s.norm}</td><td>{s.article}</td><td>{s.summary}</td>
+            <td>{s.textVersion ? new Date(s.textVersion).toLocaleDateString('es-CL', { timeZone: 'UTC' }) : '—'}</td><td>{s.validationStatus === 'VERIFICADO_TEXTO' ? 'Verificada en texto oficial' : 'Pendiente de validación'}</td></tr>
+        ))}</tbody>
+      </table>
+
       <h3 className="section-title">Compatibilidad empleador–régimen</h3>
       <p className="hint">Sin configuración, el empleador conserva el comportamiento anterior (cualquier régimen con formalización habilitada). Con configuración, solo admite los regímenes marcados.</p>
       <table className="table" data-testid="employer-regimes">
-        <thead><tr><th>Empleador</th><th>Regímenes habilitados</th><th /></tr></thead>
+        <thead><tr><th>Empleador</th><th>Naturaleza jurídica</th><th>Regímenes habilitados</th><th /></tr></thead>
         <tbody>{employers.map((e) => (
           <tr key={e.id}>
             <td>{e.name} ({e.code})</td>
+            <td>{e.employerNature ? NATURE_LABEL[e.employerNature] ?? e.employerNature : 'No informada (se registra en Empresas)'}</td>
             <td>{e.configured ? profiles.filter((p) => e.laborRegimeIds.includes(p.laborRegime.id)).map((p) => p.name).join(', ') || '—' : 'Sin configuración (sin restricción adicional)'}</td>
             <td>{isAdmin && <button type="button" onClick={() => { setEditing(e); setDraft(e.laborRegimeIds); setReason(''); }}>Modificar</button>}</td>
           </tr>

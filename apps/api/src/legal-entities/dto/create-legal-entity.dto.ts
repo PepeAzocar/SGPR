@@ -28,6 +28,6 @@ export class CreateLegalEntityDto {
 
   /** LM-2b: naturaleza jurídica del empleador (tratamiento remuneracional de las licencias médicas). */
   @IsOptional()
-  @IsIn(['SERVICIO_PUBLICO', 'MUNICIPALIDAD', 'CORPORACION_MUNICIPAL', 'SLEP', 'PARTICULAR_SUBVENCIONADO', 'PRIVADO', 'OTRO'])
+  @IsIn(['SERVICIO_PUBLICO', 'MUNICIPALIDAD', 'CORPORACION_MUNICIPAL', 'SLEP', 'PARTICULAR_SUBVENCIONADO', 'ADMINISTRACION_DELEGADA', 'PRIVADO', 'OTRO'])
   employerNature?: string;
 }

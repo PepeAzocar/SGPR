@@ -44,6 +44,7 @@ model LegalEntity {
   id                             String                          @id @default(cuid())
   /// MREG-01: regímenes que el empleador puede contratar (sin filas: sin restricción adicional).
   laborRegimesAllowed            LegalEntityLaborRegime[]
+  hiringDrafts                   ContractHiringDraft[]
   documentCategories             DocumentCategory[]
   documents                      EmployeeDocument[]
   documentDeliveries             DocumentDelivery[]
@@ -448,6 +449,8 @@ model Nationality {
 }
 
 model Employee {
+  /// MREG: registros incompletos de contratación (borradores) de la persona.
+  hiringDrafts                     ContractHiringDraft[]
   id                               String                            @id @default(cuid())
   documentFile                     EmployeeDocumentFile?
   documents                        EmployeeDocument[]
@@ -639,6 +642,7 @@ model LaborRegime {
   /// MREG-01: perfil de contratación del régimen y empleadores habilitados.
   contractRegimeProfile  ContractRegimeProfile?
   employerRegimes        LegalEntityLaborRegime[]
+  hiringDrafts           ContractHiringDraft[]
 }
 
 model ContractType {
@@ -659,6 +663,8 @@ model ContractType {
   contracts                  Contract[]
   contractMatrices           ContractMatrix[]
   laborRegime                LaborRegime            @relation(fields: [laborRegimeId], references: [id])
+  regimeModalities           ContractRegimeModality[]
+  hiringDrafts               ContractHiringDraft[]
 
   @@unique([laborRegimeId, code])
 }
@@ -723,7 +729,7 @@ model Contract {
   eventReasonVersionId   String?
   eventReasonVersion     EventReasonVersion?      @relation(fields: [eventReasonVersionId], references: [id], onDelete: Restrict)
   eventValues            AgreementEventValue[]
-  apsContractProfile     ApsContractProfile?
+  apsContractProfiles    ApsContractProfile[]
   teacherProfiles        TeacherContractProfile[]
   contractType           ContractType             @relation(fields: [contractTypeId], references: [id])
   employee               Employee                 @relation(fields: [employeeId], references: [id])
@@ -3320,7 +3326,7 @@ model TeacherContractProfile {
 
 model ApsContractProfile {
   id                             String              @id @default(cuid())
-  contractId                     String              @unique
+  contractId                     String
   categoryId                     String
   careerLevel                    Int
   facilityId                     String
@@ -3348,6 +3354,8 @@ model ApsContractProfile {
   category                       ApsEmployeeCategory @relation(fields: [categoryId], references: [id])
   contract                       Contract            @relation(fields: [contractId], references: [id])
   facility                       ApsHealthFacility   @relation(fields: [facilityId], references: [id])
+
+  @@unique([contractId, version], map: "ApsContractProfile_contractId_version_key")
 }
 
 model AccessRole {
@@ -8102,9 +8110,18 @@ model ContractRegimeProfile {
   sequence       Int                        @default(100)
   createdAt      DateTime                   @default(now())
   updatedAt      DateTime                   @default(now()) @updatedAt
+  /// MREG-01b: fuente normativa, naturalezas de empleador a que se aplica (NULL: cualquiera) y vigencia.
+  sourceCode      String?                   @db.VarChar(40)
+  employerNatures String[]
+  validFrom       DateTime?                 @db.Date
+  validTo         DateTime?                 @db.Date
+  source          RegimeLegalSource?        @relation("ProfileSource", fields: [sourceCode], references: [code], onDelete: Restrict)
   laborRegime    LaborRegime                @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
   fields         ContractRegimeField[]
   instruments    ContractRegimeInstrument[]
+  modalities     ContractRegimeModality[]
+  rules          ContractRegimeRule[]
+  requirements   ContractRegimeRequirement[]
 }
 
 /// MREG-01: campo del formulario contractual de un régimen (común o específico) y su exigencia.
@@ -8124,6 +8141,8 @@ model ContractRegimeField {
   note          String?               @db.VarChar(500)
   sequence      Int                   @default(100)
   isActive      Boolean               @default(true)
+  sourceCode    String?               @db.VarChar(40)
+  source        RegimeLegalSource?    @relation("FieldSource", fields: [sourceCode], references: [code], onDelete: Restrict)
   profile       ContractRegimeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
 
   @@unique([profileId, fieldCode], map: "ContractRegimeField_profile_field_key")
@@ -8138,6 +8157,12 @@ model ContractRegimeInstrument {
   /// HABILITADO | POR_DEFINIR
   status    String                @db.VarChar(12)
   sequence  Int                   @default(100)
+  sourceCode      String?            @db.VarChar(40)
+  employerNatures String[]
+  documentType    String?            @db.VarChar(30)
+  /// FIRMA_ELECTRONICA | SEGUN_NORMATIVA | POR_DEFINIR
+  signatureMode   String             @default("POR_DEFINIR") @db.VarChar(20)
+  source    RegimeLegalSource?    @relation("InstrumentSource", fields: [sourceCode], references: [code], onDelete: Restrict)
   profile   ContractRegimeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
 
   @@unique([profileId, code], map: "ContractRegimeInstrument_profile_code_key")
@@ -8153,4 +8178,112 @@ model LegalEntityLaborRegime {
   laborRegime   LaborRegime @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
 
   @@id([legalEntityId, laborRegimeId])
+}
+
+/// MREG-01b: fuente normativa verificada (texto oficial, versión, vigencia y estado de validación).
+model RegimeLegalSource {
+  code             String                      @id @db.VarChar(40)
+  norm             String                      @db.VarChar(150)
+  article          String                      @db.VarChar(150)
+  url              String?                     @db.VarChar(300)
+  textVersion      DateTime?                   @db.Date
+  validFrom        DateTime?                   @db.Date
+  validTo          DateTime?                   @db.Date
+  /// VERIFICADO_TEXTO | PENDIENTE_VALIDACION
+  validationStatus String                      @db.VarChar(25)
+  summary          String                      @db.VarChar(600)
+  verifiedAt       DateTime?                   @db.Date
+  createdAt        DateTime                    @default(now())
+  profiles         ContractRegimeProfile[]     @relation("ProfileSource")
+  fields           ContractRegimeField[]       @relation("FieldSource")
+  instruments      ContractRegimeInstrument[]  @relation("InstrumentSource")
+  modalities       ContractRegimeModality[]
+  rules            ContractRegimeRule[]
+  requirements     ContractRegimeRequirement[]
+}
+
+/// MREG-01b: modalidad (calidad) de vinculación permitida por régimen y naturaleza del empleador.
+model ContractRegimeModality {
+  id                  String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  profileId           String
+  contractTypeId      String
+  employerNatures     String[]
+  requiresEndDate     Boolean               @default(false)
+  requiresReplacement Boolean               @default(false)
+  causeOptions        String[]
+  durationNote        String?               @db.VarChar(300)
+  staffingShareMaxPct Decimal?              @db.Decimal(5, 2)
+  sourceCode          String?               @db.VarChar(40)
+  validationStatus    String                @db.VarChar(25)
+  isActive            Boolean               @default(true)
+  sequence            Int                   @default(100)
+  profile             ContractRegimeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  contractType        ContractType          @relation(fields: [contractTypeId], references: [id], onDelete: Restrict)
+  source              RegimeLegalSource?    @relation(fields: [sourceCode], references: [code], onDelete: Restrict)
+
+  @@unique([profileId, contractTypeId], map: "ContractRegimeModality_profile_type_key")
+}
+
+/// MREG-01b: parámetro legal del régimen (jornada, docencia de aula, niveles) con fuente y vigencia.
+model ContractRegimeRule {
+  id               String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  profileId        String
+  code             String                @db.VarChar(40)
+  /// MAX_WEEKLY_HOURS | MIN_PART_TIME_HOURS | MAX_TEACHING_HOURS_PER_44 | LEVEL_RANGE
+  kind             String                @db.VarChar(30)
+  valueMin         Decimal?              @db.Decimal(8, 2)
+  valueMax         Decimal?              @db.Decimal(8, 2)
+  categories       String[]
+  employerNatures  String[]
+  description      String                @db.VarChar(300)
+  sourceCode       String                @db.VarChar(40)
+  validFrom        DateTime?             @db.Date
+  validTo          DateTime?             @db.Date
+  validationStatus String                @db.VarChar(25)
+  profile          ContractRegimeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  source           RegimeLegalSource     @relation(fields: [sourceCode], references: [code], onDelete: Restrict)
+
+  @@unique([profileId, code], map: "ContractRegimeRule_profile_code_key")
+}
+
+/// MREG-01b: requisito de ingreso o documentación exigible antes de formalizar.
+model ContractRegimeRequirement {
+  id              String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  profileId       String
+  code            String                @db.VarChar(40)
+  label           String                @db.VarChar(250)
+  /// DOCUMENTO | DECLARACION | VERIFICACION | PROCEDIMIENTO
+  kind            String                @db.VarChar(15)
+  modalityCode    String?               @db.VarChar(30)
+  employerNatures String[]
+  sourceCode      String                @db.VarChar(40)
+  sequence        Int                   @default(100)
+  profile         ContractRegimeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  source          RegimeLegalSource     @relation(fields: [sourceCode], references: [code], onDelete: Restrict)
+
+  @@unique([profileId, code], map: "ContractRegimeRequirement_profile_code_key")
+}
+
+/// MREG-01b: registro incompleto de una contratación. No es un contrato: no integra ni se calcula.
+model ContractHiringDraft {
+  id             String        @id @default(dbgenerated("(gen_random_uuid())::text"))
+  legalEntityId  String
+  laborRegimeId  String
+  employeeId     String
+  contractTypeId String?
+  data           Json          @default("{}")
+  /// BORRADOR | DESCARTADO
+  status         String        @default("BORRADOR") @db.VarChar(12)
+  review         Json?
+  createdBy      String?       @db.VarChar(150)
+  updatedBy      String?       @db.VarChar(150)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @default(now()) @updatedAt
+  legalEntity    LegalEntity   @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegime    LaborRegime   @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  employee       Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  contractType   ContractType? @relation(fields: [contractTypeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId], map: "ContractHiringDraft_employee_idx")
+  @@index([legalEntityId, status], map: "ContractHiringDraft_legalEntity_status_idx")
 }

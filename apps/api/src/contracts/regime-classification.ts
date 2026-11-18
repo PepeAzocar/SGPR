@@ -12,7 +12,9 @@ export const DEFAULT_BLOCKED_MESSAGE =
 
 export type ClassificationInput = {
   regime: { id: string; code: string; name: string; isActive: boolean; engineRegime: string | null } | null;
-  profile: { code: string; hiringStatus: string; blockedMessage: string | null } | null;
+  profile: { code: string; hiringStatus: string; blockedMessage: string | null; employerNatures?: string[] } | null;
+  /** Naturaleza jurídica del empleador (NULL: no informada; la revisión lo exige cuando el régimen depende de ella). */
+  employerNature?: string | null;
   /** Regímenes configurados para el empleador; null = sin configuración (sin restricción adicional). */
   employerRegimeIds: string[] | null;
   employerName?: string | null;
@@ -44,6 +46,11 @@ export function classifyHiring(i: ClassificationInput): ClassificationResult {
   if (!i.profile || status === 'INACTIVO') blockers.push(`El régimen ${r.name} no está habilitado para la contratación laboral en este módulo`);
   if (i.employerRegimeIds && !i.employerRegimeIds.includes(r.id)) {
     blockers.push(`El empleador${i.employerName ? ` ${i.employerName}` : ''} no tiene habilitado el régimen ${r.name}`);
+  }
+  // MREG-04: la normativa depende de la naturaleza del empleador (p. ej., asistentes: SLEP → Ley 21.109).
+  const natures = i.profile?.employerNatures ?? [];
+  if (natures.length && i.employerNature && !natures.includes(i.employerNature)) {
+    blockers.push(`${r.name} no se aplica a un empleador de naturaleza ${i.employerNature}`);
   }
   if (i.staffCategory && i.staffCategory.laborRegimeId !== r.id) blockers.push(`La categoría o estamento ${i.staffCategory.code} no pertenece al régimen ${r.name}`);
   if (i.contractType && i.contractType.laborRegimeId !== r.id) blockers.push(`La modalidad ${i.contractType.code} no pertenece al régimen ${r.name}`);

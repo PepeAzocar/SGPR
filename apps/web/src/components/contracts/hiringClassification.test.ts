@@ -14,6 +14,7 @@ describe('MREG-01 — estructura contractual por régimen', () => {
 
   it('no presenta como operativo un régimen preparado ni un requisito sin definir', () => {
     expect(STATUS_LABEL.PREPARADO).toMatch(/formalización bloqueada/);
-    expect(REQUIREMENT_LABEL.POR_DEFINIR).toMatch(/fase 2/);
+    expect(REQUIREMENT_LABEL.POR_DEFINIR).toMatch(/configuración normativa pendiente/);
+    expect(STATUS_LABEL.OPERATIVO).toMatch(/operativa/);
   });
 });

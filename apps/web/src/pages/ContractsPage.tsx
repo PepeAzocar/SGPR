@@ -11,7 +11,7 @@ import { Modal } from '../components/Modal';
 import { ContractDocumentPanel } from '../components/contracts/ContractDocumentPanel';
 import { ContractAnnexesMaintainer } from '../components/contracts/ContractAnnexesMaintainer';
 import { ReasonSelect } from '../components/contracts/ReasonSelect';
-import { HiringClassification, type RegimeProfile } from '../components/contracts/HiringClassification';
+import { HiringClassification, type DraftSeed, type HiringData, type RegimeProfile } from '../components/contracts/HiringClassification';
 
 /** GPR-C01: jornada ordinaria máxima del Código del Trabajo (Ley 21.561) a la fecha de inicio. */
 const ctMaxWeeklyHours = (day: string) => (day >= '2028-04-26' ? 40 : day >= '2026-04-26' ? 42 : day >= '2024-04-26' ? 44 : 45);
@@ -32,6 +32,7 @@ import type {
 } from '../api/types';
 
 const emptyApsProfileForm = {
+  effectiveFrom: '',
   categoryId: '',
   careerLevel: '',
   facilityId: '',
@@ -120,6 +121,7 @@ function ApsContractProfilePanel({ contractId }: { contractId: string }) {
     setForm(
       profile
         ? {
+            effectiveFrom: '',
             categoryId: profile.categoryId,
             careerLevel: String(profile.careerLevel),
             facilityId: profile.facilityId,
@@ -144,6 +146,7 @@ function ApsContractProfilePanel({ contractId }: { contractId: string }) {
     const num = (v: string) => (v === '' ? undefined : Number(v));
     try {
       await api.post(`/contracts/${contractId}/aps-profile`, {
+        effectiveFrom: form.effectiveFrom,
         categoryId: form.categoryId,
         careerLevel: Number(form.careerLevel),
         facilityId: form.facilityId,
@@ -215,6 +218,11 @@ function ApsContractProfilePanel({ contractId }: { contractId: string }) {
 
       {showForm && (
         <form className="form-grid" onSubmit={handleSubmit}>
+          <label>
+            Fecha Efectiva de la versión
+            <input type="date" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} required />
+            <span className="hint">Desde cuándo rige esta categoría y nivel (no la fecha de registro).</span>
+          </label>
           <label>
             Categoría funcionaria
             <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} required>
@@ -329,6 +337,11 @@ function ApsContractProfilePanel({ contractId }: { contractId: string }) {
     </div>
   );
 }
+
+type HiringDraftRow = {
+  id: string; legalEntityId: string; laborRegimeId: string; employeeId: string; contractTypeId: string | null; data: HiringData; updatedAt: string;
+  review: { recordStatus?: string } | null; employee: { firstName: string; lastName: string; documentNumber: string }; legalEntity: { name: string }; laborRegime: { name: string }; contractType: { name: string } | null;
+};
 
 // MREG-01: 'classify' es el paso previo de clasificación (empleador y régimen) de una nueva contratación.
 type Mode = 'closed' | 'classify' | 'create' | 'edit' | 'view';
@@ -459,6 +472,10 @@ export function ContractsPage() {
   // null: la API en ejecución no tiene la configuración multirrégimen (versión anterior): comportamiento vigente.
   const [regimeProfiles, setRegimeProfiles] = useState<RegimeProfile[] | null>(null);
   const [classified, setClassified] = useState(false);
+  // MREG: registros incompletos de contratación (borradores) y el que se retoma en el asistente.
+  const [drafts, setDrafts] = useState<HiringDraftRow[] | null>(null);
+  const [resumeDraft, setResumeDraft] = useState<DraftSeed | null>(null);
+  const loadDrafts = () => api.get<HiringDraftRow[]>('/contract-regimes/drafts').then(setDrafts).catch(() => setDrafts(null));
 
   // Historial contractual: todos los contratos (del colaborador filtrado o de todos).
   async function loadContracts(employeeId = employeeFilter) {
@@ -489,6 +506,7 @@ export function ContractsPage() {
       api.get<ContractMatrix[]>('/contract-matrices?documentType=CONTRATO&status=ACTIVE').then(setMatrices),
       api.get<EventReason[]>('/event-reasons').then((r) => setReasons(r.filter((x) => x.isActive))),
       api.get<RegimeProfile[]>('/contract-regimes').then(setRegimeProfiles).catch((err) => { if (!isRouteMissing(err)) throw err; }),
+      loadDrafts(),
     ]).catch(() => setError('No se pudieron cargar centros de costo, matrices o motivos'));
   }
 
@@ -543,14 +561,15 @@ export function ContractsPage() {
   function startCreate() {
     setEditingId(null);
     setClassified(false);
+    setResumeDraft(null);
     setForm({ ...emptyForm, employeeId: employeeFilter });
     setMode('classify');
   }
 
   // MREG-01: tras la clasificación (solo regímenes con formalización habilitada) continúa el formulario vigente.
-  function continueClassified(c: { legalEntityId: string; laborRegimeId: string; employeeId: string }) {
+  function continueClassified(c: { legalEntityId: string; laborRegimeId: string; employeeId: string; contractTypeId?: string | null }) {
     const active = staffCategories.filter((sc) => sc.laborRegimeId === c.laborRegimeId && sc.isActive);
-    setForm({ ...emptyForm, ...c, staffCategoryId: active.length === 1 ? active[0].id : '' });
+    setForm({ ...emptyForm, legalEntityId: c.legalEntityId, laborRegimeId: c.laborRegimeId, employeeId: c.employeeId, contractTypeId: c.contractTypeId ?? '', staffCategoryId: active.length === 1 ? active[0].id : '' });
     setClassified(true);
     setMode('create');
   }
@@ -689,7 +708,33 @@ export function ContractsPage() {
         </label>
       </div>
 
-      {mode === 'classify' && <HiringClassification initialEmployeeId={employeeFilter} onCancel={closeForm} onContinue={continueClassified} onUnavailable={() => setMode('create')} />}
+      {mode === 'classify' && <HiringClassification key={resumeDraft?.id ?? 'nuevo'} initialEmployeeId={employeeFilter} draft={resumeDraft} onCancel={closeForm} onContinue={continueClassified} onUnavailable={() => setMode('create')} onSaved={loadDrafts} />}
+
+      {mode === 'closed' && drafts && drafts.length > 0 && (
+        <div className="card" data-testid="hiring-drafts">
+          <h3 className="section-title">Registros incompletos de contratación</h3>
+          <p className="hint">Contrataciones en preparación o con datos pendientes. No son contratos: no se integran a Nómina ni generan documentos.</p>
+          <table className="table">
+            <thead><tr><th>Colaborador</th><th>Empleador</th><th>Régimen</th><th>Modalidad</th><th>Estado</th><th>Actualizado</th><th /></tr></thead>
+            <tbody>{drafts.map((d) => (
+              <tr key={d.id}>
+                <td>{d.employee.firstName} {d.employee.lastName} <small>({d.employee.documentNumber})</small></td>
+                <td>{d.legalEntity.name}</td><td>{d.laborRegime.name}</td><td>{d.contractType?.name ?? '—'}</td>
+                <td>{d.review?.recordStatus === 'REGISTRO_COMPLETO' ? 'Registro completo (régimen en preparación)' : 'Registro incompleto'}</td>
+                <td>{new Date(d.updatedAt).toLocaleString('es-CL')}</td>
+                <td className="row-actions">
+                  {canManage && <button type="button" onClick={() => { setResumeDraft({ id: d.id, legalEntityId: d.legalEntityId, laborRegimeId: d.laborRegimeId, employeeId: d.employeeId, contractTypeId: d.contractTypeId, data: d.data }); setMode('classify'); }}>Continuar</button>}
+                  {canManage && <button type="button" onClick={async () => {
+                    const reason = window.prompt('Motivo del descarte del registro');
+                    if (!reason?.trim()) return;
+                    try { await api.delete(`/contract-regimes/drafts/${d.id}`, { reason }); await loadDrafts(); } catch (err) { setError(err instanceof ApiError ? err.message : 'No se pudo descartar'); }
+                  }}>Descartar</button>}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
 
       {mode !== 'closed' && mode !== 'classify' && (
         <form className="card form-grid" onSubmit={handleSubmit}>

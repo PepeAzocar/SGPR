@@ -117,7 +117,7 @@ ok(r.s === 201 && r.b?.laborRegime?.code === 'CODIGO_TRABAJO', `1. alta CT por e
 const K1 = r.b;
 r = await get('/contract-regimes', T.hr);
 const prof = Object.fromEntries((r.b ?? []).map((p) => [p.code, p]));
-ok(r.s === 200 && Object.keys(prof).join(',') === 'CT,ED,APS,AE', `2. selector: cuatro regímenes en orden (${Object.keys(prof).join(',')})`);
+ok(r.s === 200 && Object.keys(prof).join(',') === 'CT,ED,APS,AE,AEP', `2. selector: regímenes en orden, Asistentes separados por ley 19.464 / 21.109 (${Object.keys(prof).join(',')})`);
 ok(prof.CT?.hiringStatus === 'OPERATIVO' && prof.CT.formalizationEnabled && prof.CT.payrollCalculation, '2. CT operativo, con formalización y cálculo de nómina');
 r = await req('POST', '/contract-regimes/hiring-check', { legalEntityId: LE1, laborRegimeId: R.CT, employeeId: P1.id }, T.hr);
 ok(r.s === 201 && r.b.formalizable === true && r.b.blockers.length === 0 && r.b.blockedMessage === null, `2. clasificación CT del selector: formalizable (${r.s})`);
@@ -139,7 +139,7 @@ for (const [k, label] of [['ED', 'docente'], ['APS', 'APS'], ['AE', 'asistentes'
 const fieldsOf = (k) => Object.fromEntries((prof[k]?.fields ?? []).map((f) => [f.fieldCode, f]));
 const F = { CT: fieldsOf('CT'), ED: fieldsOf('ED'), APS: fieldsOf('APS'), AE: fieldsOf('AE') };
 ok(['GRATIFICACION', 'EXCLUSION_JORNADA', 'COBERTURA'].every((c) => F.CT[c]?.origin === 'ESPECIFICO') && !F.CT.HORAS_AULA, '7. CT: conserva sus campos específicos vigentes (gratificación, art. 22, cobertura)');
-ok(['FUNCION_DOCENTE', 'HORAS_AULA', 'DOTACION', 'ANTECEDENTES_PROFESIONALES', 'ESTABLECIMIENTO_EDUCACIONAL'].every((c) => F.ED[c]?.requirement === 'POR_DEFINIR') && !F.ED.GRATIFICACION, '7. Docente: grupos propios POR_DEFINIR, sin campos CT');
+ok(F.ED.FUNCION_DOCENTE?.requirement === 'OBLIGATORIO' && F.ED.HORAS_AULA?.requirement === 'CONDICIONAL' && ['DOTACION', 'ANTECEDENTES_PROFESIONALES'].every((c) => F.ED[c]?.requirement === 'POR_DEFINIR') && !F.ED.GRATIFICACION, '7. Docente: exigencias verificadas (función, aula), lo no verificado POR_DEFINIR, sin campos CT');
 ok(F.APS.CATEGORIA_FUNCIONARIA?.optionsSource === 'ApsEmployeeCategory' && F.APS.NIVEL && F.APS.ESTABLECIMIENTO_SALUD, '7. APS: categoría funcionaria, nivel y establecimiento de salud');
 const apsCats = (await get('/aps-employee-categories', T.hr)).b ?? [];
 ok(['A', 'B', 'C', 'D', 'E', 'F'].every((c) => apsCats.some((x) => x.code === c)), `7. APS: soporte de categorías A a F (${apsCats.map((c) => c.code).join('')})`);

@@ -13,7 +13,7 @@ function statusBadge(row: any) {
 /** LM-2b: determina el tratamiento remuneracional de las licencias médicas según el régimen. */
 const EMPLOYER_NATURES = [
   { value: 'SERVICIO_PUBLICO', label: 'Servicio público' }, { value: 'MUNICIPALIDAD', label: 'Municipalidad' }, { value: 'CORPORACION_MUNICIPAL', label: 'Corporación municipal' },
-  { value: 'SLEP', label: 'Servicio Local de Educación Pública' }, { value: 'PARTICULAR_SUBVENCIONADO', label: 'Particular subvencionado' }, { value: 'PRIVADO', label: 'Privado' }, { value: 'OTRO', label: 'Otro' },
+  { value: 'SLEP', label: 'Servicio Local de Educación Pública' }, { value: 'PARTICULAR_SUBVENCIONADO', label: 'Particular subvencionado' }, { value: 'ADMINISTRACION_DELEGADA', label: 'Administración delegada (DL 3.166)' }, { value: 'PRIVADO', label: 'Privado' }, { value: 'OTRO', label: 'Otro' },
 ];
 
 const columns: ColumnConfig[] = [
