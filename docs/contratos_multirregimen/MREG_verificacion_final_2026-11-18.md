@@ -151,3 +151,15 @@ Todas sobre copias nuevas con la migración MREG-06 aplicada.
 | Asistentes Ley 19.464 | Validar el Código del Trabajo para el sector particular subvencionado y el DL 3.166 | Reajustes del sector público (art. 4) y conceptos |
 | Asistentes Ley 21.109 | Disposiciones de traspaso | Remuneraciones del estatuto |
 | Honorarios | Personas jurídicas: no existe un módulo de proveedores | Fuera de la Nómina laboral (el módulo Honorarios ya existe) |
+
+## 10. Despliegue de MREG-06 (2026-11-18, autorizado)
+
+- **Respaldo:** `gpr_pre_mreg06_*.dump` con SHA-256. Se restauró en una copia con los mismos conteos, se aplicó la migración y se ejecutó `mreg06` (31/31) sobre esa copia.
+- **Despliegue:** `prisma migrate deploy` en `gpr` (123 migraciones), `nest build` y reinicio de la API (PID 2248).
+- **Recuperación:** `dist_ab25313_20261118` y `REVERTIR_MREG06.sql` en `C:\Respaldos_GPR`.
+- **Verificación:**
+  - `/contract-regimes/staffing` publicada (401 sin sesión);
+  - 0 dotaciones registradas, pendientes de que la institución las informe;
+  - APS plazo fijo bloqueante y Docente contrata advierte;
+  - los mismos 4 contratos y la misma huella de las nóminas cerradas;
+  - 1 retenido y 8 observados.
