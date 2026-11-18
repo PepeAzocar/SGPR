@@ -20,15 +20,27 @@ export class PeopleSearchService {
   constructor(private readonly prisma: PrismaService, private readonly scope: EmployerScopeService) {}
 
   /** Personas ya seleccionadas (por identificador interno), con el mismo alcance por empresa. */
-  async brief(ids: string[], scopeOverride?: string[] | null) {
+  async brief(ids: string[], scopeOverride?: string[] | null, unassigned = false) {
     const unique = [...new Set(ids.filter(Boolean))].slice(0, 50);
     if (!unique.length) return [] as PersonHit[];
     const allowed = scopeOverride !== undefined ? scopeOverride : await this.scope.current();
+    // MREG-01: con «unassigned», también la persona sin relaciones laborales ni de honorarios (aún no contratada),
+    // con el mismo criterio de visibilidad de la Ficha (ACC-FIX); solo lo pide la nueva contratación.
     const people = await this.prisma.employee.findMany({ where: { id: { in: unique }, ...(allowed ? { contracts: { some: { legalEntityId: { in: allowed } } } } : {}) }, select: { id: true } });
+    if (allowed && unassigned) {
+      const rest = unique.filter((u) => !people.some((p) => p.id === u));
+      const [withContract, withHon] = await Promise.all([
+        this.prisma.contract.findMany({ where: { employeeId: { in: rest } }, select: { employeeId: true }, distinct: ['employeeId'] }),
+        this.prisma.honContract.findMany({ where: { employeeId: { in: rest } }, select: { employeeId: true }, distinct: ['employeeId'] }),
+      ]);
+      const related = new Set([...withContract, ...withHon].map((r) => r.employeeId));
+      const free = await this.prisma.employee.findMany({ where: { id: { in: rest.filter((r) => !related.has(r)) } }, select: { id: true } });
+      people.push(...free);
+    }
     return people.length ? (await this.hydrate(people.map((p) => p.id), allowed)).map((p) => ({ ...p, similarName: false })) : [];
   }
 
-  async search(q: { q?: string; page?: string; legalEntityId?: string; situation?: string }, scopeOverride?: string[] | null) {
+  async search(q: { q?: string; page?: string; legalEntityId?: string; situation?: string; unassigned?: string }, scopeOverride?: string[] | null) {
     const terms = parseQuery(q.q ?? '');
     if (!searchable(terms)) return { items: [] as PersonHit[], page: 0, hasMore: false };
     const page = Math.max(0, Number(q.page ?? 0) || 0);
@@ -39,7 +51,12 @@ export class PeopleSearchService {
     const conds: Prisma.Sql[] = [];
     if (terms.rut) conds.push(Prisma.sql`regexp_replace(lower(coalesce(e."rut", '')), '[^0-9k]', '', 'g') LIKE ${`%${terms.rut}%`}`);
     for (const w of terms.words) conds.push(Prisma.sql`${Prisma.raw(name)} LIKE ${`%${w}%`}`);
-    const scoped = entities ? Prisma.sql`AND EXISTS (SELECT 1 FROM "Contract" c WHERE c."employeeId" = e."id" AND c."legalEntityId" = ANY(${entities}::text[]))` : Prisma.empty;
+    const inEntities = Prisma.sql`EXISTS (SELECT 1 FROM "Contract" c WHERE c."employeeId" = e."id" AND c."legalEntityId" = ANY(${entities ?? []}::text[]))`;
+    // MREG-01: la nueva contratación también encuentra a la persona sin relaciones (aún no contratada).
+    const unassigned = q.unassigned === 'true' && !q.legalEntityId
+      ? Prisma.sql` OR (NOT EXISTS (SELECT 1 FROM "Contract" c2 WHERE c2."employeeId" = e."id") AND NOT EXISTS (SELECT 1 FROM "hon_contrato" h WHERE h."employeeId" = e."id"))`
+      : Prisma.empty;
+    const scoped = entities ? Prisma.sql`AND (${inEntities}${unassigned})` : Prisma.empty;
     const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
       SELECT e."id" FROM "Employee" e
       WHERE ${Prisma.join(conds, ' AND ')} ${scoped}
@@ -72,12 +89,12 @@ const VIEW = ['people.view', 'people.manage', 'payroll.view', 'judicial.view', '
 export class PeopleSearchController {
   constructor(private readonly s: PeopleSearchService) {}
   @AnyPermissions(...VIEW) @Get('brief')
-  brief(@Query('ids') ids?: string) { return this.s.brief((ids ?? '').split(',')); }
+  brief(@Query('ids') ids?: string, @Query('unassigned') unassigned?: string) { return this.s.brief((ids ?? '').split(','), undefined, unassigned === 'true'); }
 
   @AnyPermissions(...VIEW) @Get('search')
-  search(@Query('q') q?: string, @Query('page') page?: string, @Query('legalEntityId') legalEntityId?: string, @Query('situation') sit?: string) {
+  search(@Query('q') q?: string, @Query('page') page?: string, @Query('legalEntityId') legalEntityId?: string, @Query('situation') sit?: string, @Query('unassigned') unassigned?: string) {
     if ((q ?? '').length > 80) throw new BadRequestException('Búsqueda demasiado larga');
-    return this.s.search({ q, page, legalEntityId, situation: sit });
+    return this.s.search({ q, page, legalEntityId, situation: sit, unassigned });
   }
 }
 

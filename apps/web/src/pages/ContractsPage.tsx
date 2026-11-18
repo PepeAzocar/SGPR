@@ -2,7 +2,7 @@ import { vigentes } from '../lib/vigentes';
 import { PersonField } from '../components/PersonSearch';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, ApiError } from '../api/client';
+import { api, ApiError, isRouteMissing } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
 import { AGREEMENT_VALIDITY, fmtDay, periodLabel } from '../lib/effectiveRecords';
 import { usePeoplePermissions } from '../auth/usePeoplePermissions';
@@ -11,6 +11,7 @@ import { Modal } from '../components/Modal';
 import { ContractDocumentPanel } from '../components/contracts/ContractDocumentPanel';
 import { ContractAnnexesMaintainer } from '../components/contracts/ContractAnnexesMaintainer';
 import { ReasonSelect } from '../components/contracts/ReasonSelect';
+import { HiringClassification, type RegimeProfile } from '../components/contracts/HiringClassification';
 
 /** GPR-C01: jornada ordinaria máxima del Código del Trabajo (Ley 21.561) a la fecha de inicio. */
 const ctMaxWeeklyHours = (day: string) => (day >= '2028-04-26' ? 40 : day >= '2026-04-26' ? 42 : day >= '2024-04-26' ? 44 : 45);
@@ -329,7 +330,8 @@ function ApsContractProfilePanel({ contractId }: { contractId: string }) {
   );
 }
 
-type Mode = 'closed' | 'create' | 'edit' | 'view';
+// MREG-01: 'classify' es el paso previo de clasificación (empleador y régimen) de una nueva contratación.
+type Mode = 'closed' | 'classify' | 'create' | 'edit' | 'view';
 
 /** POS-03: datos que la posición aporta al contrato (heredados), su capacidad y advertencias. */
 type HiringContext = {
@@ -453,6 +455,10 @@ export function ContractsPage() {
   const [mode, setMode] = useState<Mode>('closed');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // MREG-01: perfiles de contratación por régimen; en un alta, empleador y régimen vienen de la clasificación.
+  // null: la API en ejecución no tiene la configuración multirrégimen (versión anterior): comportamiento vigente.
+  const [regimeProfiles, setRegimeProfiles] = useState<RegimeProfile[] | null>(null);
+  const [classified, setClassified] = useState(false);
 
   // Historial contractual: todos los contratos (del colaborador filtrado o de todos).
   async function loadContracts(employeeId = employeeFilter) {
@@ -482,6 +488,7 @@ export function ContractsPage() {
       api.get<CostCenter[]>('/cost-centers').then(setCostCenters),
       api.get<ContractMatrix[]>('/contract-matrices?documentType=CONTRATO&status=ACTIVE').then(setMatrices),
       api.get<EventReason[]>('/event-reasons').then((r) => setReasons(r.filter((x) => x.isActive))),
+      api.get<RegimeProfile[]>('/contract-regimes').then(setRegimeProfiles).catch((err) => { if (!isRouteMissing(err)) throw err; }),
     ]).catch(() => setError('No se pudieron cargar centros de costo, matrices o motivos'));
   }
 
@@ -515,6 +522,8 @@ export function ContractsPage() {
   // GPR-C01: jornada máxima por régimen (Ley 21.561 para el Código del Trabajo; 44 h en los estatutos).
   const hoursHint = isCtRegime ? `Máximo ${ctMaxWeeklyHours(form.startDate || new Date().toISOString().slice(0, 10))} h (Ley 21.561), salvo exclusión del art. 22` : isTeacherRegime ? 'Hasta 44 h cronológicas por empleador (Estatuto Docente)' : isApsRegime ? 'Jornada ordinaria 44 h; parcial C–F ≥ 22 h (Ley 19.378, art. 15)' : isFeeRegime ? 'Honorarios: horas del servicio convenido (no es jornada laboral)' : '';
   const editingContract = contracts.find((c) => c.id === editingId);
+  // MREG-01: un contrato solo se asigna a regímenes con formalización habilitada (más el que ya tiene, para consultarlo).
+  const formalizableRegimes = regimeProfiles === null ? laborRegimes : laborRegimes.filter((lr) => lr.id === form.laborRegimeId || regimeProfiles.some((p) => p.laborRegime.id === lr.id && p.formalizationEnabled));
   // La matriz de origen se elige al crear (o se asigna por primera vez a un contrato anterior a la regla).
   const matrixLocked = mode !== 'create' && !!editingContract?.matrixId;
   const matrixOptions = matrices.filter(
@@ -533,7 +542,16 @@ export function ContractsPage() {
 
   function startCreate() {
     setEditingId(null);
+    setClassified(false);
     setForm({ ...emptyForm, employeeId: employeeFilter });
+    setMode('classify');
+  }
+
+  // MREG-01: tras la clasificación (solo regímenes con formalización habilitada) continúa el formulario vigente.
+  function continueClassified(c: { legalEntityId: string; laborRegimeId: string; employeeId: string }) {
+    const active = staffCategories.filter((sc) => sc.laborRegimeId === c.laborRegimeId && sc.isActive);
+    setForm({ ...emptyForm, ...c, staffCategoryId: active.length === 1 ? active[0].id : '' });
+    setClassified(true);
     setMode('create');
   }
 
@@ -564,6 +582,7 @@ export function ContractsPage() {
   }
 
   function closeForm() {
+    setClassified(false);
     setMode('closed');
     setEditingId(null);
     setForm(emptyForm);
@@ -658,7 +677,7 @@ export function ContractsPage() {
         <h1>Contratos</h1>
         <div className="row-actions">
           <button onClick={handlePdf}>Generar PDF</button>
-          <button onClick={mode === 'closed' ? startCreate : closeForm}>{mode === 'closed' ? 'Nuevo contrato' : 'Cancelar'}</button>
+          {canManage && <button onClick={mode === 'closed' ? startCreate : closeForm}>{mode === 'closed' ? 'Nueva contratación' : 'Cancelar'}</button>}
         </div>
       </div>
       {error && <p className="error">{error}</p>}
@@ -670,16 +689,24 @@ export function ContractsPage() {
         </label>
       </div>
 
-      {mode !== 'closed' && (
+      {mode === 'classify' && <HiringClassification initialEmployeeId={employeeFilter} onCancel={closeForm} onContinue={continueClassified} onUnavailable={() => setMode('create')} />}
+
+      {mode !== 'closed' && mode !== 'classify' && (
         <form className="card form-grid" onSubmit={handleSubmit}>
           <h3 className="person-section-title">
             {mode === 'create' ? 'Nuevo contrato' : mode === 'edit' ? 'Modificar contrato' : 'Datos del contrato'}
           </h3>
+          {mode === 'create' && classified && (
+            <p className="hint" style={{ gridColumn: '1 / -1' }} data-testid="classification-summary">
+              Clasificación: {legalEntities.find((le) => le.id === form.legalEntityId)?.name ?? '—'} · {selectedLaborRegime?.name ?? '—'}.{' '}
+              <button type="button" onClick={() => setMode('classify')}>Cambiar clasificación</button>
+            </p>
+          )}
           <label>
             Empleado
             <select
               value={form.employeeId}
-              disabled={readOnly}
+              disabled={readOnly || (mode === 'create' && classified)}
               onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
               required
             >
@@ -751,7 +778,7 @@ export function ContractsPage() {
             Entidad empleadora
             <select
               value={form.legalEntityId}
-              disabled={readOnly}
+              disabled={readOnly || (mode === 'create' && classified)}
               onChange={(e) => setForm({ ...form, legalEntityId: e.target.value })}
               required
             >
@@ -777,12 +804,12 @@ export function ContractsPage() {
             Régimen jurídico
             <select
               value={form.laborRegimeId}
-              disabled={readOnly}
+              disabled={readOnly || (mode === 'create' && classified)}
               onChange={(e) => changeLaborRegime(e.target.value)}
               required
             >
               <option value="">Seleccionar...</option>
-              {laborRegimes.map((lr) => (
+              {formalizableRegimes.map((lr) => (
                 <option key={lr.id} value={lr.id}>
                   {lr.name}
                 </option>

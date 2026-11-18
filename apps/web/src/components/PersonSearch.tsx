@@ -15,9 +15,11 @@ export function moveIndex(current: number, delta: number, size: number) {
  * mientras se escribe, teclado y paginación. Entrega el identificador interno: el texto escrito
  * nunca se guarda. `name` agrega un campo oculto para formularios que leen FormData.
  */
-export function PersonSearch({ label = 'Colaborador', value, onChange, name, legalEntityId, onlyActive = false, required = false, disabled = false, bare = false }: {
+export function PersonSearch({ label = 'Colaborador', value, onChange, name, legalEntityId, onlyActive = false, required = false, disabled = false, bare = false, includeUnassigned = false }: {
   /** bare: sin rótulo propio, para usarlo dentro de un <label> existente. */
   bare?: boolean;
+  /** MREG-01: incluir personas aún sin relaciones laborales ni de honorarios (nueva contratación). */
+  includeUnassigned?: boolean;
   label?: string; value: PersonHit | null; onChange: (p: PersonHit | null) => void; name?: string; legalEntityId?: string; onlyActive?: boolean; required?: boolean; disabled?: boolean;
 }) {
   const id = useId();
@@ -37,14 +39,14 @@ export function PersonSearch({ label = 'Colaborador', value, onChange, name, leg
     const mine = ++seq.current;
     setState('loading');
     const t = setTimeout(() => {
-      const params = new URLSearchParams({ q, page: String(page), ...(legalEntityId ? { legalEntityId } : {}), ...(onlyActive ? { situation: 'ACTIVO' } : {}) });
+      const params = new URLSearchParams({ q, page: String(page), ...(legalEntityId ? { legalEntityId } : {}), ...(onlyActive ? { situation: 'ACTIVO' } : {}), ...(includeUnassigned ? { unassigned: 'true' } : {}) });
       api.get<{ items: PersonHit[]; hasMore: boolean }>(`/people/search?${params}`).then((r) => {
         if (mine !== seq.current) return;
         setItems((prev) => (page ? [...prev, ...r.items] : r.items)); setHasMore(r.hasMore); setState('idle'); setOpen(true); setActive((a) => (page ? a : r.items.length ? 0 : -1));
       }).catch(() => { if (mine === seq.current) setState('error'); });
     }, 250);
     return () => clearTimeout(t);
-  }, [text, page, legalEntityId, onlyActive, value]);
+  }, [text, page, legalEntityId, onlyActive, value, includeUnassigned]);
 
   const pick = (p: PersonHit) => { onChange(p); setOpen(false); setText(''); setItems([]); setPage(0); };
   const listId = `${id}-lista`;
@@ -92,17 +94,17 @@ const UNKNOWN = (id: string): PersonHit => ({ id, fullName: 'Persona fuera de su
  * onChange un objeto con target.value, igual que el <select> que sustituye. Busca en el servidor con
  * alcance por empresa; emptyLabel indica qué significa dejarlo vacío (p. ej. «Todos»).
  */
-export function PersonField({ value, onChange, emptyLabel, required = false, disabled = false, onlyActive = false, legalEntityId, label = 'Colaborador' }: {
-  value: string | null | undefined; onChange: (e: { target: { value: string } }) => void; emptyLabel?: string; required?: boolean; disabled?: boolean; onlyActive?: boolean; legalEntityId?: string; label?: string;
+export function PersonField({ value, onChange, emptyLabel, required = false, disabled = false, onlyActive = false, legalEntityId, label = 'Colaborador', includeUnassigned = false }: {
+  value: string | null | undefined; onChange: (e: { target: { value: string } }) => void; emptyLabel?: string; required?: boolean; disabled?: boolean; onlyActive?: boolean; legalEntityId?: string; label?: string; includeUnassigned?: boolean;
 }) {
   const [hit, setHit] = useState<PersonHit | null>(null);
   useEffect(() => {
     if (!value) { setHit(null); return; }
     if (hit?.id === value) return;
-    api.get<PersonHit[]>(`/people/brief?ids=${encodeURIComponent(value)}`).then((r) => setHit(r[0] ?? UNKNOWN(value))).catch(() => setHit(UNKNOWN(value)));
-  }, [value, hit?.id]);
+    api.get<PersonHit[]>(`/people/brief?ids=${encodeURIComponent(value)}${includeUnassigned ? '&unassigned=true' : ''}`).then((r) => setHit(r[0] ?? UNKNOWN(value))).catch(() => setHit(UNKNOWN(value)));
+  }, [value, hit?.id, includeUnassigned]);
   return <span style={{ display: 'block' }}>
-    <PersonSearch bare label={label} value={value ? hit : null} required={required} disabled={disabled} onlyActive={onlyActive} legalEntityId={legalEntityId} onChange={(p) => { setHit(p); onChange({ target: { value: p?.id ?? '' } }); }} />
+    <PersonSearch bare label={label} value={value ? hit : null} required={required} disabled={disabled} onlyActive={onlyActive} legalEntityId={legalEntityId} includeUnassigned={includeUnassigned} onChange={(p) => { setHit(p); onChange({ target: { value: p?.id ?? '' } }); }} />
     {!value && emptyLabel && <small className="hint">Vacío: {emptyLabel}</small>}
   </span>;
 }

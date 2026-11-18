@@ -15,6 +15,7 @@ import { PayrollDataSourcesService } from '../payroll-data/payroll-data-sources.
 import { findOverlappingContract, type ContractPeriod } from './contract-overlap.js';
 import { ContractDocumentDto } from './dto/contract-document.dto.js';
 import { regimeTermsErrors } from './regime-rules.js';
+import { ContractRegimesService } from './contract-regimes.js';
 
 /** Estado real de la nómina en los mensajes de bloqueo. */
 const STATUS_LABEL: Record<string, string> = { CLOSED: 'Cerrada', APPROVED: 'Aprobada', CALCULATED: 'Calculada', DRAFT: 'Calculada' };
@@ -57,6 +58,7 @@ export class ContractsService {
     private payrollDataSources: PayrollDataSourcesService,
     private positions: PositionsService,
     private readonly scope: EmployerScopeService,
+    private readonly regimes: ContractRegimesService,
   ) {}
 
   /**
@@ -175,6 +177,10 @@ export class ContractsService {
 
   async create(dto: CreateContractDto) {
     const isActive = dto.isActive ?? true;
+    // MREG-01: empleador dentro del alcance del operador y régimen habilitado para formalizar
+    // (los regímenes PREPARADO no se formalizan hasta incorporar y validar sus reglas).
+    await this.scope.assert([dto.legalEntityId]);
+    await this.regimes.assertFormalizable(dto);
     await this.validateAgreement({ ...dto, endDate: dto.endDate ?? null, checkMatrix: true, checkClassification: true,
       regimeTerms: { legalEntityId: dto.legalEntityId, weeklyHours: dto.weeklyHours, gratificationMode: dto.gratificationMode, workdayExemption: dto.workdayExemption } });
     try {
@@ -187,7 +193,9 @@ export class ContractsService {
         // B5: el cambio se integra a las Clases de Datos por el procesador (outbox, D7).
         await this.outbox.record(tx, {
           aggregateId: created.employeeId, sourceType: 'CONTRACT', sourceTable: 'Contract', sourceId: created.id, operation: 'CREATE',
-          effectiveFrom: created.startDate, effectiveTo: created.endDate, version: created.updatedAt, payload: { fields: Object.keys(dto) },
+          effectiveFrom: created.startDate, effectiveTo: created.endDate, version: created.updatedAt,
+          // MREG-01: trazabilidad de la clasificación de la relación (régimen, estamento, modalidad, empleador).
+          payload: { fields: Object.keys(dto), classification: { legalEntityId: created.legalEntityId, laborRegime: created.laborRegime.code, staffCategory: created.staffCategory.code, contractType: created.contractType.code } },
         });
         return { ...withValidity(created), positionWarnings: hiring.warnings };
       });
@@ -211,6 +219,8 @@ export class ContractsService {
   async findOne(id: string) {
     const contract = await this.prisma.contract.findUnique({ where: { id }, include });
     if (!contract) throw new NotFoundException('Contrato no encontrado');
+    // MREG-01: un contrato de otra empresa no se consulta ni se opera fuera del alcance del usuario.
+    await this.scope.assert([contract.legalEntityId]);
     return (await this.withEffectiveTerms([withValidity(contract)]))[0];
   }
 
@@ -226,6 +236,12 @@ export class ContractsService {
       return (a ?? null) === (b ?? null);
     };
     const changed = PAYROLL_PROTECTED.filter((k) => !same(k));
+    // MREG-01: cambiar de régimen o de empleador no permite saltarse la clasificación ni el alcance.
+    if (!same('laborRegimeId') || !same('legalEntityId')) {
+      const target = { legalEntityId: dto.legalEntityId ?? current.legalEntityId, laborRegimeId: dto.laborRegimeId ?? current.laborRegimeId };
+      await this.scope.assert([target.legalEntityId]);
+      await this.regimes.assertFormalizable(target);
+    }
     if (changed.length) {
       const reached = await this.reachedPeriods(current);
       if (reached.length) {

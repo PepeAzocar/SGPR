@@ -67,7 +67,7 @@ export class LaborHistoryService {
   private async movements(employeeId: string, allowed: string[] | null): Promise<Movement[]> {
     const p = this.prisma;
     const [contracts, events, annexes, unions, supplemental, inputs, afp, health] = await Promise.all([
-      p.contract.findMany({ where: { employeeId }, include: { legalEntity: { select: { name: true } }, eventReason: { include: { eventType: true } }, contractType: { select: { name: true } } } }),
+      p.contract.findMany({ where: { employeeId }, include: { legalEntity: { select: { name: true } }, eventReason: { include: { eventType: true } }, contractType: { select: { name: true } }, laborRegime: { select: { code: true, name: true } }, staffCategory: { select: { name: true } } } }),
       p.employeeEvent.findMany({ where: { employeeId }, include: { eventType: true, eventReason: true, changes: true } }),
       p.contractAnnex.findMany({ where: { contract: { employeeId } }, include: { annexType: true, eventReason: { include: { eventType: true } }, generatedDocument: { select: { documentNumber: true } } } }),
       p.unionAffiliation.findMany({ where: { employeeId }, include: { organization: { select: { name: true } } } }),
@@ -96,7 +96,10 @@ export class LaborHistoryService {
         reason: c.eventReason ? { code: c.eventReason.code, name: c.eventReason.name } : null,
         effectiveFrom: dayOf(c.startDate)!, effectiveTo: dayOf(c.endDate), registeredAt: iso(c.createdAt), registeredBy: null, sequence: c.sequenceNumber,
         status: c.isActive ? 'ACTIVO' : 'INACTIVO', active: c.isActive, description: c.contractType?.name ?? null, document: null,
-        changes: [{ field: 'CONTRACT', label: 'Contrato', before: null, after: `${c.contractNumber} · ${c.contractType?.name ?? ''} · ${c.weeklyHours} h` }],
+        // MREG-01: el régimen y el estamento quedan en el Historial Laboral (pertenecen a la relación, no a la persona).
+        changes: [{ field: 'CONTRACT', label: 'Contrato', before: null, after: `${c.contractNumber} · ${c.contractType?.name ?? ''} · ${c.weeklyHours} h` },
+          ...(c.laborRegime ? [{ field: 'LABOR_REGIME', label: 'Régimen laboral', before: null, after: c.laborRegime.name }] : []),
+          ...(c.staffCategory ? [{ field: 'STAFF_CATEGORY', label: 'Categoría o estamento', before: null, after: c.staffCategory.name }] : [])],
         costCenterIds: c.costCenterId ? [c.costCenterId] : [], rectifiesId: null, payrollSource: true, outboxSource: true,
       });
       const end = dayOf(c.endDate);

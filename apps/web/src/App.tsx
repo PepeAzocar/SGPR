@@ -33,6 +33,7 @@ import { SalaryBandsPage } from "./pages/SalaryBandsPage";
 import { ProfessionsPage } from "./pages/ProfessionsPage";
 import { PositionsPage } from "./pages/PositionsPage";
 import { ContractsPage } from "./pages/ContractsPage";
+import { ContractRegimesPage } from "./pages/ContractRegimesPage";
 import { LeavesPage } from "./pages/LeavesPage";
 import { MedicalLeavesPage } from "./pages/MedicalLeavesPage";
 import { EconomicControlPage } from "./pages/EconomicControlPage";
@@ -178,6 +179,7 @@ export default function App() {
             />
             <Route path="/positions" element={<PositionsPage />} />
             <Route path="/contracts" element={<ContractsPage />} />
+            <Route path="/contract-regimes" element={<ContractRegimesPage />} />
             <Route path="/leaves" element={<LeavesPage />} />
             <Route path="/medical-leaves" element={<MedicalLeavesPage />} />
             <Route path="/medical-leaves/economic-control" element={<EconomicControlPage />} />

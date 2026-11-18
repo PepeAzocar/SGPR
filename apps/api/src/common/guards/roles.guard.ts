@@ -13,6 +13,8 @@ type Area = 'people' | 'payroll' | 'utilities' | 'security';
 const AREA_BY_CONTROLLER: Record<string, Area> = {
   employees: 'people',
   contracts: 'people',
+  // MREG-01: configuración y clasificación multirrégimen de Contratos (consulta people.view, operación people.manage).
+  'contract-regimes': 'people',
   'employee-afp': 'people',
   'employee-bank-accounts': 'people',
   'employee-events': 'people',

@@ -42,6 +42,8 @@ model User {
 
 model LegalEntity {
   id                             String                          @id @default(cuid())
+  /// MREG-01: regímenes que el empleador puede contratar (sin filas: sin restricción adicional).
+  laborRegimesAllowed            LegalEntityLaborRegime[]
   documentCategories             DocumentCategory[]
   documents                      EmployeeDocument[]
   documentDeliveries             DocumentDelivery[]
@@ -634,6 +636,9 @@ model LaborRegime {
   bienniumPolicies       BienniumPolicy[]
   medicalLeaves          MedicalLeave[]
   medicalLeavePolicies   MedicalLeaveEmployerPolicy[]
+  /// MREG-01: perfil de contratación del régimen y empleadores habilitados.
+  contractRegimeProfile  ContractRegimeProfile?
+  employerRegimes        LegalEntityLaborRegime[]
 }
 
 model ContractType {
@@ -8081,4 +8086,71 @@ model SegAutorizacionExcepcional {
 
   @@index([estado, solicitadoEn], map: "seg_autorizacion_excepcional_estado_idx")
   @@map("seg_autorizacion_excepcional")
+}
+
+/// MREG-01: configuración de contratación por régimen (una por régimen). OPERATIVO habilita la
+/// formalización; PREPARADO muestra la clasificación y la estructura, sin formalizar. El paso a
+/// OPERATIVO se hace por migración revisada, no desde la interfaz.
+model ContractRegimeProfile {
+  id             String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
+  laborRegimeId  String                     @unique
+  code           String                     @unique @db.VarChar(10)
+  name           String                     @db.VarChar(150)
+  description    String                     @db.VarChar(500)
+  hiringStatus   String                     @db.VarChar(15)
+  blockedMessage String?                    @db.VarChar(500)
+  sequence       Int                        @default(100)
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @default(now()) @updatedAt
+  laborRegime    LaborRegime                @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  fields         ContractRegimeField[]
+  instruments    ContractRegimeInstrument[]
+}
+
+/// MREG-01: campo del formulario contractual de un régimen (común o específico) y su exigencia.
+model ContractRegimeField {
+  id            String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  profileId     String
+  groupCode     String                @db.VarChar(30)
+  groupLabel    String                @db.VarChar(100)
+  fieldCode     String                @db.VarChar(40)
+  label         String                @db.VarChar(150)
+  /// COMUN | ESPECIFICO
+  origin        String                @db.VarChar(10)
+  /// OBLIGATORIO | CONDICIONAL | OPCIONAL | POR_DEFINIR
+  requirement   String                @db.VarChar(12)
+  storage       String?               @db.VarChar(120)
+  optionsSource String?               @db.VarChar(200)
+  note          String?               @db.VarChar(500)
+  sequence      Int                   @default(100)
+  isActive      Boolean               @default(true)
+  profile       ContractRegimeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([profileId, fieldCode], map: "ContractRegimeField_profile_field_key")
+}
+
+/// MREG-01: tipos de instrumento jurídico de formalización por régimen.
+model ContractRegimeInstrument {
+  id        String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  profileId String
+  code      String                @db.VarChar(30)
+  name      String                @db.VarChar(150)
+  /// HABILITADO | POR_DEFINIR
+  status    String                @db.VarChar(12)
+  sequence  Int                   @default(100)
+  profile   ContractRegimeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([profileId, code], map: "ContractRegimeInstrument_profile_code_key")
+}
+
+/// MREG-01: compatibilidad empleador–régimen.
+model LegalEntityLaborRegime {
+  legalEntityId String
+  laborRegimeId String
+  createdBy     String?     @db.VarChar(150)
+  createdAt     DateTime    @default(now())
+  legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegime   LaborRegime @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+
+  @@id([legalEntityId, laborRegimeId])
 }

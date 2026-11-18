@@ -74,6 +74,7 @@ export const menuTree: NavNode[] = [
     pending('Perfil del Colaborador'),
     link('/employees', 'Ficha Persona'),
     link('/contracts', 'Contratos'),
+    link('/contract-regimes', 'Regímenes contractuales'),
     link('/movements', 'Registro de eventos'),
     pending('Monitor de réplica'),
     group('Licencias Médicas', [
