@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
+import { assertPersonVisible } from '../common/security/person-visibility.js';
 import { CreateEmployeePhoneDto, UpdateEmployeePhoneDto } from './dto/employee-phone.dto.js';
 import { CreateCodeNameCatalogDto, UpdateCodeNameCatalogDto } from '../common/dto/code-name-catalog.dto.js';
 import { effectiveOnWhere, planEffectiveChange, toDay } from '../common/effective-dating/effective-dating.js';
@@ -18,7 +20,7 @@ function normalizePhone(countryCode: string | undefined, number: string) {
 
 @Injectable()
 export class EmployeePhonesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private readonly scope: EmployerScopeService) {}
 
   /** Historial completo, o solo lo vigente en la fecha `at` (YYYY-MM-DD). */
   async list(employeeId: string, at?: string) {
@@ -88,14 +90,15 @@ export class EmployeePhonesService {
   }
 
   private async findOwned(employeeId: string, id: string) {
+    await this.ensureEmployee(employeeId);
     const record = await this.prisma.employeePhone.findFirst({ where: { id, employeeId } });
     if (!record) throw new NotFoundException('Teléfono no encontrado para esta persona');
     return record;
   }
 
-  private async ensureEmployee(employeeId: string) {
-    const exists = await this.prisma.employee.count({ where: { id: employeeId } });
-    if (!exists) throw new NotFoundException('Persona no encontrada');
+  /** ACC-FIX: la persona debe existir y ser visible para el usuario (alcance por empleador, mismo criterio que la ficha). */
+  private ensureEmployee(employeeId: string) {
+    return assertPersonVisible(this.prisma, this.scope, employeeId);
   }
 
   private async ensureActiveType(phoneTypeId: string) {

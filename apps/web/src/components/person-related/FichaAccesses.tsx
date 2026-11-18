@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError } from '../../api/client';
+import { api, ApiError, isRouteMissing } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { MedicalLeavesPage } from '../../pages/MedicalLeavesPage';
 import { FamilyGroupPage } from '../../pages/FamilyGroupPage';
@@ -114,7 +114,7 @@ export function TrainingAccess(props: FichaAccessProps) {
           ))}
         </>
       )}
-      <p><ModuleLink to="/aps-training-years" access="training" {...props}>Abrir Control de Capacitación</ModuleLink></p>
+      <p><ModuleLink to={`/aps-training-years?employeeId=${encodeURIComponent(employeeId)}`} access="training" {...props}>Abrir Control de Capacitación</ModuleLink></p>
     </div>
   );
 }
@@ -216,7 +216,7 @@ export function HonorariosAccess(props: FichaAccessProps) {
         setProvider({ ...p, contracts: p.contracts.filter((c) => c.employeeId === employeeId) });
         if (foreign) setError(`Se descartaron ${foreign} contrato(s) que no corresponden a la persona de la ficha.`);
       });
-    }).catch((e) => { if (alive) { if (e instanceof ApiError && e.status === 404 && /^Cannot /.test(e.message)) setStatus('La API en ejecución no incluye el módulo Honorarios.'); else { setStatus('ok'); setError(errText(e, 'No se pudo consultar Honorarios')); } } });
+    }).catch((e) => { if (alive) { if (isRouteMissing(e)) setStatus('La API en ejecución no incluye el módulo Honorarios.'); else { setStatus('ok'); setError(errText(e, 'No se pudo consultar Honorarios')); } } });
     return () => { alive = false; };
   }, [employeeId]);
 

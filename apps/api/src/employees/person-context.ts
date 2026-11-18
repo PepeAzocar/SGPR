@@ -37,7 +37,7 @@ export function inScope<T extends { legalEntityId: string }>(rows: T[], scope: s
  * (laboral o de honorarios) con una empresa del alcance. Una persona sin ninguna relación registrada (recién
  * ingresada) sigue el criterio de la ficha existente y se puede consultar.
  */
-export function canSeePerson(labor: LaborRow[], hon: HonRow[], scope: string[] | null): boolean {
+export function canSeePerson(labor: Array<{ legalEntityId: string }>, hon: Array<{ legalEntityId: string }>, scope: string[] | null): boolean {
   if (!scope) return true;
   if (!labor.length && !hon.length) return true;
   return inScope(labor, scope).length > 0 || inScope(hon, scope).length > 0;

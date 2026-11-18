@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { ApsEmployeeTrainingYear, ApsTrainingActivity, Employee } from '../api/types';
 import { PersonField } from '../components/PersonSearch';
@@ -15,6 +16,10 @@ const emptyYearForm = { employeeId: '', year: String(new Date().getFullYear()), 
 const emptyTrainingForm = { trainingActivityId: '', registrationDate: '', careerYear: String(new Date().getFullYear()) };
 
 export function ApsTrainingYearsPage() {
+  // ACC-FIX: desde el acceso Capacitación de la ficha se llega con ?employeeId=: la lista se filtra a esa persona
+  // (la API valida que sea visible para el usuario). «Ver todos» quita el filtro.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const personFilter = searchParams.get('employeeId') ?? '';
   const [years, setYears] = useState<ApsEmployeeTrainingYear[]>([]);
   const [, setEmployees] = useState<Employee[]>([]);
   const [activities, setActivities] = useState<ApsTrainingActivity[]>([]);
@@ -29,7 +34,7 @@ export function ApsTrainingYearsPage() {
   const [trainingForm, setTrainingForm] = useState(emptyTrainingForm);
 
   async function loadList() {
-    setYears(await api.get<ApsEmployeeTrainingYear[]>('/aps-employee-training-years'));
+    setYears(await api.get<ApsEmployeeTrainingYear[]>(`/aps-employee-training-years${personFilter ? `?employeeId=${encodeURIComponent(personFilter)}` : ''}`));
   }
 
   async function loadDetail(id: string) {
@@ -42,7 +47,9 @@ export function ApsTrainingYearsPage() {
       api.get<Employee[]>('/employees').then(setEmployees),
       api.get<ApsTrainingActivity[]>('/aps-training-activities').then(setActivities),
     ]).catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar'));
-  }, []);
+    if (personFilter) setForm((f) => ({ ...f, employeeId: f.employeeId || personFilter }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personFilter]);
 
   useEffect(() => {
     if (selectedId) loadDetail(selectedId).catch((err) => setError(err instanceof ApiError ? err.message : 'Error al cargar el control anual'));
@@ -128,6 +135,12 @@ export function ApsTrainingYearsPage() {
         para una siguiente etapa.
       </p>
       {error && <p className="error">{error}</p>}
+      {personFilter && (
+        <p className="hint">
+          Mostrando solo los controles de la persona seleccionada en la ficha.{' '}
+          <button type="button" className="secondary" onClick={() => setSearchParams((p) => { p.delete('employeeId'); return p; })}>Ver todos</button>
+        </p>
+      )}
 
       <div className="page-header">
         <button onClick={() => setShowCreate((v) => !v)}>{showCreate ? 'Cancelar' : 'Nuevo control anual'}</button>

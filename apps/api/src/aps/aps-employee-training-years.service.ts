@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
+import { assertPersonVisible } from '../common/security/person-visibility.js';
 import { CreateApsEmployeeTrainingYearDto } from './dto/create-aps-employee-training-year.dto.js';
 import { UpdateApsEmployeeTrainingYearDto } from './dto/update-aps-employee-training-year.dto.js';
 import { CreateEmployeeApsTrainingDto } from './dto/create-employee-aps-training.dto.js';
@@ -22,7 +24,7 @@ const include = {
 // docs/ley-19378-modelo-fisico.md sección 7.
 @Injectable()
 export class ApsEmployeeTrainingYearsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private readonly scope: EmployerScopeService) {}
 
   async create(dto: CreateApsEmployeeTrainingYearDto) {
     try {
@@ -32,7 +34,9 @@ export class ApsEmployeeTrainingYearsService {
     }
   }
 
-  findAll(employeeId?: string) {
+  async findAll(employeeId?: string) {
+    // ACC-FIX: consulta de una persona (acceso Capacitación de la ficha): debe ser visible para el usuario.
+    if (employeeId) await assertPersonVisible(this.prisma, this.scope, employeeId);
     return this.prisma.apsEmployeeTrainingYear.findMany({
       where: employeeId ? { employeeId } : undefined,
       include,

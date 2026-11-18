@@ -1,7 +1,7 @@
 import { vigentes } from '../lib/vigentes';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, ApiError } from '../api/client';
+import { api, ApiError, isRouteMissing } from '../api/client';
 import { PersonSearch } from '../components/PersonSearch';
 import { postForm } from '../lib/documentFiles';
 import { SearchSelect } from '../components/SearchSelect';
@@ -10,7 +10,7 @@ export const msg = (e: unknown) => {
   if (!(e instanceof ApiError)) return 'No se pudo completar la operación';
   if (e.status === 0) return 'Problema de conexión: no se pudo contactar la API de GPR.';
   if (e.status === 403) return `Sin permiso para esta operación. ${e.message}`;
-  if (e.status === 404 && /^Cannot /.test(e.message)) return 'Esta función no existe en la API en ejecución.';
+  if (isRouteMissing(e)) return 'Esta función no existe en la API en ejecución.';
   return e.message;
 };
 

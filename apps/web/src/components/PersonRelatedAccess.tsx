@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { useLocation } from 'react-router-dom';
 import { usePeoplePermissions } from '../auth/usePeoplePermissions';
 import { useAuth } from '../auth/AuthContext';
-import { api, ApiError } from '../api/client';
+import { api, ApiError, isRouteMissing } from '../api/client';
 import { Icon } from './Icon';
 import { AddressesMaintainer } from './person-related/AddressesMaintainer';
 import { PhonesMaintainer } from './person-related/PhonesMaintainer';
@@ -57,7 +57,7 @@ const UI: Record<string, Omit<PersonRelatedAccessDef, keyof AccessRule>> = {
  */
 const PERSON_RELATED_ACCESSES: PersonRelatedAccessDef[] = ACCESS_RULES.map((r) => ({ ...r, ...UI[r.key] }));
 
-type CtxState = { kind: 'idle' | 'loading' } | { kind: 'ok'; data: PersonContextData } | { kind: 'error'; message: string; blocking: boolean };
+type CtxState = { kind: 'idle' | 'loading' } | { kind: 'ok'; data: PersonContextData } | { kind: 'error'; message: string; blocking: boolean; retry?: boolean };
 
 export function PersonRelatedAccess({
   employeeId,
@@ -77,6 +77,8 @@ export function PersonRelatedAccess({
   const accesses = PERSON_RELATED_ACCESSES.filter((a) => accessAllowed(a, user));
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [ctx, setCtx] = useState<CtxState>({ kind: 'idle' });
+  /** Reintento manual de la validación del contexto (p. ej., tras desplegar la API o recuperar la conexión). */
+  const [attempt, setAttempt] = useState(0);
 
   // Cambio de persona: se limpia todo el contexto anterior antes de cargar el nuevo.
   useEffect(() => {
@@ -89,14 +91,18 @@ export function PersonRelatedAccess({
       .then((data) => { if (alive) setCtx(contextMatches(data, employeeId) ? { kind: 'ok', data } : { kind: 'error', message: 'El contexto recibido no corresponde a la persona abierta', blocking: true }); })
       .catch((e: unknown) => {
         if (!alive) return;
-        const st = e instanceof ApiError ? e.status : -1;
-        // 403 (otra empresa) y 409 (RUN que no corresponde) bloquean todos los accesos. Una API anterior sin
-        // la ruta de contexto (404 «Cannot GET») solo deshabilita los accesos nuevos.
-        if (st === 404 && e instanceof ApiError && /^Cannot /.test(e.message)) setCtx({ kind: 'error', message: 'La API en ejecución aún no incluye el contexto de persona: los accesos nuevos estarán disponibles tras desplegarla.', blocking: false });
-        else setCtx({ kind: 'error', message: e instanceof ApiError ? e.message : 'No se pudo validar el contexto de la persona', blocking: st !== 0 });
+        // Una API anterior sin la ruta de contexto (404 de RUTA, cuerpo HTML «Cannot GET») solo deshabilita
+        // los accesos nuevos: los que no dependen del contexto siguen operando con sus propios controles.
+        // 403 (otra empresa), 409 (RUN que no corresponde) y 404 de RECURSO (persona inexistente) bloquean todos.
+        // Sin conexión (0) o error del servidor (5xx) no se bloquean los accesos que no dependen del contexto.
+        if (isRouteMissing(e)) setCtx({ kind: 'error', message: 'La API en ejecución aún no incluye el contexto de persona: Grupo Familiar, Historial Laboral, Contratos, Capacitación, Licencias Médicas y Honorarios se habilitarán al desplegar la versión actual. Los demás accesos funcionan normalmente.', blocking: false, retry: true });
+        else {
+          const st = e instanceof ApiError ? e.status : -1;
+          setCtx({ kind: 'error', message: e instanceof ApiError ? e.message : 'No se pudo validar el contexto de la persona', blocking: [401, 403, 404, 409].includes(st), retry: st === 0 || st >= 500 });
+        }
       });
     return () => { alive = false; };
-  }, [employeeId, expectedRut, canView]);
+  }, [employeeId, expectedRut, canView, attempt]);
 
   // Regreso desde un módulo (?acceso=clave): reabre el acceso de la misma persona.
   const wanted = requestedAccess(location.search);
@@ -122,7 +128,13 @@ export function PersonRelatedAccess({
     <section className="person-related no-print">
       <h3 className="person-section-title">Información asociada</h3>
       {!employeeId && disabledReason && <p className="hint">{disabledReason}</p>}
-      {ctx.kind === 'error' && <p className={ctx.blocking ? 'error' : 'hint'} role="alert">{ctx.message}</p>}
+      {ctx.kind === 'error' && (
+        <p className={ctx.blocking ? 'error' : 'hint'} role="alert">
+          {ctx.message}
+          {ctx.retry && <> <button type="button" className="secondary" onClick={() => setAttempt((n) => n + 1)}>Reintentar</button></>}
+        </p>
+      )}
+      {ctx.kind === 'loading' && <p className="hint">Validando la persona…</p>}
       {data && <p className="hint">{data.relationLabel}.</p>}
       <div className="related-access-groups">
         {groupAccesses(accesses).map((g) => (

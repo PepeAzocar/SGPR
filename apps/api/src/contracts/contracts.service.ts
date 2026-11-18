@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { CreateContractDto } from './dto/create-contract.dto.js';
 import { UpdateContractDto } from './dto/update-contract.dto.js';
@@ -54,6 +55,7 @@ export class ContractsService {
     private outbox: IntegrationOutboxService,
     private payrollDataSources: PayrollDataSourcesService,
     private positions: PositionsService,
+    private readonly scope: EmployerScopeService,
   ) {}
 
   /**
@@ -196,8 +198,9 @@ export class ContractsService {
 
   /** Historial contractual completo (todos los contratos, no solo el vigente). */
   async findAll(employeeId?: string) {
+    // ACC-FIX: solo contratos de las empresas del alcance del usuario (sin restricción: payroll.scope.global).
     const contracts = await this.prisma.contract.findMany({
-      where: { employeeId },
+      where: { employeeId, ...(await this.scope.where('legalEntityId')) },
       include,
       orderBy: [{ startDate: 'desc' }, { sequenceNumber: 'desc' }],
     });

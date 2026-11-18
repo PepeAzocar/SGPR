@@ -5,12 +5,45 @@ export class ApiError extends Error {
   status: number;
   /** Motivos específicos que entrega el servidor ante un conflicto funcional (p. ej., dependencias que bloquean). */
   details: string[];
-  constructor(status: number, message: string, details: string[] = []) {
+  /**
+   * 404 de RUTA inexistente (la API en ejecución no tiene esa función: versión anterior o ruta mal
+   * formada), distinto del 404 de RECURSO inexistente («Persona no encontrada»). Express responde la
+   * ruta inexistente con una página HTML «Cannot GET /api/...», sin JSON.
+   */
+  routeMissing: boolean;
+  constructor(status: number, message: string, details: string[] = [], routeMissing = false) {
     super(message);
     this.status = status;
     this.details = details;
+    this.routeMissing = routeMissing;
   }
 }
+
+const CANNOT = /Cannot (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) ([^\s<]+)/;
+
+/**
+ * Interpreta el cuerpo de una respuesta de error (JSON de Nest, o HTML/texto de Express).
+ * Exportada para pruebas.
+ */
+export function parseErrorBody(status: number, text: string): { message: string; details: string[]; routeMissing: boolean } {
+  let message = `Error ${status}`;
+  let details: string[] = [];
+  let raw = '';
+  try {
+    const body = JSON.parse(text);
+    raw = Array.isArray(body?.message) ? body.message.join(', ') : typeof body?.message === 'string' ? body.message : '';
+    if (raw) message = raw;
+    if (Array.isArray(body?.motivos)) details = body.motivos.filter((m: unknown) => typeof m === 'string' && m !== message);
+  } catch {
+    raw = text;
+  }
+  const m = status === 404 ? CANNOT.exec(raw) : null;
+  if (m) return { message: `La función solicitada no existe en la API en ejecución (${m[1]} ${m[2]}): la API puede ser de una versión anterior.`, details, routeMissing: true };
+  return { message, details, routeMissing: false };
+}
+
+/** 404 por ruta inexistente en la API en ejecución (no por recurso inexistente). */
+export const isRouteMissing = (e: unknown) => e instanceof ApiError && e.status === 404 && e.routeMissing;
 
 /** Nunca mostrar al usuario el texto genérico del servidor («Internal server error»). */
 function friendly(status: number, message: string) {
@@ -43,16 +76,10 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       clearSession();
       if (window.location.pathname !== '/login') window.location.assign('/login');
     }
-    let message = `Error ${res.status}`;
-    let details: string[] = [];
-    try {
-      const body = await res.json();
-      message = Array.isArray(body.message) ? body.message.join(', ') : body.message ?? message;
-      if (Array.isArray(body.motivos)) details = body.motivos.filter((m: unknown) => typeof m === 'string' && m !== message);
-    } catch {
-      // ignore
-    }
-    throw new ApiError(res.status, friendly(res.status, message), details);
+    let text = '';
+    try { text = await res.text(); } catch { /* sin cuerpo */ }
+    const { message, details, routeMissing } = parseErrorBody(res.status, text);
+    throw new ApiError(res.status, friendly(res.status, message), details, routeMissing);
   }
 
   if (res.status === 204) return undefined as T;
@@ -63,9 +90,10 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 export async function apiFile(path: string): Promise<{ blob: Blob; name: string | null }> {
   const res = await fetch(`${API_URL}${path}`, authInit());
   if (!res.ok) {
-    let message = `Error ${res.status}`;
-    try { const b = await res.json(); message = Array.isArray(b.message) ? b.message.join(', ') : b.message ?? message; } catch { /* sin cuerpo */ }
-    throw new ApiError(res.status, friendly(res.status, message));
+    let text = '';
+    try { text = await res.text(); } catch { /* sin cuerpo */ }
+    const { message, routeMissing } = parseErrorBody(res.status, text);
+    throw new ApiError(res.status, friendly(res.status, message), [], routeMissing);
   }
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? null;
   return { blob: await res.blob(), name: name ? decodeURIComponent(name) : null };

@@ -18,6 +18,9 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { PersonContextService } from './person-context.service.js';
 import { LaborHistoryService } from './labor-history.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
+import { assertPersonVisible } from '../common/security/person-visibility.js';
 
 @UseGuards(RolesGuard)
 @Controller('employees')
@@ -26,6 +29,8 @@ export class EmployeesController {
     private readonly employeesService: EmployeesService,
     private readonly personContext: PersonContextService,
     private readonly laborHistory: LaborHistoryService,
+    private readonly prisma: PrismaService,
+    private readonly scope: EmployerScopeService,
   ) {}
 
   @Roles('ADMIN', 'RRHH')
@@ -82,7 +87,9 @@ export class EmployeesController {
 
   @Roles('ADMIN', 'RRHH')
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  async findOne(@Param('id') id: string) {
+    // ACC-FIX: la ficha de una persona fuera del alcance del usuario no se entrega (mismo criterio que el contexto).
+    await assertPersonVisible(this.prisma, this.scope, id);
     return this.employeesService.findOne(id);
   }
 
