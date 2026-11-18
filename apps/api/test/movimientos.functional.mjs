@@ -177,7 +177,7 @@ ok(h.b.movements.some((m) => m.sourceId === rs2.b.id && m.status === 'CANCELLED'
 
 console.log('\n11–16. Concepto recurrente (antecedente complementario): alta, superposición, término y modificación');
 r = await req('POST', '/hr-supplemental-records', { itemCode: 'DEM.CUOTA', employeeId: E, validFrom: '2026-12-01', numericValue: 1 }, T_RRHH);
-ok(r.s === 403, `HALLAZGO (sin cambios): la ruta de antecedentes complementarios exige utilities.manage, no people.manage → ${r.s}`);
+ok(r.s !== 403, `PERM-HRS: la ruta de antecedentes complementarios acepta people.manage (llega a las validaciones del módulo) → ${r.s}`);
 const ITEM = (await one(`select i.code from "PayrollDataItem" i join "PayrollDataClass" c on c.id = i."classId" where c.code in ('DEM','DTE') and i.scope = 'EMPLOYEE' and i."valueType" = 'DECIMAL' and i."isActive" order by i.code limit 1`)).code;
 r = await req('POST', '/hr-supplemental-records', { itemCode: ITEM, employeeId: E, instanceKey: INST, validFrom: '2026-12-01', numericValue: 50000, notes: 'Alta de prueba' }, T_ADM);
 const sup1 = r.b?.id;
@@ -307,14 +307,14 @@ r = await req('PATCH', `/contracts/${C.id}`, { endDate: '2028-06-30' }, T_RRHH);
 ok(r.s === 200, `prórroga → ${r.s}`);
 await settle(E);
 const held = await all(`select status, "statusReason" from "IntegrationEvent" where "sourceTable" = 'Contract' and "sourceId" = $1 and operation = 'UPDATE'`, C.id);
-ok(held.length === 2 && held.every((x) => x.status === 'HELD' && /ventana/.test(x.statusReason ?? '')), `el término es un atributo de todo el contrato y alcanza octubre (calculado, ventana cerrada): el monitor lo RETIENE (${held.map((x) => x.status).join(',')})`);
-ok(!!(await snap('2028-07-15')).contracts?.[C.id], 'mientras está retenido, la Clase de Datos no se modifica (no se aplica a medias)');
+ok(held.length === 2 && held.every((x) => ['INTEGRATED', 'NOT_APPLICABLE'].includes(x.status)), `PRORROGA-FE: fijar y prorrogar el término solo afecta días futuros; octubre (ventana cerrada) no se alcanza y no se retiene (${held.map((x) => x.status).join(',')})`);
+ok(!(await snap('2028-07-15')).contracts?.[C.id] && !!(await snap('2028-06-30')).contracts?.[C.id], 'la Clase de Datos refleja el nuevo término (vigente hasta el 30-06-2028)');
 h = await hist('?source=TERMINO_CONTRATO');
 ok(h.b.movements.some((m) => m.effectiveFrom === '2028-06-30'), 'el historial muestra el término registrado en Gestión de Personas');
 h = await hist('?source=CONTRATO');
-ok(h.b.movements.some((m) => m.sourceId === C.id && m.integration?.status === 'HELD'), 'y su estado de integración: retenido');
+ok(h.b.movements.some((m) => m.sourceId === C.id && ['INTEGRATED', 'NOT_APPLICABLE'].includes(m.integration?.status)), 'y su estado de integración: integrado');
 const recH = await get(`/employees/${E}/reconciliation`, T_RRHH);
-ok(recH.b.status === 'CON_DIFERENCIAS' && recH.b.pendingIntegration.some((x) => x.status === 'HELD') && recH.b.missingInPayroll.some((x) => x.itemCode === 'CTR.FECHA_TERMINO'), 'la conciliación explica la diferencia: movimiento retenido y fecha de término aún no integrada');
+ok(!recH.b.missingInPayroll.some((x) => x.itemCode === 'CTR.FECHA_TERMINO') && !recH.b.pendingIntegration.some((x) => x.sourceType === 'CONTRACT'), 'la conciliación no muestra diferencias de la fecha de término');
 
 // Desajuste provocado: un movimiento que llega a la base sin su evento de integración.
 const orphan = id('orphan');

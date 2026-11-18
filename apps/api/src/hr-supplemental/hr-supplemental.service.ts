@@ -1,13 +1,31 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
+import { assertPersonVisible } from '../common/security/person-visibility.js';
+import { hasEffectivePermission } from '../common/security/approval-permissions.js';
+import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { CreateHrSupplementalRecordDto } from './dto/create-hr-supplemental-record.dto.js';
 
 /** Clases cuyos antecedentes se registran como complementarios en Gestión de Personas. */
 /** (BIE se alimenta del Control de Bienios: fuente única.) */
 export const SUPPLEMENTAL_CLASSES = ['DTE', 'DEM', 'ASI', 'AFA', 'CAP', 'IND'];
+
+/**
+ * PERM-HRS: elementos que tienen su propio módulo de origen con aprobación y NO se registran aquí.
+ * AFA.PAGO_* es la asignación familiar OFICIAL APROBADA del módulo Asignación Familiar: registrarla
+ * por esta ruta eludiría su circuito de aprobación y duplicaría la fuente.
+ */
+export const OWNED_ELSEWHERE = [{ prefix: 'AFA.PAGO_', module: 'Asignación Familiar (pagos aprobados)' }];
+export const ownedElsewhere = (code: string) => OWNED_ELSEWHERE.find((o) => code.startsWith(o.prefix)) ?? null;
+/** Datos de cargas familiares (Ley 21.719): exigen el permiso granular de Grupo Familiar, como su módulo. */
+export const FAMILY_CLASS = 'AFA';
+export const FAMILY_VIEW = ['people.family.view', 'people.family.manage'];
+export const FAMILY_MANAGE = 'people.family.manage';
+type Actor = Pick<AuthenticatedUser, 'role' | 'permissions' | 'email'> | null | undefined;
+const canFamily = (u: Actor, manage: boolean) => (manage ? [FAMILY_MANAGE] : FAMILY_VIEW).some((p) => hasEffectivePermission(u as never, p));
 
 const include = {
   dataItem: { select: { code: true, name: true, valueType: true, scope: true, multiInstance: true, dataClass: { select: { code: true, name: true } } } },
@@ -28,23 +46,54 @@ export class HrSupplementalService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: IntegrationOutboxService,
+    private readonly scope: EmployerScopeService,
   ) {}
+
+  /**
+   * PERM-HRS: segregación por empleador del sujeto del antecedente (colaborador, contrato o empleador),
+   * con el mismo criterio que la Ficha. 403 si está fuera del alcance.
+   */
+  private async assertSubject(s: { employeeId: string | null; contractId: string | null; legalEntityId: string | null }) {
+    if (s.contractId) {
+      const c = await this.prisma.contract.findUnique({ where: { id: s.contractId }, select: { legalEntityId: true } });
+      if (c) await this.scope.assert([c.legalEntityId]);
+    }
+    if (s.employeeId) await assertPersonVisible(this.prisma, this.scope, s.employeeId);
+    else if (s.legalEntityId) await this.scope.assert([s.legalEntityId]);
+  }
+
+  /** Antecedente existente, dentro del alcance y con el permiso que exija su clase. */
+  private async owned(id: string, user: Actor) {
+    const current = await this.prisma.hrSupplementalRecord.findUnique({ where: { id }, include });
+    if (!current) throw new NotFoundException('Antecedente no encontrado');
+    await this.assertSubject(current);
+    if (current.dataItem.dataClass.code === FAMILY_CLASS && !canFamily(user, true)) throw new ForbiddenException('Los antecedentes de cargas familiares exigen el permiso «Mantener grupo familiar»');
+    if (ownedElsewhere(current.dataItem.code)) throw new BadRequestException(`${current.dataItem.name} se administra en su módulo de origen (${ownedElsewhere(current.dataItem.code)!.module})`);
+    return current;
+  }
 
   /** Elementos que se registran aquí (catálogo de Clases de Datos). */
   items() {
     return this.prisma.payrollDataItem.findMany({
-      where: { isActive: true, dataClass: { code: { in: SUPPLEMENTAL_CLASSES } } },
+      where: { isActive: true, dataClass: { code: { in: SUPPLEMENTAL_CLASSES } }, NOT: OWNED_ELSEWHERE.map((o) => ({ code: { startsWith: o.prefix } })) },
       select: { code: true, name: true, description: true, valueType: true, scope: true, multiInstance: true, allowedValues: true, minValue: true, dataClass: { select: { code: true, name: true } } },
       orderBy: { code: 'asc' },
     });
   }
 
-  findAll(q: { employeeId?: string; legalEntityId?: string; itemCode?: string }) {
+  async findAll(q: { employeeId?: string; legalEntityId?: string; itemCode?: string }, user?: Actor) {
     if (!q.employeeId && !q.legalEntityId) throw new BadRequestException('Indique colaborador o empleador');
+    // PERM-HRS: alcance por empleador; los contratos de otras empresas y las cargas familiares sin permiso no se entregan.
+    if (q.employeeId) await assertPersonVisible(this.prisma, this.scope, q.employeeId);
+    else await this.scope.assert([q.legalEntityId!]);
+    const allowed = await this.scope.current();
+    const family = canFamily(user, false);
     return this.prisma.hrSupplementalRecord.findMany({
       where: {
         ...(q.employeeId ? { employeeId: q.employeeId } : { legalEntityId: q.legalEntityId, employeeId: null }),
         ...(q.itemCode ? { dataItem: { code: q.itemCode } } : {}),
+        ...(allowed ? { OR: [{ contractId: null }, { contract: { legalEntityId: { in: allowed } } }] } : {}),
+        ...(family ? {} : { NOT: { dataItem: { dataClass: { code: FAMILY_CLASS } } } }),
       },
       include,
       orderBy: [{ dataItem: { code: 'asc' } }, { validFrom: 'desc' }],
@@ -60,9 +109,13 @@ export class HrSupplementalService {
     });
   }
 
-  async create(dto: CreateHrSupplementalRecordDto, user: string | null) {
+  async create(dto: CreateHrSupplementalRecordDto, actor: Actor) {
+    const user = actor?.email ?? null;
     const item = await this.prisma.payrollDataItem.findUnique({ where: { code: dto.itemCode }, include: { dataClass: true } });
     if (!item || !item.isActive) throw new BadRequestException(`Elemento ${dto.itemCode} inexistente o inactivo`);
+    const owner = ownedElsewhere(item.code);
+    if (owner) throw new BadRequestException(`${item.name} no se registra como antecedente complementario: se origina en ${owner.module} y sigue su aprobación`);
+    if (item.dataClass.code === FAMILY_CLASS && !canFamily(actor, true)) throw new ForbiddenException('Los antecedentes de cargas familiares exigen el permiso «Mantener grupo familiar»');
     if (!SUPPLEMENTAL_CLASSES.includes(item.dataClass.code)) {
       throw new BadRequestException(`${item.name} (${item.dataClass.name}) no se registra como antecedente complementario: proviene de su propio módulo de Gestión de Personas`);
     }
@@ -89,6 +142,7 @@ export class HrSupplementalService {
         costCenterId = dto.costCenterId;
       }
     }
+    await this.assertSubject({ employeeId, contractId, legalEntityId });
     const instanceKey = item.multiInstance ? (costCenterId ?? dto.instanceKey?.trim() ?? null) : null;
     if (item.multiInstance && !instanceKey) throw new BadRequestException(`${item.name} admite varias instancias: indique su identificación (crédito, convenio o curso)`);
 
@@ -126,6 +180,10 @@ export class HrSupplementalService {
     }
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.hrSupplementalRecord.create({ data: { ...value, document: dto.document, notes: dto.notes, createdBy: user }, include });
+      await recordMaintainerAudit(tx, {
+        entity: 'HrSupplementalRecord', entityId: created.id, action: 'ALTA', employeeId: created.employeeId, reason: dto.notes ?? null, performedBy: user ?? 'sistema',
+        after: { itemCode: item.code, validFrom: created.validFrom, validTo: created.validTo, contractId, legalEntityId, instanceKey, document: dto.document ?? null },
+      });
       await this.emit(tx, created, 'CREATE');
       return created;
     });
@@ -137,9 +195,9 @@ export class HrSupplementalService {
    * historia (p. ej. un descuento vigente hasta noviembre que termina desde diciembre).
    * Solo acorta la vigencia; ampliarla o reabrirla exige un tramo nuevo.
    */
-  async terminate(id: string, validTo: Date, reason: string, user: string | null) {
-    const current = await this.prisma.hrSupplementalRecord.findUnique({ where: { id }, include });
-    if (!current) throw new NotFoundException('Antecedente no encontrado');
+  async terminate(id: string, validTo: Date, reason: string, actor: Actor) {
+    const user = actor?.email ?? null;
+    const current = await this.owned(id, actor);
     if (current.status !== 'ACTIVE') throw new BadRequestException('Solo se termina un antecedente activo');
     if (validTo < current.validFrom) throw new BadRequestException('El último día de vigencia no puede ser anterior al inicio del tramo');
     if (current.validTo && validTo >= current.validTo) throw new BadRequestException('El término solo puede acortar la vigencia vigente; para extenderla registre un tramo nuevo');
@@ -155,12 +213,16 @@ export class HrSupplementalService {
   }
 
   /** Anulación (conserva el registro): la integración retira el antecedente de las Clases de Datos. */
-  async cancel(id: string, reason: string, user: string | null) {
-    const current = await this.prisma.hrSupplementalRecord.findUnique({ where: { id } });
-    if (!current) throw new NotFoundException('Antecedente no encontrado');
+  async cancel(id: string, reason: string, actor: Actor) {
+    const user = actor?.email ?? null;
+    const current = await this.owned(id, actor);
     if (current.status === 'CANCELLED') throw new BadRequestException('El antecedente ya está anulado');
     return this.prisma.$transaction(async (tx) => {
       const cancelled = await tx.hrSupplementalRecord.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledBy: user, cancelReason: reason }, include });
+      await recordMaintainerAudit(tx, {
+        entity: 'HrSupplementalRecord', entityId: id, action: 'ANULACION', employeeId: current.employeeId, reason, performedBy: user ?? 'sistema',
+        before: { status: current.status }, after: { status: 'CANCELLED' },
+      });
       await this.emit(tx, cancelled, 'CANCEL');
       return cancelled;
     });

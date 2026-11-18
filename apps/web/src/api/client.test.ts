@@ -1,7 +1,7 @@
 // Se ejecuta con el vitest del API:  node ../api/node_modules/vitest/vitest.mjs run --root . src
 // ACC-FIX: distinción entre 404 de RUTA inexistente (API desfasada) y 404 de RECURSO inexistente.
 import { describe, expect, it } from 'vitest';
-import { ApiError, isRouteMissing, parseErrorBody } from './client';
+import { ApiError, friendly, isRouteMissing, parseErrorBody } from './client';
 
 const HTML_404 = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/employees/abc/context</pre>\n</body>\n</html>\n';
 
@@ -32,5 +32,9 @@ describe('ACC-FIX cuerpo de error de la API', () => {
     expect(isRouteMissing(new ApiError(404, 'x', [], true))).toBe(true);
     expect(isRouteMissing(new ApiError(404, 'Persona no encontrada'))).toBe(false);
     expect(isRouteMissing(new Error('Cannot GET /api/x'))).toBe(false);
+  });
+  it('403 genérico de los guardias → mensaje de permiso en español; los mensajes propios se conservan', () => {
+    expect(friendly(403, 'Forbidden resource')).toMatch(/no tiene permiso/);
+    expect(friendly(403, 'El colaborador no pertenece a las empresas de su alcance')).toBe('El colaborador no pertenece a las empresas de su alcance');
   });
 });

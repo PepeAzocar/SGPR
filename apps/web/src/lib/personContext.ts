@@ -41,7 +41,8 @@ export const ACCESS_RULES: AccessRule[] = [
   { key: 'contracts', label: 'Contratos', group: 'laboral', anyPermission: ['people.view', 'people.manage'], legacyRrhh: true },
   { key: 'training', label: 'Capacitación', group: 'laboral', anyPermission: ['people.view', 'people.manage'], legacyRrhh: true },
   { key: 'separation', label: 'Desvinculación', group: 'laboral', anyPermission: ['finiquito.view'] },
-  { key: 'bankAccounts', label: 'Registro Bancario', group: 'remuneraciones' },
+  // CIERRE: igual que la API (dato sensible, sin el atajo del rol RRHH): people.bank.view o people.bank.manage.
+  { key: 'bankAccounts', label: 'Registro Bancario', group: 'remuneraciones', anyPermission: ['people.bank.view', 'people.bank.manage'] },
   { key: 'judicialRetentions', label: 'Retenciones Judiciales', group: 'remuneraciones', anyPermission: ['judicial.view'] },
   { key: 'medicalLeaves', label: 'Licencias Médicas', group: 'remuneraciones', anyPermission: ['medical_leaves.view'] },
   { key: 'honorarios', label: 'Honorarios', group: 'servicios', anyPermission: HON_VIEW_PERMISSIONS },

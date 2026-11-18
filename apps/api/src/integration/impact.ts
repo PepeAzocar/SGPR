@@ -18,6 +18,34 @@ interface Seg { validFrom: Day; validTo: Day | null; value: DataValue }
 
 const valueAt = (segs: Seg[], d: Day) => segs.find((s) => s.validFrom <= d && (s.validTo === null || s.validTo >= d))?.value ?? null;
 
+/**
+ * PRORROGA-FE: elementos que son LÍMITES de la vigencia del contrato. Su valor (una fecha) se registra
+ * en todo el tramo del contrato, pero el motor solo lo usa para saber qué días están cubiertos. Cambiar
+ * el término de 31-12 a 30-06 no altera ningún día anterior al 01-01: el impacto real son los días
+ * entre el límite anterior y el nuevo. (Los días que se agregan o quitan al contrato quedan además
+ * cubiertos por los demás elementos del contrato, cuyos tramos se extienden o acortan.)
+ */
+const NO_END: Day = '9999-12-31';
+const dateOf = (v: DataValue | null): Day | null => (v && v.kind === 'date' ? String(v.value).slice(0, 10) : null);
+export function boundaryImpact(itemCode: string, a: DataValue | null, b: DataValue | null): { from: Day; to: Day | null } | null | undefined {
+  if (itemCode === 'CTR.FECHA_TERMINO') {
+    // Sin registro de término dentro del contrato = plazo indefinido.
+    const x = dateOf(a) ?? (a === null ? NO_END : null), y = dateOf(b) ?? (b === null ? NO_END : null);
+    if (x === null || y === null) return undefined; // valor no reconocible: regla general
+    if (x === y) return null;
+    const [lo, hi] = x < y ? [x, y] : [y, x];
+    return { from: addDays(lo, 1), to: hi === NO_END ? null : hi };
+  }
+  if (itemCode === 'CTR.FECHA_INICIO') {
+    const x = dateOf(a), y = dateOf(b);
+    if (x === null || y === null) return undefined;
+    if (x === y) return null;
+    const [lo, hi] = x < y ? [x, y] : [y, x];
+    return { from: lo, to: addDays(hi, -1) };
+  }
+  return undefined;
+}
+
 /** Rangos de días cuyo valor cambia (o aparece / desaparece) al aplicar el plan. */
 export function changedRanges(existing: ExistingRecord[], plan: ReconcilePlan): ChangedRange[] {
   const superseded = new Set(plan.supersede.map((s) => s.id));
@@ -37,8 +65,21 @@ export function changedRanges(existing: ExistingRecord[], plan: ReconcilePlan): 
   for (const p of plan.insert) group(p).after.push(p);
 
   const out: ChangedRange[] = [];
+  // Contratos que existen antes y después del plan (tienen inicio en ambos): solo en ellos la ausencia
+  // de término significa «indefinido»; en un contrato nuevo o eliminado rige la regla general.
+  const startKey = (r: { itemCode: string } & Subject) => (r.itemCode === 'CTR.FECHA_INICIO' ? subjectKey(r) : null);
+  const inBoth = new Set([...groups.values()].filter((g) => g.itemCode === 'CTR.FECHA_INICIO' && g.before.length && g.after.length).map((g) => startKey({ itemCode: g.itemCode, ...g.subject })));
   for (const g of groups.values()) {
     if (!plan.supersede.length && !plan.insert.length) break;
+    // Límite del contrato con un único valor antes y después: el impacto es el intervalo entre ambos valores.
+    const distinct = (segs: Seg[]) => [...new Map(segs.map((x) => [JSON.stringify(x.value), x.value])).values()];
+    const vb = distinct(g.before), va = distinct(g.after);
+    const existsInBoth = inBoth.has(subjectKey(g.subject));
+    if (existsInBoth && vb.length <= 1 && va.length <= 1 && (g.itemCode !== 'CTR.FECHA_INICIO' || (vb.length === 1 && va.length === 1))) {
+      const bound = boundaryImpact(g.itemCode, vb[0] ?? null, va[0] ?? null);
+      if (bound === null) continue;
+      if (bound) { out.push({ itemCode: g.itemCode, subject: g.subject, ...bound }); continue; }
+    }
     const points = new Set<Day>();
     for (const s of [...g.before, ...g.after]) {
       points.add(s.validFrom);
@@ -51,10 +92,18 @@ export function changedRanges(existing: ExistingRecord[], plan: ReconcilePlan): 
       const a = valueAt(g.before, start);
       const b = valueAt(g.after, start);
       const differs = (a === null) !== (b === null) || (a !== null && b !== null && !sameValue(a, b));
-      if (differs) {
-        if (current && current.to !== null && addDays(current.to, 1) === start) current.to = end;
-        else { current = { itemCode: g.itemCode, subject: g.subject, from: start, to: end }; out.push(current); }
+      if (!differs) return;
+      // Límites del contrato: solo los días entre el límite anterior y el nuevo (intersección con este tramo).
+      let from: Day = start, to: Day | null = end;
+      const bound = existsInBoth ? boundaryImpact(g.itemCode, a, b) : undefined;
+      if (bound === null) return;
+      if (bound) {
+        from = bound.from > start ? bound.from : start;
+        to = bound.to === null ? end : end === null || bound.to < end ? bound.to : end;
+        if (to !== null && to < from) return;
       }
+      if (current && current.to !== null && addDays(current.to, 1) === from && current.from <= from) current.to = to;
+      else { current = { itemCode: g.itemCode, subject: g.subject, from, to }; out.push(current); }
     });
   }
   return out;
@@ -115,6 +164,22 @@ const intersect = (a: { from: Day; to: Day | null }, b: { from: Day; to: Day | n
  * régimen del contrato afectado (o de cada contrato del colaborador vigente en esos
  * días; o de todo el empleador para antecedentes del empleador).
  */
+/**
+ * PRORROGA-FE: vigencia de cada contrato para medir el alcance = unión de la vigencia del origen (nueva) y
+ * la ya integrada en la Clase de Datos (anterior). Así los días que el contrato PIERDE (término anticipado,
+ * inicio postergado) también alcanzan el proceso del período en que estaban cubiertos.
+ */
+export function widenWithIntegrated(contracts: ContractScope[], existing: Array<{ itemCode: string; contractId: string | null; validFrom: Day; validTo: Day | null }>): ContractScope[] {
+  return contracts.map((c) => {
+    const recs = existing.filter((e) => e.contractId === c.id && e.itemCode.startsWith('CTR.'));
+    if (!recs.length) return c;
+    const from = recs.reduce((m, e) => (e.validFrom < m ? e.validFrom : m), c.startDate);
+    const open = c.endDate === null || recs.some((e) => e.validTo === null);
+    const to = open ? null : recs.reduce((m, e) => (e.validTo! > m ? e.validTo! : m), c.endDate!);
+    return { ...c, startDate: from, endDate: to };
+  });
+}
+
 export function affectedProcesses(ranges: ChangedRange[], contracts: ContractScope[], periods: PeriodRef[], processes: ProcessRef[]): ProcessHit[] {
   const periodById = new Map(periods.map((p) => [p.id, p]));
   const hits: ProcessHit[] = [];

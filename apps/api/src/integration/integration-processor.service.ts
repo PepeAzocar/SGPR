@@ -15,6 +15,7 @@ import {
   CLASSIFICATION_LABELS,
   decide,
   rangeBounds,
+  widenWithIntegrated,
   type ProcessHit,
   type ProcessRef,
 } from './impact.js';
@@ -282,7 +283,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
     const ranges = changedRanges(existing, plan);
 
     // 2) Procesos alcanzados, bloqueados mientras dure la integración.
-    const { hits, processes } = await this.affected(tx, type, id, ranges);
+    const { hits, processes } = await this.affected(tx, type, id, ranges, existing);
     const gate = await this.integrationGates(tx, [...processes.values()]);
     let decision = decide(hasChanges, plan.conflicts.length > 0, hits, processes, gate);
     if (!decision.apply) throw new HoldSignal(decision.reasons, decision.heldProcessIds, eventIds, plan.conflicts);
@@ -369,7 +370,7 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
   }
 
   /** Procesos REGULARES alcanzados por los rangos cambiados. */
-  private async affected(tx: Db, type: DataAggregateType, id: string, ranges: ReturnType<typeof changedRanges>) {
+  private async affected(tx: Db, type: DataAggregateType, id: string, ranges: ReturnType<typeof changedRanges>, existing: Parameters<typeof widenWithIntegrated>[1] = []) {
     const processes = new Map<string, ProcessRef>();
     if (!ranges.length) return { hits: [] as ProcessHit[], processes };
     const contracts = type === 'EMPLOYEE'
@@ -385,7 +386,8 @@ export class IntegrationProcessorService implements OnApplicationBootstrap, OnMo
       tx.payrollProcess.findMany({ where: { type: 'REGULAR', legalEntityId: { in: legalEntityIds } } }),
     ]);
     const refs: ProcessRef[] = rows.map((p) => ({ id: p.id, legalEntityId: p.legalEntityId, laborRegimeId: p.laborRegimeId, payrollPeriodId: p.payrollPeriodId, status: p.status }));
-    const hits = affectedProcesses(ranges, contracts, periods, refs);
+    // PRORROGA-FE: los días que el contrato tenía (ya integrados) y pierde también cuentan para el alcance.
+    const hits = affectedProcesses(ranges, widenWithIntegrated(contracts, existing), periods, refs);
     for (const h of hits) processes.set(h.processId, refs.find((r) => r.id === h.processId)!);
     return { hits, processes };
   }

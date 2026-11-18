@@ -46,7 +46,11 @@ describe('FICHA-ACC: permisos (mismo criterio que cada módulo)', () => {
     expect(accessAllowed(rule('addresses'), consult)).toBe(true);
     expect(accessAllowed(rule('judicialRetentions'), consult)).toBe(false);
     expect(accessAllowed(rule('separation'), { role: 'EMPLOYEE', permissions: ['finiquito.view'] })).toBe(true);
-    expect(accessAllowed(rule('bankAccounts'), consult)).toBe(true);
+    // CIERRE: el registro bancario exige el permiso granular, como su API (antes se ofrecía y respondía 403).
+    expect(accessAllowed(rule('bankAccounts'), consult)).toBe(false);
+    expect(accessAllowed(rule('bankAccounts'), { role: 'RRHH', permissions: [] })).toBe(false);
+    expect(accessAllowed(rule('bankAccounts'), { role: 'EMPLOYEE', permissions: ['people.bank.view'] })).toBe(true);
+    expect(accessAllowed(rule('bankAccounts'), { role: 'ADMIN', permissions: [] })).toBe(true);
   });
   it('sin usuario no hay accesos', () => expect(accessAllowed(rule('addresses'), null)).toBe(false));
 });

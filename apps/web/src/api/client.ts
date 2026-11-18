@@ -45,8 +45,11 @@ export function parseErrorBody(status: number, text: string): { message: string;
 /** 404 por ruta inexistente en la API en ejecución (no por recurso inexistente). */
 export const isRouteMissing = (e: unknown) => e instanceof ApiError && e.status === 404 && e.routeMissing;
 
-/** Nunca mostrar al usuario el texto genérico del servidor («Internal server error»). */
+/** Nunca mostrar al usuario el texto genérico del servidor («Internal server error», «Forbidden resource»). */
+export { friendly };
 function friendly(status: number, message: string) {
+  // CIERRE: el texto genérico de los guardias de la API no dice nada al usuario: es una falta de permiso, no un error.
+  if (status === 403 && /^forbidden resource$/i.test(message.trim())) return 'Su cuenta no tiene permiso para esta consulta u operación. Si la necesita, solicítela al administrador de seguridad.';
   if (status >= 500 && /^(internal server error|error \d+)$/i.test(message.trim())) {
     return 'Ocurrió un error inesperado en el servidor de GPR y la operación no se completó. Si se repite, informe al administrador del sistema (queda registrado en el servidor).';
   }

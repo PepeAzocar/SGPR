@@ -18,23 +18,23 @@ export class HrSupplementalController {
   }
 
   @Get()
-  findAll(@Query('employeeId') employeeId?: string, @Query('legalEntityId') legalEntityId?: string, @Query('itemCode') itemCode?: string) {
-    return this.service.findAll({ employeeId, legalEntityId, itemCode });
+  findAll(@Query('employeeId') employeeId: string | undefined, @Query('legalEntityId') legalEntityId: string | undefined, @Query('itemCode') itemCode: string | undefined, @CurrentUser() user: AuthenticatedUser) {
+    return this.service.findAll({ employeeId, legalEntityId, itemCode }, user);
   }
 
   @Post()
   create(@Body() dto: CreateHrSupplementalRecordDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.service.create(dto, user?.email ?? null);
+    return this.service.create(dto, user);
   }
 
   /** MOV-01: término (baja funcional con Fecha Efectiva); la anulación sigue siendo para errores. */
   @Post(':id/terminate')
   terminate(@Param('id') id: string, @Body() dto: TerminateHrSupplementalRecordDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.service.terminate(id, dto.validTo, dto.reason, user?.email ?? null);
+    return this.service.terminate(id, dto.validTo, dto.reason, user);
   }
 
   @Post(':id/cancel')
   cancel(@Param('id') id: string, @Body() dto: CancelHrSupplementalRecordDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.service.cancel(id, dto.reason, user?.email ?? null);
+    return this.service.cancel(id, dto.reason, user);
   }
 }

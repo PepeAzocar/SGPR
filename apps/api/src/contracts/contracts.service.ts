@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
+import { contractChangeSpan } from './contract-change-span.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { CreateContractDto } from './dto/create-contract.dto.js';
 import { UpdateContractDto } from './dto/update-contract.dto.js';
@@ -282,10 +283,15 @@ export class ContractsService {
         }
         const updated = await tx.contract.update({ where: { id }, data: { ...dto, ...(positionVersionId !== undefined ? { positionVersionId } : {}) }, include });
         // Si el contrato cambió de colaborador, ambos agregados reciben el evento.
-        const from = updated.startDate < current.startDate ? updated.startDate : current.startDate;
+        // PRORROGA-FE: la Fecha Efectiva del evento es el primer día cuyo tratamiento cambia (una prórroga
+        // rige desde el día siguiente al término anterior), no la fecha de inicio original del contrato.
+        const changedFields = Object.keys(dto).filter((k) => !same(k as (typeof PAYROLL_PROTECTED)[number]));
+        const span = contractChangeSpan(current, updated, changedFields);
+        const dayOrNull = (d: Date | null) => (d ? dayOf(d) : null);
         await this.outbox.record(tx, [...new Set([current.employeeId, updated.employeeId])].map((employeeId) => ({
           aggregateId: employeeId, sourceType: 'CONTRACT' as const, sourceTable: 'Contract', sourceId: id, operation: 'UPDATE' as const,
-          effectiveFrom: from, effectiveTo: updated.endDate, version: updated.updatedAt, payload: { fields: Object.keys(dto) },
+          effectiveFrom: span.from, effectiveTo: span.to, version: updated.updatedAt,
+          payload: { fields: changedFields, change: span.kind, startDate: { before: dayOf(current.startDate), after: dayOf(updated.startDate) }, endDate: { before: dayOrNull(current.endDate), after: dayOrNull(updated.endDate) } },
         })));
         return withValidity(updated);
       });

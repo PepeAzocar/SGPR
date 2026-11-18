@@ -31,6 +31,8 @@ const AREA_BY_CONTROLLER: Record<string, Area> = {
   // ASF: Grupo Familiar y Asignación Familiar son de Gestión de Personas (consulta people.view, registro people.manage).
   'family-group': 'people',
   'family-allowance': 'people',
+  // PERM-HRS: antecedentes complementarios de Gestión de Personas (consulta people.view, mantenimiento people.manage).
+  'hr-supplemental-records': 'people',
   'payroll-concepts': 'payroll',
   'payroll-inputs': 'payroll',
   'payroll-periods': 'payroll',

@@ -84,6 +84,21 @@ export function HrSupplementalPage() {
     }
   }
 
+  /** MOV-01: término con Fecha Efectiva (baja funcional): el tramo se conserva y deja de regir desde el día siguiente. */
+  async function terminate(r: SupplementalRecord) {
+    const validTo = window.prompt('Último día de vigencia (AAAA-MM-DD). Rige hasta ese día y deja de regir desde el siguiente.');
+    if (!validTo) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(validTo.trim())) { setError('Indique la fecha con formato AAAA-MM-DD'); return; }
+    const reason = window.prompt('Motivo del término (mínimo 5 caracteres)');
+    if (!reason) return;
+    try {
+      await api.post(`/hr-supplemental-records/${r.id}/terminate`, { validTo: validTo.trim(), reason });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo terminar el antecedente');
+    }
+  }
+
   const shown = (r: SupplementalRecord) => r.numericValue ?? r.textValue ?? (r.boolValue === null ? null : r.boolValue ? 'Sí' : 'No') ?? (r.dateValue ? day(r.dateValue) : '—');
 
   return (
@@ -178,7 +193,7 @@ export function HrSupplementalPage() {
                 <td>{day(r.validFrom)} a {day(r.validTo)}</td>
                 <td>{r.status === 'ACTIVE' ? 'Vigente' : 'Anulado'}{r.cancelReason ? <div className="hint">{r.cancelReason}</div> : null}</td>
                 <td>{new Date(r.createdAt).toLocaleString('es-CL')}{r.createdBy ? <div className="hint">{r.createdBy}</div> : null}</td>
-                <td>{r.status === 'ACTIVE' && <button type="button" onClick={() => cancel(r)}>Anular</button>}</td>
+                <td>{r.status === 'ACTIVE' && <><button type="button" className="secondary" onClick={() => terminate(r)}>Terminar</button> <button type="button" onClick={() => cancel(r)}>Anular</button></>}</td>
               </tr>
             ))}
             {records.length === 0 && <tr><td colSpan={8} className="empty">Sin antecedentes registrados.</td></tr>}
