@@ -3,7 +3,7 @@
 Fecha: 2026-11-17 · Rama `fase13-base` · Sin migraciones (`gpr` sigue en 117).
 
 **Ambiente oficial:**
-- La API oficial **no** fue redesplegada: los cambios de seguridad y de lógica contractual esperan autorización expresa.
+- La API oficial se redesplegó con `9cb9e9b` el 2026-11-18, con autorización expresa del usuario (ver §10).
 - El frontend oficial (Vite en 5173) sirve el árbol de trabajo, así que los cambios de interfaz ya se ven ahí (ver §7).
 
 **Pruebas:** se hicieron en copias aisladas (`gpr_tmp_*`), creadas desde un respaldo de `gpr` y eliminadas al terminar.
@@ -157,7 +157,7 @@ Vite sirve el árbol de trabajo, así que estos cambios ya se ven en la instalac
 
 1. El acceso Registro Bancario se ofrece solo con `people.bank.view` o `people.bank.manage`, igual que su API.
 2. El mensaje 403 genérico se muestra en español.
-3. Botón «Terminar» en Antecedentes complementarios. Usa la ruta ya desplegada por MOV-01; con la API oficial actual sigue exigiendo `utilities.manage`.
+3. Botón «Terminar» en Antecedentes complementarios. Desde el despliegue del 2026-11-18 exige `people.manage`.
 
 ## 8. Pruebas
 
@@ -177,4 +177,19 @@ Vite sirve el árbol de trabajo, así que estos cambios ya se ven en la instalac
 ## 9. Commits
 
 - `336a118`: ACC-FIX (estaba desplegado y sin confirmar).
-- Commit de este cierre: PERM-HRS, PRORROGA-FE, Monitor, interfaz y pruebas. **No desplegado.**
+- `9cb9e9b`: cierre (PERM-HRS, PRORROGA-FE, Monitor, interfaz y pruebas). Desplegado el 2026-11-18.
+
+## 10. Despliegue en la API oficial (2026-11-18)
+
+Autorizado expresamente por el usuario.
+
+1. Se respaldó el `dist` anterior (ACC-FIX, 17-11 20:57) fuera del proyecto, para poder volver atrás.
+2. `nest build` sobre el commit `9cb9e9b`: sin errores.
+3. Se detuvo la API anterior y se inició la nueva con el mismo comando (`node --enable-source-maps .\dist\main`, desde `apps/api`).
+4. Sin migraciones: `gpr` sigue en 117.
+
+**Verificación posterior:**
+- Las rutas `/api/hr-supplemental-records`, `/api/employees/:id/context`, `/api/contracts` e `/api/integration/events` existen y exigen sesión (401 sin credenciales).
+- `gpr`: 117 migraciones; sin usuarios de prueba; 1 retenido y 8 observados, como antes; huella de los resultados de nóminas cerradas idéntica a la previa.
+
+**Efecto en perfiles:** quien tenga solo `payroll.view` o `utilities.manage` deja de consultar o mantener los Antecedentes complementarios. Se necesita `people.view` para consultar y `people.manage` para mantener; las cargas familiares exigen además `people.family.*`.
