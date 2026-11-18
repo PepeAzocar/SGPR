@@ -45,6 +45,7 @@ model LegalEntity {
   /// MREG-01: regímenes que el empleador puede contratar (sin filas: sin restricción adicional).
   laborRegimesAllowed            LegalEntityLaborRegime[]
   hiringDrafts                   ContractHiringDraft[]
+  staffingBudgets                RegimeStaffingBudget[]
   documentCategories             DocumentCategory[]
   documents                      EmployeeDocument[]
   documentDeliveries             DocumentDelivery[]
@@ -643,6 +644,7 @@ model LaborRegime {
   contractRegimeProfile  ContractRegimeProfile?
   employerRegimes        LegalEntityLaborRegime[]
   hiringDrafts           ContractHiringDraft[]
+  staffingBudgets        RegimeStaffingBudget[]
 }
 
 model ContractType {
@@ -8213,6 +8215,8 @@ model ContractRegimeModality {
   causeOptions        String[]
   durationNote        String?               @db.VarChar(300)
   staffingShareMaxPct Decimal?              @db.Decimal(5, 2)
+  /// MREG-06: true bloquea al exceder el tope (sin excepción legal); false advierte.
+  staffingShareBlocking Boolean             @default(false)
   sourceCode          String?               @db.VarChar(40)
   validationStatus    String                @db.VarChar(25)
   isActive            Boolean               @default(true)
@@ -8286,4 +8290,24 @@ model ContractHiringDraft {
 
   @@index([employeeId], map: "ContractHiringDraft_employee_idx")
   @@index([legalEntityId, status], map: "ContractHiringDraft_legalEntity_status_idx")
+}
+
+/// MREG-06: dotación (horas semanales) por empleador y régimen con vigencia, para los topes de los estatutos.
+model RegimeStaffingBudget {
+  id                  String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  legalEntityId       String
+  laborRegimeId       String
+  validFrom           DateTime    @db.Date
+  validTo             DateTime?   @db.Date
+  totalWeeklyHours    Decimal     @db.Decimal(10, 2)
+  instrumentReference String      @db.VarChar(200)
+  notes               String?     @db.VarChar(500)
+  createdBy           String?     @db.VarChar(150)
+  updatedBy           String?     @db.VarChar(150)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @default(now()) @updatedAt
+  legalEntity         LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegime         LaborRegime @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+
+  @@unique([legalEntityId, laborRegimeId, validFrom], map: "RegimeStaffingBudget_scope_from_key")
 }

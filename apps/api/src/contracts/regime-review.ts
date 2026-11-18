@@ -12,6 +12,8 @@ export type ReviewRule = {
 export type ReviewModality = {
   code: string; name: string; employerNatures: string[]; requiresEndDate: boolean; requiresReplacement: boolean; causeOptions: string[];
   durationNote: string | null; staffingShareMaxPct: number | null; validationStatus: string; source: string | null;
+  /** MREG-06: true si el tope de dotación no tiene excepción legal (bloquea). */
+  staffingShareBlocking?: boolean;
 };
 export type ReviewField = { fieldCode: string; label: string; requirement: string };
 export type ReviewRequirement = { code: string; label: string; kind: string; modalityCode: string | null; employerNatures: string[]; source: string };
@@ -36,7 +38,13 @@ export type ReviewInput = {
   fields: ReviewField[];
   requirements: ReviewRequirement[];
   data: HiringData;
+  /** MREG-06: dotación vigente a la fecha de inicio y horas ya contratadas en la misma modalidad (null: no registrada). */
+  staffing?: { totalHours: number; usedHours: number; reference: string } | null;
 };
+
+/** Nivel de cada hallazgo de la revisión. */
+export type FindingLevel = 'REGLA_VERIFICADA' | 'REGLA_PENDIENTE_VALIDACION' | 'REQUISITO_OBLIGATORIO' | 'REQUISITO_CONDICIONAL' | 'ADVERTENCIA';
+export type Finding = { level: FindingLevel; text: string; blocking: boolean };
 
 export type ReviewResult = {
   /** OPERATIVA | EN_PREPARACION */
@@ -46,9 +54,11 @@ export type ReviewResult = {
   errors: string[];
   warnings: string[];
   missingFields: string[];
-  pendingRequirements: Array<{ code: string; label: string; kind: string; source: string }>;
+  pendingRequirements: Array<{ code: string; label: string; kind: string; source: string; conditional: boolean }>;
   /** Campos cuya exigencia aún no está definida normativamente (configuración pendiente). */
   pendingConfiguration: string[];
+  /** Hallazgos clasificados: los bloqueantes impiden formalizar; ninguno impide guardar el borrador. */
+  findings: Finding[];
   formalizable: boolean;
 };
 
@@ -70,37 +80,51 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 
 export function reviewHiring(i: ReviewInput): ReviewResult {
   const errors: string[] = [], warnings: string[] = [], missingFields: string[] = [], pendingConfiguration: string[] = [];
+  const findings: Finding[] = [];
   const d = i.data, nature = i.employerNature;
-  const add = (verified: boolean, msg: string) => (verified ? errors : warnings).push(verified ? msg : `${msg} (regla pendiente de validación jurídica)`);
+  const block = (text: string, level: FindingLevel = 'REGLA_VERIFICADA') => { errors.push(text); findings.push({ level, text, blocking: true }); };
+  const info = (text: string, level: FindingLevel = 'ADVERTENCIA') => { warnings.push(text); findings.push({ level, text, blocking: false }); };
+  const add = (verified: boolean, msg: string) => (verified ? block(msg) : info(`${msg} (regla pendiente de validación jurídica)`, 'REGLA_PENDIENTE_VALIDACION'));
 
   // Normativa aplicable según la naturaleza jurídica del empleador.
   if (i.profile.employerNatures.length) {
-    if (!nature) errors.push('Informe la naturaleza jurídica del empleador: determina la normativa aplicable y las modalidades permitidas');
-    else if (!i.profile.employerNatures.includes(nature)) errors.push(`${i.profile.name} no se aplica a un empleador de naturaleza ${nature}`);
+    if (!nature) block('Informe la naturaleza jurídica del empleador: determina la normativa aplicable y las modalidades permitidas');
+    else if (!i.profile.employerNatures.includes(nature)) block(`${i.profile.name} no se aplica a un empleador de naturaleza ${nature}`);
   }
 
   // Modalidad (calidad) de vinculación.
   const m = i.modality;
-  if (!m) errors.push(i.modalitiesForEmployer ? 'Seleccione la modalidad de vinculación' : 'No hay modalidades configuradas para este régimen y empleador');
+  if (!m) block(i.modalitiesForEmployer ? 'Seleccione la modalidad de vinculación' : 'No hay modalidades configuradas para este régimen y empleador');
   else {
-    if (!applies(m.employerNatures, nature)) errors.push(`La modalidad ${m.name} no corresponde a un empleador de naturaleza ${nature ?? 'no informada'}${m.source ? ` (${m.source})` : ''}`);
-    if (m.validationStatus !== 'VERIFICADO_TEXTO') warnings.push(`Modalidad ${m.name}: pendiente de validación jurídica`);
-    if (m.requiresEndDate && empty(d.endDate)) errors.push(`${m.name}: indique la fecha de término${m.source ? ` (${m.source})` : ''}`);
+    if (!applies(m.employerNatures, nature)) block(`La modalidad ${m.name} no corresponde a un empleador de naturaleza ${nature ?? 'no informada'}${m.source ? ` (${m.source})` : ''}`);
+    if (m.validationStatus !== 'VERIFICADO_TEXTO') info(`Modalidad ${m.name}: pendiente de validación jurídica`, 'REGLA_PENDIENTE_VALIDACION');
+    if (m.requiresEndDate && empty(d.endDate)) block(`${m.name}: indique la fecha de término${m.source ? ` (${m.source})` : ''}`);
     if (m.requiresReplacement) {
-      if (empty(d.replacedName) && empty(d.replacedContractId)) errors.push(`${m.name}: indique la persona reemplazada${m.source ? ` (${m.source})` : ''}`);
-      if (empty(d.absenceCause)) errors.push(`${m.name}: indique la causa de la ausencia del reemplazado`);
-      else if (m.causeOptions.length && !m.causeOptions.includes(d.absenceCause!)) errors.push(`${m.name}: la causa debe ser ${m.causeOptions.join(', ')}`);
-      if (d.replacedEndDate && d.endDate && d.endDate > d.replacedEndDate && i.profile.code === 'APS') errors.push(`${m.name}: no puede exceder la vigencia del contrato del reemplazado (${d.replacedEndDate})`);
+      if (empty(d.replacedName) && empty(d.replacedContractId)) block(`${m.name}: indique la persona reemplazada${m.source ? ` (${m.source})` : ''}`);
+      if (empty(d.absenceCause)) block(`${m.name}: indique la causa de la ausencia del reemplazado`);
+      else if (m.causeOptions.length && !m.causeOptions.includes(d.absenceCause!)) block(`${m.name}: la causa debe ser ${m.causeOptions.join(', ')}`);
+      if (d.replacedEndDate && d.endDate && d.endDate > d.replacedEndDate && i.profile.code === 'APS') block(`${m.name}: no puede exceder la vigencia del contrato del reemplazado (${d.replacedEndDate})`);
     } else if (m.causeOptions.length) {
-      if (empty(d.cause)) errors.push(`${m.name}: indique la causal (${m.causeOptions.join(', ')})`);
-      else if (!m.causeOptions.includes(d.cause!)) errors.push(`${m.name}: causal no permitida; opciones: ${m.causeOptions.join(', ')}`);
+      if (empty(d.cause)) block(`${m.name}: indique la causal (${m.causeOptions.join(', ')})`);
+      else if (!m.causeOptions.includes(d.cause!)) block(`${m.name}: causal no permitida; opciones: ${m.causeOptions.join(', ')}`);
     }
-    if (m.staffingShareMaxPct !== null) warnings.push(`${m.name}: verifique el tope de ${m.staffingShareMaxPct}% de las horas de la dotación (GPR no dispone aún del dato de dotación)`);
-    if (m.durationNote && m.requiresEndDate && d.startDate && d.endDate && daysBetween(d.startDate, d.endDate) > 366) warnings.push(`${m.name}: la duración supera un año; revise el límite: ${m.durationNote}`);
+    if (m.staffingShareMaxPct !== null) {
+      const st = i.staffing;
+      if (!st) info(`${m.name}: registre la dotación vigente del empleador para verificar el tope de ${m.staffingShareMaxPct}% de sus horas${m.source ? ` (${m.source})` : ''}`);
+      else {
+        const share = ((st.usedHours + (d.weeklyHours ?? 0)) / st.totalHours) * 100;
+        const text = `${m.name}: ${st.usedHours + (d.weeklyHours ?? 0)} de ${st.totalHours} horas de la dotación (${share.toFixed(1)}%) exceden el tope de ${m.staffingShareMaxPct}% (dotación: ${st.reference})`;
+        if (share > m.staffingShareMaxPct) {
+          if (m.staffingShareBlocking) block(text);
+          else info(`${text}; la ley admite excepciones: acredite la excepción para continuar`);
+        }
+      }
+    }
+    if (m.durationNote && m.requiresEndDate && d.startDate && d.endDate && daysBetween(d.startDate, d.endDate) > 366) info(`${m.name}: la duración supera un año; revise el límite: ${m.durationNote}`);
   }
 
   // Fechas.
-  if (d.startDate && d.endDate && d.endDate < d.startDate) errors.push('La fecha de término no puede ser anterior a la de inicio');
+  if (d.startDate && d.endDate && d.endDate < d.startDate) block('La fecha de término no puede ser anterior a la de inicio');
   const day = d.startDate ?? new Date().toISOString().slice(0, 10);
 
   // Parámetros legales vigentes a la fecha de inicio.
@@ -116,7 +140,7 @@ export function reviewHiring(i: ReviewInput): ReviewResult {
     if (r.kind === 'MAX_TEACHING_HOURS_PER_44' && d.teachingHours != null && hours !== null && r.valueMax !== null) {
       const max = Math.round(hours * r.valueMax / 44 * 100) / 100;
       if (d.teachingHours > max) add(verified, `${r.description}: con ${hours} horas la docencia de aula máxima es ${max} (${r.source})`);
-      if (d.teachingHours > hours) errors.push('Las horas de docencia de aula no pueden exceder la jornada');
+      if (d.teachingHours > hours) block('Las horas de docencia de aula no pueden exceder la jornada');
     }
     if (r.kind === 'LEVEL_RANGE' && d.level != null && ((r.valueMin !== null && d.level < r.valueMin) || (r.valueMax !== null && d.level > r.valueMax))) {
       add(verified, `${r.description}: el nivel ${d.level} está fuera del rango ${r.valueMin}–${r.valueMax} (${r.source})`);
@@ -131,19 +155,20 @@ export function reviewHiring(i: ReviewInput): ReviewResult {
     // Un mismo dato (p. ej., estamento = función docente) se informa una sola vez, con la etiqueta específica.
     if (key && empty(d[key]) && !(f.fieldCode === 'CATEGORIA' && i.fields.some((x) => x.fieldCode !== 'CATEGORIA' && FIELD_DATA[x.fieldCode] === 'staffCategoryId'))) missingFields.push(f.label);
   }
-  if (missingFields.length) errors.push(`Faltan datos obligatorios: ${[...new Set(missingFields)].join(', ')}`);
+  if (missingFields.length) block(`Faltan datos obligatorios: ${[...new Set(missingFields)].join(', ')}`, 'REQUISITO_OBLIGATORIO');
 
   // Requisitos de ingreso y documentación.
   const pendingRequirements = i.requirements
     .filter((q) => (!q.modalityCode || q.modalityCode === m?.code) && applies(q.employerNatures, nature) && !d.requirementChecks?.[q.code])
-    .map((q) => ({ code: q.code, label: q.label, kind: q.kind, source: q.source }));
+    .map((q) => ({ code: q.code, label: q.label, kind: q.kind, source: q.source, conditional: !!q.modalityCode || q.employerNatures.length > 0 }));
+  for (const q of pendingRequirements) findings.push({ level: q.conditional ? 'REQUISITO_CONDICIONAL' : 'REQUISITO_OBLIGATORIO', text: `${q.label} (${q.source})`, blocking: true });
 
   const operative = i.profile.hiringStatus === 'OPERATIVO';
   const complete = !errors.length && !pendingRequirements.length;
   return {
     regimeStatus: operative ? 'OPERATIVA' : 'EN_PREPARACION',
     recordStatus: complete ? 'REGISTRO_COMPLETO' : 'REGISTRO_INCOMPLETO',
-    errors, warnings, missingFields, pendingRequirements, pendingConfiguration,
+    errors, warnings, missingFields, pendingRequirements, pendingConfiguration, findings,
     formalizable: operative && complete,
   };
 }

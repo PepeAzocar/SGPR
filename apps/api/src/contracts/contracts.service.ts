@@ -181,6 +181,7 @@ export class ContractsService {
     // (los regímenes PREPARADO no se formalizan hasta incorporar y validar sus reglas).
     await this.scope.assert([dto.legalEntityId]);
     await this.regimes.assertFormalizable(dto);
+    await this.regimes.assertRequirementsMet(dto);
     await this.validateAgreement({ ...dto, endDate: dto.endDate ?? null, checkMatrix: true, checkClassification: true,
       regimeTerms: { legalEntityId: dto.legalEntityId, weeklyHours: dto.weeklyHours, gratificationMode: dto.gratificationMode, workdayExemption: dto.workdayExemption } });
     try {
@@ -189,7 +190,8 @@ export class ContractsService {
         // POS-03: capacidad y cobertura de la posición; se conserva la versión de la posición utilizada.
         const hiring = await this.positions.hiringCheck({ positionId: dto.positionId, laborRegimeId: dto.laborRegimeId, startDate: dto.startDate, endDate: dto.endDate ?? null, weeklyHours: dto.weeklyHours ?? 45,
           coverageType: dto.coverageType, replacesContractId: dto.replacesContractId, coveredWeeklyHours: dto.coveredWeeklyHours }, tx);
-        const created = await tx.contract.create({ data: { ...dto, positionVersionId: hiring.positionVersionId }, include });
+        const { hiringDraftId: _draft, ...contractData } = dto;
+        const created = await tx.contract.create({ data: { ...contractData, positionVersionId: hiring.positionVersionId }, include });
         // B5: el cambio se integra a las Clases de Datos por el procesador (outbox, D7).
         await this.outbox.record(tx, {
           aggregateId: created.employeeId, sourceType: 'CONTRACT', sourceTable: 'Contract', sourceId: created.id, operation: 'CREATE',

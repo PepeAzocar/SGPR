@@ -42,6 +42,7 @@ export type HiringData = Record<string, string | number | Record<string, boolean
 type Review = {
   regimeStatus: 'OPERATIVA' | 'EN_PREPARACION'; recordStatus: 'REGISTRO_COMPLETO' | 'REGISTRO_INCOMPLETO'; errors: string[]; warnings: string[]; missingFields: string[];
   pendingRequirements: { code: string; label: string; kind: string; source: string }[]; pendingConfiguration: string[]; formalizable: boolean; blockedMessage: string | null;
+  findings?: { level: string; text: string; blocking: boolean }[];
 };
 type ReviewResponse = { review: Review | null; instruments: { code: string; name: string; status: string; documentType: string | null; signatureMode: string; source: string | null }[]; employerNature: string | null };
 export type DraftSeed = { id: string; legalEntityId: string; laborRegimeId: string; employeeId: string; contractTypeId: string | null; data: HiringData };
@@ -56,6 +57,10 @@ export const NATURE_LABEL: Record<string, string> = {
   SERVICIO_PUBLICO: 'Servicio público', MUNICIPALIDAD: 'Municipalidad', CORPORACION_MUNICIPAL: 'Corporación municipal', SLEP: 'Servicio Local de Educación Pública',
   PARTICULAR_SUBVENCIONADO: 'Particular subvencionado', ADMINISTRACION_DELEGADA: 'Administración delegada (DL 3.166)', PRIVADO: 'Privado', OTRO: 'Otro',
 };
+const FINDING_GROUPS: Array<[string, string]> = [
+  ['REGLA_VERIFICADA', 'Reglas verificadas incumplidas'], ['REQUISITO_OBLIGATORIO', 'Requisitos obligatorios pendientes'],
+  ['REQUISITO_CONDICIONAL', 'Requisitos condicionales pendientes (según modalidad o empleador)'], ['REGLA_PENDIENTE_VALIDACION', 'Reglas pendientes de validación jurídica'], ['ADVERTENCIA', 'Advertencias informativas'],
+];
 const KIND_LABEL: Record<string, string> = { DOCUMENTO: 'documento', DECLARACION: 'declaración', VERIFICACION: 'verificación', PROCEDIMIENTO: 'procedimiento' };
 export const sourceLabel = (s?: LegalSource | null) => (s ? `${s.norm}, ${s.article}` : null);
 const natureList = (n?: string[]) => (n && n.length ? n.map((x) => NATURE_LABEL[x] ?? x).join(', ') : 'cualquier empleador');
@@ -273,7 +278,7 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
             <option value="">{employers.length ? 'Seleccionar...' : '-- Sin empresas asignadas a su cuenta --'}</option>
             {employers.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}
           </select>
-          <small className="hint">Solo las empresas asignadas a su cuenta. Naturaleza jurídica: <strong data-testid="employer-nature">{nature ? NATURE_LABEL[nature] ?? nature : 'no informada'}</strong>{!nature && ' (los regímenes estatutarios la requieren para determinar la normativa)'}.</small>
+          <small className="hint">Solo las empresas asignadas a su cuenta. Naturaleza jurídica: <strong data-testid="employer-nature">{nature ? NATURE_LABEL[nature] ?? nature : 'no informada'}</strong>{!nature && <> (los regímenes estatutarios la requieren para determinar la normativa; regístrela en <Link to="/legal-entities">Entidades legales</Link>; el Código del Trabajo no la requiere)</>}.</small>
         </label>
         <fieldset style={{ border: 0, padding: 0 }}>
           <legend>Tipo de vinculación o contratación</legend>
@@ -395,8 +400,15 @@ export function HiringClassification({ onContinue, onCancel, onUnavailable, onSa
 
       {step === 4 && rv && (
         <div data-testid="regime-review">
-          {rv.errors.length > 0 && <><h4>Errores</h4><ul className="error">{rv.errors.map((e) => <li key={e}>{e}</li>)}</ul></>}
-          {rv.warnings.length > 0 && <><h4>Advertencias</h4><ul>{rv.warnings.map((w) => <li key={w}>{w}</li>)}</ul></>}
+          {rv.findings ? FINDING_GROUPS.map(([level, title]) => {
+            const items = rv.findings!.filter((f) => f.level === level);
+            if (!items.length) return null;
+            return <div key={level} data-testid={`findings-${level}`}><h4>{title}</h4><ul className={items.some((f) => f.blocking) ? 'error' : undefined}>{items.map((f) => <li key={f.text}>{f.text}{f.blocking ? ' — impide formalizar' : ' — informativo'}</li>)}</ul></div>;
+          }) : <>
+            {rv.errors.length > 0 && <><h4>Errores</h4><ul className="error">{rv.errors.map((e) => <li key={e}>{e}</li>)}</ul></>}
+            {rv.warnings.length > 0 && <><h4>Advertencias</h4><ul>{rv.warnings.map((w) => <li key={w}>{w}</li>)}</ul></>}
+          </>}
+          <p className="hint">Los hallazgos que impiden formalizar no impiden guardar el registro incompleto.</p>
           {(profile?.requirements ?? []).length > 0 && <>
             <h4>Requisitos de ingreso y documentación</h4>
             <ul style={{ listStyle: 'none', paddingLeft: 0 }}>

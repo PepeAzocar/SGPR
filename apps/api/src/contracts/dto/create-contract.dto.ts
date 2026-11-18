@@ -105,4 +105,9 @@ export class CreateContractDto {
   @IsString()
   @MaxLength(300)
   coverageReason?: string | null;
+
+  /** MREG-06: registro de contratación revisado (exigido en regímenes con requisitos de ingreso). */
+  @IsOptional()
+  @IsString()
+  hiringDraftId?: string;
 }

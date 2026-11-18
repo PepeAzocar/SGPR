@@ -8,6 +8,7 @@ import { groupFields, NATURE_LABEL, REQUIREMENT_LABEL, RegimeStructure, STATUS_L
  * PREPARADO a OPERATIVO se hace por migración revisada), matriz de campos comunes y específicos, y
  * compatibilidad empleador–régimen (editable por el administrador, con motivo y auditoría).
  */
+type Staffing = { id: string; legalEntityId: string; laborRegimeId: string; validFrom: string; validTo: string | null; totalWeeklyHours: string; instrumentReference: string; notes: string | null; legalEntity: { name: string }; laborRegime: { name: string } };
 const COLUMN: Record<string, string> = { CT: 'Código del Trabajo', ED: 'Docente', APS: 'APS', AE: 'Asistentes (Ley 19.464)', AEP: 'Asistentes (Ley 21.109)' };
 
 export function ContractRegimesPage() {
@@ -15,6 +16,9 @@ export function ContractRegimesPage() {
   const isAdmin = user?.role === 'ADMIN' || (user?.permissions ?? []).includes('people.manage');
   const [profiles, setProfiles] = useState<RegimeProfile[]>([]);
   const [sources, setSources] = useState<LegalSource[]>([]);
+  // MREG-06: dotación por empleador y régimen con vigencia (para los topes de los estatutos).
+  const [staffing, setStaffing] = useState<Staffing[] | null>(null);
+  const [sf, setSf] = useState({ legalEntityId: '', laborRegimeId: '', validFrom: '', validTo: '', totalWeeklyHours: '', instrumentReference: '', notes: '' });
   const [employers, setEmployers] = useState<RegimeEmployer[]>([]);
   const [apsCategories, setApsCategories] = useState<{ code: string; name: string }[]>([]);
   const [selected, setSelected] = useState('');
@@ -29,6 +33,7 @@ export function ContractRegimesPage() {
     setProfiles(p);
     setEmployers(e);
     api.get<LegalSource[]>('/contract-regimes/sources').then(setSources).catch(() => setSources([]));
+    api.get<Staffing[]>('/contract-regimes/staffing').then(setStaffing).catch(() => setStaffing(null));
   }
   useEffect(() => {
     load().catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo cargar la configuración'));
@@ -96,6 +101,40 @@ export function ContractRegimesPage() {
           </tr>
         ))}</tbody>
       </table>
+
+      <h3 className="section-title">Dotación por empleador y régimen</h3>
+      <p className="hint">Total de horas semanales de la dotación fijada por el empleador, con su vigencia y el acto que la fija. Con ella se verifican los topes legales: <strong>Estatuto Docente</strong>, contratados hasta el 20% de las horas (art. 26, admite excepciones: advierte); <strong>APS</strong>, plazo fijo hasta el 20% sin contar reemplazos (art. 14: impide formalizar). Sin dotación registrada, la revisión lo informa como pendiente.</p>
+      {staffing === null ? <p className="hint">La API en ejecución aún no publica el mantenedor de dotación.</p> : <>
+        <table className="table" data-testid="staffing-budgets">
+          <thead><tr><th>Empleador</th><th>Régimen</th><th>Vigencia</th><th>Horas semanales</th><th>Acto que la fija</th><th /></tr></thead>
+          <tbody>{staffing.map((b) => (
+            <tr key={b.id}><td>{b.legalEntity.name}</td><td>{b.laborRegime.name}</td><td>{b.validFrom.slice(0, 10)} → {b.validTo ? b.validTo.slice(0, 10) : 'sin término'}</td><td>{Number(b.totalWeeklyHours)}</td><td>{b.instrumentReference}</td>
+              <td>{isAdmin && !b.validTo && <button type="button" onClick={async () => {
+                const validTo = window.prompt('Último día de vigencia (AAAA-MM-DD)'); if (!validTo) return;
+                const reason = window.prompt('Motivo del cierre'); if (!reason) return;
+                try { await api.patch(`/contract-regimes/staffing/${b.id}/close`, { validTo, reason }); setStaffing(await api.get<Staffing[]>('/contract-regimes/staffing')); } catch (e) { setError(e instanceof ApiError ? e.message : 'No se pudo cerrar'); }
+              }}>Cerrar vigencia</button>}</td></tr>
+          ))}{!staffing.length && <tr><td colSpan={6} className="empty">Sin dotaciones registradas.</td></tr>}</tbody>
+        </table>
+        {isAdmin && (
+          <div className="card form-grid" data-testid="staffing-form">
+            <label>Empleador<select aria-label="Empleador de la dotación" value={sf.legalEntityId} onChange={(e) => setSf({ ...sf, legalEntityId: e.target.value })}><option value="">Seleccionar...</option>{employers.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+            <label>Régimen<select aria-label="Régimen de la dotación" value={sf.laborRegimeId} onChange={(e) => setSf({ ...sf, laborRegimeId: e.target.value })}><option value="">Seleccionar...</option>{profiles.filter((p) => (p.modalities ?? []).some((m) => m.staffingShareMaxPct !== null)).map((p) => <option key={p.id} value={p.laborRegime.id}>{p.name}</option>)}</select></label>
+            <label>Vigente desde<input type="date" value={sf.validFrom} onChange={(e) => setSf({ ...sf, validFrom: e.target.value })} /></label>
+            <label>Vigente hasta<input type="date" value={sf.validTo} onChange={(e) => setSf({ ...sf, validTo: e.target.value })} /></label>
+            <label>Horas semanales de la dotación<input type="number" min={0.5} step={0.5} value={sf.totalWeeklyHours} onChange={(e) => setSf({ ...sf, totalWeeklyHours: e.target.value })} /></label>
+            <label>Acto que la fija<input maxLength={200} placeholder="Decreto, resolución o plan anual" value={sf.instrumentReference} onChange={(e) => setSf({ ...sf, instrumentReference: e.target.value })} /></label>
+            <div className="form-actions"><button type="button" disabled={!sf.legalEntityId || !sf.laborRegimeId || !sf.validFrom || !sf.totalWeeklyHours || !sf.instrumentReference.trim()} onClick={async () => {
+              setError(null);
+              try {
+                await api.post('/contract-regimes/staffing', { ...sf, validTo: sf.validTo || null, totalWeeklyHours: Number(sf.totalWeeklyHours), notes: sf.notes || undefined });
+                setMsg('Dotación registrada.'); setSf({ legalEntityId: '', laborRegimeId: '', validFrom: '', validTo: '', totalWeeklyHours: '', instrumentReference: '', notes: '' });
+                setStaffing(await api.get<Staffing[]>('/contract-regimes/staffing'));
+              } catch (e) { setError(e instanceof ApiError ? e.message : 'No se pudo registrar la dotación'); }
+            }}>Registrar dotación</button></div>
+          </div>
+        )}
+      </>}
 
       <h3 className="section-title">Fuentes normativas</h3>
       <p className="hint">Textos oficiales consultados en LeyChile (Biblioteca del Congreso Nacional). Cada regla, modalidad y requisito cita su fuente; lo que no tiene fuente verificada queda pendiente y no bloquea.</p>

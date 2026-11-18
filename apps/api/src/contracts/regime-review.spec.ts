@@ -18,7 +18,7 @@ describe('MREG — revisión por régimen', () => {
   it('Docente municipal: contrata exige causal, término y respeta 44 h y la docencia de aula proporcional', () => {
     const r = reviewHiring(base({ modality: CONTRATA, rules: ED_RULES, data: { startDate: '2027-03-01', weeklyHours: 30, teachingHours: 20 } }));
     expect(r.errors).toEqual(expect.arrayContaining([expect.stringMatching(/fecha de término/), expect.stringMatching(/causal/), expect.stringMatching(/docencia de aula máxima es 19.43/)]));
-    expect(r.warnings.some((w) => /20% de las horas de la dotación/.test(w))).toBe(true);
+    expect(r.warnings.some((w) => /registre la dotación vigente.*tope de 20%/.test(w))).toBe(true);
     expect(r).toMatchObject({ regimeStatus: 'EN_PREPARACION', recordStatus: 'REGISTRO_INCOMPLETO', formalizable: false });
     const ok = reviewHiring(base({ modality: CONTRATA, rules: ED_RULES, data: { startDate: '2027-03-01', endDate: '2027-12-31', weeklyHours: 44, teachingHours: 28.5, cause: 'TRANSITORIA' } }));
     expect(ok.errors).toEqual([]);
@@ -83,5 +83,37 @@ describe('MREG — revisión por régimen', () => {
     const at = (startDate: string) => reviewHiring(base({ profile: { code: 'CT', name: 'CT', hiringStatus: 'OPERATIVO', blockedMessage: null, employerNatures: [] }, modality: modality({ code: 'INDEFINIDO' }), rules, data: { startDate, weeklyHours: 43 } }));
     expect(at('2026-01-01').errors).toEqual([]);
     expect(at('2026-05-01').errors[0]).toMatch(/43 horas exceden 42/);
+  });
+
+  it('MREG-06 dotación: APS plazo fijo bloquea sobre el 20%; Docente contrata advierte (la ley admite excepciones); sin dotación informa', () => {
+    const apsPf = modality({ code: 'PLAZO_FIJO', name: 'Plazo fijo', requiresEndDate: true, staffingShareMaxPct: 20, staffingShareBlocking: true });
+    const aps = (staffing: ReviewInput['staffing']) => reviewHiring(base({ profile: { code: 'APS', name: 'APS', hiringStatus: 'PREPARADO', blockedMessage: null, employerNatures: [] }, modality: apsPf, staffing, data: { weeklyHours: 44, startDate: '2027-03-01', endDate: '2027-12-31' } }));
+    const over = aps({ totalHours: 400, usedHours: 44, reference: 'Decreto 1/2027' });
+    expect(over.errors.some((e) => /88 de 400 horas.*22.0%.*exceden el tope de 20%/.test(e))).toBe(true);
+    expect(over.findings.find((f) => /exceden el tope/.test(f.text))).toMatchObject({ level: 'REGLA_VERIFICADA', blocking: true });
+    expect(aps({ totalHours: 1000, usedHours: 44, reference: 'D' }).errors).toEqual([]);
+    expect(aps(null).warnings.some((w) => /registre la dotación vigente/.test(w))).toBe(true);
+    const ed = reviewHiring(base({ modality: { ...CONTRATA, staffingShareBlocking: false }, staffing: { totalHours: 100, usedHours: 20, reference: 'Dotación 2027' }, data: { weeklyHours: 10, endDate: '2027-12-31', cause: 'TRANSITORIA' } }));
+    expect(ed.errors).toEqual([]);
+    expect(ed.findings.find((f) => /exceden el tope/.test(f.text))).toMatchObject({ level: 'ADVERTENCIA', blocking: false });
+  });
+
+  it('MREG-06 hallazgos clasificados: regla verificada, pendiente de validación, requisito obligatorio y condicional', () => {
+    const r = reviewHiring(base({
+      modality: modality({ code: 'CONTRATA', employerNatures: ['MUNICIPALIDAD'], validationStatus: 'PENDIENTE_VALIDACION' }),
+      rules: [rule({ code: 'J', kind: 'MAX_WEEKLY_HOURS', valueMax: 44 })],
+      fields: [{ fieldCode: 'CARGO_POSICION', label: 'Cargo y posición', requirement: 'OBLIGATORIO' }],
+      requirements: [
+        { code: 'GEN', label: 'Requisito general', kind: 'DOCUMENTO', modalityCode: null, employerNatures: [], source: 'S' },
+        { code: 'SEL', label: 'Selección contrata', kind: 'PROCEDIMIENTO', modalityCode: 'CONTRATA', employerNatures: [], source: 'S' },
+      ],
+      data: { weeklyHours: 45 },
+    }));
+    const lv = (l: string) => r.findings.filter((f) => f.level === l).map((f) => f.blocking);
+    expect(lv('REGLA_VERIFICADA')).toEqual([true]);
+    expect(lv('REGLA_PENDIENTE_VALIDACION')).toEqual([false]);
+    expect(lv('REQUISITO_OBLIGATORIO')).toEqual([true, true]); // datos obligatorios + requisito general
+    expect(lv('REQUISITO_CONDICIONAL')).toEqual([true]);
+    expect(r.formalizable).toBe(false);
   });
 });

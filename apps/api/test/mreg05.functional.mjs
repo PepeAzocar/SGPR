@@ -135,7 +135,7 @@ const edBase = { startDate: '2027-03-01', weeklyHours: 44, teachingHours: 28.5, 
 r = await review(LM, R.ED, ED.con, edBase);
 ok(r.s === 201 && has(r.b.review.errors, /indique la fecha de término/) && has(r.b.review.errors, /causal/), 'contrata: exige período de vigencia y causal (arts. 25 y 29)');
 r = await review(LM, R.ED, ED.con, { ...edBase, endDate: '2027-12-31', cause: 'REEMPLAZO_TITULAR' });
-ok(r.s === 201 && r.b.review.errors.length === 0 && has(r.b.review.warnings, /20% de las horas de la dotación/), `contrata completa: sin errores; advierte el tope del 20% (art. 26) (${r.b.review.errors.join('; ')})`);
+ok(r.s === 201 && r.b.review.errors.length === 0 && has(r.b.review.warnings, /registre la dotación vigente.*tope de 20%/), `contrata completa: sin errores; advierte el tope del 20% (art. 26) (${r.b.review.errors.join('; ')})`);
 ok(r.b.review.pendingRequirements.some((q) => q.code === 'SELECCION_CONTRATA') && r.b.review.formalizable === false && r.b.review.regimeStatus === 'EN_PREPARACION', 'requisito de selección pendiente; formalización bloqueada (régimen en preparación)');
 ok(r.b.instruments.some((i) => i.code === 'DECRETO_ALCALDICIO' && i.signatureMode === 'SEGUN_NORMATIVA') && !r.b.instruments.some((i) => i.code === 'CONTRATO'), 'municipal: instrumento decreto alcaldicio (art. 29), sin firma electrónica impuesta');
 r = await review(LM, R.ED, ED.tit, { ...edBase, weeklyHours: 45, teachingHours: 30 });
@@ -161,7 +161,7 @@ ok(r.b.review.pendingRequirements.some((q) => q.code === 'CONCURSO_PUBLICO') && 
 r = await review(LM, R.APS, APS.rep, { ...apsBase, weeklyHours: 44, apsCategoryId: await apsCat('A'), level: 15, replacedName: 'Titular X', absenceCause: 'VACACIONES' });
 ok(has(r.b.review.errors, /causa debe ser IMPEDIMENTO, ENFERMEDAD, AUSENCIA_AUTORIZADA/), 'reemplazo APS: causa legal (impedimento, enfermedad o ausencia autorizada)');
 r = await review(LM, R.APS, APS.pf, { ...apsBase, weeklyHours: 44, apsCategoryId: await apsCat('B'), level: 10 });
-ok(has(r.b.review.errors, /indique la fecha de término/) && has(r.b.review.warnings, /20% de las horas/), 'plazo fijo APS: exige término y advierte el 20% de la dotación');
+ok(has(r.b.review.errors, /indique la fecha de término/) && has(r.b.review.warnings, /registre la dotación vigente.*tope de 20%/), 'plazo fijo APS: exige término y advierte el 20% de la dotación');
 r = await req('POST', '/contract-regimes/hiring-check', { legalEntityId: LS, laborRegimeId: R.APS }, T.hr);
 ok(r.s === 201 && has(r.b.blockers, /no se aplica a un empleador de naturaleza SLEP/), 'APS no se aplica a un Servicio Local de Educación');
 

@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, NotFoundException, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ArrayMaxSize, IsArray, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { ProtectOwnRemuneration } from '../common/identity/own-remuneration.guard.js';
 import { reviewHiring, type HiringData } from './regime-review.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -34,6 +34,21 @@ export class HiringReviewDto {
 export class HiringDraftUpdateDto {
   @IsOptional() @IsString() contractTypeId?: string | null;
   @IsOptional() @IsObject() data?: Record<string, unknown>;
+}
+
+export class StaffingBudgetDto {
+  @IsString() legalEntityId: string;
+  @IsString() laborRegimeId: string;
+  @IsString() @MaxLength(10) validFrom: string;
+  @IsOptional() @IsString() @MaxLength(10) validTo?: string | null;
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Total de horas inválido' }) @Min(0.5) totalWeeklyHours: number;
+  @IsString({ message: 'Indique el acto que fija la dotación' }) @MaxLength(200) instrumentReference: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
+export class StaffingCloseDto {
+  @IsString() @MaxLength(10) validTo: string;
+  @IsString({ message: 'Indique el motivo' }) @MaxLength(300) reason: string;
 }
 
 export class DraftDiscardDto {
@@ -211,11 +226,22 @@ export class ContractRegimesService {
     if (data.staffCategoryId && (!cat || cat.laborRegimeId !== dto.laborRegimeId)) throw new BadRequestException('La categoría o estamento no pertenece al régimen');
     if (data.apsCategoryId && !aps) throw new BadRequestException('Categoría funcionaria inexistente');
     if (data.replacedContractId && (!replaced || replaced.legalEntityId !== dto.legalEntityId)) throw new BadRequestException('El contrato reemplazado no pertenece al empleador');
+    // MREG-06: dotación vigente a la fecha de inicio y horas ya contratadas en la misma modalidad.
+    let staffing: { totalHours: number; usedHours: number; reference: string } | null = null;
+    if (mod?.staffingShareMaxPct != null) {
+      const at = new Date(`${data.startDate ?? new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+      const budget = await this.prisma.regimeStaffingBudget.findFirst({ where: { legalEntityId: dto.legalEntityId, laborRegimeId: dto.laborRegimeId, validFrom: { lte: at }, OR: [{ validTo: null }, { validTo: { gte: at } }] }, orderBy: { validFrom: 'desc' } });
+      if (budget) {
+        const used = await this.prisma.contract.aggregate({ _sum: { weeklyHours: true }, where: { legalEntityId: dto.legalEntityId, laborRegimeId: dto.laborRegimeId, contractTypeId: mod.contractTypeId, isActive: true, startDate: { lte: at }, OR: [{ endDate: null }, { endDate: { gte: at } }] } });
+        staffing = { totalHours: Number(budget.totalWeeklyHours), usedHours: used._sum.weeklyHours ?? 0, reference: budget.instrumentReference };
+      }
+    }
     const review = reviewHiring({
+      staffing,
       profile: { code: profile.code, name: profile.name, hiringStatus: profile.hiringStatus, blockedMessage: profile.blockedMessage, employerNatures: profile.employerNatures },
       employerNature: nature,
       modality: mod && { code: mod.contractType.code, name: mod.contractType.name, employerNatures: mod.employerNatures, requiresEndDate: mod.requiresEndDate, requiresReplacement: mod.requiresReplacement,
-        causeOptions: mod.causeOptions, durationNote: mod.durationNote, staffingShareMaxPct: mod.staffingShareMaxPct === null ? null : Number(mod.staffingShareMaxPct), validationStatus: mod.validationStatus, source: label(mod.source) },
+        causeOptions: mod.causeOptions, durationNote: mod.durationNote, staffingShareMaxPct: mod.staffingShareMaxPct === null ? null : Number(mod.staffingShareMaxPct), staffingShareBlocking: mod.staffingShareBlocking, validationStatus: mod.validationStatus, source: label(mod.source) },
       modalitiesForEmployer: profile.modalities.filter((m) => applies(m.employerNatures)).length,
       rules: profile.rules.map((r) => ({ code: r.code, kind: r.kind, valueMin: r.valueMin === null ? null : Number(r.valueMin), valueMax: r.valueMax === null ? null : Number(r.valueMax),
         categories: r.categories, employerNatures: r.employerNatures, validFrom: r.validFrom ? r.validFrom.toISOString().slice(0, 10) : null, validTo: r.validTo ? r.validTo.toISOString().slice(0, 10) : null,
@@ -295,6 +321,67 @@ export class ContractRegimesService {
     });
   }
 
+  // --- MREG-06: dotación por empleador y régimen, con vigencia -------------------------------
+  async staffingBudgets(q: { legalEntityId?: string; laborRegimeId?: string }) {
+    if (q.legalEntityId) await this.scope.assert([q.legalEntityId]);
+    return this.prisma.regimeStaffingBudget.findMany({
+      where: { ...(q.legalEntityId ? { legalEntityId: q.legalEntityId } : await this.scope.where('legalEntityId')), ...(q.laborRegimeId ? { laborRegimeId: q.laborRegimeId } : {}) },
+      include: { legalEntity: { select: { name: true } }, laborRegime: { select: { name: true, code: true } } }, orderBy: [{ legalEntityId: 'asc' }, { validFrom: 'desc' }],
+    });
+  }
+
+  async createStaffingBudget(dto: StaffingBudgetDto, user: AuthenticatedUser) {
+    await this.scope.assert([dto.legalEntityId]);
+    const DAYRE = /^\d{4}-\d{2}-\d{2}$/;
+    if (!DAYRE.test(dto.validFrom) || (dto.validTo && !DAYRE.test(dto.validTo))) throw new BadRequestException('Fechas de vigencia inválidas (AAAA-MM-DD)');
+    if (dto.validTo && dto.validTo < dto.validFrom) throw new BadRequestException('La vigencia termina antes de comenzar');
+    const profile = await this.prisma.contractRegimeProfile.findUnique({ where: { laborRegimeId: dto.laborRegimeId }, select: { modalities: { where: { staffingShareMaxPct: { not: null } }, select: { id: true } } } });
+    if (!profile?.modalities.length) throw new BadRequestException('El régimen no tiene topes de dotación configurados');
+    const from = new Date(`${dto.validFrom}T00:00:00.000Z`), to = dto.validTo ? new Date(`${dto.validTo}T00:00:00.000Z`) : null;
+    // Vigencias sin traslapo: cada período tiene una sola dotación (para cambiarla se cierra la anterior).
+    const overlap = await this.prisma.regimeStaffingBudget.findFirst({ where: { legalEntityId: dto.legalEntityId, laborRegimeId: dto.laborRegimeId, ...(to ? { validFrom: { lte: to } } : {}), OR: [{ validTo: null }, { validTo: { gte: from } }] } });
+    if (overlap) throw new ConflictException(`Ya existe una dotación vigente desde ${overlap.validFrom.toISOString().slice(0, 10)}: cierre su vigencia antes de registrar otra`);
+    const actor = user?.email ?? 'sistema';
+    return this.prisma.$transaction(async (tx) => {
+      const b = await tx.regimeStaffingBudget.create({ data: { legalEntityId: dto.legalEntityId, laborRegimeId: dto.laborRegimeId, validFrom: from, validTo: to, totalWeeklyHours: dto.totalWeeklyHours, instrumentReference: dto.instrumentReference.trim(), notes: dto.notes?.trim() || null, createdBy: actor, updatedBy: actor } });
+      await recordMaintainerAudit(tx, { entity: 'RegimeStaffingBudget', entityId: b.id, action: 'ALTA', performedBy: actor, after: { ...dto } });
+      return b;
+    });
+  }
+
+  async closeStaffingBudget(id: string, dto: StaffingCloseDto, user: AuthenticatedUser) {
+    const b = await this.prisma.regimeStaffingBudget.findUnique({ where: { id } });
+    if (!b) throw new NotFoundException('Dotación no encontrada');
+    await this.scope.assert([b.legalEntityId]);
+    const to = new Date(`${dto.validTo}T00:00:00.000Z`);
+    if (Number.isNaN(to.getTime()) || to < b.validFrom) throw new BadRequestException('El término debe ser posterior al inicio de la vigencia');
+    if (!dto.reason?.trim()) throw new BadRequestException('Indique el motivo');
+    const actor = user?.email ?? 'sistema';
+    return this.prisma.$transaction(async (tx) => {
+      const u = await tx.regimeStaffingBudget.update({ where: { id }, data: { validTo: to, updatedBy: actor } });
+      await recordMaintainerAudit(tx, { entity: 'RegimeStaffingBudget', entityId: id, action: 'MODIFICACION', performedBy: actor, reason: dto.reason.trim(), before: { validTo: b.validTo }, after: { validTo: dto.validTo } });
+      return u;
+    });
+  }
+
+  /**
+   * Requisitos legales obligatorios en el backend: un régimen con requisitos de ingreso solo se formaliza desde un
+   * registro de contratación cuya revisión esté completa (requisitos acreditados, sin errores). Hoy los regímenes con
+   * requisitos están PREPARADOS (bloqueados antes); esta regla rige cuando una migración revisada los habilite.
+   */
+  async assertRequirementsMet(i: { legalEntityId: string; laborRegimeId: string; employeeId: string; contractTypeId: string; hiringDraftId?: string | null }) {
+    const count = await this.prisma.contractRegimeRequirement.count({ where: { profile: { laborRegimeId: i.laborRegimeId } } });
+    if (!count) return;
+    if (!i.hiringDraftId) throw new BadRequestException('Este régimen exige requisitos de ingreso: formalice desde el registro de contratación con sus requisitos acreditados');
+    const d = await this.prisma.contractHiringDraft.findUnique({ where: { id: i.hiringDraftId } });
+    if (!d || d.status !== 'BORRADOR' || d.legalEntityId !== i.legalEntityId || d.laborRegimeId !== i.laborRegimeId || d.employeeId !== i.employeeId || d.contractTypeId !== i.contractTypeId) {
+      throw new BadRequestException('El registro de contratación no corresponde a este contrato');
+    }
+    const r = await this.review({ legalEntityId: d.legalEntityId, laborRegimeId: d.laborRegimeId, employeeId: d.employeeId, contractTypeId: d.contractTypeId, data: d.data as Record<string, unknown> });
+    const blocking = r.review?.findings.filter((f) => f.blocking) ?? [];
+    if (blocking.length) throw new BadRequestException(`Requisitos pendientes para formalizar: ${blocking.map((f) => f.text).join('; ')}`);
+  }
+
   async sources() {
     return this.prisma.regimeLegalSource.findMany({ orderBy: [{ norm: 'asc' }, { code: 'asc' }] });
   }
@@ -333,6 +420,9 @@ export class ContractRegimesController {
   }
   @Post('hiring-check') hiringCheck(@Body() dto: HiringCheckDto) { return this.service.hiringCheck(dto); }
   @Get('sources') sources() { return this.service.sources(); }
+  @Get('staffing') staffing(@Query('legalEntityId') legalEntityId?: string, @Query('laborRegimeId') laborRegimeId?: string) { return this.service.staffingBudgets({ legalEntityId, laborRegimeId }); }
+  @Post('staffing') createStaffing(@Body() dto: StaffingBudgetDto, @CurrentUser() user: AuthenticatedUser) { return this.service.createStaffingBudget(dto, user); }
+  @Patch('staffing/:id/close') closeStaffing(@Param('id') id: string, @Body() dto: StaffingCloseDto, @CurrentUser() user: AuthenticatedUser) { return this.service.closeStaffingBudget(id, dto, user); }
   @Post('review') @ProtectOwnRemuneration({ from: 'body', key: 'employeeId' }) review(@Body() dto: HiringReviewDto) { return this.service.review(dto); }
   @Get('drafts') drafts(@Query('employeeId') employeeId?: string, @Query('legalEntityId') legalEntityId?: string) { return this.service.drafts({ employeeId, legalEntityId }); }
   @Get('drafts/:id') draft(@Param('id') id: string) { return this.service.draft(id); }
