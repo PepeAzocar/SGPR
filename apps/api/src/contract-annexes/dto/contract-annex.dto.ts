@@ -1,6 +1,6 @@
 import { PartialType, OmitType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsDate, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsDate, IsEnum, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { EffectivePeriodDto } from '../../common/dto/effective-period.dto.js';
 import { AnnexManagementMode } from '../../generated/prisma/enums.js';
 
@@ -26,6 +26,14 @@ export class CreateContractAnnexDto extends EffectivePeriodDto {
   @IsString()
   @MaxLength(500)
   description?: string;
+
+  /**
+   * MREG-05: valores de los campos configurados en la versión del motivo vigente a la Fecha Efectiva
+   * (p. ej., nuevo centro de costo, posición, jornada o sueldo). Se validan contra la configuración.
+   */
+  @IsOptional()
+  @IsObject()
+  values?: Record<string, string | number | boolean | null>;
 }
 
 // El tipo no se cambia en una corrección: un anexo de otro tipo es otro acuerdo.

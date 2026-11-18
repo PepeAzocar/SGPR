@@ -178,6 +178,7 @@ export const menuTree: NavNode[] = [
     ]),
     link('/payroll-formulas', 'Def. Proc. Cálculo'),
     link('/contract-documents', 'Matrices de contrato'),
+    link('/event-reason-config', 'Motivos de eventos'),
     link('/aps-catalogs', 'Cursos e Institución'),
   ], 'utilities.view', 'tools'),
   group('Administración del Sistema', [

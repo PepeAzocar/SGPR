@@ -32,6 +32,7 @@ import { OrgDeleteModule } from './org-delete/org-delete.module.js';
 import { PositionCatalogsModule } from './position-catalogs/position-catalogs.module.js';
 import { PositionsModule } from './positions/positions.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
+import { EventReasonConfigModule } from './event-reason-config/event-reason-config.module.js';
 import { LeavesModule } from './leaves/leaves.module.js';
 import { HrSupplementalModule } from './hr-supplemental/hr-supplemental.module.js';
 import { BienniumFactorsModule } from './biennium-factors/biennium-factors.module.js';
@@ -125,6 +126,7 @@ import { PortalModule } from './portal/portal.module.js';
     PositionCatalogsModule,
     PositionsModule,
     ContractsModule,
+    EventReasonConfigModule,
     LeavesModule,
     HrSupplementalModule,
     BienniumFactorsModule,

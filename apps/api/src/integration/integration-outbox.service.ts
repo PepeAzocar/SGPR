@@ -25,7 +25,9 @@ export type IntegrationSourceType =
   | 'MEDICAL_LEAVE'
   | 'UNION_AFFILIATION'
   | 'FAMILY_ALLOWANCE'
-  | 'JUDICIAL_RETENTION';
+  | 'JUDICIAL_RETENTION'
+  /** MREG-05: perfil del régimen del contrato (APS: categoría y nivel; docente: horas de aula). */
+  | 'CONTRACT_PROFILE';
 
 export interface OutboxEntry {
   aggregateType?: DataAggregateType;

@@ -1,7 +1,7 @@
 import { vigentes } from '../../lib/vigentes';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError } from '../../api/client';
+import { api, ApiError, isRouteMissing } from '../../api/client';
 import type { Contract, ContractAnnex, ContractAnnexType, ContractMatrix, CostCenter, EventReason } from '../../api/types';
 import { AGREEMENT_VALIDITY, periodLabel } from '../../lib/effectiveRecords';
 import { ReasonSelect } from './ReasonSelect';
@@ -15,6 +15,13 @@ const emptyForm = {
   effectiveFrom: '',
   effectiveTo: '',
 };
+
+/** MREG-05: campo del motivo vigente a la Fecha Efectiva del anexo (configuración de Motivos de Eventos). */
+type ReasonField = {
+  code: string; label: string; dataType: string; required: boolean; editable: boolean; captureNew: boolean; showPrevious: boolean;
+  dataSource: string | null; helpText: string | null; previous: { label: string | null; value: string | null } | null;
+};
+type FieldValue = string | number | boolean | null;
 
 /**
  * Mantenedor de Anexos de un contrato. Los tipos administrados por otro módulo
@@ -32,6 +39,24 @@ export function ContractAnnexesMaintainer({ contract, canManage }: { contract: C
   const [showForm, setShowForm] = useState(false);
   const [preview, setPreview] = useState<{ annexId: string; content: string; missingTokens: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reasonFields, setReasonFields] = useState<ReasonField[]>([]);
+  const [sourceOptions, setSourceOptions] = useState<Record<string, { id: string; label: string }[]>>({});
+  const [values, setValues] = useState<Record<string, FieldValue>>({});
+
+  // MREG-05: al elegir motivo y Fecha Efectiva se cargan los campos de la versión vigente (p. ej., nuevo centro de costo o posición).
+  useEffect(() => {
+    setReasonFields([]);
+    if (editingId || !form.eventReasonId || !/^\d{4}-\d{2}-\d{2}$/.test(form.effectiveFrom)) return;
+    api.get<{ fields: ReasonField[] }>(`/event-reason-usage/${form.eventReasonId}/form?scope=ANNEX&at=${form.effectiveFrom}&contractId=${contract.id}`)
+      .then(async (d) => {
+        const fields = d.fields.filter((f) => f.captureNew);
+        setReasonFields(fields);
+        const keys = [...new Set(fields.map((f) => f.dataSource).filter((x): x is string => !!x))];
+        const loaded = await Promise.all(keys.map((k) => api.get<{ id: string; label: string }[]>(`/event-reason-usage/sources/${k}`).then((o) => [k, o] as const).catch(() => [k, []] as const)));
+        setSourceOptions(Object.fromEntries(loaded));
+      })
+      .catch((err) => { if (!isRouteMissing(err)) setError(err instanceof ApiError ? err.message : 'No se pudo cargar la configuración del motivo'); });
+  }, [form.eventReasonId, form.effectiveFrom, editingId, contract.id]);
 
   async function load() {
     setAnnexes(await api.get<ContractAnnex[]>(`/contracts/${contract.id}/annexes`));
@@ -92,7 +117,11 @@ export function ContractAnnexesMaintainer({ contract, canManage }: { contract: C
     };
     try {
       if (editingId) await api.patch(`/contracts/${contract.id}/annexes/${editingId}`, payload);
-      else await api.post(`/contracts/${contract.id}/annexes`, { ...payload, annexTypeId: form.annexTypeId });
+      else {
+        const captured = Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== '' && v !== null && reasonFields.some((f) => f.code === k)));
+        await api.post(`/contracts/${contract.id}/annexes`, { ...payload, annexTypeId: form.annexTypeId, ...(Object.keys(captured).length ? { values: captured } : {}) });
+        setValues({});
+      }
       setShowForm(false);
       setEditingId(null);
       await load();
@@ -206,6 +235,39 @@ export function ContractAnnexesMaintainer({ contract, canManage }: { contract: C
             Descripción
             <input value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </label>
+          {reasonFields.length > 0 && (
+            <fieldset style={{ gridColumn: '1 / -1' }} data-testid="annex-reason-fields">
+              <legend>Modificaciones del motivo (rigen desde la Fecha Efectiva del anexo)</legend>
+              <div className="form-grid">
+                {reasonFields.map((f) => {
+                  const v = values[f.code];
+                  const set = (x: FieldValue) => setValues((s) => ({ ...s, [f.code]: x }));
+                  const opts = f.dataSource ? sourceOptions[f.dataSource] ?? [] : null;
+                  return (
+                    <label key={f.code}>
+                      {f.label}{f.required ? ' *' : ''}
+                      {opts ? (
+                        <select aria-label={f.label} value={(v as string) ?? ''} disabled={!f.editable} onChange={(e) => set(e.target.value)} required={f.required}>
+                          <option value="">Seleccionar...</option>
+                          {opts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                        </select>
+                      ) : f.dataType === 'BOOLEAN' ? (
+                        <input aria-label={f.label} type="checkbox" checked={v === true} disabled={!f.editable} onChange={(e) => set(e.target.checked)} />
+                      ) : f.dataType === 'DATE' ? (
+                        <input aria-label={f.label} type="date" value={(v as string) ?? ''} disabled={!f.editable} onChange={(e) => set(e.target.value)} required={f.required} />
+                      ) : ['INTEGER', 'DECIMAL', 'MONEY', 'PERCENTAGE'].includes(f.dataType) ? (
+                        <input aria-label={f.label} type="number" step={f.dataType === 'INTEGER' ? 1 : 'any'} value={v === undefined || v === null ? '' : String(v)} disabled={!f.editable} onChange={(e) => set(e.target.value === '' ? null : Number(e.target.value))} required={f.required} />
+                      ) : (
+                        <input aria-label={f.label} value={(v as string) ?? ''} maxLength={500} disabled={!f.editable} onChange={(e) => set(e.target.value)} required={f.required} />
+                      )}
+                      {f.showPrevious && <small className="hint">Valor anterior: {f.previous?.label ?? f.previous?.value ?? '—'}</small>}
+                      {f.helpText && <small className="hint">{f.helpText}</small>}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
           <div className="form-actions row-actions">
             <button type="submit">{editingId ? 'Guardar corrección' : 'Guardar anexo'}</button>
             <button type="button" className="secondary" onClick={() => setShowForm(false)}>
@@ -236,6 +298,9 @@ export function ContractAnnexesMaintainer({ contract, canManage }: { contract: C
                   <strong>{a.annexType.name}</strong>
                   {a.readOnlyReason && <div className="readonly-tag">{a.readOnlyReason}</div>}
                   {a.description && <div className="hint">{a.description}</div>}
+                  {(a as ContractAnnex & { eventValues?: { fieldCode: string; previousLabel: string | null; newLabel: string | null }[] }).eventValues?.map((x) => (
+                    <div key={x.fieldCode} className="hint">{x.fieldCode}: {x.previousLabel ?? '—'} → {x.newLabel ?? '—'}</div>
+                  ))}
                 </td>
                 <td>
                   <span className={`badge ${v.badge}`}>{v.label}</span>

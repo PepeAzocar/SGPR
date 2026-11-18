@@ -10,6 +10,7 @@ import {
   contractTimeline,
   dayOf,
   EVENT_CONTRACT_FIELDS,
+  type ProfileSegmentSource,
   ORIGIN_OF_TIME,
   rowSegment,
   valueOn,
@@ -79,7 +80,7 @@ export class PayrollDataSourcesService {
   async contractSegments(contractIds: string[], db: Db = this.prisma): Promise<Map<string, PlannedSegment[]>> {
     const out = new Map<string, PlannedSegment[]>();
     if (!contractIds.length) return out;
-    const [contracts, annexValues, changes] = await Promise.all([
+    const [contracts, annexValues, changes, apsProfiles, teacherProfiles] = await Promise.all([
       db.contract.findMany({ where: { id: { in: contractIds } } }),
       db.agreementEventValue.findMany({
         where: { imputationTarget: { not: null }, contractAnnex: { contractId: { in: contractIds }, status: 'ACTIVE' } },
@@ -89,7 +90,23 @@ export class PayrollDataSourcesService {
         where: { fieldCode: { in: Object.keys(EVENT_CONTRACT_FIELDS) }, employeeEvent: { contractId: { in: contractIds }, status: 'APPLIED' } },
         include: { employeeEvent: { select: { id: true, contractId: true, effectiveDate: true, createdAt: true } } },
       }),
+      // MREG-05: perfiles de régimen vigentes o reemplazados (conservan su tramo de vigencia).
+      db.apsContractProfile.findMany({ where: { contractId: { in: contractIds }, status: { in: ['ACTIVE', 'SUPERSEDED'] } }, select: { id: true, contractId: true, categoryId: true, careerLevel: true, effectiveFrom: true, effectiveTo: true } }),
+      db.teacherContractProfile.findMany({ where: { contractId: { in: contractIds }, status: { in: ['ACTIVE', 'SUPERSEDED'] } }, select: { id: true, contractId: true, teachingHours: true, effectiveFrom: true, effectiveTo: true } }),
     ]);
+    const profileSegments = (contractId: string): ProfileSegmentSource[] => [
+      ...apsProfiles.filter((p) => p.contractId === contractId).flatMap((p) => {
+        const base = { sourceTable: 'ApsContractProfile' as const, sourceId: p.id, from: dayOf(p.effectiveFrom), to: p.effectiveTo ? dayOf(p.effectiveTo) : null };
+        return [
+          { ...base, itemCode: 'CTR.CATEGORIA_FUNCIONARIA' as const, value: { kind: 'ref' as const, value: p.categoryId } },
+          { ...base, itemCode: 'CTR.NIVEL' as const, value: { kind: 'numeric' as const, value: String(p.careerLevel) } },
+        ];
+      }),
+      ...teacherProfiles.filter((p) => p.contractId === contractId).map((p) => ({
+        itemCode: 'CTR.HORAS_AULA' as const, sourceTable: 'TeacherContractProfile' as const, sourceId: p.id, from: dayOf(p.effectiveFrom), to: p.effectiveTo ? dayOf(p.effectiveTo) : null,
+        value: { kind: 'numeric' as const, value: canonicalNumber(p.teachingHours.toString())! },
+      })),
+    ];
     const positionIds = new Set(contracts.map((c) => c.positionId));
     for (const v of annexValues) if (v.imputationTarget === 'CONTRACT_POSITION' && (v.newReferenceId ?? v.newValue)) positionIds.add((v.newReferenceId ?? v.newValue)!);
     const positions = await db.position.findMany({ where: { id: { in: [...positionIds] } }, select: { id: true, departmentId: true } });
@@ -112,6 +129,7 @@ export class PayrollDataSourcesService {
           effectiveDate: dayOf(ch.employeeEvent.effectiveDate), createdAt: ch.employeeEvent.createdAt.getTime(),
         })),
         departments,
+        profileSegments(c.id),
       ));
     }
     // PROC-002: relación laboral de cada contrato (inicio y continuidad acreditada) para el

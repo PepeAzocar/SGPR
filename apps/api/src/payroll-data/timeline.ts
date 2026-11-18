@@ -180,6 +180,16 @@ export interface AnnexValueSource {
   createdAt: number;
 }
 
+/** MREG-05: segmentos de los perfiles del régimen (APS: categoría y nivel; docente: horas de aula). */
+export interface ProfileSegmentSource {
+  itemCode: 'CTR.CATEGORIA_FUNCIONARIA' | 'CTR.NIVEL' | 'CTR.HORAS_AULA';
+  sourceTable: 'ApsContractProfile' | 'TeacherContractProfile';
+  sourceId: string;
+  value: DataValue;
+  from: Day;
+  to: Day | null;
+}
+
 export interface EventChangeSource {
   eventId: string;
   changeId: string;
@@ -228,6 +238,7 @@ export function contractTimeline(
   annexValues: AnnexValueSource[],
   eventChanges: EventChangeSource[],
   positionDepartments: Record<string, string | null>,
+  profiles: ProfileSegmentSource[] = [],
 ): PlannedSegment[] {
   const range = { from: c.startDate, to: c.endDate };
   const subject: Subject = { employeeId: c.employeeId, contractId: c.id, legalEntityId: null, instanceKey: null };
@@ -283,6 +294,14 @@ export function contractTimeline(
     else areas.push({ from: p.from, to: p.to, value: { kind: 'ref', value: dept }, prov: p.prov });
   }
   for (const a of areas) segments.push({ itemCode: 'CTR.AREA', ...a });
+
+  // MREG-05: versiones de perfil acotadas a la vigencia del contrato (cada una desde su Fecha Efectiva).
+  for (const p of profiles) {
+    const from = p.from > range.from ? p.from : range.from;
+    const to = range.to === null ? p.to : p.to === null || p.to > range.to ? range.to : p.to;
+    if (to !== null && to < from) continue;
+    segments.push({ itemCode: p.itemCode, from, to, value: p.value, prov: { origin: 'CONTRACT', sourceTable: p.sourceTable, sourceId: p.sourceId, sourceEventType: null, sourceEventId: null } });
+  }
 
   return segments.map((s) => ({
     itemCode: s.itemCode, ...subject, validFrom: s.from, validTo: s.to, value: s.value, ...s.prov,

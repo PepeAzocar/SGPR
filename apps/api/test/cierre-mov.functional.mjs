@@ -269,9 +269,9 @@ if (!ONLY_PRORROGA) {
     const fP = await fieldOf((await one(`select id from "EventReasonVersion" where "eventReasonId" = $1 order by "versionNumber" desc limit 1`, vP.reasonId)).id);
     const ins = (f, versionTable, annex, prevRef, newRef, from) => client.query(`insert into "AgreementEventValue" (id, "contractId", "contractAnnexId", "versionId", "fieldId", "fieldCode", "dataType", "documentVariable", "imputationTarget", "previousValue", "previousReferenceId", "newValue", "newReferenceId", "effectiveFrom", "createdBy") select $1, $2::text, $3, "versionId", id, code, "dataType", "documentVariable", "imputationTarget", $4, $4, $5, $5, $6::timestamp, 'prueba-cierre' from "EventReasonField" where id = $7`, [id(`v_${f.code}`), null, annex, prevRef, newRef, from, f.id]);
     await ins(fT, null, annexId, K.costCenterId, ccNew, '2027-02-01');
-    const annexP = await req('POST', `/contracts/${K.id}/annexes`, { annexTypeId: 'annextype_general', effectiveFrom: '2027-03-01', eventReasonId: vP.reasonId, description: 'Promoción de prueba (cierre)' }, T.hr);
-    ok(annexP.s === 201, `anexo de promoción registrado → ${annexP.s}`);
-    await ins(fP, null, annexP.b?.id, K.positionId, posNew.id, '2027-03-01');
+    // MREG-05: la captura del valor ya existe: la nueva posición se registra por la API (antes se insertaba a mano).
+    const annexP = await req('POST', `/contracts/${K.id}/annexes`, { annexTypeId: 'annextype_general', effectiveFrom: '2027-03-01', eventReasonId: vP.reasonId, values: { [fP.code]: posNew.id }, description: 'Promoción de prueba (cierre)' }, T.hr);
+    ok(annexP.s === 201 && annexP.b?.eventValues?.some((x) => x.imputationTarget === 'CONTRACT_POSITION'), `anexo de promoción registrado con la nueva posición capturada → ${annexP.s} ${msg(annexP)}`);
     await req('POST', '/integration/manual', { employeeIds: [K.employeeId] }, T.adm);
     ok(await settle(K.employeeId), 'reintegración del colaborador procesada');
     const at = async (d, code) => snapItem(K.employeeId, K.id, d, code);
