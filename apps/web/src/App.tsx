@@ -6,6 +6,7 @@ import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
 import { DataClassesPage } from "./pages/DataClassesPage";
 import { ConceptMasterPage } from "./pages/ConceptMasterPage";
+import { PayrollAccountingPage } from "./pages/PayrollAccountingPage";
 import { TargetGroupsPage } from "./pages/TargetGroupsPage";
 import { AccumulatorsPage } from "./pages/AccumulatorsPage";
 import { PayrollSimulatorPage } from "./pages/PayrollSimulatorPage";
@@ -260,6 +261,7 @@ export default function App() {
             <Route path="/payroll-formulas" element={<PayrollFormulasPage />} />
             <Route path="/data-classes" element={<DataClassesPage />} />
             <Route path="/concept-master" element={<ConceptMasterPage />} />
+            <Route path="/payroll-accounting" element={<RequireRole roles={["ADMIN"]} permission="accounting.view"><PayrollAccountingPage /></RequireRole>} />
             <Route path="/target-groups" element={<TargetGroupsPage />} />
             <Route path="/accumulators" element={<AccumulatorsPage />} />
             <Route path="/payroll-simulator" element={<PayrollSimulatorPage />} />

@@ -8311,3 +8311,143 @@ model RegimeStaffingBudget {
 
   @@unique([legalEntityId, laborRegimeId, validFrom], map: "RegimeStaffingBudget_scope_from_key")
 }
+
+/// CONTAB-01: Plan de Cuentas en Tránsito de Nómina (común a los empleadores, independiente del plan financiero).
+/// Sin relaciones Prisma a propósito: las claves foráneas, la inmutabilidad y los traslapos los resguarda la base
+/// (disparadores contab_*), sin alterar los modelos existentes.
+model TransitAccount {
+  id           String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  code         String    @unique(map: "TransitAccount_code_key") @db.VarChar(30)
+  name         String    @db.VarChar(150)
+  description  String?   @db.VarChar(500)
+  /// DEUDORA | ACREEDORA
+  nature       String    @db.VarChar(10)
+  /// GASTO | PASIVO | ACTIVO | PUENTE
+  accountClass String    @db.VarChar(10)
+  /// CENTRO_COSTO | EMPLEADOR | TRABAJADOR
+  imputation   String    @db.VarChar(15)
+  /// LIQUIDO_POR_PAGAR: contrapartida por defecto de haberes y descuentos.
+  systemRole   String?   @db.VarChar(30)
+  validFrom    DateTime  @db.Date
+  validTo      DateTime? @db.Date
+  status       String    @default("ACTIVE") @db.VarChar(10)
+  createdBy    String?   @db.VarChar(150)
+  updatedBy    String?   @db.VarChar(150)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now())
+}
+
+/// CONTAB-01: registro mínimo del plan financiero definitivo por empleador (nace vacío; no se inventan cuentas).
+model FinancialAccount {
+  id            String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  legalEntityId String
+  code          String    @db.VarChar(40)
+  name          String    @db.VarChar(150)
+  description   String?   @db.VarChar(500)
+  validFrom     DateTime  @db.Date
+  validTo       DateTime? @db.Date
+  status        String    @default("ACTIVE") @db.VarChar(10)
+  createdBy     String?   @db.VarChar(150)
+  updatedBy     String?   @db.VarChar(150)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now())
+
+  @@unique([legalEntityId, code], map: "FinancialAccount_entity_code_key")
+}
+
+/// CONTAB-01: mapeo versionado cuenta en tránsito → cuenta financiera por empleador y dimensiones.
+model TransitAccountMapping {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  legalEntityId      String
+  transitAccountId   String
+  financialAccountId String
+  costCenterId       String?
+  laborRegimeId      String?
+  validFrom          DateTime  @db.Date
+  validTo            DateTime? @db.Date
+  status             String    @default("ACTIVE") @db.VarChar(10)
+  notes              String?   @db.VarChar(300)
+  createdBy          String?   @db.VarChar(150)
+  updatedBy          String?   @db.VarChar(150)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now())
+
+  @@index([legalEntityId, transitAccountId, validFrom], map: "TransitAccountMapping_lookup_idx")
+}
+
+/// CONTAB-01: asociación versionada concepto de nómina → cuenta en tránsito y contrapartida.
+model PayrollConceptAccountRule {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  conceptId            String
+  transitAccountId     String
+  counterpartAccountId String?
+  validFrom            DateTime  @db.Date
+  validTo              DateTime? @db.Date
+  status               String    @default("ACTIVE") @db.VarChar(10)
+  notes                String?   @db.VarChar(300)
+  createdBy            String?   @db.VarChar(150)
+  updatedBy            String?   @db.VarChar(150)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @default(now())
+
+  @@index([conceptId, validFrom], map: "PayrollConceptAccountRule_concept_idx")
+  @@index([transitAccountId], map: "PayrollConceptAccountRule_account_idx")
+}
+
+/// CONTAB-01: preasiento de nómina por proceso (borrador versionado; no es contabilización definitiva).
+model PayrollJournalDraft {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  processId             String
+  legalEntityId         String
+  payrollPeriodId       String
+  laborRegimeId         String
+  processType           String    @db.VarChar(12)
+  correctionNumber      Int?
+  referenceDate         DateTime  @db.Date
+  version               Int
+  /// BORRADOR | VALIDADO | REEMPLAZADO
+  status                String    @default("BORRADOR") @db.VarChar(12)
+  fingerprint           String    @db.VarChar(64)
+  resultCount           Int       @default(0)
+  totalDebit            Decimal   @default(0) @db.Decimal(18, 2)
+  totalCredit           Decimal   @default(0) @db.Decimal(18, 2)
+  netFromResults        Decimal   @default(0) @db.Decimal(18, 2)
+  netFromJournal        Decimal?  @db.Decimal(18, 2)
+  isBalanced            Boolean   @default(false)
+  pendingConcepts       Int       @default(0)
+  pendingTransitLines   Int       @default(0)
+  pendingFinancialLines Int       @default(0)
+  readyForPosting       Boolean   @default(false)
+  issues                Json      @default("[]")
+  generatedBy           String    @db.VarChar(150)
+  generatedAt           DateTime  @default(now())
+  validatedBy           String?   @db.VarChar(150)
+  validatedAt           DateTime?
+  supersededAt          DateTime?
+
+  @@unique([processId, version], map: "PayrollJournalDraft_process_version_key")
+  @@index([legalEntityId, payrollPeriodId], map: "PayrollJournalDraft_entity_idx")
+}
+
+/// CONTAB-01: línea agrupada de un preasiento (inmutable).
+model PayrollJournalDraftLine {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()::text"))
+  draftId              String
+  lineNo               Int
+  /// DEBE | HABER
+  side                 String   @db.VarChar(5)
+  groupCode            String   @db.VarChar(30)
+  transitAccountId     String?
+  transitAccountCode   String?  @db.VarChar(30)
+  financialAccountId   String?
+  financialAccountCode String?  @db.VarChar(40)
+  costCenterId         String?
+  employeeId           String?
+  amount               Decimal  @db.Decimal(18, 2)
+  conceptCodes         String[] @default([])
+  ruleIds              String[] @default([])
+  detailCount          Int      @default(0)
+  pendingReason        String?  @db.VarChar(30)
+
+  @@unique([draftId, lineNo], map: "PayrollJournalDraftLine_draft_line_key")
+}

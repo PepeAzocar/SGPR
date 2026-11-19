@@ -119,6 +119,7 @@ export const menuTree: NavNode[] = [
   ], 'people.view', 'people'),
   group('Nómina', [
     link('/concept-master', 'Maestro de conceptos de nómina', PAYROLL_ADMIN),
+    link('/payroll-accounting', 'Plan de cuentas en tránsito', { adminOnly: true, manage: 'accounting.view', anyPrefix: 'accounting.' }),
     link('/target-groups', 'Grupos Objetivo', PAYROLL_ADMIN),
     link('/accumulators', 'Acumuladores', PAYROLL_ADMIN),
     link('/payroll-simulator', 'Simulador de cálculo', PAYROLL_ADMIN),

@@ -19,6 +19,8 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'finiquito.legal.validate', 'finiquito.approve.l1', 'finiquito.approve.l2', 'finiquito.approve.finance', 'finiquito.ratify', 'finiquito.payment.review', 'finiquito.payment.authorize', 'finiquito.payment.register',
   'privacy.dsr.approve', 'people.bank.reveal', 'payroll.books.approve', 'payroll.books.review', 'payroll.previred.authorize',
   'family_allowance.approve',
+  // CONTAB-01: declarar un preasiento listo para contabilizar es un control económico.
+  'accounting.journal.validate',
   'requests.review', 'requests.team.review',
   // SEG-CRIT: el alcance global de nómina es un privilegio explícito (nunca implícito por rol legado).
   'payroll.scope.global',

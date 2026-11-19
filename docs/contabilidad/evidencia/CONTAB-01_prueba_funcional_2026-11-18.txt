@@ -1,0 +1,115 @@
+
+0. Sesiones legítimas (contraseña + segundo factor)
+  OK    cont: sesión con contraseña + TOTP
+  OK    val: sesión con contraseña + TOTP
+  OK    cons: sesión con contraseña + TOTP
+  OK    out: sesión con contraseña + TOTP
+  OK    none: sesión con contraseña + TOTP
+  OK    adm: sesión con contraseña + TOTP
+
+1. MANTENEDOR DE CUENTAS EN TRÁNSITO
+  OK    crea cuenta de gasto con vigencia hasta 9999-12-31 → 201 
+  OK    crea cuenta de remuneraciones líquidas por pagar (por trabajador) → 201 
+  OK    crea TR-COT-PREV → 201 
+  OK    crea TR-SALUD → 201 
+  OK    crea TR-IMPTO → 201 
+  OK    crea TR-DESC-VOL → 201 
+  OK    crea TR-RJ → 201 
+  OK    crea TR-APORTE-GASTO → 201 
+  OK    crea TR-APORTE-PAS → 201 
+  OK    código duplicado → 409
+  OK    denominación activa duplicada → 409
+  OK    código inválido → 400
+  OK    naturaleza inválida → 400
+  OK    una sola cuenta activa de líquidos por pagar → 409
+  OK    perfil de consulta no crea cuentas → 403
+  OK    sin permiso contable ni de nómina no consulta → 403
+  OK    sin sesión → 401
+  OK    búsqueda por denominación (1)
+  OK    filtro por vigencia y estado (9)
+  OK    modifica la denominación → 200
+  OK    el código no se modifica → 400
+  OK    auditoría con autor (MODIFICACION,CREACION)
+  OK    la base impide la eliminación física de cuentas
+
+2. ASOCIACIÓN DESDE CONCEPTOS DE NÓMINA
+  OK    estado contable de los 58 conceptos
+  OK    sin asociación: pendientes (46); modelos e informativos no contabilizables
+  OK    procesos disponibles: cerrado, calculado y corrección (3)
+  OK    preasiento sin configuración: cuadra, informa 15 conceptos pendientes y no queda listo → 201 
+  OK    aporte del empleador sin contrapartida → 400
+  OK    haber con cuenta de pasivo → 400
+  OK    descuento con cuenta de gasto → 400
+  OK    modelo de la biblioteca no contabilizable → 400
+  OK    asocia 20 conceptos (haberes, descuentos, retención judicial y aportes con contrapartida)
+  OK    vigencias traslapadas del mismo concepto → 409
+  OK    varios conceptos agrupados en una misma cuenta en tránsito
+  OK    configurados y pendientes identificados por concepto
+  OK    nueva versión de la asociación cierra la anterior al 31-12-2026 (2027-01-01→∞ | 2026-01-01→2026-12-31)
+  OK    cambiar la cuenta de una versión existente → 400
+  OK    la base impide modificar la cuenta de una versión
+  OK    naturaleza/tipo de una cuenta con asociaciones no cambia → 409
+  OK    no se desactiva una cuenta en uso (indica los conceptos) → 409
+
+3. CUENTA FINANCIERA Y MAPEO POR EMPLEADOR
+  OK    cuenta financiera del empleador LE-001 → 201 
+  OK    usuario de LE-001 no crea cuentas de otro empleador → 403
+  OK    mismo código en otro empleador, plan independiente → 201
+  OK    código duplicado en el mismo empleador → 409
+  OK    plan financiero mínimo del empleador (11 cuentas, ninguna creada por la migración)
+  OK    cuenta financiera de otro empleador → 400
+  OK    mapeo general TR-GASTO-REM → 5101 (LE-001) → 201 
+  OK    mapeo traslapado → 409
+  OK    mapeo por dimensión (centro de costo CC-2000 → 5102) → 201 
+  OK    centro de costo en una cuenta consolidada → 400
+  OK    otro empleador mapea la MISMA cuenta en tránsito a SU cuenta financiera → 201
+  OK    estado de mapeo visible: vinculada / pendiente
+  OK    consulta de otro empleador → 403
+  OK    mapeos de otro empleador → 403
+  OK    cada usuario ve solo el plan financiero de sus empleadores (1)
+
+4. PREASIENTOS, CUADRATURA Y PENDIENTES
+  OK    con mapeo parcial: v2 cuadra, 11 líneas sin cuenta financiera, no lista
+  OK    la versión anterior queda REEMPLAZADA (no se borra)
+  OK    no se valida con líneas sin cuenta financiera → 409
+  OK    todas las cuentas en tránsito de la prueba quedan vinculadas en LE-001
+  OK    preasiento completo: Debe 10512510 = Haber 10512510, listo para contabilizar
+  OK    cuadratura del líquido: saldo de líquidos por pagar 6585469 = suma de líquidos 6585469
+  OK    idempotente: sin cambios no crea otra versión
+  OK    agrupación por naturaleza (HABER_IMPONIBLE, APORTE_EMPLEADOR, DESCUENTO_LEGAL, DESCUENTO_VOLUNTARIO, LIQUIDO_POR_PAGAR)
+  OK    aporte del empleador: Debe gasto / Haber pasivo por pagar (más de una línea por concepto)
+  OK    gasto imputado por centro de costo, con cuenta financiera según la dimensión (5101 / 5102)
+  OK    líquidos por pagar imputados por trabajador
+  OK    resumen por cuenta cuadrado y sin líneas pendientes
+  OK    quien genera no valida (permiso de control explícito) → 403
+  OK    el ADMIN legado no valida sin el permiso asignado → 403
+  OK    validación por otra persona con permiso de control → 201 
+  OK    líneas de preasiento inmutables en la base
+  OK    preasientos no se eliminan
+  OK    la base no permite validar un borrador reemplazado
+  OK    contenido del preasiento inmutable en la base
+  OK    no se cierra retroactivamente una asociación usada en un preasiento validado → 409
+  OK    tampoco con una versión nueva que la reemplace desde antes del período validado → 409
+
+   Corrección y período calculado
+  OK    preasiento de la corrección N°1: cuadra
+  OK    corrección: contabiliza solo la diferencia (APV −$71.250 en el líquido)
+  OK    período regular calculado (no cerrado): preasiento borrador cuadrado (pendientes: 0 conceptos) → 201
+  OK    vista previa reproduce la versión validada (misma huella)
+  OK    consulta no genera preasientos → 403
+  OK    preasiento de otro empleador → 403
+  OK    el usuario de otro empleador no lista preasientos ajenos
+
+5. CONSERVACIÓN DEL FUNCIONAMIENTO DE NÓMINA
+  OK    el maestro de conceptos responde igual (58 conceptos)
+  OK    el maestro de conceptos sigue guardando sin campos contables nuevos → 200
+  OK    ninguna asociación contable modificó conceptos
+  OK    PayrollFormula sin cambios (22 filas, misma huella)
+  OK    PayrollResult sin cambios (19 filas, misma huella)
+  OK    PayrollResultDetail sin cambios (222 filas, misma huella)
+  OK    PayrollProcess sin cambios (3 filas, misma huella)
+  OK    PayrollRun sin cambios (23 filas, misma huella)
+  OK    LegalParameter sin cambios (190 filas, misma huella)
+  OK    PayrollConceptLaborRegime sin cambios (22 filas, misma huella)
+
+RESULTADO CONTAB-01: 99 OK, 0 FALLAS

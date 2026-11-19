@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { CostCenter, Department, Employee, LaborRegime, LegalEntity, StaffCategory } from '../api/types';
 import type { FunctionCatalog } from '../components/FunctionCatalogTab';
 import { ConceptSimulationPanel } from '../components/ConceptSimulationPanel';
+import { ConceptAccountingSection } from '../components/ConceptAccountingSection';
 
 interface Concept {
   id: string; code: string; name: string; type: 'EARNING' | 'DEDUCTION'; category: string; isSystem: boolean; isActive: boolean; description: string | null;
@@ -412,6 +413,7 @@ export function ConceptMasterPage() {
             <label style={{ gridColumn: '1 / -1' }}>Descripción<input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={300} /></label>
           </div>
           <div className="form-actions"><button type="button" onClick={saveConcept}>Guardar concepto</button></div>
+          {selected && !creating && <ConceptAccountingSection conceptId={selected.id} conceptCode={selected.code} />}
 
           {selected && !isLegal(selected) && (
             <>

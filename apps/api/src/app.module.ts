@@ -101,6 +101,7 @@ import { ContractAnnexesModule } from './contract-annexes/contract-annexes.modul
 import { DocumentManagementModule } from './document-management/document-management.module.js';
 import { ElectronicSignatureModule } from './electronic-signature/electronic-signature.module.js';
 import { PortalModule } from './portal/portal.module.js';
+import { PayrollAccountingModule } from './payroll-accounting/payroll-accounting.module.js';
 
 @Module({
   imports: [
@@ -137,6 +138,7 @@ import { PortalModule } from './portal/portal.module.js';
     FamilyAllowanceModule,
     PayrollPeriodsModule,
     PayrollConceptsModule,
+    PayrollAccountingModule,
     PayrollResultsModule,
     AfpEntitiesModule,
     HealthInstitutionsModule,
