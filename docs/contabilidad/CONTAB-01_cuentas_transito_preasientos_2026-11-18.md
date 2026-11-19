@@ -4,7 +4,7 @@
 
 **Estado:**
 - Implementado y probado en la copia aislada `gpr_tmp_contab`, restaurada desde el respaldo actual y ya eliminada.
-- **No aplicado en la base oficial `gpr`**, que sigue en 123 migraciones, sin tablas ni permisos contables. Aplicarlo requiere autorización para ese ambiente.
+- **Aplicado en la base oficial `gpr` el 2026-11-18, con autorización del usuario** (ver §7).
 
 ## 1. Revisión previa del modelo
 
@@ -234,7 +234,7 @@ Un monto negativo invierte los lados.
 
 ## 6. Pendientes de integración contable
 
-1. **Autorizar la aplicación en `gpr`**: migración, reinicio de la API oficial y publicación de la web.
+1. ~~Autorizar la aplicación en `gpr`~~: hecho el 2026-11-18 (ver §7).
 2. **Asignar los permisos** `accounting.*` a roles, desde Seguridad → Roles. `accounting.journal.validate` debe ir a una persona distinta de quien prepara.
 3. **Definir el plan de cuentas en tránsito real.** La migración no crea ninguna cuenta.
 4. **Asociar los 46 conceptos contabilizables** que quedarán pendientes.
@@ -243,3 +243,22 @@ Un monto negativo invierte los lados.
 7. **Contabilización definitiva** (asientos en el sistema contable, exportación e interfaz): fuera de alcance. La estructura deja el preasiento validado, inmutable y trazable para esa integración.
 8. **Imputación de retenciones judiciales.** El módulo de retenciones registra el devengo con cuentas propias (texto). Queda por decidir si ese devengo se reemplaza por el preasiento.
 9. Cuando corresponda, las provisiones (vacaciones e indemnizaciones) y la distribución de costos por porcentaje entre centros de costo (`PositionCostCenterAllocation`). No se implementaron.
+
+## 7. Despliegue en la base oficial (2026-11-18, autorizado)
+
+- **Respaldo previo:** `C:\Respaldos_GPR$N`.
+  - SHA-256 `e3f80bc0dbd220e8564a9e0f8763401630b887e842ac75d1b7ceebf5e02efb01`; `sha256sum -c` OK; índice legible (362 TABLE DATA).
+- **Compilación anterior:** `C:\Respaldos_GPR\dist_a970bbc_20261118`, la API oficial con MREG-06.
+- **Migración:** `prisma migrate deploy` en `gpr` (123 → **124** migraciones).
+- **API:** `nest build` y reinicio de la API oficial (PID 2248 → **32512**), con el mismo comando y la misma carpeta. Health 200.
+- **Web:** el Vite de desarrollo (:5173) ya sirve la página y la sección nuevas (200).
+- **Verificación en `gpr`:**
+  - rutas `/payroll-accounting/*` publicadas: 401 sin sesión, también en POST;
+  - las rutas existentes de nómina, regímenes y catálogos siguen en 401 sin sesión;
+  - 6 disparadores `contab_*` y 5 permisos;
+  - **0** cuentas, **0** asociaciones, **0** cuentas financieras y **0** preasientos: no se inventó nada;
+  - **0** asignaciones de permisos `accounting.*` y 0 usuarios de prueba;
+  - huellas **idénticas** antes y después de `PayrollConcept`, `PayrollFormula`, `PayrollResult`, `PayrollResultDetail`, `PayrollProcess`, `PayrollRun`, `LegalParameter`, `PayrollConceptLaborRegime` y `Contract`.
+- **Recuperación:**
+  - base: `REVERTIR_CONTAB01.sql`, o restaurar el respaldo;
+  - API: copiar `dist_a970bbc_20261118` a `apps/api/dist` y reiniciar.
