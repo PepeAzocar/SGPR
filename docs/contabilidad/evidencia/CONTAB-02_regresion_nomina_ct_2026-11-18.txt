@@ -1,0 +1,10 @@
+
+Sesiones (contraseña + TOTP)
+  OK    ADMIN de prueba con alcance LE-001
+
+FASE 1 — Recálculo del proceso regular de octubre 2026 (copia)
+  OK    ventana de octubre extendida en la copia → 200 
+  OK    recálculo regular de octubre → 201 
+  OK    resultados de octubre: 3 colaboradores, 49 líneas
+
+4 OK, 0 FALLA

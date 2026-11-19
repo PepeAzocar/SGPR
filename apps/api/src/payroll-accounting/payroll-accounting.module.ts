@@ -5,7 +5,7 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { PayrollAccountingService, type ConceptRuleDto, type FinancialAccountDto, type MappingDto, type TransitAccountDto } from './payroll-accounting.service.js';
 
 /** CONTAB-01 — consulta: cualquier permiso contable o de nómina; mantención y preasientos: permisos específicos. */
-const READ = ['accounting.view', 'accounting.transit.manage', 'accounting.mapping.manage', 'accounting.journal.prepare', 'accounting.journal.validate', 'payroll.view', 'payroll.manage'];
+const READ = ['accounting.view', 'accounting.transit.manage', 'accounting.mapping.manage', 'accounting.journal.prepare', 'accounting.journal.review', 'accounting.journal.validate', 'payroll.view', 'payroll.manage'];
 type U = AuthenticatedUser;
 
 @AnyPermissions(...READ)
@@ -41,6 +41,8 @@ export class PayrollAccountingController {
   @Post('processes/:id/journal') @Permissions('accounting.journal.prepare') generate(@Param('id') id: string, @CurrentUser() u: U) { return this.s.generate(id, u); }
   @Get('journals') journals(@Query() q: { legalEntityId?: string; processId?: string; all?: string }) { return this.s.listJournals(q); }
   @Get('journals/:id') journal(@Param('id') id: string) { return this.s.journal(id); }
+  @Post('journals/:id/review') @Permissions('accounting.journal.review') review(@Param('id') id: string, @CurrentUser() u: U) { return this.s.review(id, u); }
+  @Post('journals/:id/reverse') @Permissions('accounting.journal.prepare') reverse(@Param('id') id: string, @Body() d: { reason?: string }, @CurrentUser() u: U) { return this.s.reverse(id, u, d?.reason); }
   @Post('journals/:id/validate') @Permissions('accounting.journal.validate') validate(@Param('id') id: string, @CurrentUser() u: U) { return this.s.validate(id, u); }
 
   @Get('history/:entity/:id') history(@Param('entity') e: string, @Param('id') id: string) { return this.s.history(e, id); }

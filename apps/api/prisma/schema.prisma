@@ -8326,8 +8326,10 @@ model TransitAccount {
   accountClass String    @db.VarChar(10)
   /// CENTRO_COSTO | EMPLEADOR | TRABAJADOR
   imputation   String    @db.VarChar(15)
-  /// LIQUIDO_POR_PAGAR: contrapartida por defecto de haberes y descuentos.
+  /// LIQUIDO_POR_PAGAR (líquido de cada liquidación) | COBRO_TRABAJADOR (pagado en exceso por recuperar).
   systemRole   String?   @db.VarChar(30)
+  /// CONTAB-02: clasificación económica (REMUNERACION, APORTE_PATRONAL, OBLIGACION_PREVISIONAL, …).
+  economicClass String?  @db.VarChar(30)
   validFrom    DateTime  @db.Date
   validTo      DateTime? @db.Date
   status       String    @default("ACTIVE") @db.VarChar(10)
@@ -8381,6 +8383,17 @@ model PayrollConceptAccountRule {
   conceptId            String
   transitAccountId     String
   counterpartAccountId String?
+  /// CONTAB-02: DEBE | HABER | SEGUN_OPERACION (lado de la cuenta de la regla; un monto negativo lo invierte).
+  side                 String    @default("SEGUN_OPERACION") @db.VarChar(16)
+  operationType        String?   @db.VarChar(30)
+  /// TOTAL | PORCENTAJE (amountPercent del importe de la línea de liquidación).
+  amountRule           String    @default("TOTAL") @db.VarChar(12)
+  amountPercent        Decimal   @default(100) @db.Decimal(7, 4)
+  /// Menor número = mayor precedencia; entre las reglas que cumplen sus condiciones se aplica el nivel de menor prioridad.
+  priority             Int       @default(100)
+  /// { laborRegimeIds?, legalEntityIds?, processTypes?, sign? }
+  conditions           Json      @default("{}")
+  replacesRuleId       String?
   validFrom            DateTime  @db.Date
   validTo              DateTime? @db.Date
   status               String    @default("ACTIVE") @db.VarChar(10)
@@ -8424,6 +8437,12 @@ model PayrollJournalDraft {
   validatedBy           String?   @db.VarChar(150)
   validatedAt           DateTime?
   supersededAt          DateTime?
+  /// CONTAB-02: NORMAL | REVERSA (reversa de un preasiento validado).
+  journalType           String    @default("NORMAL") @db.VarChar(10)
+  reversesDraftId       String?
+  periodCode            String?   @db.VarChar(7)
+  reviewedBy            String?   @db.VarChar(150)
+  reviewedAt            DateTime?
 
   @@unique([processId, version], map: "PayrollJournalDraft_process_version_key")
   @@index([legalEntityId, payrollPeriodId], map: "PayrollJournalDraft_entity_idx")
@@ -8448,6 +8467,9 @@ model PayrollJournalDraftLine {
   ruleIds              String[] @default([])
   detailCount          Int      @default(0)
   pendingReason        String?  @db.VarChar(30)
+  operationType        String?  @db.VarChar(30)
+  /// Liquidaciones de origen (trazabilidad con los resultados remuneracionales).
+  resultIds            String[] @default([])
 
   @@unique([draftId, lineNo], map: "PayrollJournalDraftLine_draft_line_key")
 }

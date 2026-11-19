@@ -1,0 +1,117 @@
+
+0. Sesiones legítimas con los roles del despliegue (contraseña + segundo factor)
+  OK    prep: sesión con contraseña + TOTP
+  OK    cadm: sesión con contraseña + TOTP
+  OK    rev: sesión con contraseña + TOTP
+  OK    val: sesión con contraseña + TOTP
+  OK    out: sesión con contraseña + TOTP
+  OK    cons: sesión con contraseña + TOTP
+  OK    none: sesión con contraseña + TOTP
+  OK    adm: sesión con contraseña + TOTP
+  OK    roles: Operador de Nómina prepara; Administrador contable mantiene; Revisor revisa; Validador valida
+  OK    6 incompatibilidades de roles registradas (preparar/revisar/validar/administrar)
+  OK    ningún usuario real recibió roles contables (asignación pendiente de decisión humana)
+
+1. CATÁLOGO INICIAL Y MANTENEDOR DE CUENTAS EN TRÁNSITO
+  OK    24 cuentas en tránsito del catálogo, con clasificación económica y vigencia hasta 31-12-9999
+  OK    roles de sistema: líquidos por pagar y pagado en exceso por recuperar
+  OK    migración y parametrización idempotentes (re-ejecución sin cambios: {"a":24,"r":44,"h":68,"i":28})
+  OK    búsqueda por texto combinada con vigencia (10 cuentas «por pagar»)
+  OK    historial de la cuenta creada por la parametrización
+  OK    Administrador contable crea una cuenta → 201 
+  OK    código duplicado → 409
+  OK    denominación activa duplicada → 409
+  OK    clasificación económica incompatible con el tipo (gasto / obligación) → 400
+  OK    una sola cuenta activa de líquidos por pagar → 409
+  OK    modifica denominación y vigencia → 200 
+  OK    clasificación económica de una cuenta en uso no cambia → 409
+  OK    quien prepara preasientos no administra cuentas → 403
+  OK    sin permiso contable → 403; sin sesión → 401
+  OK    la base impide la eliminación física de cuentas
+
+2. CONCEPTOS: CLASIFICACIÓN, REGLAS Y PENDIENTES
+  OK    44 conceptos configurados, 0 con reglas incompletas ()
+  OK    pendiente: HAB_F09 (reembolso de gastos), con la decisión que falta documentada
+  OK    13 no contabilizables: 10 modelos, 2 informativos y el aporte empresarial por licencia (informativo del motor)
+  OK    aporte del empleador: Debe gasto patronal / Haber SIS y aportes por pagar (cobertura 100/100)
+  OK    AFC: aporte del trabajador (descuento legal) y del empleador (aporte) separados por operación
+  OK    lado de imputación de la regla: DEBE, HABER y SEGÚN OPERACIÓN
+  OK    asignación familiar a compensación (no gasto); horas extra agrupadas en una cuenta
+  OK    campos contables anteriores conservados y visibles como referencia (1010: 11400500 / REM_HAB)
+  OK    un haber imputado al Haber → 400
+  OK    contrapartida artificial en un descuento del trabajador → 400
+  OK    cotización obligatoria a una cuenta de terceros (clasificación económica) → 400
+  OK    operación que no corresponde a la naturaleza del concepto → 400
+  OK    el mismo concepto contabilizado dos veces en el mismo nivel → 409 AFP: el Haber quedaría cubierto 200% con la misma prioridad y condiciones (máximo 100%: cada concepto se contabiliza una sola vez)
+  OK    modelo de la biblioteca no contabilizable → 400
+  OK    consulta no registra reglas → 403
+  OK    regla con prioridad y condición (correcciones → ajustes y regularizaciones) → 201 
+  OK    múltiples líneas por concepto (60 % + 40 %), exceso de 100 % rechazado y versión anterior cerrada al 31-12-2026 (201/201/409)
+  OK    el lado de una regla vigente no se modifica (se versiona) → 400
+  OK    la base impide modificar el lado o la cuenta de una regla
+  OK    la base impide eliminar reglas
+
+3. CUENTA FINANCIERA OPCIONAL POR EMPLEADOR (cuentas de PRUEBA, solo en la copia)
+  OK    procesos: cerrado, calculado y corrección N°1 (3)
+  OK    la migración no creó cuentas financieras ficticias
+  OK    sin plan financiero: cuadra, todos los conceptos con regla, solo falta la cuenta financiera (SIN_CUENTA_FINANCIERA) → 201 
+  OK    15 cuentas financieras de PRUEBA del empleador LE-001 y su mapeo
+  OK    otro empleador vincula la misma cuenta en tránsito a SU plan financiero (mismo código, independiente)
+  OK    usuario de LE-001 no registra cuentas financieras de otro empleador
+  OK    estado por empleador: vinculada / pendiente de asociación
+
+4. PREASIENTO DEL PROCESO REGULAR CERRADO
+  OK    listo para revisión: v2, período 2026-11, Debe 8797979 = Haber 8797979
+  OK    líquido por pagar conciliado con las liquidaciones (6585469)
+  OK    idempotente: sin cambios no crea otra versión
+  OK    versión anterior REEMPLAZADA (no se borra)
+  OK    Debe = haberes devengados (8300000) + aportes del empleador (497979): sin movimientos espejo por concepto
+  OK    una línea de líquido por liquidación (2), por trabajador
+  OK    haberes solo al Debe y descuentos del trabajador solo al Haber (contabilizados una vez)
+  OK    aportes del empleador separados: gasto patronal / obligaciones previsionales
+  OK    AFC por pagar recibe el aporte del trabajador y del empleador en líneas separadas por operación
+  OK    centro de costo en el gasto, cuenta financiera en todas las líneas y trazabilidad a las liquidaciones
+  OK    quien prepara no revisa → 403
+  OK    no se valida sin revisión → 409
+  OK    el ADMIN legado no revisa sin el rol de revisión → 403
+  OK    revisión por el Revisor → 201 
+  OK    el revisor no valida → 403
+  OK    el ADMIN legado no valida → 403
+  OK    validación por el Validador (tercera persona) → 201 
+  OK    líneas inmutables en la base
+  OK    un preasiento validado no se reemplaza: se reversa
+  OK    la base exige segregación al validar
+  OK    no se cierra retroactivamente una regla usada en un preasiento validado → 409
+
+5. CAMBIO POSTERIOR, REVERSA Y NUEVA VERSIÓN
+  OK    nuevo mapeo por centro de costo → 201
+  OK    con la configuración cambiada, el validado exige reversa antes de una nueva versión → 409
+  OK    reversa: mismas líneas y cuentas con lados invertidos
+  OK    reversa cuadrada (totales invertidos)
+  OK    la reversa también se revisa y valida por personas distintas
+  OK    el original queda REVERSADO
+  OK    nueva versión v4 con la cuenta financiera por centro de costo
+
+6. CORRECCIONES
+  OK    corrección N°1 (APV A por diferencia): Haber APV / Debe líquido, sin duplicar el regular
+  OK    corrección: rectificación negativa de sueldo (→ ajustes, por la regla condicionada), diferencia negativa AFP invertida, APV B y RJ adicionales, aporte negativo y cobro al trabajador (DEBE:TR-ACT-COBRO-TRAB:43000 | DEBE:TR-PAS-AFC:600 | DEBE:TR-PAS-AFP:2000 | DEBE:TR-PAS-LIQUIDO:71250 | HABER:TR-GTO-APORTES:600 | HABER:TR-PAS-APV:81250 | HABER:TR-PAS-RJ:15000 | HABER:TR-REM-AJUSTES:20000)
+  OK    cuadra en $116.850 y concilia los líquidos (−$71.250 y −$43.000 con cobro); nueva versión v2
+  OK    período regular calculado: preasiento cuadrado (sin observaciones)
+  OK    concepto pendiente con movimiento: cuadra pero informa por qué no se aprueba (SIN_REGLA)
+  OK    un preasiento con inconsistencias no se revisa
+
+7. ALCANCE Y CONSERVACIÓN DE NÓMINA
+  OK    otro empleador no ve los preasientos de LE-001
+  OK    el maestro de conceptos responde igual (58)
+  OK    PayrollConcept: sin cambios (58 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    PayrollFormula: sin cambios (22 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    PayrollResult: sin cambios (19 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    PayrollResultDetail: sin cambios (222 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    PayrollProcess: sin cambios (3 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    PayrollRun: sin cambios (23 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    LegalParameter: sin cambios (190 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    PayrollConceptLaborRegime: sin cambios (22 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    Contract: sin cambios (4 filas, misma huella; excluidos los sintéticos ct2_)
+  OK    PayrollReceivable: sin cambios (0 filas, misma huella; excluidos los sintéticos ct2_)
+
+RESULTADO CONTAB-02: 99 OK, 0 FALLAS

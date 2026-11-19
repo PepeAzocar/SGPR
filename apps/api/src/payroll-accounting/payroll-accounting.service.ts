@@ -1,13 +1,14 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
 import { EMPLOYER_LEGAL_CODES, INFORMATIVE_LEGAL_CODES } from '../payroll-run/system-concepts.js';
-import { buildJournal, type AccountInfo, type ConceptInfo, type DetailIn, type ResultIn, type RuleInfo } from './journal-builder.js';
+import { buildJournal, ECONOMIC_CLASSES, OPS_BY_GROUP, groupOf, OPERATIONS, requiredLegs, resolveSide, ruleProblems, type AccountInfo, type ConceptInfo, type DetailIn, type Group, type Issue, type Operation, type ResultIn, type RuleConditions, type RuleInfo, type RuleSide } from './journal-builder.js';
 
 /**
- * CONTAB-01 — Plan de Cuentas en Tránsito, asociación contable de conceptos, mapeo financiero por empleador y
+ * CONTAB-01/02 — Plan de Cuentas en Tránsito, asociación contable de conceptos, mapeo financiero por empleador y
  * preasientos. Solo LEE resultados de nómina: no modifica liquidaciones, procesos, conceptos ni fórmulas, y
  * ningún cambio contable provoca recálculo. La auditoría va a la bitácora común (mantenedor_auditoria).
  */
@@ -15,14 +16,16 @@ type U = { email: string };
 const NATURES = ['DEUDORA', 'ACREEDORA'];
 const CLASSES = ['GASTO', 'PASIVO', 'ACTIVO', 'PUENTE'];
 const IMPUTATIONS = ['CENTRO_COSTO', 'EMPLEADOR', 'TRABAJADOR'];
-const ROLES = ['LIQUIDO_POR_PAGAR'];
+const ROLES = ['LIQUIDO_POR_PAGAR', 'COBRO_TRABAJADOR'];
+const ROLE_LABEL: Record<string, string> = { LIQUIDO_POR_PAGAR: 'Remuneraciones líquidas por pagar', COBRO_TRABAJADOR: 'Remuneraciones pagadas en exceso por recuperar' };
+const ROLE_ECON: Record<string, string> = { LIQUIDO_POR_PAGAR: 'LIQUIDO_POR_PAGAR', COBRO_TRABAJADOR: 'COMPENSACION' };
 const STATUSES = ['ACTIVE', 'INACTIVE'];
 const JOURNAL_PROCESS_STATUSES = ['CALCULATED', 'APPROVED', 'CLOSED'];
 
-export interface TransitAccountDto { code?: string; name?: string; description?: string | null; nature?: string; accountClass?: string; imputation?: string; systemRole?: string | null; validFrom?: string; validTo?: string | null; status?: string; reason?: string }
+export interface TransitAccountDto { code?: string; name?: string; description?: string | null; nature?: string; accountClass?: string; imputation?: string; economicClass?: string; systemRole?: string | null; validFrom?: string; validTo?: string | null; status?: string; reason?: string }
 export interface FinancialAccountDto { legalEntityId?: string; code?: string; name?: string; description?: string | null; validFrom?: string; validTo?: string | null; status?: string; reason?: string }
 export interface MappingDto { legalEntityId?: string; transitAccountId?: string; financialAccountId?: string; costCenterId?: string | null; laborRegimeId?: string | null; validFrom?: string; validTo?: string | null; status?: string; notes?: string | null; reason?: string }
-export interface ConceptRuleDto { conceptId?: string; transitAccountId?: string; counterpartAccountId?: string | null; validFrom?: string; validTo?: string | null; status?: string; notes?: string | null; reason?: string }
+export interface ConceptRuleDto { conceptId?: string; transitAccountId?: string; counterpartAccountId?: string | null; side?: string; operationType?: string; amountRule?: string; amountPercent?: number | string; priority?: number; conditions?: unknown; replacesRuleId?: string | null; validFrom?: string; validTo?: string | null; status?: string; notes?: string | null; reason?: string }
 
 function day(v: string | null | undefined, field: string, required = false): Date | null {
   if (v === undefined || v === null || v === '') { if (required) throw new BadRequestException(`${field}: fecha obligatoria (AAAA-MM-DD)`); return null; }
@@ -71,8 +74,12 @@ export class PayrollAccountingService {
       where: {
         ...(q.status && STATUSES.includes(q.status) ? { status: q.status } : {}),
         ...(q.accountClass ? { accountClass: q.accountClass } : {}),
-        ...(q.q?.trim() ? { OR: [{ code: { contains: q.q.trim(), mode: 'insensitive' } }, { name: { contains: q.q.trim(), mode: 'insensitive' } }, { description: { contains: q.q.trim(), mode: 'insensitive' } }] } : {}),
-        ...(on ? { validFrom: { lte: on }, OR: [{ validTo: null }, { validTo: { gte: on } }] } : {}),
+        ...(on ? { validFrom: { lte: on } } : {}),
+        // AND explícito: el texto y la vigencia son condiciones independientes (dos OR en el mismo objeto se pisan).
+        AND: [
+          ...(q.q?.trim() ? [{ OR: [{ code: { contains: q.q.trim(), mode: 'insensitive' as const } }, { name: { contains: q.q.trim(), mode: 'insensitive' as const } }, { description: { contains: q.q.trim(), mode: 'insensitive' as const } }] }] : []),
+          ...(on ? [{ OR: [{ validTo: null }, { validTo: { gte: on } }] }] : []),
+        ],
       },
       orderBy: { code: 'asc' },
     });
@@ -92,6 +99,15 @@ export class PayrollAccountingService {
   private async assertTransitShape(dto: TransitAccountDto) {
     oneOf(dto.nature, NATURES, 'Naturaleza'); oneOf(dto.accountClass, CLASSES, 'Tipo de cuenta'); oneOf(dto.imputation, IMPUTATIONS, 'Imputación'); oneOf(dto.status, STATUSES, 'Estado');
     if (dto.systemRole !== undefined && dto.systemRole !== null && dto.systemRole !== '') oneOf(dto.systemRole, ROLES, 'Rol de sistema');
+    oneOf(dto.economicClass, ECONOMIC_CLASSES, 'Clasificación económica');
+  }
+
+  /** La clasificación económica es coherente con el tipo de cuenta y con su rol de sistema. */
+  private static assertEconomic(accountClass: string, economicClass: string | null, systemRole: string | null) {
+    if (!economicClass) throw new BadRequestException('Indique la clasificación económica de la cuenta');
+    const byClass: Record<string, string[]> = { GASTO: ['REMUNERACION', 'INDEMNIZACION', 'AJUSTE', 'APORTE_PATRONAL'], PASIVO: ['OBLIGACION_PREVISIONAL', 'OBLIGACION_TRIBUTARIA', 'OBLIGACION_TERCEROS', 'RETENCION_JUDICIAL', 'LIQUIDO_POR_PAGAR'], ACTIVO: ['ANTICIPO', 'COMPENSACION'], PUENTE: [...ECONOMIC_CLASSES] };
+    if (!byClass[accountClass]?.includes(economicClass)) throw new BadRequestException(`Una cuenta de ${accountClass.toLowerCase()} no admite la clasificación ${economicClass} (admite ${byClass[accountClass]?.join(', ')})`);
+    if (systemRole && ROLE_ECON[systemRole] !== economicClass) throw new BadRequestException(`El rol «${ROLE_LABEL[systemRole]}» exige la clasificación ${ROLE_ECON[systemRole]}`);
   }
 
   async createTransit(dto: TransitAccountDto, u: U) {
@@ -106,12 +122,14 @@ export class PayrollAccountingService {
     if (validTo && validTo < validFrom) throw new BadRequestException('La vigencia termina antes de comenzar');
     const systemRole = dto.systemRole || null;
     if (systemRole === 'LIQUIDO_POR_PAGAR' && dto.accountClass !== 'PASIVO' && dto.accountClass !== 'PUENTE') throw new BadRequestException('La cuenta de remuneraciones líquidas por pagar debe ser de pasivo o puente');
+    if (systemRole === 'COBRO_TRABAJADOR' && dto.accountClass !== 'ACTIVO') throw new BadRequestException('La cuenta de remuneraciones pagadas en exceso por recuperar debe ser de activo');
+    PayrollAccountingService.assertEconomic(dto.accountClass, dto.economicClass ?? null, systemRole);
     if (await this.prisma.transitAccount.findUnique({ where: { code } })) throw new ConflictException(`Ya existe la cuenta en tránsito ${code}`);
     const sameName = await this.prisma.transitAccount.findFirst({ where: { name: { equals: name, mode: 'insensitive' }, status: 'ACTIVE' } });
     if (sameName) throw new ConflictException(`Ya existe una cuenta activa con la denominación «${name}» (${sameName.code})`);
-    if (systemRole && (await this.prisma.transitAccount.findFirst({ where: { systemRole, status: 'ACTIVE' } }))) throw new ConflictException('Ya existe una cuenta activa con el rol «Remuneraciones líquidas por pagar»');
+    if (systemRole && (await this.prisma.transitAccount.findFirst({ where: { systemRole, status: 'ACTIVE' } }))) throw new ConflictException(`Ya existe una cuenta activa con el rol «${ROLE_LABEL[systemRole]}»`);
     return guarded(() => this.prisma.$transaction(async (tx) => {
-      const row = await tx.transitAccount.create({ data: { code, name, description, nature: dto.nature!, accountClass: dto.accountClass!, imputation: dto.imputation!, systemRole, validFrom, validTo, status: dto.status ?? 'ACTIVE', createdBy: u.email, updatedBy: u.email } });
+      const row = await tx.transitAccount.create({ data: { code, name, description, nature: dto.nature!, accountClass: dto.accountClass!, imputation: dto.imputation!, economicClass: dto.economicClass!, systemRole, validFrom, validTo, status: dto.status ?? 'ACTIVE', createdBy: u.email, updatedBy: u.email } });
       await recordMaintainerAudit(tx, { entity: 'TransitAccount', entityId: row.id, action: 'CREACION', after: row, reason: dto.reason ?? null, performedBy: u.email });
       return row;
     }));
@@ -133,7 +151,8 @@ export class PayrollAccountingService {
     await this.assertTransitShape(dto);
     const usage = await this.transitUsage(id);
     const structural = (['nature', 'accountClass', 'imputation'] as const).filter((k) => dto[k] !== undefined && dto[k] !== cur[k]);
-    if (structural.length && usage.any) throw new ConflictException(`La cuenta ${cur.code} ya tiene asociaciones, mapeos o preasientos: su naturaleza, tipo e imputación no se modifican retroactivamente. Desactívela y cree una cuenta nueva`);
+    if (cur.economicClass && dto.economicClass !== undefined && dto.economicClass !== cur.economicClass) structural.push('economicClass' as never);
+    if (structural.length && usage.any) throw new ConflictException(`La cuenta ${cur.code} ya tiene asociaciones, mapeos o preasientos: su naturaleza, tipo, imputación y clasificación económica no se modifican retroactivamente. Desactívela y cree una cuenta nueva`);
     const validFrom = dto.validFrom !== undefined ? day(dto.validFrom, 'Vigente desde', true)! : cur.validFrom;
     if (validFrom.getTime() !== cur.validFrom.getTime() && usage.any) throw new ConflictException('El inicio de vigencia de una cuenta con referencias no se modifica');
     const validTo = dto.validTo !== undefined ? day(dto.validTo, 'Vigente hasta') : cur.validTo;
@@ -142,11 +161,13 @@ export class PayrollAccountingService {
     const systemRole = dto.systemRole !== undefined ? dto.systemRole || null : cur.systemRole;
     const accountClass = dto.accountClass ?? cur.accountClass;
     if (systemRole === 'LIQUIDO_POR_PAGAR' && accountClass !== 'PASIVO' && accountClass !== 'PUENTE') throw new BadRequestException('La cuenta de remuneraciones líquidas por pagar debe ser de pasivo o puente');
-    if (systemRole && status === 'ACTIVE' && (await this.prisma.transitAccount.findFirst({ where: { systemRole, status: 'ACTIVE', id: { not: id } } }))) throw new ConflictException('Ya existe otra cuenta activa con el rol «Remuneraciones líquidas por pagar»');
+    if (systemRole && status === 'ACTIVE' && (await this.prisma.transitAccount.findFirst({ where: { systemRole, status: 'ACTIVE', id: { not: id } } }))) throw new ConflictException(`Ya existe otra cuenta activa con el rol «${ROLE_LABEL[systemRole]}»`);
+    const economicClass = dto.economicClass ?? cur.economicClass;
+    PayrollAccountingService.assertEconomic(accountClass, economicClass, systemRole);
     // Desactivar o acortar la vigencia no puede dejar huérfanas las asociaciones o mapeos activos que la usan.
     if (status === 'INACTIVE' || (validTo && (!cur.validTo || validTo < cur.validTo))) {
       const limit = status === 'INACTIVE' ? null : validTo;
-      const blocking = await this.prisma.payrollConceptAccountRule.findMany({ where: { status: 'ACTIVE', OR: [{ transitAccountId: id }, { counterpartAccountId: id }], ...(limit ? { OR: [{ validTo: null }, { validTo: { gt: limit } }] } : {}) }, select: { conceptId: true } });
+      const blocking = await this.prisma.payrollConceptAccountRule.findMany({ where: { status: 'ACTIVE', AND: [{ OR: [{ transitAccountId: id }, { counterpartAccountId: id }] }, ...(limit ? [{ OR: [{ validTo: null }, { validTo: { gt: limit } }] }] : [])] }, select: { conceptId: true } });
       const maps = await this.prisma.transitAccountMapping.count({ where: { status: 'ACTIVE', transitAccountId: id, ...(limit ? { OR: [{ validTo: null }, { validTo: { gt: limit } }] } : {}) } });
       if (blocking.length || maps) {
         const codes = (await this.prisma.payrollConcept.findMany({ where: { id: { in: blocking.map((b) => b.conceptId) } }, select: { code: true } })).map((c) => c.code);
@@ -156,7 +177,7 @@ export class PayrollAccountingService {
     const data = {
       name: dto.name !== undefined ? text(dto.name, 150, 'Denominación', true)! : cur.name,
       description: dto.description !== undefined ? text(dto.description, 500, 'Descripción') : cur.description,
-      nature: dto.nature ?? cur.nature, accountClass, imputation: dto.imputation ?? cur.imputation,
+      nature: dto.nature ?? cur.nature, accountClass, imputation: dto.imputation ?? cur.imputation, economicClass,
       systemRole, validFrom, validTo, status, updatedBy: u.email,
     };
     return guarded(() => this.prisma.$transaction(async (tx) => {
@@ -329,71 +350,141 @@ export class PayrollAccountingService {
     }));
   }
 
-  // ── 4. Asociación contable de conceptos ────────────────────────────────────────────────────
-  /** Estado contable de cada concepto a una fecha: CONFIGURADO, PENDIENTE (sin asociación vigente) o NO_CONTABILIZABLE. */
+  // ── 4. Reglas de contabilización de conceptos (CONTAB-02) ─────────────────────────────────
+  /** Conceptos revisados que se mantienen PENDIENTES por ambigüedad real: la decisión que falta y su motivo. */
+  static readonly PENDING_DECISIONS: Record<string, string> = {
+    HAB_F09_REEMBOLSO_GASTOS: 'No es remuneración: reembolsa un gasto documentado del trabajador. Su cuenta depende de la naturaleza del gasto reembolsado (viáticos, herramientas, traslados), que fija la política del empleador. Decisión pendiente: cuenta de gasto por naturaleza o cuenta transitoria de gastos por rendir.',
+  };
+  /** Informativos que el motor emite marcados como tales (ya incluidos en otros conceptos): nunca se contabilizan. */
+  private static readonly NON_ACCOUNTING = new Set(['LICENCIA_MEDICA_APORTE_EMPLEADOR']);
+  private static accountableCode(c: { code: string; isLibraryModel: boolean }) { return PayrollAccountingService.accountable(c) && !PayrollAccountingService.NON_ACCOUNTING.has(c.code); }
+  private static groupOfConcept(c: { code: string; type: 'EARNING' | 'DEDUCTION'; category: string; isEmployerContribution: boolean }): Group {
+    return groupOf(c, { conceptType: c.type, employerCost: PayrollAccountingService.employer(c) });
+  }
+  private static toRule(r: { id: string; conceptId: string; transitAccountId: string; counterpartAccountId: string | null; side: string; operationType: string | null; amountPercent: Prisma.Decimal | number; priority: number; conditions: unknown }): RuleInfo {
+    return { id: r.id, conceptId: r.conceptId, transitAccountId: r.transitAccountId, counterpartAccountId: r.counterpartAccountId, side: r.side as RuleSide, operationType: (r.operationType as Operation) ?? null, percent: Number(r.amountPercent), priority: r.priority, conditions: (r.conditions ?? {}) as RuleConditions };
+  }
+  /** Cobertura de las reglas generales (sin condiciones) de mayor precedencia, por lado natural. */
+  private static coverage(group: Group, rules: RuleInfo[]) {
+    const general = rules.filter((r) => !Object.keys(r.conditions ?? {}).length);
+    const tier = general.length ? Math.min(...general.map((r) => r.priority)) : null;
+    const applied = tier === null ? [] : general.filter((r) => r.priority === tier);
+    const cov = { DEBE: 0, HABER: 0 };
+    for (const r of applied) { const s = resolveSide(r, group); cov[s] += r.percent; if (r.counterpartAccountId) cov[s === 'DEBE' ? 'HABER' : 'DEBE'] += r.percent; }
+    const need = requiredLegs(group);
+    const complete = applied.length > 0 && (['DEBE', 'HABER'] as const).every((s) => Math.abs(cov[s] - (need.includes(s) ? 100 : 0)) < 1e-9);
+    return { cov, complete, conditional: rules.length - general.length };
+  }
+
+  /** Estado contable de cada concepto a una fecha. */
   async conceptStatus(on?: string) {
     const at = day(on, 'Fecha') ?? new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
     const [concepts, rules, accounts] = await Promise.all([
       this.prisma.payrollConcept.findMany({ select: { id: true, code: true, name: true, type: true, category: true, isSystem: true, isActive: true, isLibraryModel: true, isEmployerContribution: true, debitAccount: true, creditAccount: true, clearingAccount: true }, orderBy: { code: 'asc' } }),
-      this.prisma.payrollConceptAccountRule.findMany({ where: { status: 'ACTIVE' }, orderBy: { validFrom: 'desc' } }),
-      this.prisma.transitAccount.findMany({ select: { id: true, code: true, name: true, status: true } }),
+      this.prisma.payrollConceptAccountRule.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ priority: 'asc' }, { validFrom: 'desc' }] }),
+      this.prisma.transitAccount.findMany({ select: { id: true, code: true, name: true, status: true, economicClass: true } }),
     ]);
     const acc = (id: string | null) => (id ? accounts.find((a) => a.id === id) ?? null : null);
     return concepts.map((c) => {
-      const accountable = PayrollAccountingService.accountable(c);
-      const rule = rules.find((r) => r.conceptId === c.id && vigenteAt(r, at)) ?? null;
-      const future = !rule ? rules.find((r) => r.conceptId === c.id && r.validFrom > at) ?? null : null;
-      return { ...c, accountable, employerContribution: PayrollAccountingService.employer(c),
-        accountingStatus: !accountable ? 'NO_CONTABILIZABLE' : rule ? 'CONFIGURADO' : 'PENDIENTE',
-        rule: rule ? { ...rule, validFrom: iso(rule.validFrom), validTo: iso(rule.validTo), transitAccount: acc(rule.transitAccountId), counterpartAccount: acc(rule.counterpartAccountId) } : null,
-        nextRule: future ? { id: future.id, validFrom: iso(future.validFrom) } : null };
+      const accountable = PayrollAccountingService.accountableCode(c);
+      const group = PayrollAccountingService.groupOfConcept(c);
+      const mine = rules.filter((r) => r.conceptId === c.id && vigenteAt(r, at));
+      const info = mine.map(PayrollAccountingService.toRule);
+      const cov = PayrollAccountingService.coverage(group, info);
+      const problems = info.flatMap((r) => ruleProblems(group, r, acc(r.transitAccountId), acc(r.counterpartAccountId)));
+      const accountingStatus = !accountable ? 'NO_CONTABILIZABLE' : !mine.length ? 'PENDIENTE' : problems.length || (!cov.complete && !cov.conditional) ? 'INCOMPLETO' : cov.complete ? 'CONFIGURADO' : 'CONDICIONADO';
+      return { ...c, accountable, group, employerContribution: PayrollAccountingService.employer(c), accountingStatus, coverage: cov.cov, problems,
+        pendingDecision: PayrollAccountingService.PENDING_DECISIONS[c.code] ?? null,
+        rules: mine.map((r) => ({ id: r.id, side: r.side, operationType: r.operationType, amountRule: r.amountRule, amountPercent: Number(r.amountPercent), priority: r.priority, conditions: r.conditions, validFrom: iso(r.validFrom), validTo: iso(r.validTo), transitAccount: acc(r.transitAccountId), counterpartAccount: acc(r.counterpartAccountId) })),
+        rule: mine[0] ? { validFrom: iso(mine[0].validFrom), validTo: iso(mine[0].validTo), transitAccount: acc(mine[0].transitAccountId), counterpartAccount: acc(mine[0].counterpartAccountId) } : null };
     });
   }
 
   async conceptRules(conceptId: string) {
-    const c = await this.prisma.payrollConcept.findUnique({ where: { id: conceptId }, select: { id: true, code: true, name: true, type: true, category: true, isLibraryModel: true, isEmployerContribution: true } });
+    const c = await this.prisma.payrollConcept.findUnique({ where: { id: conceptId }, select: { id: true, code: true, name: true, type: true, category: true, isLibraryModel: true, isEmployerContribution: true, debitAccount: true, creditAccount: true, clearingAccount: true } });
     if (!c) throw new NotFoundException('Concepto no encontrado');
-    const rules = await this.prisma.payrollConceptAccountRule.findMany({ where: { conceptId }, orderBy: { validFrom: 'desc' } });
-    const accounts = await this.prisma.transitAccount.findMany({ where: { id: { in: rules.flatMap((r) => [r.transitAccountId, r.counterpartAccountId]).filter((x): x is string => !!x) } }, select: { id: true, code: true, name: true } });
+    const rules = await this.prisma.payrollConceptAccountRule.findMany({ where: { conceptId }, orderBy: [{ status: 'asc' }, { priority: 'asc' }, { validFrom: 'desc' }] });
+    const accounts = await this.prisma.transitAccount.findMany({ where: { id: { in: rules.flatMap((r) => [r.transitAccountId, r.counterpartAccountId]).filter((x): x is string => !!x) } }, select: { id: true, code: true, name: true, economicClass: true } });
     const liquid = await this.prisma.transitAccount.findFirst({ where: { systemRole: 'LIQUIDO_POR_PAGAR', status: 'ACTIVE' }, select: { id: true, code: true, name: true } });
     const employer = PayrollAccountingService.employer(c);
-    return { concept: c, accountable: PayrollAccountingService.accountable(c), employerContribution: employer,
-      ownSide: employer || c.type === 'EARNING' ? 'DEBE' : 'HABER', defaultCounterpart: employer ? null : liquid,
-      rules: rules.map((r) => ({ ...r, validFrom: iso(r.validFrom), validTo: iso(r.validTo), transitAccount: accounts.find((a) => a.id === r.transitAccountId) ?? null, counterpartAccount: accounts.find((a) => a.id === r.counterpartAccountId) ?? null })) };
+    const group = PayrollAccountingService.groupOfConcept(c);
+    const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+    const current = rules.filter((r) => vigenteAt(r, today)).map(PayrollAccountingService.toRule);
+    const cov = PayrollAccountingService.coverage(group, current);
+    return { concept: c, accountable: PayrollAccountingService.accountableCode(c), employerContribution: employer, group, requiredLegs: requiredLegs(group),
+      ownSide: group === 'APORTE_EMPLEADOR' || group.startsWith('HABER') ? 'DEBE' : 'HABER', allowedOperations: OPS_BY_GROUP[group] ?? [],
+      defaultCounterpart: employer ? null : liquid, coverage: cov.cov, complete: cov.complete, pendingDecision: PayrollAccountingService.PENDING_DECISIONS[c.code] ?? null,
+      legacy: { debitAccount: c.debitAccount, creditAccount: c.creditAccount, clearingAccount: c.clearingAccount },
+      rules: rules.map((r) => ({ ...r, amountPercent: Number(r.amountPercent), validFrom: iso(r.validFrom), validTo: iso(r.validTo), transitAccount: accounts.find((a) => a.id === r.transitAccountId) ?? null, counterpartAccount: accounts.find((a) => a.id === r.counterpartAccountId) ?? null })) };
+  }
+
+  private async normalizeConditions(raw: unknown): Promise<RuleConditions> {
+    if (raw === undefined || raw === null) return {};
+    if (typeof raw !== 'object' || Array.isArray(raw)) throw new BadRequestException('Condiciones: objeto { laborRegimeIds, legalEntityIds, processTypes, sign }');
+    const r = raw as Record<string, unknown>;
+    const extra = Object.keys(r).filter((k) => !['laborRegimeIds', 'legalEntityIds', 'processTypes', 'sign'].includes(k));
+    if (extra.length) throw new BadRequestException(`Condiciones no admitidas: ${extra.join(', ')}`);
+    const list = (k: string) => { const v = r[k]; if (v === undefined || v === null) return undefined; if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) throw new BadRequestException(`Condiciones.${k}: lista de identificadores`); return [...new Set(v as string[])].sort(); };
+    const out: RuleConditions = {};
+    const regs = list('laborRegimeIds'); const les = list('legalEntityIds'); const types = list('processTypes');
+    if (regs?.length) { if ((await this.prisma.laborRegime.count({ where: { id: { in: regs } } })) !== regs.length) throw new BadRequestException('Condiciones: régimen inexistente'); out.laborRegimeIds = regs; }
+    if (les?.length) { if ((await this.prisma.legalEntity.count({ where: { id: { in: les } } })) !== les.length) throw new BadRequestException('Condiciones: empleador inexistente'); await this.scope.assert(les); out.legalEntityIds = les; }
+    if (types?.length) { if (types.some((t) => !['REGULAR', 'CORRECTION'].includes(t))) throw new BadRequestException('Condiciones.processTypes: REGULAR o CORRECTION'); out.processTypes = types; }
+    if (r.sign !== undefined && r.sign !== null && r.sign !== '') { if (r.sign !== 'POSITIVO' && r.sign !== 'NEGATIVO') throw new BadRequestException('Condiciones.sign: POSITIVO o NEGATIVO'); out.sign = r.sign; }
+    return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b))) as RuleConditions;
   }
 
   async createRule(dto: ConceptRuleDto, u: U) {
     if (!dto.conceptId || !dto.transitAccountId) throw new BadRequestException('Indique el concepto y la cuenta en tránsito');
     const c = await this.prisma.payrollConcept.findUnique({ where: { id: dto.conceptId } });
     if (!c) throw new BadRequestException('Concepto inexistente');
-    if (!PayrollAccountingService.accountable(c)) throw new BadRequestException(`${c.code} no es contabilizable (línea informativa o modelo de la biblioteca)`);
+    if (!PayrollAccountingService.accountableCode(c)) throw new BadRequestException(`${c.code} no es contabilizable (línea informativa o modelo de la biblioteca)`);
+    const group = PayrollAccountingService.groupOfConcept(c);
+    const side = (dto.side ?? 'SEGUN_OPERACION') as RuleSide;
+    oneOf(side, ['DEBE', 'HABER', 'SEGUN_OPERACION'], 'Lado de imputación contable');
+    const operationType = (dto.operationType ?? OPS_BY_GROUP[group]?.[0]) as Operation;
+    oneOf(operationType, OPERATIONS, 'Tipo de operación económica');
+    const amountRule = dto.amountRule ?? 'TOTAL';
+    oneOf(amountRule, ['TOTAL', 'PORCENTAJE'], 'Regla de importe');
+    const amountPercent = amountRule === 'TOTAL' ? 100 : Number(dto.amountPercent);
+    if (!(amountPercent > 0 && amountPercent <= 100)) throw new BadRequestException('Porcentaje del importe: mayor que 0 y hasta 100');
+    const priority = dto.priority ?? 100;
+    if (!Number.isInteger(priority) || priority < 1 || priority > 999) throw new BadRequestException('Prioridad: entero entre 1 y 999 (menor número, mayor precedencia)');
+    const conditions = await this.normalizeConditions(dto.conditions);
     const validFrom = day(dto.validFrom, 'Vigente desde', true)!; const validTo = day(dto.validTo, 'Vigente hasta');
     if (validTo && validTo < validFrom) throw new BadRequestException('La vigencia termina antes de comenzar');
-    const employer = PayrollAccountingService.employer(c);
     const own = await this.prisma.transitAccount.findUnique({ where: { id: dto.transitAccountId } });
     if (!own || own.status !== 'ACTIVE') throw new BadRequestException('La cuenta en tránsito no existe o está inactiva');
-    if (!covers(own, validFrom, validTo)) throw new BadRequestException(`La vigencia de la asociación excede la de la cuenta ${own.code} (${iso(own.validFrom)} → ${iso(own.validTo) ?? 'sin término'})`);
+    if (!covers(own, validFrom, validTo)) throw new BadRequestException(`La vigencia de la regla excede la de la cuenta ${own.code} (${iso(own.validFrom)} → ${iso(own.validTo) ?? 'sin término'})`);
     const counterpartId = dto.counterpartAccountId || null;
     let counter: typeof own | null = null;
     if (counterpartId) {
-      if (counterpartId === own.id) throw new BadRequestException('La contrapartida debe ser distinta de la cuenta del concepto');
+      if (counterpartId === own.id) throw new BadRequestException('La contrapartida debe ser distinta de la cuenta de la regla');
       counter = await this.prisma.transitAccount.findUnique({ where: { id: counterpartId } });
       if (!counter || counter.status !== 'ACTIVE') throw new BadRequestException('La cuenta de contrapartida no existe o está inactiva');
-      if (!covers(counter, validFrom, validTo)) throw new BadRequestException(`La vigencia de la asociación excede la de la contrapartida ${counter.code}`);
-    } else if (employer) throw new BadRequestException(`${c.code} es un aporte de cargo del empleador: indique la contrapartida (pasivo por pagar)`);
-    // Coherencia de Debe y Haber con el tipo de cuenta.
-    if (!employer && c.type === 'EARNING' && own.accountClass === 'PASIVO') throw new BadRequestException(`${c.code} es un haber: su cuenta (Debe) no puede ser de pasivo`);
-    if (!employer && c.type === 'DEDUCTION' && own.accountClass === 'GASTO') throw new BadRequestException(`${c.code} es un descuento del trabajador: su cuenta (Haber) no puede ser de gasto`);
-    if (employer && own.accountClass === 'PASIVO') throw new BadRequestException(`${c.code} es un aporte del empleador: la cuenta del concepto (Debe) es el gasto; el pasivo va en la contrapartida`);
-    if (employer && counter?.accountClass === 'GASTO') throw new BadRequestException(`${c.code}: la contrapartida (Haber) de un aporte del empleador no puede ser de gasto`);
+      if (!covers(counter, validFrom, validTo)) throw new BadRequestException(`La vigencia de la regla excede la de la contrapartida ${counter.code}`);
+    }
+    const problems = ruleProblems(group, { side, operationType, counterpartAccountId: counterpartId }, own, counter);
+    if (problems.length) throw new BadRequestException(`${c.code}: ${problems.join('; ')}`);
+    const replaced = dto.replacesRuleId ? await this.prisma.payrollConceptAccountRule.findUnique({ where: { id: dto.replacesRuleId } }) : null;
+    if (dto.replacesRuleId && (!replaced || replaced.conceptId !== c.id || replaced.status !== 'ACTIVE')) throw new BadRequestException('La regla que se reemplaza no existe, no es de este concepto o no está activa');
+    if (replaced && validFrom <= replaced.validFrom) throw new BadRequestException(`La nueva versión debe comenzar después del ${iso(replaced.validFrom)} (inicio de la regla que reemplaza)`);
+    // Ningún lado del concepto puede quedar contabilizado más de una vez en el mismo nivel de prioridad y condiciones.
+    const mineSide = resolveSide({ side }, group);
+    const peers = (await this.prisma.payrollConceptAccountRule.findMany({ where: { conceptId: c.id, status: 'ACTIVE', priority, ...(replaced ? { id: { not: replaced.id } } : {}), OR: [{ validTo: null }, { validTo: { gte: validFrom } }], ...(validTo ? { validFrom: { lte: validTo } } : {}) } }))
+      .map(PayrollAccountingService.toRule).filter((r) => JSON.stringify(r.conditions) === JSON.stringify(conditions));
+    for (const leg of ['DEBE', 'HABER'] as const) {
+      const used = peers.reduce((s, r) => { const rs = resolveSide(r, group); return s + (rs === leg ? r.percent : 0) + (r.counterpartAccountId && rs !== leg ? r.percent : 0); }, 0);
+      const add = (mineSide === leg ? amountPercent : 0) + (counterpartId && mineSide !== leg ? amountPercent : 0);
+      if (add && used + add > 100 + 1e-9) throw new ConflictException(`${c.code}: el ${leg === 'DEBE' ? 'Debe' : 'Haber'} quedaría cubierto ${used + add}% con la misma prioridad y condiciones (máximo 100%: cada concepto se contabiliza una sola vez)`);
+    }
     return guarded(() => this.prisma.$transaction(async (tx) => {
-      const prev = await tx.payrollConceptAccountRule.findFirst({ where: { conceptId: c.id, status: 'ACTIVE', validFrom: { lt: validFrom }, OR: [{ validTo: null }, { validTo: { gte: validFrom } }] } });
-      if (prev) {
-        await this.assertNotUsedAfter(tx, { ruleId: prev.id }, prevDay(validFrom));
-        const closed = await tx.payrollConceptAccountRule.update({ where: { id: prev.id }, data: { validTo: prevDay(validFrom), updatedBy: u.email } });
-        await recordMaintainerAudit(tx, { entity: 'PayrollConceptAccountRule', entityId: prev.id, action: 'CIERRE_VERSION', before: prev, after: closed, reason: 'Nueva versión de la asociación', performedBy: u.email });
+      if (replaced) {
+        await this.assertNotUsedAfter(tx, { ruleId: replaced.id }, prevDay(validFrom));
+        const closed = await tx.payrollConceptAccountRule.update({ where: { id: replaced.id }, data: { validTo: prevDay(validFrom), updatedBy: u.email } });
+        await recordMaintainerAudit(tx, { entity: 'PayrollConceptAccountRule', entityId: replaced.id, action: 'CIERRE_VERSION', before: replaced, after: closed, reason: 'Nueva versión de la regla', performedBy: u.email });
       }
-      const row = await tx.payrollConceptAccountRule.create({ data: { conceptId: c.id, transitAccountId: own.id, counterpartAccountId: counterpartId, validFrom, validTo, status: 'ACTIVE', notes: text(dto.notes, 300, 'Notas'), createdBy: u.email, updatedBy: u.email } });
+      const row = await tx.payrollConceptAccountRule.create({ data: { conceptId: c.id, transitAccountId: own.id, counterpartAccountId: counterpartId, side, operationType, amountRule, amountPercent, priority, conditions: conditions as Prisma.InputJsonValue, replacesRuleId: replaced?.id ?? null, validFrom, validTo, status: 'ACTIVE', notes: text(dto.notes, 300, 'Notas'), createdBy: u.email, updatedBy: u.email } });
       await recordMaintainerAudit(tx, { entity: 'PayrollConceptAccountRule', entityId: row.id, action: 'CREACION', after: { ...row, conceptCode: c.code, transitAccountCode: own.code, counterpartAccountCode: counter?.code ?? null }, reason: dto.reason ?? null, performedBy: u.email });
       return row;
     }));
@@ -401,9 +492,9 @@ export class PayrollAccountingService {
 
   async updateRule(id: string, dto: ConceptRuleDto, u: U) {
     const cur = await this.prisma.payrollConceptAccountRule.findUnique({ where: { id } });
-    if (!cur) throw new NotFoundException('Asociación no encontrada');
-    const fixed = (['conceptId', 'transitAccountId', 'counterpartAccountId'] as const).filter((k) => dto[k] !== undefined && (dto[k] || null) !== cur[k]);
-    if (fixed.length || (dto.validFrom !== undefined && dto.validFrom !== iso(cur.validFrom))) throw new BadRequestException('Una asociación contable no se modifica retroactivamente: ciérrela (vigencia hasta) y registre una nueva versión');
+    if (!cur) throw new NotFoundException('Regla no encontrada');
+    const fixed = (['conceptId', 'transitAccountId', 'counterpartAccountId', 'side', 'operationType', 'amountRule', 'priority'] as const).filter((k) => dto[k] !== undefined && (dto[k] ?? null) !== (cur[k] ?? null));
+    if (fixed.length || (dto.validFrom !== undefined && dto.validFrom !== iso(cur.validFrom)) || dto.conditions !== undefined || (dto.amountPercent !== undefined && Number(dto.amountPercent) !== Number(cur.amountPercent))) throw new BadRequestException('Una regla contable no se modifica retroactivamente: ciérrela (vigencia hasta) o registre una nueva versión que la reemplace');
     oneOf(dto.status, STATUSES, 'Estado');
     const validTo = dto.validTo !== undefined ? day(dto.validTo, 'Vigente hasta') : cur.validTo;
     if (validTo && validTo < cur.validFrom) throw new BadRequestException('La vigencia termina antes de comenzar');
@@ -425,8 +516,9 @@ export class PayrollAccountingService {
       include: { legalEntity: { select: { code: true, name: true } }, payrollPeriod: { select: { code: true, year: true, month: true } }, laborRegime: { select: { code: true, name: true } } },
       orderBy: [{ createdAt: 'desc' }], take: 200,
     });
-    const drafts = await this.prisma.payrollJournalDraft.findMany({ where: { processId: { in: rows.map((r) => r.id) }, status: { not: 'REEMPLAZADO' } }, select: { processId: true, id: true, version: true, status: true, readyForPosting: true } });
-    return rows.map((p) => ({ id: p.id, type: p.type, status: p.status, correctionNumber: p.correctionNumber, legalEntityId: p.legalEntityId, legalEntity: p.legalEntity, period: p.payrollPeriod, laborRegime: p.laborRegime, journal: drafts.find((d) => d.processId === p.id) ?? null }));
+    const drafts = await this.prisma.payrollJournalDraft.findMany({ where: { processId: { in: rows.map((r) => r.id) }, status: { not: 'REEMPLAZADO' } }, orderBy: { version: 'desc' }, select: { processId: true, id: true, version: true, status: true, readyForPosting: true, journalType: true } });
+    return rows.map((p) => ({ id: p.id, type: p.type, status: p.status, correctionNumber: p.correctionNumber, legalEntityId: p.legalEntityId, legalEntity: p.legalEntity, period: p.payrollPeriod, laborRegime: p.laborRegime,
+      journal: drafts.find((d) => d.processId === p.id && d.journalType === 'NORMAL') ?? null, reversal: drafts.find((d) => d.processId === p.id && d.journalType === 'REVERSA') ?? null }));
   }
 
   private async assemble(processId: string) {
@@ -436,73 +528,104 @@ export class PayrollAccountingService {
     if (!JOURNAL_PROCESS_STATUSES.includes(p.status)) throw new BadRequestException(`El proceso está en estado ${p.status}: los preasientos se preparan desde procesos calculados, aprobados o cerrados`);
     const ref = p.payrollPeriod.referenceDate ?? new Date(Date.UTC(p.payrollPeriod.year, p.payrollPeriod.month, 0));
     const refDay = new Date(ref.toISOString().slice(0, 10) + 'T00:00:00.000Z');
+    const periodCode = p.payrollPeriod.code ?? `${p.payrollPeriod.year}-${String(p.payrollPeriod.month).padStart(2, '0')}`;
     const results = await this.prisma.payrollResult.findMany({
       where: { processId: p.id, isCurrent: true, status: { not: 'CANCELLED' } },
       include: { details: true, contracts: { select: { contractId: true, costCenterId: true, isPrimary: true } }, parent: { include: { details: true, contracts: { select: { contractId: true, costCenterId: true, isPrimary: true } } } } },
       orderBy: { id: 'asc' },
     });
     const fallbackCc = await this.prisma.contract.findMany({ where: { id: { in: results.map((r) => r.contractId) } }, select: { id: true, costCenterId: true } });
+    const receivables = new Set((await this.prisma.payrollReceivable.findMany({ where: { payrollResultId: { in: results.map((r) => r.id) } }, select: { payrollResultId: true } })).map((x) => x.payrollResultId));
     const toDetail = (d: (typeof results)[number]['details'][number]): DetailIn => ({ conceptId: d.conceptId, conceptType: d.conceptType, amount: Number(d.amount), employerCost: d.employerCost, informative: d.informative, contractId: d.contractId });
     const input: ResultIn[] = results.map((r) => ({
-      id: r.id, employeeId: r.employeeId, netAmount: Number(r.netAmount),
+      id: r.id, employeeId: r.employeeId, netAmount: Number(r.netAmount), receivable: receivables.has(r.id),
       contracts: r.contracts.length ? r.contracts : [{ contractId: r.contractId, costCenterId: fallbackCc.find((k) => k.id === r.contractId)?.costCenterId ?? null, isPrimary: true }],
       details: r.details.map(toDetail),
-      // Solo una corrección calculada en modo COMPLETO necesita restar la liquidación reemplazada; en modo DIFERENCIA
-      // (el del asistente de correcciones) las líneas ya son la diferencia.
+      // Solo una corrección en modo COMPLETO resta la liquidación reemplazada; en modo DIFERENCIA (asistente de
+      // correcciones y regularizaciones) las líneas ya son la diferencia y se contabilizan tal cual.
       parent: r.resultType === 'CORRECTION' && r.calculationMode === 'FULL' && r.parent && r.parent.processId !== r.processId
         ? { netAmount: Number(r.parent.netAmount), contracts: r.parent.contracts, details: r.parent.details.map(toDetail) } : null,
     }));
     const conceptIds = [...new Set(results.flatMap((r) => [...r.details, ...(r.parent?.details ?? [])].map((d) => d.conceptId)))];
-    const [conceptRows, rules, accounts, maps] = await Promise.all([
+    const ccIds = [...new Set(input.flatMap((r) => [...r.contracts, ...(r.parent?.contracts ?? [])].map((c) => c.costCenterId)).filter((x): x is string => !!x))];
+    const [conceptRows, rules, accounts, maps, ccs, rjOrders] = await Promise.all([
       this.prisma.payrollConcept.findMany({ where: { id: { in: conceptIds } }, select: { id: true, code: true, type: true, category: true, isLibraryModel: true } }),
       this.prisma.payrollConceptAccountRule.findMany({ where: { conceptId: { in: conceptIds }, status: 'ACTIVE', validFrom: { lte: refDay }, OR: [{ validTo: null }, { validTo: { gte: refDay } }] } }),
       this.prisma.transitAccount.findMany(),
       this.prisma.transitAccountMapping.findMany({ where: { legalEntityId: p.legalEntityId, status: 'ACTIVE', validFrom: { lte: refDay }, OR: [{ validTo: null }, { validTo: { gte: refDay } }] } }),
+      this.prisma.costCenter.findMany({ where: { id: { in: ccIds } }, select: { id: true, legalEntityId: true } }),
+      this.prisma.rjOrder.findMany({ where: { legalEntityId: p.legalEntityId, employeeId: { in: results.map((r) => r.employeeId) } }, select: { id: true } }),
     ]);
+    const rjAccruals = rjOrders.length ? await this.prisma.rjAccrual.count({ where: { orderId: { in: rjOrders.map((o) => o.id) }, periodKey: periodCode } }) : 0;
     const fins = await this.prisma.financialAccount.findMany({ where: { id: { in: maps.map((m) => m.financialAccountId) } } });
-    const concepts = new Map<string, ConceptInfo>(conceptRows.map((c) => [c.id, { id: c.id, code: c.code, type: c.type, category: c.category, accountable: PayrollAccountingService.accountable(c) }]));
-    const accMap = new Map<string, AccountInfo>(accounts.filter((a) => vigenteAt(a, refDay)).map((a) => [a.id, { id: a.id, code: a.code, imputation: a.imputation as AccountInfo['imputation'], usable: true }]));
-    const ruleMap = new Map<string, RuleInfo>();
-    for (const r of rules) {
-      // Una regla cuya cuenta ya no está vigente a la fecha del período no se aplica (queda pendiente).
-      if (!accMap.has(r.transitAccountId) || (r.counterpartAccountId && !accMap.has(r.counterpartAccountId))) continue;
-      ruleMap.set(r.conceptId, { id: r.id, conceptId: r.conceptId, transitAccountId: r.transitAccountId, counterpartAccountId: r.counterpartAccountId });
-    }
+    const concepts = new Map<string, ConceptInfo>(conceptRows.map((c) => [c.id, { id: c.id, code: c.code, type: c.type, category: c.category, accountable: PayrollAccountingService.accountableCode(c) }]));
+    const accMap = new Map<string, AccountInfo>(accounts.filter((a) => vigenteAt(a, refDay)).map((a) => [a.id, { id: a.id, code: a.code, imputation: a.imputation as AccountInfo['imputation'], economicClass: a.economicClass }]));
+    const ruleList = rules.filter((r) => accMap.has(r.transitAccountId) && (!r.counterpartAccountId || accMap.has(r.counterpartAccountId))).map(PayrollAccountingService.toRule);
     const liquid = accounts.find((a) => a.systemRole === 'LIQUIDO_POR_PAGAR' && vigenteAt(a, refDay)) ?? null;
+    const collect = accounts.find((a) => a.systemRole === 'COBRO_TRABAJADOR' && vigenteAt(a, refDay)) ?? null;
     const resolveFinancial = (transitAccountId: string, costCenterId: string | null) => {
       const cands = maps.filter((m) => m.transitAccountId === transitAccountId && (m.costCenterId === null || m.costCenterId === costCenterId) && (m.laborRegimeId === null || m.laborRegimeId === p.laborRegimeId));
-      // Precedencia: centro de costo + régimen > centro de costo > régimen > general.
       const score = (m: (typeof cands)[number]) => (m.costCenterId ? 2 : 0) + (m.laborRegimeId ? 1 : 0);
       const best = cands.sort((a, b) => score(b) - score(a))[0];
       const fa = best ? fins.find((f) => f.id === best.financialAccountId) : null;
       return fa && vigenteAt(fa, refDay) ? { id: fa.id, code: fa.code } : null;
     };
-    const out = buildJournal({ results: input, concepts, accounts: accMap, rules: ruleMap, liquidAccountId: liquid?.id ?? null, resolveFinancial });
-    return { process: p, refDay, out, resultCount: results.length };
+    const extraIssues: Issue[] = rjAccruals ? [{ code: 'RJ_DEVENGO_MODULO', severity: 'ADVIERTE', message: `El módulo de Retenciones Judiciales registra ${rjAccruals} devengo(s) del período ${periodCode} para este empleador: es un registro de control del submódulo; el movimiento contable de la retención es la línea de este preasiento (no contabilizar ambos)` }] : [];
+    const out = buildJournal({ context: { legalEntityId: p.legalEntityId, laborRegimeId: p.laborRegimeId, processType: p.type }, results: input, concepts, accounts: accMap, rules: ruleList, liquidAccountId: liquid?.id ?? null, collectAccountId: collect?.id ?? null, resolveFinancial, costCenterEntity: new Map(ccs.map((c) => [c.id, c.legalEntityId])), extraIssues });
+    return { process: p, refDay, periodCode, out, resultCount: results.length };
   }
 
   /** Vista previa sin registrar (no escribe nada). */
   async preview(processId: string) {
-    const { process, refDay, out, resultCount } = await this.assemble(processId);
-    return { processId: process.id, legalEntityId: process.legalEntityId, referenceDate: iso(refDay), resultCount, ...out };
+    const { process, refDay, periodCode, out, resultCount } = await this.assemble(processId);
+    return { processId: process.id, legalEntityId: process.legalEntityId, referenceDate: iso(refDay), periodCode, resultCount, ...out };
   }
 
   /** Genera (o reutiliza, si nada cambió) la versión vigente del preasiento del proceso. Idempotente. */
   async generate(processId: string, u: U) {
-    const { process: p, refDay, out, resultCount } = await this.assemble(processId);
+    const { process: p, refDay, periodCode, out, resultCount } = await this.assemble(processId);
     return guarded(() => this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'contab:' + p.id}))`;
-      const last = await tx.payrollJournalDraft.findFirst({ where: { processId: p.id }, orderBy: { version: 'desc' } });
-      if (last && last.status !== 'REEMPLAZADO' && last.fingerprint === out.fingerprint) return { draft: last, unchanged: true };
-      if (last && last.status !== 'REEMPLAZADO') await tx.payrollJournalDraft.update({ where: { id: last.id }, data: { status: 'REEMPLAZADO', supersededAt: new Date() } });
+      const all = await tx.payrollJournalDraft.findMany({ where: { processId: p.id }, orderBy: { version: 'desc' } });
+      const last = all.find((d) => d.journalType === 'NORMAL');
+      if (last && ['BORRADOR', 'REVISADO', 'VALIDADO'].includes(last.status) && last.fingerprint === out.fingerprint) return { draft: last, unchanged: true };
+      if (last?.status === 'VALIDADO') throw new ConflictException(`El preasiento v${last.version} está validado y los resultados o la configuración cambiaron: genere y valide su reversa antes de preparar una nueva versión`);
+      if (last && ['BORRADOR', 'REVISADO'].includes(last.status)) await tx.payrollJournalDraft.update({ where: { id: last.id }, data: { status: 'REEMPLAZADO', supersededAt: new Date() } });
       const draft = await tx.payrollJournalDraft.create({ data: {
-        processId: p.id, legalEntityId: p.legalEntityId, payrollPeriodId: p.payrollPeriodId, laborRegimeId: p.laborRegimeId, processType: p.type, correctionNumber: p.correctionNumber, referenceDate: refDay,
-        version: (last?.version ?? 0) + 1, status: 'BORRADOR', fingerprint: out.fingerprint, resultCount, totalDebit: out.totalDebit, totalCredit: out.totalCredit, netFromResults: out.netFromResults, netFromJournal: out.netFromJournal,
+        processId: p.id, legalEntityId: p.legalEntityId, payrollPeriodId: p.payrollPeriodId, laborRegimeId: p.laborRegimeId, processType: p.type, correctionNumber: p.correctionNumber, referenceDate: refDay, periodCode,
+        version: (all[0]?.version ?? 0) + 1, status: 'BORRADOR', journalType: 'NORMAL', fingerprint: out.fingerprint, resultCount, totalDebit: out.totalDebit, totalCredit: out.totalCredit, netFromResults: out.netFromResults, netFromJournal: out.netFromJournal,
         isBalanced: out.isBalanced, pendingConcepts: out.pendingConcepts.length, pendingTransitLines: out.pendingTransitLines, pendingFinancialLines: out.pendingFinancialLines, readyForPosting: out.readyForPosting,
-        issues: out.issues as Prisma.InputJsonValue, generatedBy: u.email,
+        issues: out.issues as unknown as Prisma.InputJsonValue, generatedBy: u.email,
       } });
       if (out.lines.length) await tx.payrollJournalDraftLine.createMany({ data: out.lines.map((l) => ({ draftId: draft.id, ...l })) });
-      await recordMaintainerAudit(tx, { entity: 'PayrollJournalDraft', entityId: draft.id, action: 'GENERACION', after: { processId: p.id, version: draft.version, totalDebit: out.totalDebit, totalCredit: out.totalCredit, readyForPosting: out.readyForPosting, replaced: last?.status !== 'REEMPLAZADO' ? last?.id ?? null : null }, performedBy: u.email });
+      await recordMaintainerAudit(tx, { entity: 'PayrollJournalDraft', entityId: draft.id, action: 'GENERACION', after: { processId: p.id, version: draft.version, totalDebit: out.totalDebit, totalCredit: out.totalCredit, readyForPosting: out.readyForPosting, issues: out.issues.map((i) => i.code), replaced: last && ['BORRADOR', 'REVISADO'].includes(last.status) ? last.id : null }, performedBy: u.email });
+      return { draft, unchanged: false };
+    }));
+  }
+
+  /** Reversa de un preasiento VALIDADO: nuevo preasiento con los lados invertidos, que sigue revisión y validación. */
+  async reverse(id: string, u: U, reason?: string) {
+    const src = await this.prisma.payrollJournalDraft.findUnique({ where: { id } });
+    if (!src) throw new NotFoundException('Preasiento no encontrado');
+    await this.scope.assert([src.legalEntityId]);
+    if (src.journalType !== 'NORMAL' || src.status !== 'VALIDADO') throw new ConflictException('Solo se reversa un preasiento validado (no una reversa)');
+    if (!reason?.trim() || reason.trim().length < 5) throw new BadRequestException('Indique el motivo de la reversa (mínimo 5 caracteres)');
+    const lines = await this.prisma.payrollJournalDraftLine.findMany({ where: { draftId: id }, orderBy: { lineNo: 'asc' } });
+    return guarded(() => this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'contab:' + src.processId}))`;
+      const open = await tx.payrollJournalDraft.findFirst({ where: { reversesDraftId: id, status: { not: 'REEMPLAZADO' } } });
+      if (open) return { draft: open, unchanged: true };
+      const max = await tx.payrollJournalDraft.aggregate({ where: { processId: src.processId }, _max: { version: true } });
+      const draft = await tx.payrollJournalDraft.create({ data: {
+        processId: src.processId, legalEntityId: src.legalEntityId, payrollPeriodId: src.payrollPeriodId, laborRegimeId: src.laborRegimeId, processType: src.processType, correctionNumber: src.correctionNumber, referenceDate: src.referenceDate, periodCode: src.periodCode,
+        version: (max._max.version ?? 0) + 1, status: 'BORRADOR', journalType: 'REVERSA', reversesDraftId: src.id,
+        fingerprint: createHash('sha256').update(`REVERSA:${src.id}:${src.fingerprint}`).digest('hex'), resultCount: src.resultCount,
+        totalDebit: src.totalCredit, totalCredit: src.totalDebit, netFromResults: src.netFromResults.negated(), netFromJournal: src.netFromJournal ? src.netFromJournal.negated() : null,
+        isBalanced: src.isBalanced, pendingConcepts: 0, pendingTransitLines: 0, pendingFinancialLines: 0, readyForPosting: src.readyForPosting,
+        issues: [{ code: 'REVERSA', severity: 'ADVIERTE', message: `Reversa del preasiento v${src.version}: ${reason.trim().slice(0, 250)}` }] as unknown as Prisma.InputJsonValue, generatedBy: u.email,
+      } });
+      await tx.payrollJournalDraftLine.createMany({ data: lines.map(({ id: _i, draftId: _d, ...l }) => ({ ...l, side: l.side === 'DEBE' ? 'HABER' : 'DEBE', draftId: draft.id })) });
+      await recordMaintainerAudit(tx, { entity: 'PayrollJournalDraft', entityId: draft.id, action: 'REVERSA', after: { reverses: src.id, version: draft.version }, reason: reason.trim(), performedBy: u.email });
       return { draft, unchanged: false };
     }));
   }
@@ -520,38 +643,63 @@ export class PayrollAccountingService {
     if (!d) throw new NotFoundException('Preasiento no encontrado');
     await this.scope.assert([d.legalEntityId]);
     const lines = await this.prisma.payrollJournalDraftLine.findMany({ where: { draftId: id }, orderBy: { lineNo: 'asc' } });
-    const [ccs, emps, tas] = await Promise.all([
+    const [ccs, emps, tas, le, proc] = await Promise.all([
       this.prisma.costCenter.findMany({ where: { id: { in: lines.map((l) => l.costCenterId).filter((x): x is string => !!x) } }, select: { id: true, code: true, name: true } }),
       this.prisma.employee.findMany({ where: { id: { in: lines.map((l) => l.employeeId).filter((x): x is string => !!x) } }, select: { id: true, rut: true, firstName: true, lastName: true } }),
-      this.prisma.transitAccount.findMany({ where: { id: { in: lines.map((l) => l.transitAccountId).filter((x): x is string => !!x) } }, select: { id: true, code: true, name: true } }),
+      this.prisma.transitAccount.findMany({ where: { id: { in: lines.map((l) => l.transitAccountId).filter((x): x is string => !!x) } }, select: { id: true, code: true, name: true, economicClass: true } }),
+      this.prisma.legalEntity.findUnique({ where: { id: d.legalEntityId }, select: { code: true, name: true } }),
+      this.prisma.payrollProcess.findUnique({ where: { id: d.processId }, select: { type: true, status: true, correctionNumber: true } }),
     ]);
-    // Agrupación por cuenta en tránsito (resumen de cuadratura).
-    const byAccount = new Map<string, { code: string | null; name: string | null; debit: number; credit: number; pending: boolean }>();
+    const byAccount = new Map<string, { code: string | null; name: string | null; economicClass: string | null; debit: number; credit: number; pending: boolean }>();
     for (const l of lines) {
-      const k = l.transitAccountId ?? '—';
-      const cur = byAccount.get(k) ?? { code: l.transitAccountCode, name: tas.find((t) => t.id === l.transitAccountId)?.name ?? 'Pendiente de asociación', debit: 0, credit: 0, pending: false };
+      const k = l.transitAccountId ?? `—${l.pendingReason}`;
+      const t = tas.find((x) => x.id === l.transitAccountId);
+      const cur = byAccount.get(k) ?? { code: l.transitAccountCode, name: t?.name ?? 'Pendiente', economicClass: t?.economicClass ?? null, debit: 0, credit: 0, pending: false };
       if (l.side === 'DEBE') cur.debit += Number(l.amount); else cur.credit += Number(l.amount);
       if (l.pendingReason) cur.pending = true;
       byAccount.set(k, cur);
     }
-    return { ...d, referenceDate: iso(d.referenceDate), lines: lines.map((l) => ({ ...l, costCenter: ccs.find((c) => c.id === l.costCenterId) ?? null, employee: emps.find((e) => e.id === l.employeeId) ?? null, transitAccountName: tas.find((t) => t.id === l.transitAccountId)?.name ?? null })),
+    return { ...d, referenceDate: iso(d.referenceDate), legalEntity: le, process: proc,
+      lines: lines.map((l) => ({ ...l, costCenter: ccs.find((c) => c.id === l.costCenterId) ?? null, employee: emps.find((e) => e.id === l.employeeId) ?? null, transitAccountName: tas.find((t) => t.id === l.transitAccountId)?.name ?? null })),
       summary: [...byAccount.values()].map((s) => ({ ...s, debit: Math.round(s.debit * 100) / 100, credit: Math.round(s.credit * 100) / 100 })) };
   }
 
-  /** «Listo para contabilizar»: exige cuadratura y todas las líneas con cuenta en tránsito y cuenta financiera. NO contabiliza. */
+  /** El preasiento normal debe seguir reflejando los resultados y la configuración actuales. */
+  private async assertCurrent(d: { journalType: string; processId: string; fingerprint: string }) {
+    if (d.journalType !== 'NORMAL') return;
+    const now = await this.assemble(d.processId);
+    if (now.out.fingerprint !== d.fingerprint) throw new ConflictException('Los resultados o la configuración contable cambiaron desde que se preparó: prepare una nueva versión');
+  }
+
+  /** Revisión: otra persona confirma clasificación, cuadratura y conciliación. Exige un preasiento sin inconsistencias. */
+  async review(id: string, u: U) {
+    const d = await this.prisma.payrollJournalDraft.findUnique({ where: { id } });
+    if (!d) throw new NotFoundException('Preasiento no encontrado');
+    await this.scope.assert([d.legalEntityId]);
+    if (d.status !== 'BORRADOR') throw new ConflictException(`El preasiento está ${d.status}: solo se revisa un borrador vigente`);
+    if (d.generatedBy === u.email) throw new ForbiddenException('Segregación de funciones: quien preparó el preasiento no puede revisarlo');
+    if (!d.isBalanced || !d.readyForPosting) throw new ConflictException(`No se puede revisar: ${((d.issues as unknown as Issue[]) ?? []).filter((i) => i.severity === 'BLOQUEA').map((i) => i.message).join(' · ') || 'el preasiento tiene pendientes'}`);
+    await this.assertCurrent(d);
+    return guarded(() => this.prisma.$transaction(async (tx) => {
+      const row = await tx.payrollJournalDraft.update({ where: { id }, data: { status: 'REVISADO', reviewedBy: u.email, reviewedAt: new Date() } });
+      await recordMaintainerAudit(tx, { entity: 'PayrollJournalDraft', entityId: id, action: 'REVISION', before: { status: d.status }, after: { status: row.status }, performedBy: u.email });
+      return row;
+    }));
+  }
+
+  /** «Listo para contabilizar» (validación): persona distinta de quien preparó y de quien revisó. NO contabiliza. */
   async validate(id: string, u: U) {
     const d = await this.prisma.payrollJournalDraft.findUnique({ where: { id } });
     if (!d) throw new NotFoundException('Preasiento no encontrado');
     await this.scope.assert([d.legalEntityId]);
-    if (d.status !== 'BORRADOR') throw new ConflictException(`El preasiento está ${d.status}: solo se valida un borrador vigente`);
-    if (d.generatedBy === u.email) throw new ForbiddenException('Segregación de funciones: quien generó el preasiento no puede validarlo');
-    if (!d.isBalanced || !d.readyForPosting) throw new ConflictException(`No se puede validar: ${(d.issues as string[]).join(' · ') || 'el preasiento tiene pendientes'}`);
-    // Debe seguir reflejando los resultados y la configuración actuales (si cambiaron, se regenera primero).
-    const now = await this.assemble(d.processId);
-    if (now.out.fingerprint !== d.fingerprint) throw new ConflictException('Los resultados o la configuración contable cambiaron desde que se generó: genere una nueva versión antes de validar');
+    if (d.status !== 'REVISADO') throw new ConflictException(`El preasiento está ${d.status}: se valida un preasiento revisado`);
+    if (d.generatedBy === u.email || d.reviewedBy === u.email) throw new ForbiddenException('Segregación de funciones: valida una persona distinta de quien preparó y de quien revisó');
+    if (!d.isBalanced || !d.readyForPosting) throw new ConflictException('No se puede validar: el preasiento tiene inconsistencias');
+    await this.assertCurrent(d);
     return guarded(() => this.prisma.$transaction(async (tx) => {
       const row = await tx.payrollJournalDraft.update({ where: { id }, data: { status: 'VALIDADO', validatedBy: u.email, validatedAt: new Date() } });
-      await recordMaintainerAudit(tx, { entity: 'PayrollJournalDraft', entityId: id, action: 'VALIDACION', before: { status: d.status }, after: { status: row.status }, performedBy: u.email });
+      if (d.journalType === 'REVERSA' && d.reversesDraftId) await tx.payrollJournalDraft.update({ where: { id: d.reversesDraftId }, data: { status: 'REVERSADO', supersededAt: new Date() } });
+      await recordMaintainerAudit(tx, { entity: 'PayrollJournalDraft', entityId: id, action: 'VALIDACION', before: { status: d.status }, after: { status: row.status, reverses: d.reversesDraftId ?? null }, performedBy: u.email });
       return row;
     }));
   }
@@ -568,4 +716,3 @@ export class PayrollAccountingService {
     return this.prisma.maintainerAudit.findMany({ where: { entity, entityId: id }, orderBy: { performedAt: 'desc' } });
   }
 }
-

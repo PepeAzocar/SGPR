@@ -7,27 +7,30 @@ import { useAuth } from '../auth/AuthContext';
  * empleador, y preasientos (sin contabilización definitiva). Las cuentas no se eliminan: se desactivan; las
  * asociaciones y mapeos se versionan (cerrar y registrar una nueva versión).
  */
-interface Transit { id: string; code: string; name: string; description: string | null; nature: string; accountClass: string; imputation: string; systemRole: string | null; validFrom: string; validTo: string | null; status: string; conceptCount: number; mappedEntities: string[] }
+interface Transit { id: string; code: string; name: string; description: string | null; nature: string; accountClass: string; imputation: string; economicClass: string | null; systemRole: string | null; validFrom: string; validTo: string | null; status: string; conceptCount: number; mappedEntities: string[] }
 interface Entity { id: string; code: string; name: string }
 interface Financial { id: string; legalEntityId: string; code: string; name: string; description: string | null; validFrom: string; validTo: string | null; status: string }
 interface Mapping { id: string; legalEntityId: string; transitAccount: { code: string; name: string } | null; financialAccount: { code: string; name: string } | null; costCenter: { code: string; name: string } | null; laborRegime: { code: string; name: string } | null; validFrom: string; validTo: string | null; status: string; notes: string | null }
 interface MapStatus { id: string; code: string; name: string; accountClass: string; imputation: string; systemRole: string | null; status: 'VINCULADA' | 'PARCIAL' | 'PENDIENTE'; general: { code: string; name: string } | null; dimensions: number }
-interface ConceptRow { id: string; code: string; name: string; type: string; category: string; isActive: boolean; accountable: boolean; employerContribution: boolean; accountingStatus: 'CONFIGURADO' | 'PENDIENTE' | 'NO_CONTABILIZABLE'; rule: { transitAccount: { code: string; name: string } | null; counterpartAccount: { code: string; name: string } | null; validFrom: string; validTo: string | null } | null }
-interface Proc { id: string; type: string; status: string; correctionNumber: number | null; legalEntity: { code: string; name: string }; period: { code: string | null }; laborRegime: { code: string; name: string }; journal: { id: string; version: number; status: string; readyForPosting: boolean } | null }
-interface Line { id: string; lineNo: number; side: 'DEBE' | 'HABER'; groupCode: string; transitAccountCode: string | null; transitAccountName: string | null; financialAccountCode: string | null; costCenter: { code: string } | null; employee: { rut: string; firstName: string; lastName: string } | null; amount: string; conceptCodes: string[]; pendingReason: string | null }
-interface Journal { id: string; version: number; status: string; processType: string; correctionNumber: number | null; referenceDate: string; totalDebit: string; totalCredit: string; netFromResults: string; netFromJournal: string | null; isBalanced: boolean; readyForPosting: boolean; pendingConcepts: number; pendingTransitLines: number; pendingFinancialLines: number; issues: string[]; generatedBy: string; generatedAt: string; validatedBy: string | null; resultCount: number; lines: Line[]; summary: Array<{ code: string | null; name: string | null; debit: number; credit: number; pending: boolean }> }
+interface ConceptRow { id: string; code: string; name: string; type: string; category: string; isActive: boolean; accountable: boolean; employerContribution: boolean; accountingStatus: 'CONFIGURADO' | 'PENDIENTE' | 'NO_CONTABILIZABLE' | 'INCOMPLETO' | 'CONDICIONADO'; pendingDecision: string | null; problems: string[]; coverage: { DEBE: number; HABER: number }; rules: Array<{ id: string; side: string; operationType: string | null; amountPercent: number; transitAccount: { code: string } | null; counterpartAccount: { code: string } | null }>; rule: { transitAccount: { code: string; name: string } | null; counterpartAccount: { code: string; name: string } | null; validFrom: string; validTo: string | null } | null }
+interface Proc { id: string; type: string; status: string; correctionNumber: number | null; legalEntity: { code: string; name: string }; period: { code: string | null }; laborRegime: { code: string; name: string }; journal: { id: string; version: number; status: string; readyForPosting: boolean } | null; reversal: { id: string; version: number; status: string } | null }
+interface Line { id: string; lineNo: number; side: 'DEBE' | 'HABER'; groupCode: string; operationType: string | null; resultIds: string[]; transitAccountCode: string | null; transitAccountName: string | null; financialAccountCode: string | null; costCenter: { code: string } | null; employee: { rut: string; firstName: string; lastName: string } | null; amount: string; conceptCodes: string[]; pendingReason: string | null }
+interface Journal { id: string; version: number; status: string; processType: string; correctionNumber: number | null; referenceDate: string; totalDebit: string; totalCredit: string; netFromResults: string; netFromJournal: string | null; isBalanced: boolean; readyForPosting: boolean; pendingConcepts: number; pendingTransitLines: number; pendingFinancialLines: number; issues: Array<{ code: string; severity: string; message: string; concept?: string }>; generatedBy: string; generatedAt: string; reviewedBy: string | null; validatedBy: string | null; journalType: string; reversesDraftId: string | null; periodCode: string | null; legalEntity: { code: string; name: string } | null; resultCount: number; lines: Line[]; summary: Array<{ code: string | null; name: string | null; debit: number; credit: number; pending: boolean }> }
 
 const NATURE: Record<string, string> = { DEUDORA: 'Deudora', ACREEDORA: 'Acreedora' };
 const CLASS: Record<string, string> = { GASTO: 'Gasto', PASIVO: 'Pasivo', ACTIVO: 'Activo', PUENTE: 'Puente' };
 const IMPUT: Record<string, string> = { CENTRO_COSTO: 'Por centro de costo', EMPLEADOR: 'Consolidada por empleador', TRABAJADOR: 'Por trabajador' };
-const GROUP: Record<string, string> = { HABER_IMPONIBLE: 'Haberes imponibles', HABER_NO_IMPONIBLE: 'Haberes no imponibles', DESCUENTO_LEGAL: 'Descuentos legales', DESCUENTO_VOLUNTARIO: 'Descuentos voluntarios', RETENCION_JUDICIAL: 'Retenciones judiciales', APORTE_EMPLEADOR: 'Aportes del empleador', LIQUIDO_POR_PAGAR: 'Remuneraciones líquidas por pagar' };
-const PENDING: Record<string, string> = { SIN_CUENTA_TRANSITO: 'Sin cuenta en tránsito', SIN_CONTRAPARTIDA: 'Sin contrapartida', SIN_CUENTA_FINANCIERA: 'Sin cuenta financiera' };
-const ACC_STATUS: Record<string, { label: string; cls: string }> = { CONFIGURADO: { label: 'Configurado', cls: 'active' }, PENDIENTE: { label: 'Pendiente de configuración contable', cls: 'open' }, NO_CONTABILIZABLE: { label: 'No contabilizable', cls: 'inactive' }, VINCULADA: { label: 'Vinculada', cls: 'active' }, PARCIAL: { label: 'Solo por dimensión', cls: 'open' }, PENDIENTE_MAP: { label: 'Pendiente de asociación', cls: 'open' } };
+const GROUP: Record<string, string> = { COBRO_TRABAJADOR: 'Pagado en exceso por recuperar', HABER_IMPONIBLE: 'Haberes imponibles', HABER_NO_IMPONIBLE: 'Haberes no imponibles', DESCUENTO_LEGAL: 'Descuentos legales', DESCUENTO_VOLUNTARIO: 'Descuentos voluntarios', RETENCION_JUDICIAL: 'Retenciones judiciales', APORTE_EMPLEADOR: 'Aportes del empleador', LIQUIDO_POR_PAGAR: 'Remuneraciones líquidas por pagar' };
+const PENDING: Record<string, string> = { SIN_REGLA: 'Sin regla', COBERTURA_INCOMPLETA: 'Cobertura incompleta', CLASIFICACION_ECONOMICA: 'Clasificación incorrecta', SIN_CUENTA_FINANCIERA: 'Sin cuenta financiera', SIN_CUENTA_LIQUIDO: 'Sin cuenta de líquidos', SIN_CENTRO_COSTO: 'Sin centro de costo' };
+const ECON: Record<string, string> = { REMUNERACION: 'Remuneración', INDEMNIZACION: 'Indemnización', AJUSTE: 'Ajuste / regularización', APORTE_PATRONAL: 'Aporte patronal', OBLIGACION_PREVISIONAL: 'Obligación previsional', OBLIGACION_TRIBUTARIA: 'Obligación tributaria', OBLIGACION_TERCEROS: 'Obligación con terceros', RETENCION_JUDICIAL: 'Retención judicial', LIQUIDO_POR_PAGAR: 'Líquido por pagar', ANTICIPO: 'Anticipo', COMPENSACION: 'Compensación / recuperación' };
+const OPERATION: Record<string, string> = { DEVENGO: 'Devengo', AJUSTE_REGULARIZACION: 'Ajuste', COMPENSACION: 'Compensación', DESCUENTO_LEGAL: 'Descuento legal', RETENCION_VOLUNTARIA: 'Retención voluntaria', DESCUENTO_JUDICIAL: 'Descuento judicial', APORTE_EMPLEADOR: 'Aporte del empleador', ANTICIPO: 'Anticipo', OBLIGACION_POR_PAGAR: 'Obligación por pagar' };
+const JSTATUS: Record<string, string> = { BORRADOR: 'Borrador', REVISADO: 'Revisado', VALIDADO: 'Validado (listo para contabilizar)', REEMPLAZADO: 'Reemplazado', REVERSADO: 'Reversado' };
+const ACC_STATUS: Record<string, { label: string; cls: string }> = { CONFIGURADO: { label: 'Configurado', cls: 'active' }, INCOMPLETO: { label: 'Reglas incompletas', cls: 'cancelled' }, CONDICIONADO: { label: 'Solo reglas condicionadas', cls: 'open' }, PENDIENTE: { label: 'Pendiente de configuración contable', cls: 'open' }, NO_CONTABILIZABLE: { label: 'No contabilizable', cls: 'inactive' }, VINCULADA: { label: 'Vinculada', cls: 'active' }, PARCIAL: { label: 'Solo por dimensión', cls: 'open' }, PENDIENTE_MAP: { label: 'Pendiente de asociación', cls: 'open' } };
 const money = (v: string | number | null | undefined) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }));
 const dmy = (v: string | null | undefined) => (v ? v.slice(0, 10).split('-').reverse().join('-') : 'Sin término');
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'Error inesperado');
 const Badge = ({ k }: { k: string }) => <span className={`badge ${ACC_STATUS[k]?.cls ?? ''}`}>{ACC_STATUS[k]?.label ?? k}</span>;
-const emptyTransit = { code: '', name: '', description: '', nature: 'DEUDORA', accountClass: 'GASTO', imputation: 'CENTRO_COSTO', systemRole: '', validFrom: '2026-01-01', validTo: '9999-12-31', status: 'ACTIVE', reason: '' };
+const emptyTransit = { code: '', name: '', description: '', nature: 'DEUDORA', accountClass: 'GASTO', imputation: 'CENTRO_COSTO', economicClass: 'REMUNERACION', systemRole: '', validFrom: '2026-01-01', validTo: '9999-12-31', status: 'ACTIVE', reason: '' };
 type Tab = 'cuentas' | 'conceptos' | 'financiero' | 'preasientos';
 
 export function PayrollAccountingPage() {
@@ -37,6 +40,7 @@ export function PayrollAccountingPage() {
   const canMap = has('accounting.mapping.manage');
   const canPrepare = has('accounting.journal.prepare');
   const canValidate = (user?.permissions ?? []).includes('accounting.journal.validate');
+  const canReview = (user?.permissions ?? []).includes('accounting.journal.review');
   const [tab, setTab] = useState<Tab>('cuentas');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -54,7 +58,7 @@ export function PayrollAccountingPage() {
   useEffect(() => { api.get<Entity[]>('/legal-entities').then(setEntities).catch(() => setEntities([])); }, []);
   const run = async (fn: () => Promise<unknown>, ok: string) => { setError(null); setInfo(null); try { await fn(); setInfo(ok); return true; } catch (e) { setError(errMsg(e)); return false; } };
 
-  function edit(a: Transit) { setEditing(a); setShowForm(true); setForm({ code: a.code, name: a.name, description: a.description ?? '', nature: a.nature, accountClass: a.accountClass, imputation: a.imputation, systemRole: a.systemRole ?? '', validFrom: a.validFrom, validTo: a.validTo ?? '', status: a.status, reason: '' }); }
+  function edit(a: Transit) { setEditing(a); setShowForm(true); setForm({ code: a.code, name: a.name, description: a.description ?? '', nature: a.nature, accountClass: a.accountClass, imputation: a.imputation, economicClass: a.economicClass ?? '', systemRole: a.systemRole ?? '', validFrom: a.validFrom, validTo: a.validTo ?? '', status: a.status, reason: '' }); }
   async function saveAccount() {
     const body = { ...form, systemRole: form.systemRole || null, validTo: form.validTo || null, description: form.description || null };
     const done = await run(() => (editing ? api.patch(`/payroll-accounting/transit-accounts/${editing.id}`, { ...body, code: undefined }) : api.post('/payroll-accounting/transit-accounts', body)), editing ? `Cuenta ${form.code} actualizada.` : `Cuenta ${form.code.toUpperCase()} creada.`);
@@ -67,7 +71,7 @@ export function PayrollAccountingPage() {
   return (
     <div>
       <div className="page-header"><h1>Plan de cuentas en tránsito</h1></div>
-      <p className="hint">Cuentas contables internas de Nómina, independientes del plan de cuentas financiero. Los conceptos de pago, descuento y aporte se asocian a estas cuentas para construir preasientos; cada empleador las vincula después a su cuenta financiera. Los cambios contables no recalculan ni modifican liquidaciones.</p>
+      <p className="hint">Cuentas técnicas internas de Nómina (no son cuentas del libro mayor), independientes del plan de cuentas financiero. Los conceptos de pago, descuento y aporte se asocian a estas cuentas para construir preasientos; cada empleador las vincula después a su cuenta financiera. Los cambios contables no recalculan ni modifican liquidaciones.</p>
       <div className="form-actions row-actions" role="tablist">
         {([['cuentas', 'Cuentas en tránsito'], ['conceptos', 'Conceptos de nómina'], ['financiero', 'Cuenta financiera por empleador'], ['preasientos', 'Preasientos']] as Array<[Tab, string]>).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? '' : 'secondary'} onClick={() => { setTab(k); setError(null); setInfo(null); }}>{l}</button>
@@ -92,7 +96,8 @@ export function PayrollAccountingPage() {
               <label>Naturaleza contable<select value={form.nature} onChange={(e) => setForm({ ...form, nature: e.target.value })}>{Object.entries(NATURE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Tipo de cuenta<select value={form.accountClass} onChange={(e) => setForm({ ...form, accountClass: e.target.value })}>{Object.entries(CLASS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Comportamiento de imputación<select value={form.imputation} onChange={(e) => setForm({ ...form, imputation: e.target.value })}>{Object.entries(IMPUT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label>Rol en el preasiento<select value={form.systemRole} onChange={(e) => setForm({ ...form, systemRole: e.target.value })}><option value="">Ninguno</option><option value="LIQUIDO_POR_PAGAR">Remuneraciones líquidas por pagar (contrapartida por defecto)</option></select></label>
+              <label>Rol en el preasiento<select value={form.systemRole} onChange={(e) => setForm({ ...form, systemRole: e.target.value })}><option value="">Ninguno</option><option value="LIQUIDO_POR_PAGAR">Remuneraciones líquidas por pagar (una línea por liquidación)</option><option value="COBRO_TRABAJADOR">Remuneraciones pagadas en exceso por recuperar</option></select></label>
+              <label>Clasificación económica<select value={form.economicClass} onChange={(e) => setForm({ ...form, economicClass: e.target.value })}>{Object.entries(ECON).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Vigente desde<input type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} /></label>
               <label>Vigente hasta<input type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} /></label>
               <label>Estado<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="ACTIVE">Activo</option><option value="INACTIVE">Inactivo</option></select></label>
@@ -104,12 +109,12 @@ export function PayrollAccountingPage() {
         )}
         <p className="hint">{accounts.length} cuenta(s).</p>
         <table className="table" data-testid="transit-accounts">
-          <thead><tr><th>Código</th><th>Denominación</th><th>Naturaleza</th><th>Tipo</th><th>Imputación</th><th>Vigencia</th><th>Estado</th><th>Conceptos</th><th>Empleadores vinculados</th><th /></tr></thead>
+          <thead><tr><th>Código</th><th>Denominación</th><th>Naturaleza</th><th>Tipo</th><th>Clasificación económica</th><th>Imputación</th><th>Vigencia</th><th>Estado</th><th>Conceptos</th><th>Empleadores vinculados</th><th /></tr></thead>
           <tbody>{accounts.map((a) => (
             <tr key={a.id}>
               <td><strong>{a.code}</strong></td>
               <td>{a.name}{a.systemRole && <small style={{ display: 'block' }}>Contrapartida por defecto (líquidos por pagar)</small>}{a.description && <small style={{ display: 'block' }}>{a.description}</small>}</td>
-              <td>{NATURE[a.nature]}</td><td>{CLASS[a.accountClass]}</td><td>{IMPUT[a.imputation]}</td>
+              <td>{NATURE[a.nature]}</td><td>{CLASS[a.accountClass]}</td><td>{a.economicClass ? ECON[a.economicClass] : <span className="badge open">Sin clasificar</span>}</td><td>{IMPUT[a.imputation]}</td>
               <td>{dmy(a.validFrom)} → {dmy(a.validTo)}</td>
               <td><span className={`badge ${a.status === 'ACTIVE' ? 'active' : 'inactive'}`}>{a.status === 'ACTIVE' ? 'Activo' : 'Inactivo'}</span></td>
               <td>{a.conceptCount}</td>
@@ -126,7 +131,7 @@ export function PayrollAccountingPage() {
 
       {tab === 'conceptos' && <ConceptsTab accounts={accounts.filter((a) => a.status === "ACTIVE")} canEdit={canTransit} />}
       {tab === 'financiero' && <FinancialTab entities={entities} accounts={accounts.filter((a) => a.status === 'ACTIVE')} canEdit={canMap} run={run} showHistory={showHistory} />}
-      {tab === 'preasientos' && <JournalsTab canPrepare={canPrepare} canValidate={canValidate} run={run} />}
+      {tab === 'preasientos' && <JournalsTab canPrepare={canPrepare} canReview={canReview} canValidate={canValidate} run={run} />}
 
       {history && (
         <div className="card" data-testid="history">
@@ -151,21 +156,21 @@ function ConceptsTab({ accounts, canEdit }: { accounts: Transit[]; canEdit: bool
   const shown = useMemo(() => rows.filter((r) => (filter === 'ALL' || r.accountingStatus === filter) && (!q || `${r.code} ${r.name}`.toLowerCase().includes(q.toLowerCase()))), [rows, filter, q]);
   const count = (k: string) => rows.filter((r) => r.accountingStatus === k).length;
   return <>
-    <p className="hint">Estado contable de cada concepto a la fecha: <strong>{count('CONFIGURADO')}</strong> configurados, <strong>{count('PENDIENTE')}</strong> pendientes de configuración contable y {count('NO_CONTABILIZABLE')} no contabilizables (líneas informativas y modelos de la biblioteca). Un concepto pendiente sigue calculándose normalmente; solo su línea de preasiento queda «pendiente de mapeo».</p>
+    <p className="hint">Estado contable de cada concepto a la fecha: <strong>{count('CONFIGURADO')}</strong> configurados, <strong>{count('PENDIENTE')}</strong> pendientes de configuración contable, {count('INCOMPLETO')} con reglas incompletas y {count('NO_CONTABILIZABLE')} no contabilizables (líneas informativas y modelos de la biblioteca). Un concepto pendiente sigue calculándose normalmente; solo su línea de preasiento queda pendiente e impide aprobarlo.</p>
     <div className="card form-grid">
       <label>Buscar<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Código o nombre" /></label>
-      <label>Estado contable<select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="ALL">Todos</option><option value="CONFIGURADO">Configurados</option><option value="PENDIENTE">Pendientes</option><option value="NO_CONTABILIZABLE">No contabilizables</option></select></label>
+      <label>Estado contable<select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="ALL">Todos</option><option value="CONFIGURADO">Configurados</option><option value="PENDIENTE">Pendientes</option><option value="INCOMPLETO">Reglas incompletas</option><option value="NO_CONTABILIZABLE">No contabilizables</option></select></label>
     </div>
     <table className="table" data-testid="concept-accounting">
-      <thead><tr><th>Concepto</th><th>Naturaleza</th><th>Estado contable</th><th>Cuenta en tránsito</th><th>Contrapartida</th><th>Vigencia</th></tr></thead>
+      <thead><tr><th>Concepto</th><th>Naturaleza</th><th>Estado contable</th><th>Reglas vigentes (lado · cuenta)</th><th>Cobertura</th><th>Observación</th></tr></thead>
       <tbody>{shown.map((r) => (
         <tr key={r.id}>
           <td><strong>{r.code}</strong><small style={{ display: 'block' }}>{r.name}</small></td>
           <td>{r.employerContribution ? 'Aporte del empleador' : r.type === 'EARNING' ? 'Haber' : 'Descuento'}</td>
           <td><Badge k={r.accountingStatus} /></td>
-          <td>{r.rule?.transitAccount ? `${r.rule.transitAccount.code} · ${r.rule.transitAccount.name}` : '—'}</td>
-          <td>{r.rule ? (r.rule.counterpartAccount ? `${r.rule.counterpartAccount.code}` : 'Líquidos por pagar (por defecto)') : '—'}</td>
-          <td>{r.rule ? `${dmy(r.rule.validFrom)} → ${dmy(r.rule.validTo)}` : '—'}</td>
+          <td>{r.rules.length ? r.rules.map((x) => <div key={x.id}>{x.side === 'SEGUN_OPERACION' ? 'Según op.' : x.side === 'DEBE' ? 'Debe' : 'Haber'} · {x.transitAccount?.code}{x.counterpartAccount ? ` / ${x.counterpartAccount.code}` : ''}{x.amountPercent !== 100 ? ` (${x.amountPercent}%)` : ''}</div>) : '—'}</td>
+          <td>{r.accountable && r.rules.length ? `Debe ${r.coverage.DEBE}% · Haber ${r.coverage.HABER}%` : '—'}</td>
+          <td><small>{r.pendingDecision ?? r.problems.join('; ')}</small></td>
         </tr>
       ))}</tbody>
     </table>
@@ -242,7 +247,7 @@ function FinancialTab({ entities, accounts, canEdit, run, showHistory }: { entit
   </>;
 }
 
-function JournalsTab({ canPrepare, canValidate, run }: { canPrepare: boolean; canValidate: boolean; run: Run }) {
+function JournalsTab({ canPrepare, canReview, canValidate, run }: { canPrepare: boolean; canReview: boolean; canValidate: boolean; run: Run }) {
   const [procs, setProcs] = useState<Proc[]>([]);
   const [journal, setJournal] = useState<Journal | null>(null);
   const [view, setView] = useState<'resumen' | 'detalle'>('resumen');
@@ -257,17 +262,17 @@ function JournalsTab({ canPrepare, canValidate, run }: { canPrepare: boolean; ca
         <tr key={p.id}>
           <td>{p.legalEntity.code}</td><td>{p.period.code}</td><td>{p.laborRegime.name}</td>
           <td>{p.type === 'CORRECTION' ? `Corrección N°${p.correctionNumber}` : 'Regular'}</td><td>{p.status}</td>
-          <td>{p.journal ? <>v{p.journal.version} · {p.journal.status}{p.journal.readyForPosting ? ' · listo' : ' · con pendientes'}</> : 'Sin preasiento'}</td>
+          <td>{p.reversal && <div>Reversa v{p.reversal.version} · {JSTATUS[p.reversal.status] ?? p.reversal.status}</div>}{p.journal ? <>v{p.journal.version} · {JSTATUS[p.journal.status] ?? p.journal.status}{p.journal.readyForPosting ? '' : ' · con pendientes'}</> : 'Sin preasiento'}</td>
           <td className="row-actions">
             {canPrepare && <button type="button" onClick={async () => { let id = ''; if (await run(async () => { const out = await api.post<{ draft: { id: string; version: number }; unchanged: boolean }>(`/payroll-accounting/processes/${p.id}/journal`, {}); id = out.draft.id; }, 'Preasiento preparado.')) { await load(); await open(id); } }}>Preparar preasiento</button>}
-            {p.journal && <button type="button" className="secondary" onClick={() => open(p.journal!.id)}>Ver</button>}
+            {p.journal && <button type="button" className="secondary" onClick={() => open(p.journal!.id)}>Ver</button>}{p.reversal && <button type="button" className="secondary" onClick={() => open(p.reversal!.id)}>Ver reversa</button>}
           </td>
         </tr>
       ))}</tbody>
     </table>
     {journal && (
       <div className="card" data-testid="journal">
-        <h3 className="section-title">Preasiento v{journal.version} · {journal.processType === 'CORRECTION' ? `Corrección N°${journal.correctionNumber}` : 'Regular'} · al {dmy(journal.referenceDate)} · {journal.status}</h3>
+        <h3 className="section-title">{journal.journalType === 'REVERSA' ? 'Reversa' : 'Preasiento'} v{journal.version} · {journal.legalEntity?.code} · período {journal.periodCode} (al {dmy(journal.referenceDate)}) · {journal.processType === 'CORRECTION' ? `Corrección N°${journal.correctionNumber}` : 'Regular'} · {JSTATUS[journal.status] ?? journal.status}</h3>
         <div className="form-grid">
           <p><strong>Total Debe</strong><br />{money(journal.totalDebit)}</p>
           <p><strong>Total Haber</strong><br />{money(journal.totalCredit)}</p>
@@ -276,12 +281,14 @@ function JournalsTab({ canPrepare, canValidate, run }: { canPrepare: boolean; ca
           <p><strong>Pendientes</strong><br />{journal.pendingConcepts} concepto(s) sin cuenta · {journal.pendingFinancialLines} línea(s) sin cuenta financiera</p>
           <p><strong>Estado</strong><br /><span className={`badge ${journal.readyForPosting ? 'active' : 'open'}`}>{journal.readyForPosting ? 'Listo para contabilizar' : 'Con pendientes'}</span></p>
         </div>
-        {journal.issues.length > 0 && <ul className="error">{journal.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
-        <p className="hint">Preparado por {journal.generatedBy} el {new Date(journal.generatedAt).toLocaleString('es-CL')} · {journal.resultCount} liquidación(es){journal.validatedBy ? ` · validado por ${journal.validatedBy}` : ''}.</p>
+        {journal.issues.length > 0 && <div data-testid="journal-issues"><strong>{journal.readyForPosting ? 'Observaciones' : 'Por qué no se puede aprobar'}</strong><ul className={journal.issues.some((i) => i.severity === 'BLOQUEA') ? 'error' : 'hint'}>{journal.issues.map((i) => <li key={`${i.code}${i.concept ?? ''}${i.message}`}>[{i.severity === 'BLOQUEA' ? 'Bloquea' : 'Advierte'} · {i.code}] {i.message}</li>)}</ul></div>}
+        <p className="hint">Preparado por {journal.generatedBy} el {new Date(journal.generatedAt).toLocaleString('es-CL')} · {journal.resultCount} liquidación(es){journal.reviewedBy ? ` · revisado por ${journal.reviewedBy}` : ''}{journal.validatedBy ? ` · validado por ${journal.validatedBy}` : ''}. Es un preasiento: no constituye contabilización definitiva.</p>
         <div className="form-actions row-actions">
           <button type="button" className={view === 'resumen' ? '' : 'secondary'} onClick={() => setView('resumen')}>Resumen por cuenta</button>
           <button type="button" className={view === 'detalle' ? '' : 'secondary'} onClick={() => setView('detalle')}>Líneas agrupadas</button>
-          {canValidate && journal.status === 'BORRADOR' && <button type="button" disabled={!journal.readyForPosting} onClick={async () => { if (await run(() => api.post(`/payroll-accounting/journals/${journal.id}/validate`, {}), 'Preasiento validado como listo para contabilizar.')) { await open(journal.id); load(); } }}>Validar (listo para contabilizar)</button>}
+          {canReview && journal.status === 'BORRADOR' && <button type="button" disabled={!journal.readyForPosting} onClick={async () => { if (await run(() => api.post(`/payroll-accounting/journals/${journal.id}/review`, {}), 'Preasiento revisado.')) { await open(journal.id); load(); } }}>Revisar</button>}
+          {canValidate && journal.status === 'REVISADO' && <button type="button" onClick={async () => { if (await run(() => api.post(`/payroll-accounting/journals/${journal.id}/validate`, {}), 'Preasiento validado como listo para contabilizar.')) { await open(journal.id); load(); } }}>Validar (listo para contabilizar)</button>}
+          {canPrepare && journal.status === 'VALIDADO' && journal.journalType === 'NORMAL' && <button type="button" className="secondary" onClick={async () => { const reason = window.prompt('Motivo de la reversa'); let id = ''; if (reason && (await run(async () => { const out = await api.post<{ draft: { id: string } }>(`/payroll-accounting/journals/${journal.id}/reverse`, { reason }); id = out.draft.id; }, 'Reversa preparada: requiere revisión y validación.'))) { await open(id); load(); } }}>Preparar reversa</button>}
         </div>
         {view === 'resumen' ? (
           <table className="table nested" data-testid="journal-summary">
@@ -291,14 +298,14 @@ function JournalsTab({ canPrepare, canValidate, run }: { canPrepare: boolean; ca
           </table>
         ) : (
           <table className="table nested" data-testid="journal-lines">
-            <thead><tr><th>N°</th><th>Grupo</th><th>Cuenta en tránsito</th><th>Cuenta financiera</th><th>Centro de costo</th><th>Trabajador</th><th>Conceptos</th><th>Debe</th><th>Haber</th></tr></thead>
+            <thead><tr><th>N°</th><th>Grupo</th><th>Operación</th><th>Cuenta en tránsito</th><th>Cuenta financiera</th><th>Centro de costo</th><th>Trabajador</th><th>Conceptos</th><th>Debe</th><th>Haber</th></tr></thead>
             <tbody>{journal.lines.map((l) => (
               <tr key={l.id}>
-                <td>{l.lineNo}</td><td>{GROUP[l.groupCode] ?? l.groupCode}</td>
+                <td>{l.lineNo}</td><td>{GROUP[l.groupCode] ?? l.groupCode}</td><td>{OPERATION[l.operationType ?? ''] ?? '—'}</td>
                 <td>{l.transitAccountCode ?? <Badge k="PENDIENTE_MAP" />}</td>
-                <td>{l.financialAccountCode ?? <span className="badge open">{PENDING[l.pendingReason ?? ''] ?? 'Pendiente'}</span>}</td>
+                <td>{l.pendingReason ? <span className="badge open">{PENDING[l.pendingReason] ?? l.pendingReason}</span> : l.financialAccountCode}</td>
                 <td>{l.costCenter?.code ?? '—'}</td><td>{l.employee ? `${l.employee.firstName} ${l.employee.lastName}` : '—'}</td>
-                <td><small>{l.conceptCodes.join(', ')}</small></td>
+                <td><small title={`Liquidaciones: ${l.resultIds.join(', ')}`}>{l.conceptCodes.join(', ')} · {l.resultIds.length} liq.</small></td>
                 <td>{l.side === 'DEBE' ? money(l.amount) : ''}</td><td>{l.side === 'HABER' ? money(l.amount) : ''}</td>
               </tr>
             ))}</tbody>

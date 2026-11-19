@@ -20,7 +20,7 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'privacy.dsr.approve', 'people.bank.reveal', 'payroll.books.approve', 'payroll.books.review', 'payroll.previred.authorize',
   'family_allowance.approve',
   // CONTAB-01: declarar un preasiento listo para contabilizar es un control económico.
-  'accounting.journal.validate',
+  'accounting.journal.review', 'accounting.journal.validate',
   'requests.review', 'requests.team.review',
   // SEG-CRIT: el alcance global de nómina es un privilegio explícito (nunca implícito por rol legado).
   'payroll.scope.global',
