@@ -16,7 +16,6 @@ import { HiringClassification, type DraftSeed, type HiringData, type RegimeProfi
 /** GPR-C01: jornada ordinaria máxima del Código del Trabajo (Ley 21.561) a la fecha de inicio. */
 const ctMaxWeeklyHours = (day: string) => (day >= '2028-04-26' ? 40 : day >= '2026-04-26' ? 42 : day >= '2024-04-26' ? 44 : 45);
 import type {
-  ApsContractProfile,
   ApsEmployeeCategory,
   ApsHealthFacility,
   Contract,
@@ -30,22 +29,6 @@ import type {
   Position,
   StaffCategory,
 } from '../api/types';
-
-const emptyApsProfileForm = {
-  effectiveFrom: '',
-  categoryId: '',
-  careerLevel: '',
-  facilityId: '',
-  weeklyHours: '',
-  baseSalaryAmount: '',
-  primaryCareAssignmentAmount: '',
-  zoneAmount: '',
-  difficultPerformanceAmount: '',
-  responsibilityAmount: '',
-  meritAmount: '',
-  specialAssignmentAmount: '',
-  postgraduateAssignmentAmount: '',
-};
 
 // Perfil remuneracional APS del contrato — sólo aplica cuando el régimen
 // jurídico del contrato es Ley N°19.378. Nunca se edita: cada guardado crea
@@ -85,255 +68,128 @@ function TeacherContractProfilePanel({ contractId, weeklyHours }: { contractId: 
   );
 }
 
+/**
+ * APS-01 — Ficha contractual APS (Ley 19.378). Categoría, nivel, sueldo base y Asignación de Atención Primaria NO se
+ * digitan: se muestran desde las decisiones aprobadas y la determinación controlada. Cada acción la valida el backend
+ * (permiso específico, identidad por RUN y segregación de funciones).
+ */
+type ApsDecision = { id: string; status: string; effectiveFrom: string; effectiveTo: string | null; proposedBy: string; approvedBy: string | null; resolutionNumber: string | null; categoryId?: string; proposedLevel?: number; calculatedLevel?: number | null; kind?: string; basis: string };
+type ApsDetermination = { id: string; status: string; mode: string; asOfDate: string; categoryCode: string | null; approvedLevel: number | null; calculatedLevel: number | null; totalPoints: string | null; fullTimeAmount: string | null; applicableAmount: string | null; primaryCareAmount: string | null; primaryCarePct: string | null; weeklyHours: number; integration: string; steps: Array<{ step: string; action: string; result: string; ok: boolean }>; blockReasons: string[] | null; calculatedBy: string; approvedBy: string | null; controlledBy: string | null };
+type ApsFicha = {
+  contract: { weeklyHours: number; baseSalary: string };
+  evaluation: { category: string | null; bienniums: number; experiencePoints: string; trainingPoints: string; totalPoints: string; calculatedLevel: number | null; approvedLevel: number | null; matrix: { version: number } | null };
+  suggestion: { categoryCode: string | null; basis: string[] };
+  categoryDecisions: ApsDecision[]; levelDecisions: ApsDecision[]; determinations: ApsDetermination[]; currentDetermination: ApsDetermination | null;
+  profile: { facilityId: string; version: number } | null;
+  payment: { enabled: boolean; reason: string };
+};
+const clp = (v: string | null | undefined) => (v === null || v === undefined ? '—' : `$${Number(v).toLocaleString('es-CL')}`);
+const ESTADO: Record<string, string> = { PROPUESTA: 'Propuesta', VALIDADA: 'Validada', APROBADA: 'Aprobada', RECHAZADA: 'Rechazada', REEMPLAZADA: 'Reemplazada', CALCULADO: 'Calculado', BLOQUEADO: 'Bloqueado', SIMULACION: 'Simulación', APROBADO: 'Aprobado', CONTROLADO: 'Controlado', REEMPLAZADO: 'Reemplazado' };
+
 function ApsContractProfilePanel({ contractId }: { contractId: string }) {
-  const [profile, setProfile] = useState<ApsContractProfile | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const [ficha, setFicha] = useState<ApsFicha | null>(null);
   const [categories, setCategories] = useState<ApsEmployeeCategory[]>([]);
   const [facilities, setFacilities] = useState<ApsHealthFacility[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyApsProfileForm);
-  const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [cat, setCat] = useState({ categoryId: '', effectiveFrom: '', basis: '' });
+  const [lvl, setLvl] = useState({ kind: 'INGRESO', effectiveFrom: '', basis: '', originLevel: '' });
+  const [act, setAct] = useState({ resolutionNumber: '', resolutionDate: '', resolutionSha256: '' });
+  const [facilityId, setFacilityId] = useState('');
+  const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10));
 
-  async function load() {
-    setNotFound(false);
-    try {
-      setProfile(await api.get<ApsContractProfile>(`/contracts/${contractId}/aps-profile`));
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        setProfile(null);
-        setNotFound(true);
-      } else {
-        setError(err instanceof ApiError ? err.message : 'Error al cargar el perfil APS');
-      }
-    }
-  }
-
+  const load = () => api.get<ApsFicha>(`/aps-career/contracts/${contractId}`).then(setFicha).catch((e) => setMsg(e instanceof ApiError ? e.message : 'No se pudo cargar la ficha APS'));
   useEffect(() => {
-    load();
-    Promise.all([
-      api.get<ApsEmployeeCategory[]>('/aps-employee-categories').then(setCategories),
-      api.get<ApsHealthFacility[]>('/aps-health-facilities').then(setFacilities),
-    ]).catch(() => {});
+    void load();
+    Promise.all([api.get<ApsEmployeeCategory[]>('/aps-employee-categories').then(setCategories), api.get<ApsHealthFacility[]>('/aps-health-facilities').then(setFacilities)]).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contractId]);
-
-  function startNewVersion() {
-    setForm(
-      profile
-        ? {
-            effectiveFrom: '',
-            categoryId: profile.categoryId,
-            careerLevel: String(profile.careerLevel),
-            facilityId: profile.facilityId,
-            weeklyHours: String(profile.weeklyHours),
-            baseSalaryAmount: profile.baseSalaryAmount,
-            primaryCareAssignmentAmount: profile.primaryCareAssignmentAmount ?? '',
-            zoneAmount: profile.zoneAmount ?? '',
-            difficultPerformanceAmount: profile.difficultPerformanceAmount ?? '',
-            responsibilityAmount: profile.responsibilityAmount ?? '',
-            meritAmount: profile.meritAmount ?? '',
-            specialAssignmentAmount: profile.specialAssignmentAmount ?? '',
-            postgraduateAssignmentAmount: profile.postgraduateAssignmentAmount ?? '',
-          }
-        : emptyApsProfileForm,
-    );
-    setShowForm(true);
-  }
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const num = (v: string) => (v === '' ? undefined : Number(v));
-    try {
-      await api.post(`/contracts/${contractId}/aps-profile`, {
-        effectiveFrom: form.effectiveFrom,
-        categoryId: form.categoryId,
-        careerLevel: Number(form.careerLevel),
-        facilityId: form.facilityId,
-        weeklyHours: Number(form.weeklyHours),
-        baseSalaryAmount: Number(form.baseSalaryAmount),
-        primaryCareAssignmentAmount: num(form.primaryCareAssignmentAmount),
-        zoneAmount: num(form.zoneAmount),
-        difficultPerformanceAmount: num(form.difficultPerformanceAmount),
-        responsibilityAmount: num(form.responsibilityAmount),
-        meritAmount: num(form.meritAmount),
-        specialAssignmentAmount: num(form.specialAssignmentAmount),
-        postgraduateAssignmentAmount: num(form.postgraduateAssignmentAmount),
-      });
-      setShowForm(false);
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo guardar el perfil APS');
-    }
-  }
-
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setMsg(null);
+    try { await fn(); setMsg(ok); await load(); } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Operación no realizada'); }
+  };
+  const catName = (id?: string) => categories.find((c) => c.id === id)?.code ?? '—';
+  if (!ficha) return <div className="card"><h3>Ficha APS (Ley N°19.378)</h3>{msg ? <p className="error">{msg}</p> : <p className="hint">Cargando…</p>}</div>;
+  const d = ficha.currentDetermination;
+  const openCat = ficha.categoryDecisions.find((x) => x.status === 'PROPUESTA' || x.status === 'VALIDADA');
+  const openLvl = ficha.levelDecisions.find((x) => x.status === 'PROPUESTA');
+  const pendingDet = ficha.determinations.find((x) => x.status === 'CALCULADO' || x.status === 'APROBADO');
   return (
     <div className="card">
-      <div className="page-header">
-        <h3 style={{ margin: 0 }}>Perfil remuneracional APS (Ley N°19.378)</h3>
-        <button type="button" onClick={() => (showForm ? setShowForm(false) : startNewVersion())}>
-          {showForm ? 'Cancelar' : profile ? 'Nueva versión' : 'Crear perfil'}
-        </button>
+      <h3 style={{ marginTop: 0 }}>Ficha APS (Ley N°19.378)</h3>
+      <p className="hint">Categoría, nivel, sueldo base y asignación de atención primaria son resultados aprobados: no se digitan. {ficha.payment.reason}.</p>
+      {msg && <p className="hint">{msg}</p>}
+      <h4>Determinación del Sueldo Base APS</h4>
+      <table className="table"><tbody>
+        <tr><td>Categoría aprobada</td><td>{ficha.evaluation.category ?? 'Sin categoría aprobada'}</td><td>Sugerencia</td><td>{ficha.suggestion.categoryCode ?? '—'} <span className="hint">({ficha.suggestion.basis.join('; ')})</span></td></tr>
+        <tr><td>Bienios reconocidos</td><td>{ficha.evaluation.bienniums} ({ficha.evaluation.experiencePoints} pts)</td><td>Capacitación reconocida</td><td>{ficha.evaluation.trainingPoints} pts</td></tr>
+        <tr><td>Puntaje total</td><td>{ficha.evaluation.totalPoints}</td><td>Nivel calculado / aprobado</td><td>{ficha.evaluation.calculatedLevel ?? '—'} / <strong>{ficha.evaluation.approvedLevel ?? 'sin nivel aprobado'}</strong>{ficha.evaluation.matrix ? ` (matriz v${ficha.evaluation.matrix.version})` : ' (sin matriz activa)'}</td></tr>
+        <tr><td>Sueldo base jornada completa</td><td>{clp(d?.fullTimeAmount)}</td><td>Jornada contractual</td><td>{ficha.contract.weeklyHours} h</td></tr>
+        <tr><td><strong>Sueldo Base APS aplicable</strong></td><td><strong>{clp(d?.applicableAmount)}</strong></td><td><strong>Asignación de Atención Primaria ({d?.primaryCarePct ?? '100'}%)</strong></td><td><strong>{clp(d?.primaryCareAmount)}</strong></td></tr>
+        <tr><td>Estado</td><td>{d ? `${ESTADO[d.status] ?? d.status} (${d.integration})` : 'Sin determinación controlada'}</td><td>Sueldo base del contrato</td><td>{clp(ficha.contract.baseSalary)}</td></tr>
+      </tbody></table>
+
+      <h4>Categoría funcionaria</h4>
+      <table className="table"><thead><tr><th>Categoría</th><th>Desde</th><th>Estado</th><th>Propuso</th><th>Aprobó</th><th>Acto</th></tr></thead>
+        <tbody>{ficha.categoryDecisions.map((x) => <tr key={x.id}><td>{catName(x.categoryId)}</td><td>{fmtDay(x.effectiveFrom)}</td><td>{ESTADO[x.status] ?? x.status}</td><td>{x.proposedBy}</td><td>{x.approvedBy ?? '—'}</td><td>{x.resolutionNumber ?? '—'}</td></tr>)}
+          {!ficha.categoryDecisions.length && <tr><td colSpan={6}>Sin decisiones de categoría</td></tr>}</tbody></table>
+      {!openCat && (
+        <div className="form-grid">
+          <label>Categoría propuesta<select value={cat.categoryId} onChange={(e) => setCat({ ...cat, categoryId: e.target.value })}><option value="">Seleccionar…</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}</select></label>
+          <label>Rige desde<input type="date" value={cat.effectiveFrom} onChange={(e) => setCat({ ...cat, effectiveFrom: e.target.value })} /></label>
+          <label>Fundamento (título, habilitación, funciones)<input value={cat.basis} onChange={(e) => setCat({ ...cat, basis: e.target.value })} /></label>
+          <div><button type="button" onClick={() => void run(() => api.post(`/aps-career/contracts/${contractId}/category`, cat), 'Propuesta registrada: requiere validación técnica y aprobación de otras personas')}>Proponer categoría</button></div>
+        </div>
+      )}
+      {openCat && (
+        <div className="form-actions">
+          {openCat.status === 'PROPUESTA' && <button type="button" onClick={() => void run(() => api.post(`/aps-career/category-decisions/${openCat.id}/validate`, { decision: 'APROBAR' }), 'Categoría validada técnicamente')}>Validar técnicamente</button>}
+          {openCat.status === 'VALIDADA' && <button type="button" onClick={() => void run(() => api.post(`/aps-career/category-decisions/${openCat.id}/approve`, act), 'Categoría aprobada')}>Aprobar con acto</button>}
+        </div>
+      )}
+
+      <h4>Nivel de carrera (15 → 1)</h4>
+      <table className="table"><thead><tr><th>Tipo</th><th>Calculado</th><th>Propuesto</th><th>Desde</th><th>Estado</th><th>Propuso</th><th>Aprobó</th></tr></thead>
+        <tbody>{ficha.levelDecisions.map((x) => <tr key={x.id}><td>{x.kind}</td><td>{x.calculatedLevel ?? '—'}</td><td>{x.proposedLevel}</td><td>{fmtDay(x.effectiveFrom)}</td><td>{ESTADO[x.status] ?? x.status}</td><td>{x.proposedBy}</td><td>{x.approvedBy ?? '—'}</td></tr>)}
+          {!ficha.levelDecisions.length && <tr><td colSpan={7}>Sin decisiones de nivel</td></tr>}</tbody></table>
+      {!openLvl ? (
+        <div className="form-grid">
+          <label>Tipo<select value={lvl.kind} onChange={(e) => setLvl({ ...lvl, kind: e.target.value })}>{['INGRESO', 'PROMOCION', 'RECONOCIMIENTO_ORIGEN', 'REVISION'].map((k) => <option key={k}>{k}</option>)}</select></label>
+          <label>Rige desde<input type="date" value={lvl.effectiveFrom} onChange={(e) => setLvl({ ...lvl, effectiveFrom: e.target.value })} /></label>
+          {lvl.kind === 'RECONOCIMIENTO_ORIGEN' && <label>Nivel de origen reconocido<input type="number" min={1} max={15} value={lvl.originLevel} onChange={(e) => setLvl({ ...lvl, originLevel: e.target.value })} /></label>}
+          <label>Fundamento<input value={lvl.basis} onChange={(e) => setLvl({ ...lvl, basis: e.target.value })} /></label>
+          <div><button type="button" onClick={() => void run(() => api.post(`/aps-career/contracts/${contractId}/level`, { kind: lvl.kind, effectiveFrom: lvl.effectiveFrom, basis: lvl.basis, ...(lvl.originLevel ? { originLevel: Number(lvl.originLevel) } : {}) }), 'Propuesta de nivel registrada (el nivel lo determina la matriz; no se fija libremente)')}>Proponer nivel</button></div>
+        </div>
+      ) : (
+        <div className="form-actions"><button type="button" onClick={() => void run(() => api.post(`/aps-career/level-decisions/${openLvl.id}/approve`, act), 'Nivel aprobado')}>Aprobar nivel {openLvl.proposedLevel} con acto</button></div>
+      )}
+
+      <h4>Acto administrativo (para aprobar)</h4>
+      <div className="form-grid">
+        <label>N° de resolución<input value={act.resolutionNumber} onChange={(e) => setAct({ ...act, resolutionNumber: e.target.value })} /></label>
+        <label>Fecha<input type="date" value={act.resolutionDate} onChange={(e) => setAct({ ...act, resolutionDate: e.target.value })} /></label>
+        <label>SHA-256 del documento<input value={act.resolutionSha256} onChange={(e) => setAct({ ...act, resolutionSha256: e.target.value.trim().toLowerCase() })} /></label>
       </div>
-      {error && <p className="error">{error}</p>}
 
-      {!showForm && notFound && <p className="hint">Este contrato aún no tiene un perfil remuneracional APS.</p>}
+      <h4>Determinaciones</h4>
+      <div className="form-grid">
+        <label>A la fecha<input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></label>
+        <div className="form-actions">
+          <button type="button" onClick={() => void run(() => api.post(`/aps-career/contracts/${contractId}/determinations`, { asOf, mode: 'SIMULACION' }), 'Simulación registrada (no autoriza pagos)')}>Simular</button>
+          <button type="button" onClick={() => void run(() => api.post(`/aps-career/contracts/${contractId}/determinations`, { asOf }), 'Determinación calculada')}>Calcular</button>
+          {pendingDet?.status === 'CALCULADO' && <button type="button" onClick={() => void run(() => api.post(`/aps-career/determinations/${pendingDet.id}/approve`), 'Determinación aprobada')}>Aprobar</button>}
+          {pendingDet?.status === 'APROBADO' && <button type="button" onClick={() => void run(() => api.post(`/aps-career/determinations/${pendingDet.id}/control`), 'Determinación controlada')}>Control de remuneraciones</button>}
+        </div>
+      </div>
+      <table className="table"><thead><tr><th>Fecha</th><th>Estado</th><th>Nivel</th><th>Sueldo base</th><th>Asig. APS</th><th>Bloqueos</th></tr></thead>
+        <tbody>{ficha.determinations.map((x) => <tr key={x.id}><td>{fmtDay(x.asOfDate)}</td><td>{ESTADO[x.status] ?? x.status}</td><td>{x.approvedLevel ?? '—'}</td><td>{clp(x.applicableAmount)}</td><td>{clp(x.primaryCareAmount)}</td><td className="hint">{(x.blockReasons ?? []).join(' · ') || '—'}</td></tr>)}
+          {!ficha.determinations.length && <tr><td colSpan={6}>Sin determinaciones</td></tr>}</tbody></table>
 
-      {!showForm && profile && (
-        <table className="table">
-          <tbody>
-            <tr>
-              <td>Categoría</td>
-              <td>{profile.category?.name ?? profile.categoryId}</td>
-            </tr>
-            <tr>
-              <td>Nivel de carrera</td>
-              <td>{profile.careerLevel}</td>
-            </tr>
-            <tr>
-              <td>Establecimiento</td>
-              <td>{profile.facility?.name ?? profile.facilityId}</td>
-            </tr>
-            <tr>
-              <td>Horas semanales</td>
-              <td>{profile.weeklyHours}</td>
-            </tr>
-            <tr>
-              <td>Sueldo base</td>
-              <td>${Number(profile.baseSalaryAmount).toLocaleString('es-CL')}</td>
-            </tr>
-            <tr>
-              <td>Total asignaciones APS</td>
-              <td>${Number(profile.totalApsAssignments).toLocaleString('es-CL')}</td>
-            </tr>
-            <tr>
-              <td>Versión</td>
-              <td>
-                {profile.version} · <span className={`badge ${profile.status.toLowerCase()}`}>{profile.status}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      )}
-
-      {showForm && (
-        <form className="form-grid" onSubmit={handleSubmit}>
-          <label>
-            Fecha Efectiva de la versión
-            <input type="date" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} required />
-            <span className="hint">Desde cuándo rige esta categoría y nivel (no la fecha de registro).</span>
-          </label>
-          <label>
-            Categoría funcionaria
-            <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} required>
-              <option value="">Seleccionar...</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} — {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Nivel de carrera (1–15)
-            <input
-              type="number"
-              min={1}
-              max={15}
-              value={form.careerLevel}
-              onChange={(e) => setForm({ ...form, careerLevel: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Establecimiento
-            <select value={form.facilityId} onChange={(e) => setForm({ ...form, facilityId: e.target.value })} required>
-              <option value="">Seleccionar...</option>
-              {facilities.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Horas semanales
-            <input
-              type="number"
-              min={1}
-              value={form.weeklyHours}
-              onChange={(e) => setForm({ ...form, weeklyHours: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Sueldo base (CLP)
-            <input
-              type="number"
-              min={0}
-              value={form.baseSalaryAmount}
-              onChange={(e) => setForm({ ...form, baseSalaryAmount: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Asignación APS municipal
-            <input
-              type="number"
-              min={0}
-              value={form.primaryCareAssignmentAmount}
-              onChange={(e) => setForm({ ...form, primaryCareAssignmentAmount: e.target.value })}
-            />
-          </label>
-          <label>
-            Asignación de zona
-            <input type="number" min={0} value={form.zoneAmount} onChange={(e) => setForm({ ...form, zoneAmount: e.target.value })} />
-          </label>
-          <label>
-            Desempeño difícil
-            <input
-              type="number"
-              min={0}
-              value={form.difficultPerformanceAmount}
-              onChange={(e) => setForm({ ...form, difficultPerformanceAmount: e.target.value })}
-            />
-          </label>
-          <label>
-            Responsabilidad directiva
-            <input
-              type="number"
-              min={0}
-              value={form.responsibilityAmount}
-              onChange={(e) => setForm({ ...form, responsibilityAmount: e.target.value })}
-            />
-          </label>
-          <label>
-            Mérito
-            <input type="number" min={0} value={form.meritAmount} onChange={(e) => setForm({ ...form, meritAmount: e.target.value })} />
-          </label>
-          <label>
-            Asignación especial transitoria
-            <input
-              type="number"
-              min={0}
-              value={form.specialAssignmentAmount}
-              onChange={(e) => setForm({ ...form, specialAssignmentAmount: e.target.value })}
-            />
-          </label>
-          <label>
-            Asignación de postgrado
-            <input
-              type="number"
-              min={0}
-              value={form.postgraduateAssignmentAmount}
-              onChange={(e) => setForm({ ...form, postgraduateAssignmentAmount: e.target.value })}
-            />
-          </label>
-          <div className="form-actions">
-            <button type="submit">Guardar nueva versión</button>
-          </div>
-        </form>
-      )}
+      <h4>Establecimiento de salud (perfil APS versionado)</h4>
+      <div className="form-grid">
+        <label>Establecimiento<select value={facilityId} onChange={(e) => setFacilityId(e.target.value)}><option value="">Seleccionar…</option>{facilities.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+        <div><button type="button" disabled={!facilityId} onClick={() => void run(() => api.post(`/contracts/${contractId}/aps-profile`, { facilityId }), 'Perfil APS versionado desde las decisiones aprobadas')}>Registrar establecimiento</button></div>
+      </div>
+      {ficha.profile && <p className="hint">Perfil vigente: versión {ficha.profile.version}.</p>}
     </div>
   );
 }
@@ -628,7 +484,8 @@ export function ContractsPage() {
       sequenceNumber: Number(form.sequenceNumber) || 1,
       startDate: form.startDate,
       endDate: form.endDate || undefined,
-      baseSalary: Number(form.baseSalary),
+      // APS-01: en la Ley 19.378 el sueldo base no se digita (se registra 0 y lo actualiza la determinación controlada).
+      ...(isApsRegime ? (mode === 'edit' ? {} : { baseSalary: 0 }) : { baseSalary: Number(form.baseSalary) }),
       weeklyHours: Number(form.weeklyHours) || undefined,
       isActive: form.isActive === 'true',
       costCenterId: form.costCenterId,
@@ -949,17 +806,25 @@ export function ContractsPage() {
               onChange={(e) => setForm({ ...form, endDate: e.target.value })}
             />
           </label>
-          <label>
-            Sueldo base (CLP)
-            <input
-              type="number"
-              min={0}
-              value={form.baseSalary}
-              disabled={readOnly}
-              onChange={(e) => setForm({ ...form, baseSalary: e.target.value })}
-              required
-            />
-          </label>
+          {isApsRegime ? (
+            <label>
+              Sueldo Base APS
+              <input value="Determinado por la carrera funcionaria (no se digita)" disabled readOnly />
+              <span className="hint">Ley 19.378: categoría y nivel aprobados → escala aprobada → jornada. Ver la Ficha APS del contrato.</span>
+            </label>
+          ) : (
+            <label>
+              Sueldo base (CLP)
+              <input
+                type="number"
+                min={0}
+                value={form.baseSalary}
+                disabled={readOnly}
+                onChange={(e) => setForm({ ...form, baseSalary: e.target.value })}
+                required
+              />
+            </label>
+          )}
           <label>
             Horas semanales
             <input
