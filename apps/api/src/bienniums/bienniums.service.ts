@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { IntegrationOutboxService } from '../integration/integration-outbox.service.js';
+import { IdentityService } from '../common/identity/identity.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { todayDay } from '../contracts/agreement-validity.js';
 import { overlaps, spanDays, summary, type ServicePeriod } from './biennium-consolidation.js';
@@ -38,7 +39,19 @@ export class BienniumsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: IntegrationOutboxService,
+    private readonly identity: IdentityService,
   ) {}
+
+  /**
+   * APS-01 (F1-03): segregación por PERSONA (RUN), no por cuenta. Quien certifica no registró el antecedente;
+   * quien aprueba no lo registró ni lo certificó; nadie opera sobre su propia experiencia.
+   */
+  private async assertSegregation(cur: { employeeId: string; createdBy: string | null; certifiedBy: string | null }, user: string | null, step: 'CERTIFY' | 'APPROVE') {
+    if (!user) throw new BadRequestException('Operación sin usuario identificado');
+    await this.identity.assertNotOwnEmployees({ email: user }, [cur.employeeId], 'no puede certificar ni aprobar su propia experiencia');
+    if (cur.createdBy) await this.identity.assertNotSelf({ email: user }, { email: cur.createdBy }, step === 'CERTIFY' ? 'quien registró el antecedente no lo certifica' : 'quien registró el antecedente no lo aprueba');
+    if (step === 'APPROVE' && cur.certifiedBy) await this.identity.assertNotSelf({ email: user }, { email: cur.certifiedBy }, 'quien certificó el antecedente no lo aprueba');
+  }
 
   private emit(tx: Tx, r: { id: string; employeeId: string; startDate: Date; endDate: Date; updatedAt: Date }, operation: 'CREATE' | 'UPDATE' | 'DELETE', user: string | null) {
     return this.outbox.record(tx, {
@@ -192,6 +205,7 @@ export class BienniumsService {
     const cur = await this.load(id);
     if (cur.status !== 'REGISTERED') throw new ConflictException('Solo un antecedente registrado puede certificarse');
     if (!cur.documents.length) throw new BadRequestException('Adjunte al menos un documento de respaldo antes de certificar');
+    await this.assertSegregation(cur, user, 'CERTIFY');
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.employeeExperienceRecord.update({ where: { id }, data: { status: 'CERTIFIED', certifiedAt: new Date(), certifiedBy: user, updatedBy: user }, include });
       await this.log(tx, id, 'CERTIFY', user, { reason, previous: cur, next: r });
@@ -214,6 +228,7 @@ export class BienniumsService {
     const cur = await this.load(id);
     if (cur.status !== 'CERTIFIED') throw new ConflictException('Solo un antecedente certificado puede aprobarse');
     const documentId = this.documentOf(cur, dto.documentId, true)!;
+    await this.assertSegregation(cur, user, 'APPROVE');
     const r = await this.prisma.$transaction(async (tx) => {
       const r = await tx.employeeExperienceRecord.update({
         where: { id },

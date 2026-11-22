@@ -1,10 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsDate, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 
-const STATUSES = ['REGISTERED', 'IN_PROGRESS', 'APPROVED', 'FAILED', 'RECOGNIZED', 'REJECTED'] as const;
-
-// Detalle anidado bajo ApsEmployeeTrainingYear — employeeId y trainingYearId
-// los completa el service a partir del maestro (:id de la ruta), no van en el body.
+/**
+ * APS-01 (F1-01): el operador registra SOLO el antecedente (curso, fechas, asistencia, nota, documento).
+ * Puntajes, factores, reconocimiento y estado los determina el motor APS; cualquier campo no declarado
+ * se RECHAZA (forbidNonWhitelisted en el controlador) y la base lo impide igualmente (trigger).
+ * employeeId y trainingYearId los completa el servicio a partir del maestro (:id de la ruta).
+ */
 export class CreateEmployeeApsTrainingDto {
   @IsString()
   trainingActivityId: string;
@@ -15,45 +17,15 @@ export class CreateEmployeeApsTrainingDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100)
   attendancePercentage?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(1)
+  @Max(7)
   finalGrade?: number;
-
-  @IsOptional()
-  @IsBoolean()
-  approved?: boolean;
-
-  @IsOptional()
-  @IsNumber()
-  durationPoints?: number;
-
-  @IsOptional()
-  @IsNumber()
-  evaluationFactor?: number;
-
-  @IsOptional()
-  @IsNumber()
-  technicalFactor?: number;
-
-  @IsOptional()
-  @IsNumber()
-  calculatedPoints?: number;
-
-  @IsOptional()
-  @IsNumber()
-  recognizedPoints?: number;
-
-  @IsOptional()
-  @IsDate()
-  @Type(() => Date)
-  recognitionDate?: Date;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(60)
-  recognitionResolution?: string;
 
   @IsInt()
   careerYear: number;
@@ -61,8 +33,4 @@ export class CreateEmployeeApsTrainingDto {
   @IsOptional()
   @IsString()
   documentId?: string;
-
-  @IsOptional()
-  @IsIn(STATUSES)
-  status?: (typeof STATUSES)[number];
 }

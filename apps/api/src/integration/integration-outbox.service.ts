@@ -27,7 +27,9 @@ export type IntegrationSourceType =
   | 'FAMILY_ALLOWANCE'
   | 'JUDICIAL_RETENTION'
   /** MREG-05: perfil del régimen del contrato (APS: categoría y nivel; docente: horas de aula). */
-  | 'CONTRACT_PROFILE';
+  | 'CONTRACT_PROFILE'
+  /** APS-01: decisiones de carrera APS (eventos ADMINISTRATIVOS, sin efecto de pago). */
+  | 'APS_CAREER';
 
 export interface OutboxEntry {
   aggregateType?: DataAggregateType;
@@ -44,6 +46,12 @@ export interface OutboxEntry {
   /** Solo nombres de campos y referencias: nunca valores personales. */
   payload?: Prisma.InputJsonValue;
   recordedBy?: string | null;
+  /**
+   * APS-01 (F1-11): ADMINISTRATIVO = trazabilidad, nunca integra a Clases de Datos ni produce pagos (queda NOT_APPLICABLE);
+   * AUTORIZADO_PAGO = cambio con efecto económico autorizado (aprobado y controlado). Sin clase: comportamiento anterior.
+   */
+  eventClass?: 'ADMINISTRATIVO' | 'AUTORIZADO_PAGO';
+  correlationId?: string | null;
 }
 
 const day = (d: Date | null | undefined) => (d ? new Date(`${d.toISOString().slice(0, 10)}T00:00:00.000Z`) : null);
@@ -65,26 +73,35 @@ export class IntegrationOutboxService {
       const [type, id] = a.split('|') as [DataAggregateType, string];
       await lockAggregate(tx, type, id);
     }
-    const result = await tx.integrationEvent.createMany({
-      skipDuplicates: true,
-      data: list.map((e) => {
-        const version = e.version instanceof Date ? e.version.toISOString() : e.version;
-        return {
-          aggregateType: e.aggregateType ?? 'EMPLOYEE',
-          aggregateId: e.aggregateId,
-          sourceType: e.sourceType,
-          sourceTable: e.sourceTable,
-          sourceId: e.sourceId,
-          operation: e.operation,
-          effectiveFrom: day(e.effectiveFrom),
-          effectiveTo: day(e.effectiveTo),
-          idempotencyKey: e.idempotencyKey
-            ?? `${e.sourceTable}:${e.sourceId}:${e.operation}:${e.aggregateId}:${version ?? randomUUID()}`,
-          payload: e.payload,
-          recordedBy: e.recordedBy ?? null,
-        };
-      }),
+    const data = list.map((e) => {
+      const version = e.version instanceof Date ? e.version.toISOString() : e.version;
+      return {
+        aggregateType: e.aggregateType ?? 'EMPLOYEE',
+        aggregateId: e.aggregateId,
+        sourceType: e.sourceType,
+        sourceTable: e.sourceTable,
+        sourceId: e.sourceId,
+        operation: e.operation,
+        effectiveFrom: day(e.effectiveFrom),
+        effectiveTo: day(e.effectiveTo),
+        idempotencyKey: e.idempotencyKey
+          ?? `${e.sourceTable}:${e.sourceId}:${e.operation}:${e.aggregateId}:${version ?? randomUUID()}`,
+        payload: e.payload,
+        recordedBy: e.recordedBy ?? null,
+        eventClass: e.eventClass ?? null,
+        correlationId: e.correlationId ?? null,
+      };
     });
+    const result = await tx.integrationEvent.createMany({ skipDuplicates: true, data });
+    // APS-01 (F1-11): un evento ADMINISTRATIVO nace PENDING (regla de integración) y se resuelve de inmediato como
+    // NOT_APPLICABLE en la misma transacción: nunca alimenta Clases de Datos ni pagos.
+    const administrative = data.filter((d) => d.eventClass === 'ADMINISTRATIVO').map((d) => d.idempotencyKey);
+    if (administrative.length) {
+      await tx.integrationEvent.updateMany({
+        where: { idempotencyKey: { in: administrative }, status: 'PENDING' },
+        data: { status: 'NOT_APPLICABLE', statusReason: 'Evento ADMINISTRATIVO: sin efecto en Clases de Datos ni en pagos (APS-01, F1-11)', processedAt: new Date() },
+      });
+    }
     return result.count;
   }
 }

@@ -1,18 +1,19 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateApsBienniumDto } from './dto/create-aps-biennium.dto.js';
 import { UpdateApsBienniumDto } from './dto/update-aps-biennium.dto.js';
 import { CreateApsRecognizedServiceDto } from './dto/create-aps-recognized-service.dto.js';
 import { UpdateApsRecognizedServiceDto } from './dto/update-aps-recognized-service.dto.js';
 import { CreateApsServiceExclusionDto } from './dto/create-aps-service-exclusion.dto.js';
-import { rethrowAsHttpError, rethrowDeleteConflict } from '../common/utils/prisma-error.util.js';
+import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 
 const employeeSelect = { id: true, firstName: true, lastName: true, secondLastName: true, rut: true };
 
 const include = {
   employee: { select: employeeSelect },
   recognizedServices: {
-    include: { institution: true, exclusions: true },
+    where: { voidedAt: null },
+    include: { institution: true, exclusions: { where: { voidedAt: null } } },
     orderBy: { startDate: 'asc' as const },
   },
 };
@@ -22,6 +23,8 @@ const include = {
 // servicio que aporta días a ese bienio); ApsServiceExclusion es un tercer
 // nivel, anidado bajo cada servicio (licencias sin goce, interrupciones que
 // no cuentan). Ver docs/ley-19378-modelo-fisico.md sección 6.
+// APS-01: DEPRECADO como fuente de experiencia (D-15): la carrera APS usa el módulo transversal de Bienios
+// (EmployeeExperienceRecord, con certificación y aprobación segregadas). Se conserva sin borrado físico.
 @Injectable()
 export class ApsBienniumsService {
   constructor(private prisma: PrismaService) {}
@@ -36,7 +39,7 @@ export class ApsBienniumsService {
 
   findAll(employeeId?: string) {
     return this.prisma.apsBiennium.findMany({
-      where: employeeId ? { employeeId } : undefined,
+      where: { voidedAt: null, ...(employeeId ? { employeeId } : {}) },
       include,
       orderBy: [{ employeeId: 'asc' }, { bienniumNumber: 'asc' }],
     });
@@ -44,7 +47,7 @@ export class ApsBienniumsService {
 
   async findOne(id: string) {
     const biennium = await this.prisma.apsBiennium.findUnique({ where: { id }, include });
-    if (!biennium) throw new NotFoundException('Bienio no encontrado');
+    if (!biennium || biennium.voidedAt) throw new NotFoundException('Bienio no encontrado');
     return biennium;
   }
 
@@ -57,13 +60,11 @@ export class ApsBienniumsService {
     }
   }
 
-  async remove(id: string) {
-    await this.findOne(id);
-    try {
-      return await this.prisma.apsBiennium.delete({ where: { id } });
-    } catch (err) {
-      rethrowDeleteConflict(err, 'No se puede eliminar: tiene servicios reconocidos asociados');
-    }
+  /** APS-01 (F1-04): anulación lógica con motivo. */
+  async remove(id: string, reason: string, user: string) {
+    const b = await this.findOne(id);
+    if (b.recognizedServices.length) throw new BadRequestException('El bienio tiene servicios vigentes: anúlelos primero');
+    return this.prisma.apsBiennium.update({ where: { id }, data: { voidedAt: new Date(), voidedBy: user, voidReason: reason.trim() } });
   }
 
   async addService(bienniumId: string, dto: CreateApsRecognizedServiceDto) {
@@ -80,7 +81,7 @@ export class ApsBienniumsService {
 
   private async getServiceOrThrow(bienniumId: string, serviceId: string) {
     const service = await this.prisma.apsRecognizedService.findUnique({ where: { id: serviceId } });
-    if (!service || service.bienniumId !== bienniumId) {
+    if (!service || service.bienniumId !== bienniumId || service.voidedAt) {
       throw new NotFoundException('Servicio reconocido no encontrado en este bienio');
     }
     return service;
@@ -99,10 +100,13 @@ export class ApsBienniumsService {
     }
   }
 
-  async removeService(bienniumId: string, serviceId: string) {
+  async removeService(bienniumId: string, serviceId: string, reason: string, user: string) {
     await this.getServiceOrThrow(bienniumId, serviceId);
-    // onDelete: Cascade en ApsServiceExclusion.service — borra también sus exclusiones.
-    return this.prisma.apsRecognizedService.delete({ where: { id: serviceId } });
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.apsServiceExclusion.updateMany({ where: { serviceId, voidedAt: null }, data: { voidedAt: now, voidedBy: user, voidReason: `Anulación del servicio: ${reason.trim()}`.slice(0, 500) } });
+      return tx.apsRecognizedService.update({ where: { id: serviceId }, data: { voidedAt: now, voidedBy: user, voidReason: reason.trim() } });
+    });
   }
 
   async addExclusion(bienniumId: string, serviceId: string, dto: CreateApsServiceExclusionDto) {
@@ -116,12 +120,12 @@ export class ApsBienniumsService {
     }
   }
 
-  async removeExclusion(bienniumId: string, serviceId: string, exclusionId: string) {
+  async removeExclusion(bienniumId: string, serviceId: string, exclusionId: string, reason: string, user: string) {
     await this.getServiceOrThrow(bienniumId, serviceId);
     const exclusion = await this.prisma.apsServiceExclusion.findUnique({ where: { id: exclusionId } });
-    if (!exclusion || exclusion.serviceId !== serviceId) {
+    if (!exclusion || exclusion.serviceId !== serviceId || exclusion.voidedAt) {
       throw new NotFoundException('Exclusión no encontrada en este servicio');
     }
-    return this.prisma.apsServiceExclusion.delete({ where: { id: exclusionId } });
+    return this.prisma.apsServiceExclusion.update({ where: { id: exclusionId }, data: { voidedAt: new Date(), voidedBy: user, voidReason: reason.trim() } });
   }
 }

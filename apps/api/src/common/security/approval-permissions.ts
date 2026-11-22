@@ -24,6 +24,10 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'requests.review', 'requests.team.review',
   // SEG-CRIT: el alcance global de nómina es un privilegio explícito (nunca implícito por rol legado).
   'payroll.scope.global',
+  // APS-01: experiencia (Bienios) y carrera funcionaria APS: validaciones, reconocimientos, aprobaciones y control económico.
+  'people.experience.certify', 'people.experience.approve',
+  'aps.training.validate', 'aps.training.recognize', 'aps.category.validate', 'aps.category.approve', 'aps.level.propose', 'aps.level.approve',
+  'aps.matrix.validate', 'aps.matrix.approve.l1', 'aps.matrix.approve.l2', 'aps.salary.approve', 'aps.remuneration.control',
 ]);
 
 interface Holder { role?: string | null; permissions?: string[] | null }

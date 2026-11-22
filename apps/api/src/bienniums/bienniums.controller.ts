@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
+import { Permissions } from '../common/decorators/permissions.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { BienniumsService } from './bienniums.service.js';
@@ -54,7 +55,8 @@ export class BienniumsController {
     return this.service.history(id);
   }
 
-  @Post(':id/certify')
+  // APS-01 (F1-02/F1-03): certificar y aprobar experiencia son controles con permiso explícito (sin atajo ADMIN/RRHH).
+  @Post(':id/certify') @Permissions('people.experience.certify')
   certify(@Param('id') id: string, @Body() dto: CertifyExperienceRecordDto, @CurrentUser() user: AuthenticatedUser) {
     return this.service.certify(id, dto?.reason, user?.email ?? null);
   }
@@ -64,7 +66,7 @@ export class BienniumsController {
     return this.service.reject(id, dto, user?.email ?? null);
   }
 
-  @Post(':id/approve')
+  @Post(':id/approve') @Permissions('people.experience.approve')
   approve(@Param('id') id: string, @Body() dto: ApproveExperienceRecordDto, @CurrentUser() user: AuthenticatedUser) {
     return this.service.approve(id, dto, user?.email ?? null);
   }

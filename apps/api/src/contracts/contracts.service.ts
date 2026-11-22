@@ -175,8 +175,17 @@ export class ContractsService {
     }
   }
 
+  /** APS-01: código del régimen (para las reglas propias de la Ley 19.378). */
+  private async regimeCode(laborRegimeId: string) {
+    return (await this.prisma.laborRegime.findUnique({ where: { id: laborRegimeId }, select: { code: true } }))?.code ?? null;
+  }
+
   async create(dto: CreateContractDto) {
     const isActive = dto.isActive ?? true;
+    // APS-01 (F1-07): el Sueldo Base APS no se pacta ni se digita; se determina (carrera → escala aprobada → jornada).
+    if ((await this.regimeCode(dto.laborRegimeId)) === 'LEY_19378' && Number(dto.baseSalary ?? 0) !== 0) {
+      throw new BadRequestException('Ley 19.378: el Sueldo Base APS no se pacta ni se digita; registre el contrato con sueldo base 0. Lo determina la carrera funcionaria (categoría y nivel aprobados) con la escala aprobada, y lo actualiza la determinación aprobada y controlada');
+    }
     // MREG-01: empleador dentro del alcance del operador y régimen habilitado para formalizar
     // (los regímenes PREPARADO no se formalizan hasta incorporar y validar sus reglas).
     await this.scope.assert([dto.legalEntityId]);
@@ -238,6 +247,17 @@ export class ContractsService {
       return (a ?? null) === (b ?? null);
     };
     const changed = PAYROLL_PROTECTED.filter((k) => !same(k));
+    // APS-01 (E): un contrato no se convierte a ni desde la Ley 19.378 cambiando un campo.
+    if (!same('laborRegimeId')) {
+      const target = await this.regimeCode(dto.laborRegimeId!);
+      if (current.laborRegime.code === 'LEY_19378' || target === 'LEY_19378') {
+        throw new ConflictException('Un contrato vigente no se convierte a ni desde la Ley 19.378 cambiando su régimen: termine el vínculo y formalice una nueva contratación en el régimen que corresponda (o acredite la excepción legal mediante el procedimiento formal)');
+      }
+    }
+    // APS-01 (F1-07): el sueldo base de un contrato APS solo lo actualiza una determinación aprobada y controlada.
+    if (current.laborRegime.code === 'LEY_19378' && !same('baseSalary')) {
+      throw new BadRequestException('Ley 19.378: el Sueldo Base APS no se digita; lo actualiza la determinación del sueldo base aprobada y controlada (Carrera APS)');
+    }
     // MREG-01: cambiar de régimen o de empleador no permite saltarse la clasificación ni el alcance.
     if (!same('laborRegimeId') || !same('legalEntityId')) {
       const target = { legalEntityId: dto.legalEntityId ?? current.legalEntityId, laborRegimeId: dto.laborRegimeId ?? current.laborRegimeId };

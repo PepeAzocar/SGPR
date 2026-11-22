@@ -91,6 +91,7 @@ import { PayrollSequenceModule } from './payroll-sequence/payroll-sequence.modul
 import { PayrollInputsModule } from './payroll-inputs/payroll-inputs.module.js';
 import { ContractDocumentsModule } from './contract-documents/contract-documents.module.js';
 import { ApsModule } from './aps/aps.module.js';
+import { ApsCareerModule } from './aps-career/aps-career.module.js';
 import { MeModule } from './me/me.module.js';
 import { SecurityModule } from './security/security.module.js';
 import { WorkRequestsModule } from './work-requests/work-requests.module.js';
@@ -186,6 +187,7 @@ import { PayrollAccountingModule } from './payroll-accounting/payroll-accounting
     PayrollInputsModule,
     ContractDocumentsModule,
     ApsModule,
+    ApsCareerModule,
     MeModule,
     SecurityModule,
     WorkRequestsModule,

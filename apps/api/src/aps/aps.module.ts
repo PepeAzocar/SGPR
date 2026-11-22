@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ApsCareerModule } from '../aps-career/aps-career.module.js';
 
 import { ApsEmployeeCategoriesController } from './aps-employee-categories.controller.js';
 import { ApsEmployeeCategoriesService } from './aps-employee-categories.service.js';
@@ -47,6 +48,7 @@ import { ApsContractProfilesService } from './aps-contract-profiles.service.js';
 // (ApsCareer/ApsCareerHistory), que dependen de cifras reales que aún no
 // corresponde sembrar de ejemplo.
 @Module({
+  imports: [ApsCareerModule],
   controllers: [
     ApsEmployeeCategoriesController,
     ApsProfessionsController,

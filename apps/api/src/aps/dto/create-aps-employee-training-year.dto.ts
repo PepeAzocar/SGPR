@@ -1,14 +1,12 @@
-import { IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsInt, IsString, Max, Min } from 'class-validator';
 
+/** APS-01: el tope anual no se digita (parámetro APS_CAP_TOPE_ANUAL aprobado). */
 export class CreateApsEmployeeTrainingYearDto {
   @IsString()
   employeeId: string;
 
   @IsInt()
-  @Min(2000)
+  @Min(1995)
+  @Max(2100)
   year: number;
-
-  @IsOptional()
-  @IsNumber()
-  annualLimit?: number;
 }
