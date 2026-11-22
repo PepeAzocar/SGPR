@@ -167,34 +167,27 @@ ok(r.s === 201 && has(r.b.blockers, /no se aplica a un empleador de naturaleza S
 
 // Integración temporal de categoría y nivel (contrato APS creado SOLO en la copia para probar la Clase de Datos).
 const KA = id('kaps');
-await client.query(`insert into "Contract" select (jsonb_populate_record(null::"Contract", to_jsonb(c) || jsonb_build_object('id', $1::text, 'contractNumber', $2::text, 'legalEntityId', $3::text, 'laborRegimeId', $4::text, 'contractTypeId', $5::text, 'staffCategoryId', $6::text, 'startDate', '2027-01-01'::timestamp, 'endDate', null, 'weeklyHours', 44, 'matrixId', null, 'replacesContractId', null, 'createdAt', now(), 'updatedAt', now()))).* from "Contract" c where c.id = $7`,
+await client.query(`insert into "Contract" select (jsonb_populate_record(null::"Contract", to_jsonb(c) || jsonb_build_object('id', $1::text, 'contractNumber', $2::text, 'legalEntityId', $3::text, 'laborRegimeId', $4::text, 'contractTypeId', $5::text, 'staffCategoryId', $6::text, 'startDate', '2027-01-01'::timestamp, 'endDate', null, 'weeklyHours', 44, 'baseSalary', 0, 'matrixId', null, 'replacesContractId', null, 'createdAt', now(), 'updatedAt', now()))).* from "Contract" c where c.id = $7`,
   [KA, `APS-${SFX}`, LM, R.APS, APS.ind, APS.gen, K.id]);
 // Establecimiento APS de prueba del empleador municipal (solo en la copia).
 const ftype = (await one(`select id from "ApsFacilityType" limit 1`))?.id ?? (await one(`insert into "ApsFacilityType" select (jsonb_populate_record(null::"ApsFacilityType", jsonb_build_object('id', $1::text, 'code', $2::text, 'name', 'CESFAM', 'isActive', true, 'createdAt', now(), 'updatedAt', now()))).* returning id`, id('ft'), `FT-${SFX}`)).id;
 const commune = (await one(`select id from "Commune" limit 1`)).id;
 const fac = (await one(`insert into "ApsHealthFacility" ("id", "administrativeEntityId", "code", "name", "facilityTypeId", "urbanRural", "communeId", "effectiveFrom", "updatedAt") values ($1, $2, $3, 'CESFAM de prueba', $4, 'URBAN', $5, '2000-01-01', now()) returning id`, id('fac'), LM, `F-${SFX}`, ftype, commune)).id;
+// APS-01 (22-11-2026): el perfil APS ya no recibe categoría, nivel ni montos digitados; se versiona desde las decisiones
+// aprobadas de Carrera APS (cubierto por test/aps01.functional.mjs, incluida la Clase de Datos CTR.NIVEL/CTR.SUELDO_BASE).
 const apsProfile = (from, catCode, level) => req('POST', `/contracts/${KA}/aps-profile`, { effectiveFrom: from, categoryId: catCode, careerLevel: level, facilityId: fac, weeklyHours: 44, baseSalaryAmount: 900000 }, T.hr);
 if (fac) {
   r = await apsProfile('2027-01-01', await apsCat('B'), 15);
-  ok(r.s === 201 && day(r.b.effectiveFrom) === '2027-01-01', `perfil APS v1 con Fecha Efectiva 01-01-2027 → ${r.s} ${msg(r)}`);
-  r = await apsProfile('2027-07-01', await apsCat('B'), 14);
-  ok(r.s === 201 && r.b.version === 2, `perfil APS v2 (cambio de nivel desde 01-07-2027): versionado sin conflicto de unicidad → ${r.s} ${msg(r)}`);
-  const v1 = await one(`select "effectiveTo", status from "ApsContractProfile" where "contractId" = $1 and version = 1`, KA);
-  ok(day(v1.effectiveTo) === '2027-06-30' && v1.status === 'SUPERSEDED', 'la versión anterior se cierra el día previo (sin sobrescribir)');
-  r = await apsProfile('2027-05-01', await apsCat('B'), 13);
-  ok(r.s === 400 && /después de la vigente/.test(msg(r)), 'una versión no puede regir antes de la vigente');
+  ok([400, 403].includes(r.s), `APS-01: perfil APS con nivel y montos digitados → rechazado (${r.s} ${msg(r)})`);
   r = await req('POST', `/contracts/${KA}/aps-profile`, { categoryId: await apsCat('B'), careerLevel: 99, facilityId: fac, weeklyHours: 44, baseSalaryAmount: 1 }, T.hr);
-  ok(r.s === 400, 'sin Fecha Efectiva o con nivel 99 → rechazado');
-  const settle = async (emp, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (!(await one(`select count(*)::int n from "IntegrationEvent" where "aggregateId" = $1 and status in ('PENDING','RETRY')`, emp)).n) return true; await sleep(700); } return false; };
-  ok(await settle(P.id), 'Monitor de Integración procesa los cambios de perfil');
-  const ev = await all(`select status, "effectiveFrom" from "IntegrationEvent" where "sourceType" = 'CONTRACT_PROFILE' and "sourceId" = $1 order by "occurredAt"`, KA);
-  ok(ev.length === 2 && ev.every((e) => ['INTEGRATED', 'NOT_APPLICABLE'].includes(e.status)) && day(ev[1].effectiveFrom) === '2027-07-01', `Clase de Movimiento: 2 eventos de perfil integrados, con su Fecha Efectiva (${ev.map((e) => e.status).join(',')})`);
+  ok([400, 403].includes(r.s), 'nivel 99 y montos digitados → rechazado');
+  const e1 = await client.query(`update "Contract" set "baseSalary" = 900000 where id = $1`, [KA]).then(() => null, (e) => e.message);
+  ok(/solo lo actualiza/.test(e1 ?? ''), 'APS-01: el sueldo base del contrato APS no se digita (trigger)');
+  const e2 = await client.query(`insert into "ApsContractProfile" (id, "contractId", "categoryId", "careerLevel", "facilityId", "weeklyHours", "baseSalaryAmount", "effectiveFrom", "updatedAt") values ($1, $2, $3, 15, $4, 44, 900000, '2027-01-01', now())`, [id('prof'), KA, await apsCat('B'), fac]).then(() => null, (e) => e.message);
+  ok(/versiona el servicio/.test(e2 ?? ''), 'APS-01: el perfil APS no se inserta fuera del servicio de carrera (trigger)');
   const snap = async (d) => (await get(`/payroll-data/snapshot?employeeId=${P.id}&contractId=${KA}&date=${d}`, T.adm)).b?.contracts?.[KA] ?? {};
-  const s1 = await snap('2027-03-15'), s2 = await snap('2027-08-15');
-  ok(s1['CTR.NIVEL']?.value?.value === '15' && s2['CTR.NIVEL']?.value?.value === '14' && s1['CTR.CATEGORIA_FUNCIONARIA']?.value?.value === (await apsCat('B')), 'Clase de Datos: CTR.NIVEL 15 en marzo y 14 en agosto; CTR.CATEGORIA_FUNCIONARIA por Fecha Efectiva');
-  ok(s1['CTR.REGIMEN']?.value?.value === R.APS && s1['CTR.CALIDAD']?.value?.value === APS.ind, 'Clase de Datos: régimen y calidad contractual del contrato APS');
-  const dup = (await one(`select count(*)::int n from "PayrollDataRecord" r join "PayrollDataItem" i on i.id = r."dataItemId" where r."contractId" = $1 and i.code = 'CTR.NIVEL' and r."supersededAt" is null`, KA).catch(() => ({ n: -1 }))).n;
-  ok(dup === 2, `sin duplicados por reprocesamiento (2 tramos vigentes de CTR.NIVEL: ${dup})`);
+  const s1 = await snap('2027-03-15');
+  ok(!s1['CTR.NIVEL'] || s1['CTR.NIVEL']?.value?.value == null, 'sin decisión de nivel aprobada no hay CTR.NIVEL en la Clase de Datos');
   r = await req('POST', `/contracts/${KA}/annexes`, { annexTypeId: 'annextype_general', effectiveFrom: '2027-09-01', description: 'x' }, T.hr);
   ok(r.s === 403 && /no están habilitadas/.test(msg(r)), 'anexos del Código del Trabajo no se aplican a un contrato de régimen preparado');
 } else ok(false, 'no hay establecimiento APS en la copia para probar el perfil');

@@ -135,7 +135,7 @@ ok((await one(`select count(*)::int n from "mantenedor_auditoria" where entity =
 // ── Topes legales en la revisión ────────────────────────────────────────────────────────────
 console.log('\nTOPES — APS plazo fijo (bloquea) y Docente contrata (advierte)');
 const KREF = (await one(`select id from "Contract" where "legalEntityId" = $1 order by "createdAt" limit 1`, LE1)).id;
-const clone = async (k, regime, type, cat, hours) => { const who = await person(`c_${k}`); return client.query(`insert into "Contract" select (jsonb_populate_record(null::"Contract", to_jsonb(c) || jsonb_build_object('id', $1::text, 'contractNumber', $2::text, 'legalEntityId', $3::text, 'laborRegimeId', $4::text, 'contractTypeId', $5::text, 'staffCategoryId', $6::text, 'weeklyHours', $7::int, 'employeeId', $9::text, 'startDate', '2027-01-01'::timestamp, 'endDate', '2027-12-31'::timestamp, 'matrixId', null, 'replacesContractId', null, 'createdAt', now(), 'updatedAt', now()))).* from "Contract" c where c.id = $8`, [id(k), `${k}-${SFX}`, LM, regime, type, cat, hours, KREF, who.id]); };
+const clone = async (k, regime, type, cat, hours) => { const who = await person(`c_${k}`); return client.query(`insert into "Contract" select (jsonb_populate_record(null::"Contract", to_jsonb(c) || jsonb_build_object('id', $1::text, 'contractNumber', $2::text, 'legalEntityId', $3::text, 'laborRegimeId', $4::text, 'contractTypeId', $5::text, 'staffCategoryId', $6::text, 'weeklyHours', $7::int, 'employeeId', $9::text, 'baseSalary', CASE WHEN $4::text = '${R.APS}' THEN 0 ELSE c."baseSalary" END, 'startDate', '2027-01-01'::timestamp, 'endDate', '2027-12-31'::timestamp, 'matrixId', null, 'replacesContractId', null, 'createdAt', now(), 'updatedAt', now()))).* from "Contract" c where c.id = $8`, [id(k), `${k}-${SFX}`, LM, regime, type, cat, hours, KREF, who.id]); };
 await clone('pf1', R.APS, APS.pf, APS.gen, 44);   // plazo fijo existente
 await clone('rep1', R.APS, APS.rep, APS.gen, 44); // reemplazo: no cuenta para el tope
 const apsData = { startDate: '2027-03-01', endDate: '2027-12-31', weeklyHours: 44, staffCategoryId: APS.gen, positionId: 'seed-position-analista', costCenterId: 'seed-cost-center', facilityId: 'x', apsCategoryId: await apsCat('B'), level: 15 };
@@ -161,10 +161,10 @@ await client.query(`update "ContractRegimeProfile" set "hiringStatus" = 'OPERATI
 const mx = (await one(`select id from "ContractMatrix" where code = 'CTR_INDEFINIDO_CODIGO_TRABAJO'`)).id;
 await client.query(`insert into "ContractMatrix" select (jsonb_populate_record(null::"ContractMatrix", to_jsonb(m) || jsonb_build_object('id', $1::text, 'code', $2::text, 'legalRegimeId', $3::text, 'contractTypeId', null, 'createdAt', now(), 'updatedAt', now()))).* from "ContractMatrix" m where m.id = $4`, [id('mx'), `MX-APS-${SFX}`, R.APS, mx]);
 const P2 = await person('p2');
-const body = { employeeId: P2.id, positionId: 'seed-position-analista', legalEntityId: LM, laborRegimeId: R.APS, contractTypeId: APS.ind, staffCategoryId: APS.gen, costCenterId: 'seed-cost-center', matrixId: id('mx'), contractNumber: `APS-${SFX}`, startDate: '2027-03-01', baseSalary: 800000, weeklyHours: 44 };
+const body = { employeeId: P2.id, positionId: 'seed-position-analista', legalEntityId: LM, laborRegimeId: R.APS, contractTypeId: APS.ind, staffCategoryId: APS.gen, costCenterId: 'seed-cost-center', matrixId: id('mx'), contractNumber: `APS-${SFX}`, startDate: '2027-03-01', baseSalary: 0, weeklyHours: 44 }; // APS-01: el sueldo base APS no se digita
 r = await req('POST', '/contracts', body, T.hr);
 ok(r.s === 400 && /exige requisitos de ingreso/.test(msg(r)), `sin registro de contratación: formalización rechazada por la API → ${r.s} ${msg(r)}`);
-const draftData = { ...apsData, startDate: '2027-03-01', endDate: undefined, weeklyHours: 44, baseSalary: 800000 };
+const draftData = { ...apsData, startDate: '2027-03-01', endDate: undefined, weeklyHours: 44, baseSalary: 0 };
 r = await req('POST', '/contract-regimes/drafts', { legalEntityId: LM, laborRegimeId: R.APS, employeeId: P2.id, contractTypeId: APS.ind, data: draftData }, T.hr);
 ok(r.s === 201 && r.b.current.review.pendingRequirements.length > 0, `borrador guardado aunque tenga requisitos pendientes (${r.b?.current?.review?.pendingRequirements?.length})`);
 const D = r.b;

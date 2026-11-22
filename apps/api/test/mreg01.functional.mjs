@@ -238,7 +238,8 @@ r = await req('POST', '/contracts', ctBody(P1.id, { laborRegimeId: R.HON, startD
 ok(r.s === 400 && /Honorarios/.test(msg(r)), `16. contrato laboral con régimen Honorarios → ${r.s} (se administra en su módulo)`);
 // (K1 termina el 31-12-2027 para dejar paso al contrato sucesivo de 2028.)
 r = await req('PATCH', `/contracts/${K1.id}`, { laborRegimeId: R.APS }, T.hr);
-ok(r.s === 400 && /preparado|no pertenece/.test(msg(r)), `16. cambio de régimen de un contrato CT a APS: rechazado (${r.s} ${msg(r)})`);
+// APS-01: la conversión a/desde la Ley 19.378 se rechaza antes de evaluar la formalización (409, término y nueva contratación).
+ok((r.s === 400 && /preparado|no pertenece/.test(msg(r))) || (r.s === 409 && /no se convierte/.test(msg(r))), `16. cambio de régimen de un contrato CT a APS: rechazado (${r.s} ${msg(r)})`);
 const newRegimeContracts = (await one(`select count(*)::int n from "Contract" where "laborRegimeId" in ($1, $2, $3)`, R.ED, R.APS, R.AE)).n;
 ok(newRegimeContracts === 0, `16. ningún contrato quedó registrado en Docente, APS o Asistentes (${newRegimeContracts})`);
 ok(['ED', 'APS', 'AE'].every((k) => prof[k].payrollCalculation === false), '17. Docente, APS y Asistentes sin cálculo de nómina habilitado (sin fórmulas CT)');
