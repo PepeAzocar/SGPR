@@ -1386,6 +1386,9 @@ model IntegrationEvent {
   /// Afecta un proceso regular cerrado: queda identificado para corrección (B7).
   retroactive    Boolean                  @default(false)
   lastRunId      String?
+  /// APS-01 (F1-11): ADMINISTRATIVO no produce efectos de pago; AUTORIZADO_PAGO solo tras aprobación y control.
+  eventClass     String?                  @db.VarChar(20)
+  correlationId  String?                  @db.VarChar(100)
   updatedAt      DateTime                 @updatedAt
   lastRun        IntegrationRun?          @relation(fields: [lastRunId], references: [id], onDelete: Restrict)
 
@@ -2630,6 +2633,10 @@ model ApsCareerLevel {
   maximumPoints          Decimal?            @db.Decimal(10, 4)
   trainingPercentage     Decimal?            @db.Decimal(14, 6)
   experiencePercentage   Decimal?            @db.Decimal(14, 6)
+  /// APS-01: celda de la Matriz 1 (ApsCareerMatrix); solo editable con su versión en BORRADOR (trigger).
+  matrixId               String?
+  conditions             String?             @db.VarChar(500)
+  basis                  String?             @db.VarChar(500)
   effectiveFrom          DateTime
   effectiveTo            DateTime?
   active                 Boolean             @default(true)
@@ -2649,6 +2656,8 @@ model ApsBaseSalaryScale {
   effectiveFrom          DateTime
   effectiveTo            DateTime?
   approvalReference      String?             @db.VarChar(200)
+  /// APS-01: celda de la Matriz 2 (ApsSalaryScale), referencia de 44 horas; solo editable en BORRADOR (trigger).
+  scaleId                String?
   active                 Boolean             @default(true)
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
@@ -2761,6 +2770,9 @@ model ApsRecognizedService {
   effectiveFrom     DateTime
   effectiveTo       DateTime?
   status            String                @default("PENDING") @db.VarChar(30)
+  voidedAt          DateTime?
+  voidedBy          String?               @db.VarChar(150)
+  voidReason        String?               @db.VarChar(500)
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
   biennium          ApsBiennium?          @relation(fields: [bienniumId], references: [id])
@@ -2781,6 +2793,9 @@ model ApsServiceExclusion {
   reason          String?                 @db.VarChar(300)
   legalReference  String?                 @db.VarChar(200)
   documentId      String?
+  voidedAt        DateTime?
+  voidedBy        String?                 @db.VarChar(150)
+  voidReason      String?                 @db.VarChar(500)
   createdAt       DateTime                @default(now())
   employee        Employee                @relation(fields: [employeeId], references: [id])
   service         ApsRecognizedService    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
@@ -2800,6 +2815,9 @@ model ApsBiennium {
   recognitionResolution String?                @db.VarChar(60)
   recognitionDate       DateTime?
   status                ApsBienniumStatus      @default(IN_PROGRESS)
+  voidedAt              DateTime?
+  voidedBy              String?                @db.VarChar(150)
+  voidReason            String?                @db.VarChar(500)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   employee              Employee               @relation(fields: [employeeId], references: [id])
@@ -2914,11 +2932,27 @@ model EmployeeApsTraining {
   careerYear            Int
   documentId            String?
   status                ApsTrainingParticipationStatus @default(REGISTERED)
+  /// APS-01: anulación lógica (los antecedentes APS no se borran físicamente).
+  voidedAt              DateTime?
+  voidedBy              String?                        @db.VarChar(150)
+  voidReason            String?                        @db.VarChar(500)
+  registeredBy          String?                        @db.VarChar(150)
+  /// APS-01 (F1-01): resultado del motor de puntajes; solo el motor escribe (trigger aps_training_points_guard).
+  calcStatus            String                         @default("SIN_CALCULO") @db.VarChar(20)
+  calcReasons           Json?
+  calcAlgorithm         String?                        @db.VarChar(40)
+  calcInputs            Json?
+  calcHash              String?                        @db.VarChar(64)
+  calculatedAt          DateTime?
+  technicalValidatedBy  String?                        @db.VarChar(150)
+  technicalValidatedAt  DateTime?
+  recognizedBy          String?                        @db.VarChar(150)
+  rejectionReason       String?                        @db.VarChar(500)
   createdAt             DateTime                       @default(now())
   updatedAt             DateTime                       @updatedAt
   employee              Employee                       @relation(fields: [employeeId], references: [id])
   trainingActivity      ApsTrainingActivity            @relation(fields: [trainingActivityId], references: [id])
-  trainingYear          ApsEmployeeTrainingYear        @relation(fields: [trainingYearId], references: [id], onDelete: Cascade)
+  trainingYear          ApsEmployeeTrainingYear        @relation(fields: [trainingYearId], references: [id], onDelete: Restrict)
 }
 
 model ApsEmployeeTrainingYear {
@@ -2936,6 +2970,17 @@ model ApsEmployeeTrainingYear {
   updatedAt               DateTime              @updatedAt
   employee                Employee              @relation(fields: [employeeId], references: [id])
   trainings               EmployeeApsTraining[]
+  /// APS-01: anulación lógica y libro anual (art. 54 DS 1.889; excedentes según la DT). Solo el motor asienta.
+  voidedAt                DateTime?
+  voidedBy                String?               @db.VarChar(150)
+  voidReason              String?               @db.VarChar(500)
+  carriedInPoints         Decimal               @default(0) @db.Decimal(10, 4)
+  pendingExcessPoints     Decimal               @default(0) @db.Decimal(10, 4)
+  careerCapExcessPoints   Decimal               @default(0) @db.Decimal(10, 4)
+  blockedPoints           Decimal               @default(0) @db.Decimal(10, 4)
+  ledgerVersion           Int                   @default(0)
+  ledgerAt                DateTime?
+  ledgerParameters        Json?
 
   @@unique([employeeId, year])
 }
@@ -8472,4 +8517,231 @@ model PayrollJournalDraftLine {
   resultIds            String[] @default([])
 
   @@unique([draftId, lineNo], map: "PayrollJournalDraftLine_draft_line_key")
+}
+
+
+// ── APS-01 (22-11-2026): carrera funcionaria APS — matrices versionadas, decisiones y determinación ──
+// Las FK existen en la base (migración 20270101090000); los modelos se leen por id sin relaciones Prisma.
+
+/// Matriz 1: puntajes → nivel, por entidad administradora y versión (90 celdas en ApsCareerLevel).
+model ApsCareerMatrix {
+  id                   String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  legalEntityId        String
+  version              Int
+  validFrom            DateTime  @db.Date
+  validTo              DateTime? @db.Date
+  status               String    @default("BORRADOR") @db.VarChar(25)
+  maxExperiencePoints  Decimal   @db.Decimal(10, 4)
+  maxTrainingPoints    Decimal   @db.Decimal(10, 4)
+  pointsPerBiennium    Decimal   @db.Decimal(10, 4)
+  maxBienniums         Int       @default(15)
+  resolutionType       String?   @db.VarChar(60)
+  resolutionNumber     String?   @db.VarChar(60)
+  resolutionDate       DateTime? @db.Date
+  resolutionSha256     String?   @db.VarChar(64)
+  approvingAuthority   String?   @db.VarChar(200)
+  reason               String    @db.VarChar(500)
+  supersedesId         String?
+  contentHash          String?   @db.VarChar(64)
+  validationReport     Json?
+  createdBy            String    @db.VarChar(150)
+  createdAt            DateTime  @default(now())
+  submittedBy          String?   @db.VarChar(150)
+  submittedAt          DateTime?
+  technicalValidatedBy String?   @db.VarChar(150)
+  technicalValidatedAt DateTime?
+  controlledBy         String?   @db.VarChar(150)
+  controlledAt         DateTime?
+  rejectedBy           String?   @db.VarChar(150)
+  rejectedAt           DateTime?
+  rejectionReason      String?   @db.VarChar(500)
+  updatedAt            DateTime  @default(now())
+
+  @@unique([legalEntityId, version], map: "ApsCareerMatrix_entity_version_key")
+}
+
+/// Matriz 2: escala de sueldos base (44 h) por entidad y versión (90 celdas en ApsBaseSalaryScale).
+model ApsSalaryScale {
+  id                   String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  legalEntityId        String
+  version              Int
+  validFrom            DateTime  @db.Date
+  validTo              DateTime? @db.Date
+  status               String    @default("BORRADOR") @db.VarChar(25)
+  jornadaRule          String    @default("PROPORCIONAL_44") @db.VarChar(20)
+  roundingRule         String    @default("PESO_MITAD_ARRIBA") @db.VarChar(20)
+  councilAgreement     String?   @db.VarChar(200)
+  resolutionType       String?   @db.VarChar(60)
+  resolutionNumber     String?   @db.VarChar(60)
+  resolutionDate       DateTime? @db.Date
+  resolutionSha256     String?   @db.VarChar(64)
+  approvingAuthority   String?   @db.VarChar(200)
+  reason               String    @db.VarChar(500)
+  supersedesId         String?
+  contentHash          String?   @db.VarChar(64)
+  validationReport     Json?
+  impactSimulation     Json?
+  createdBy            String    @db.VarChar(150)
+  createdAt            DateTime  @default(now())
+  submittedBy          String?   @db.VarChar(150)
+  submittedAt          DateTime?
+  technicalValidatedBy String?   @db.VarChar(150)
+  technicalValidatedAt DateTime?
+  controlledBy         String?   @db.VarChar(150)
+  controlledAt         DateTime?
+  rejectedBy           String?   @db.VarChar(150)
+  rejectedAt           DateTime?
+  rejectionReason      String?   @db.VarChar(500)
+  updatedAt            DateTime  @default(now())
+
+  @@unique([legalEntityId, version], map: "ApsSalaryScale_entity_version_key")
+}
+
+/// Categoría funcionaria (A–F) de un contrato APS: sugerencia → validación técnica → aprobación.
+model ApsCategoryDecision {
+  id                  String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  contractId          String
+  employeeId          String
+  legalEntityId       String
+  categoryId          String
+  suggestedCategoryId String?
+  suggestion          Json?
+  effectiveFrom       DateTime  @db.Date
+  effectiveTo         DateTime? @db.Date
+  status              String    @default("PROPUESTA") @db.VarChar(20)
+  basis               String    @db.VarChar(1000)
+  resolutionNumber    String?   @db.VarChar(60)
+  resolutionDate      DateTime? @db.Date
+  resolutionSha256    String?   @db.VarChar(64)
+  proposedBy          String    @db.VarChar(150)
+  proposedAt          DateTime  @default(now())
+  validatedBy         String?   @db.VarChar(150)
+  validatedAt         DateTime?
+  approvedBy          String?   @db.VarChar(150)
+  approvedAt          DateTime?
+  rejectedBy          String?   @db.VarChar(150)
+  rejectedAt          DateTime?
+  rejectionReason     String?   @db.VarChar(500)
+  supersedesId        String?
+  updatedAt           DateTime  @default(now())
+
+  @@index([contractId, status], map: "ApsCategoryDecision_contract_idx")
+}
+
+/// Nivel de carrera (15–1): cálculo desde la Matriz 1 activa → propuesta → aprobación (único que produce efecto).
+model ApsLevelDecision {
+  id                  String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  contractId          String
+  employeeId          String
+  legalEntityId       String
+  categoryDecisionId  String
+  careerMatrixId      String?
+  kind                String    @db.VarChar(25)
+  experiencePoints    Decimal   @default(0) @db.Decimal(10, 4)
+  trainingPoints      Decimal   @default(0) @db.Decimal(10, 4)
+  totalPoints         Decimal   @default(0) @db.Decimal(10, 4)
+  recognizedBienniums Int       @default(0)
+  calculatedLevel     Int?
+  originLevel         Int?
+  proposedLevel       Int
+  inputs              Json?
+  effectiveFrom       DateTime  @db.Date
+  effectiveTo         DateTime? @db.Date
+  status              String    @default("PROPUESTA") @db.VarChar(20)
+  basis               String    @db.VarChar(1000)
+  resolutionNumber    String?   @db.VarChar(60)
+  resolutionDate      DateTime? @db.Date
+  resolutionSha256    String?   @db.VarChar(64)
+  proposedBy          String    @db.VarChar(150)
+  proposedAt          DateTime  @default(now())
+  approvedBy          String?   @db.VarChar(150)
+  approvedAt          DateTime?
+  rejectedBy          String?   @db.VarChar(150)
+  rejectedAt          DateTime?
+  rejectionReason     String?   @db.VarChar(500)
+  supersedesId        String?
+  updatedAt           DateTime  @default(now())
+
+  @@index([contractId, status], map: "ApsLevelDecision_contract_idx")
+}
+
+/// Determinación del Sueldo Base APS (20 pasos, §28.3): resultado versionado, nunca digitado.
+model ApsSalaryDetermination {
+  id                     String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  contractId             String
+  employeeId             String
+  legalEntityId          String
+  asOfDate               DateTime  @db.Date
+  effectiveFrom          DateTime  @db.Date
+  effectiveTo            DateTime? @db.Date
+  mode                   String    @default("DEFINITIVO") @db.VarChar(12)
+  categoryDecisionId     String?
+  levelDecisionId        String?
+  categoryCode           String?   @db.VarChar(5)
+  experiencePoints       Decimal?  @db.Decimal(10, 4)
+  trainingPoints         Decimal?  @db.Decimal(10, 4)
+  totalPoints            Decimal?  @db.Decimal(10, 4)
+  calculatedLevel        Int?
+  approvedLevel          Int?
+  careerMatrixId         String?
+  salaryScaleId          String?
+  sbmnParameterId        String?
+  algorithmVersion       String    @db.VarChar(40)
+  jornadaRule            String?   @db.VarChar(20)
+  roundingRule           String?   @db.VarChar(20)
+  weeklyHours            Int
+  fullTimeAmount         Decimal?  @db.Decimal(12, 2)
+  applicableAmount       Decimal?  @db.Decimal(12, 2)
+  sbmnProportionalAmount Decimal?  @db.Decimal(12, 2)
+  primaryCarePct         Decimal?  @db.Decimal(9, 4)
+  primaryCareAmount      Decimal?  @db.Decimal(12, 2)
+  steps                  Json
+  blockReasons           Json?
+  status                 String    @db.VarChar(15)
+  integration            String    @default("NO_ENVIADO") @db.VarChar(20)
+  inputsHash             String    @db.VarChar(64)
+  calculatedBy           String    @db.VarChar(150)
+  calculatedAt           DateTime  @default(now())
+  approvedBy             String?   @db.VarChar(150)
+  approvedAt             DateTime?
+  controlledBy           String?   @db.VarChar(150)
+  controlledAt           DateTime?
+  rejectedBy             String?   @db.VarChar(150)
+  rejectedAt             DateTime?
+  rejectionReason        String?   @db.VarChar(500)
+  supersedesId           String?
+  updatedAt              DateTime  @default(now())
+
+  @@index([contractId, status], map: "ApsSalaryDetermination_contract_idx")
+}
+
+/// Bitácora APS con cadena de hash (append-only, trigger aps_audit_chain).
+model ApsCareerAudit {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now())
+  actor      String   @db.VarChar(150)
+  action     String   @db.VarChar(60)
+  entity     String   @db.VarChar(60)
+  entityId   String
+  employeeId String?
+  payload    Json?
+  prevHash   String?  @db.VarChar(64)
+  hash       String   @default("") @db.VarChar(64)
+
+  @@index([entity, entityId], map: "ApsCareerAudit_entity_idx")
+}
+
+/// F1-06: historia automática de BienniumPolicy (append-only, trigger biennium_policy_versioning).
+model BienniumPolicyVersion {
+  id              String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  policyId        String
+  laborRegimeId   String?
+  version         Int
+  maxBienniums    Int
+  daysPerBiennium Int
+  notes           String?  @db.VarChar(300)
+  recordedBy      String?  @db.VarChar(150)
+  recordedAt      DateTime @default(now())
+
+  @@unique([policyId, version], map: "BienniumPolicyVersion_policy_version_key")
 }

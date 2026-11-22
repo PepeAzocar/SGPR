@@ -4,7 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import { toDay } from '../common/effective-dating/effective-dating.js';
 import { todayDay } from '../contracts/agreement-validity.js';
-import { CATEGORY_LABELS, EMPLOYER_PENSION_STRUCTURE, getDefinition, LEGAL_PARAMETER_CATALOG, NATURE_LABELS, natureOf, scopeKeyFor, type LegalParameterDefinition } from './catalog.js';
+import { APS_LEGAL_PARAMETERS, CATEGORY_LABELS, EMPLOYER_PENSION_STRUCTURE, getDefinition, LEGAL_PARAMETER_CATALOG, NATURE_LABELS, natureOf, scopeKeyFor, type LegalParameterDefinition } from './catalog.js';
 import { assertNotDuplicate, dayKey, FAILURE_MESSAGES, LegalParameterRuleError, normalizeValidity, parseNumericValue, selectApproved, structureMismatches, validateTaxBrackets, validityStatus } from './rules.js';
 import {
   CreateDailySeriesDto,
@@ -120,7 +120,7 @@ export class LegalParametersService {
       asOf: dayKey(on),
       categories: CATEGORY_LABELS,
       natures: NATURE_LABELS,
-      parameters: LEGAL_PARAMETER_CATALOG.map((def) => {
+      parameters: [...LEGAL_PARAMETER_CATALOG, ...APS_LEGAL_PARAMETERS].map((def) => {
         const own = versions.filter((v) => v.parameterCode === def.code);
         const nature = natureOf(def);
         return {

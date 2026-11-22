@@ -79,11 +79,51 @@ export const CATEGORY_LABELS: Record<string, string> = {
   GRATIFICACION: 'Gratificación legal',
   ACCIDENTES: 'Seguro de accidentes del trabajo (Ley 16.744)',
   ASIGNACION_FAMILIAR: 'Asignación familiar (tramos)',
+  APS_CARRERA: 'Atención Primaria de Salud (Ley 19.378): carrera y remuneraciones',
 };
 
 const pct = (code: string, name: string, category: string, officialSource: string, legalBasis: string, description: string, scope: LegalParameterScope = 'GLOBAL'): LegalParameterDefinition => ({
   code, name, category, unit: 'PCT', periodicity: 'RANGE', valueType: 'NUMBER', scope, decimals: 4, max: 100, officialSource, legalBasisHint: legalBasis, description,
 });
+
+
+/** APS-01: parámetros de la carrera funcionaria APS (Ley 19.378 y DS 1.889/1995). Los valores se aprueban en el mantenedor. */
+const apsIdx = (code: string, name: string, article: string, description: string, max = 10000): LegalParameterDefinition => ({
+  code, name, category: 'APS_CARRERA', unit: 'INDICE', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 4, max,
+  officialSource: 'Decreto 1.889 de 1995 (Ministerio de Salud), LeyChile', legalBasisHint: `DS 1.889/1995, art. ${article}`, description,
+});
+const apsSbmn = (cat: string): LegalParameterDefinition => ({
+  code: `APS_SBMN_${cat}`, name: `Sueldo Base Mínimo Nacional APS — categoría ${cat} (44 horas)`, category: 'APS_CARRERA', unit: 'CLP', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 0,
+  officialSource: 'Ley de reajuste del sector público / Ministerio de Salud', legalBasisHint: 'Ley 19.378, arts. 23 a) y 24', description: `Mínimo legal del sueldo base de la categoría ${cat} para 44 horas semanales; proporcional a la jornada (art. 24).`, nature: 'ANUAL', reviewAfterMonths: 12,
+});
+export const APS_LEGAL_PARAMETERS: readonly LegalParameterDefinition[] = [
+  apsIdx('APS_CAP_DUR_MENOS_16H', 'Capacitación APS — puntaje por duración: menos de 16 horas', '51', 'Puntaje base de una actividad de menos de 16 horas pedagógicas (16 horas exactas no tienen tramo: PVJ-04).'),
+  apsIdx('APS_CAP_DUR_17_24H', 'Capacitación APS — puntaje por duración: entre 17 y 24 horas', '51', 'Puntaje base de una actividad de 17 a 24 horas pedagógicas.'),
+  apsIdx('APS_CAP_DUR_25_32H', 'Capacitación APS — puntaje por duración: entre 25 y 32 horas', '51', 'Puntaje base de una actividad de 25 a 32 horas pedagógicas.'),
+  apsIdx('APS_CAP_DUR_33_40H', 'Capacitación APS — puntaje por duración: entre 33 y 40 horas', '51', 'Puntaje base de una actividad de 33 a 40 horas pedagógicas.'),
+  apsIdx('APS_CAP_DUR_41_79H', 'Capacitación APS — puntaje por duración: entre 41 y 79 horas', '51', 'Puntaje base de una actividad de 41 a 79 horas pedagógicas.'),
+  apsIdx('APS_CAP_DUR_80H_MAS', 'Capacitación APS — puntaje por duración: 80 horas o más', '51', 'Puntaje base de una actividad de 80 o más horas pedagógicas.'),
+  apsIdx('APS_CAP_EVAL_MINIMA', 'Capacitación APS — factor de evaluación mínima', '52', 'Factor de la evaluación mínima (la conversión desde la nota está pendiente: PVJ-05).', 1),
+  apsIdx('APS_CAP_EVAL_MEDIA', 'Capacitación APS — factor de evaluación media', '52', 'Factor de la evaluación media.', 1),
+  apsIdx('APS_CAP_EVAL_MAXIMA', 'Capacitación APS — factor de evaluación máxima', '52', 'Factor de la evaluación máxima.', 1),
+  apsIdx('APS_CAP_TEC_BAJO', 'Capacitación APS — factor de nivel técnico bajo', '53', 'Factor del nivel técnico bajo.', 2),
+  apsIdx('APS_CAP_TEC_MEDIO', 'Capacitación APS — factor de nivel técnico medio', '53', 'Factor del nivel técnico medio.', 2),
+  apsIdx('APS_CAP_TEC_ALTO', 'Capacitación APS — factor de nivel técnico alto', '53', 'Factor del nivel técnico alto.', 2),
+  apsIdx('APS_CAP_TOPE_ANUAL', 'Capacitación APS — tope anual de puntaje computable', '54', 'Tope anual; el excedente se traslada al año siguiente (Ord. DT 6003/381 y 304/2025).'),
+  apsIdx('APS_CAP_TOPE_CARRERA', 'Capacitación APS — tope de puntaje de capacitación en la carrera', '54', 'Tope de la carrera para el puntaje de capacitación.'),
+  { code: 'APS_ASIG_ATENCION_PRIMARIA_PCT', name: 'Asignación de Atención Primaria Municipal — porcentaje sobre el sueldo base', category: 'APS_CARRERA', unit: 'PCT', periodicity: 'RANGE', valueType: 'NUMBER', scope: 'GLOBAL', decimals: 4, max: 100,
+    officialSource: 'Ley 19.378, LeyChile', legalBasisHint: 'Ley 19.378, art. 25', description: 'Porcentaje de la Asignación de Atención Primaria Municipal sobre el sueldo base del art. 23 a) (100%).' },
+  ...['A', 'B', 'C', 'D', 'E', 'F'].map(apsSbmn),
+  // Decisiones PENDIENTES (sin valores cargados): se registran y aprueban solo cuando exista el criterio jurídico o el acto de la entidad.
+  apsIdx('APS_CAP_DUR_16H', 'Capacitación APS — puntaje para exactamente 16 horas (criterio jurídico)', '51', 'PVJ-04: el art. 51 no tiene tramo para 16 horas exactas; solo con pronunciamiento formal.'),
+  apsIdx('APS_CAP_COMBINACION_PRODUCTO', 'Capacitación APS — combinar duración × evaluación × nivel técnico (1 = validado)', '50 a 53', 'PVJ-06: forma de combinar los factores; 1 cuando el producto esté validado jurídicamente.', 1),
+  apsIdx('APS_CAP_ARRASTRE_SUCESIVO', 'Capacitación APS — traslado sucesivo del excedente (1 = procede)', '54', 'PVJ-07 b: si el excedente trasladado puede volver a trasladarse.', 1),
+  { ...apsIdx('APS_JORNADA_PROPORCIONAL_44', 'Sueldo base APS de escala proporcional a la jornada sobre 44 horas (1 = validado)', '—', 'PVJ-21: el art. 24 de la Ley 19.378 establece la proporcionalidad solo para el SBMN; 1 cuando exista criterio jurídico validado para el sueldo base de escala.', 1),
+    officialSource: 'Ley 19.378 / criterio jurídico validado', legalBasisHint: 'Ley 19.378, art. 24 (PVJ-21)' },
+  { ...apsIdx('APS_CAP_NOTA_APROBACION', 'Capacitación APS — nota mínima de aprobación (entidad)', '52', 'D-05 / PVJ-05: nota desde la cual la evaluación se considera aprobada.', 7), scope: 'LEGAL_ENTITY' },
+  { ...apsIdx('APS_CAP_NOTA_MEDIA_DESDE', 'Capacitación APS — nota desde la cual la evaluación es media (entidad)', '52', 'D-05 / PVJ-05: conversión de la nota al nivel de evaluación.', 7), scope: 'LEGAL_ENTITY' },
+  { ...apsIdx('APS_CAP_NOTA_MAXIMA_DESDE', 'Capacitación APS — nota desde la cual la evaluación es máxima (entidad)', '52', 'D-05 / PVJ-05: conversión de la nota al nivel de evaluación.', 7), scope: 'LEGAL_ENTITY' },
+];
 
 export const LEGAL_PARAMETER_CATALOG: readonly LegalParameterDefinition[] = [
   // --- Indicadores económicos ---
@@ -217,7 +257,7 @@ export function natureOf(def: LegalParameterDefinition): { nature: ParameterNatu
   return { nature, reviewAfterMonths: def.reviewAfterMonths ?? o?.reviewAfterMonths ?? null };
 }
 
-const BY_CODE = new Map(LEGAL_PARAMETER_CATALOG.map((d) => [d.code, d]));
+const BY_CODE = new Map([...LEGAL_PARAMETER_CATALOG, ...APS_LEGAL_PARAMETERS].map((d) => [d.code, d]));
 
 export function getDefinition(code: string): LegalParameterDefinition | undefined {
   return BY_CODE.get(code);
