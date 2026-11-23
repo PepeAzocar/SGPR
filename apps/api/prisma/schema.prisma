@@ -2648,7 +2648,8 @@ model ApsCareerLevel {
 
 model ApsBaseSalaryScale {
   id                     String              @id @default(cuid())
-  administrativeEntityId String
+  /// APS-03: nula solo en las celdas de una escala REFERENCIAL (sin empleador en GPR).
+  administrativeEntityId String?
   categoryId             String
   careerLevel            Int
   weeklyHours            Int
@@ -2661,7 +2662,7 @@ model ApsBaseSalaryScale {
   active                 Boolean             @default(true)
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
-  administrativeEntity   LegalEntity         @relation(fields: [administrativeEntityId], references: [id])
+  administrativeEntity   LegalEntity?        @relation(fields: [administrativeEntityId], references: [id])
   category               ApsEmployeeCategory @relation(fields: [categoryId], references: [id])
 }
 
@@ -8563,7 +8564,20 @@ model ApsCareerMatrix {
 /// Matriz 2: escala de sueldos base (44 h) por entidad y versión (90 celdas en ApsBaseSalaryScale).
 model ApsSalaryScale {
   id                   String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  legalEntityId        String
+  /// APS-03: nulo solo en una escala REFERENCIAL (plantilla de un empleador que no existe en GPR).
+  legalEntityId        String?
+  /// ENTIDAD (escala de un empleador de GPR) | REFERENCIAL (plantilla importada; siempre BORRADOR, inmutable).
+  kind                 String    @default("ENTIDAD") @db.VarChar(12)
+  name                 String?   @db.VarChar(200)
+  originEmployerName   String?   @db.VarChar(200)
+  currency             String    @default("CLP") @db.VarChar(3)
+  referenceDate        DateTime? @db.Date
+  sourceUrl            String?   @db.VarChar(500)
+  sourceDocument       String?   @db.VarChar(300)
+  sourceSha256         String?   @db.VarChar(64)
+  importedBy           String?   @db.VarChar(150)
+  importedAt           DateTime?
+  importObservations   Json?
   version              Int
   validFrom            DateTime  @db.Date
   validTo              DateTime? @db.Date

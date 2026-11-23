@@ -87,3 +87,17 @@ export class DeterminationDto {
 export class ProfileDto {
   @IsString() facilityId: string;
 }
+
+/** APS-03: importación de una matriz de sueldos base como plantilla REFERENCIAL (empleador inexistente en GPR). */
+export class ImportReferenceScaleDto {
+  @IsString() @Length(5, 200) name: string;
+  @IsString() @Length(3, 200) originEmployerName: string;
+  @IsDate() @Type(() => Date) referenceDate: Date;
+  @IsString() @Matches(/^https?:\/\/\S+$/, { message: 'sourceUrl debe ser la URL del documento de origen' }) @MaxLength(500) sourceUrl: string;
+  @IsOptional() @IsString() @MaxLength(300) sourceDocument?: string;
+  @Matches(SHA256, { message: 'sourceSha256 debe ser la huella SHA-256 (64 hexadecimales en minúscula) del documento de origen' }) sourceSha256: string;
+  @IsString() @MinLength(10) @MaxLength(500) reason: string;
+  /** Texto «NIVEL;A;B;C;D;E;F» con 15 filas de enteros CLP sin separadores. */
+  @IsString() @MinLength(20) @MaxLength(4000) matrix: string;
+  @IsOptional() @IsString({ each: true }) @MaxLength(500, { each: true }) @ArrayMaxSize(20) observations?: string[];
+}

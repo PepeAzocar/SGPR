@@ -11,10 +11,10 @@ import { IntegrationOutboxService } from '../integration/integration-outbox.serv
 import { LegalParameterResolutionError, LegalParameterResolverService } from '../legal-parameters/legal-parameter-resolver.service.js';
 import { bienniumPlan } from '../bienniums/biennium-policy.js';
 import {
-  APS_ALGORITHM_VERSION, CATEGORIES, blocking, determineBaseSalary, levelFor, sha256, suggestCategory, trainingLedger, trainingPoints, validateCareerMatrix, validateSalaryScale,
+  APS_ALGORITHM_VERSION, CATEGORIES, blocking, determineBaseSalary, levelFor, parseScaleMatrix, scaleContentHash, sha256, suggestCategory, trainingLedger, trainingPoints, validateCareerMatrix, validateSalaryScale,
   type CareerCell, type Check, type SalaryCell, type TrainingParams,
 } from './aps-rules.js';
-import type { ActDto, CreateCareerMatrixDto, CreateSalaryScaleDto, DecisionCommentDto, DeterminationDto, ProposeCategoryDto, ProposeLevelDto, ResolutionDto } from './aps-career.dto.js';
+import type { ActDto, CreateCareerMatrixDto, CreateSalaryScaleDto, DecisionCommentDto, DeterminationDto, ImportReferenceScaleDto, ProposeCategoryDto, ProposeLevelDto, ResolutionDto } from './aps-career.dto.js';
 
 type Tx = Prisma.TransactionClient;
 type Kind = 'career' | 'scale';
@@ -93,7 +93,68 @@ export class ApsCareerService {
     const where = { ...(legalEntityId ? { legalEntityId } : {}), ...(await this.scope.where('legalEntityId')) };
     return kind === 'career'
       ? this.prisma.apsCareerMatrix.findMany({ where, orderBy: [{ legalEntityId: 'asc' }, { version: 'desc' }] })
-      : this.prisma.apsSalaryScale.findMany({ where, orderBy: [{ legalEntityId: 'asc' }, { version: 'desc' }] });
+      : this.prisma.apsSalaryScale.findMany({ where: { ...where, kind: 'ENTIDAD' }, orderBy: [{ legalEntityId: 'asc' }, { version: 'desc' }] });
+  }
+
+  /** APS-03: plantillas referenciales (escalas de empleadores que no existen en GPR). Nunca activas ni usadas en cálculos. */
+  listReferenceScales() {
+    return this.prisma.apsSalaryScale.findMany({ where: { kind: 'REFERENCIAL' }, orderBy: [{ name: 'asc' }, { version: 'desc' }] });
+  }
+
+  /**
+   * APS-03 — Importador oficial de una matriz de sueldos base como plantilla REFERENCIAL (sin empleador).
+   * Valida estructura y montos sin modificarlos; idempotente (mismo nombre, misma fuente y mismos 90 valores → no crea otra
+   * versión); con montos distintos crea una nueva versión y conserva la anterior. Todo en una transacción.
+   */
+  async importReferenceScale(dto: ImportReferenceScaleDto, user: AuthenticatedUser) {
+    this.need(user, 'aps.matrix.prepare');
+    const parsed = parseScaleMatrix(dto.matrix);
+    if (parsed.errors.length) throw new BadRequestException({ message: 'La matriz no supera las validaciones de importación; no se importó nada', errors: parsed.errors, checks: parsed.checks });
+    const name = dto.name.trim(), origin = dto.originEmployerName.trim();
+    const sameEmployer = await this.prisma.legalEntity.findFirst({ where: { name: { equals: origin, mode: 'insensitive' } }, select: { id: true, name: true } });
+    if (sameEmployer) throw new ConflictException(`El empleador «${sameEmployer.name}» existe en GPR: su escala debe registrarse como versión de esa entidad, no como plantilla referencial`);
+    const contentHash = scaleContentHash(parsed.cells);
+    const findSame = () => this.prisma.apsSalaryScale.findFirst({ where: { kind: 'REFERENCIAL', name, sourceSha256: dto.sourceSha256, contentHash } });
+    const same = await findSame();
+    if (same) return { created: false, reason: 'La misma plantilla (nombre, documento de origen y 90 montos) ya está importada; no se crea otra versión', scale: same, observations: parsed.observations, differences: [] };
+    const cats = await this.prisma.apsEmployeeCategory.findMany({ select: { id: true, code: true } });
+    const catId = new Map(cats.map((c) => [c.code, c.id]));
+    if (CATEGORIES.some((c) => !catId.has(c))) throw new ConflictException('Faltan categorías funcionarias A–F en GPR');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await this.engine(tx);
+        await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext('aps_ref_scale:' || $1::text))`, name);
+        const again = await tx.apsSalaryScale.findFirst({ where: { kind: 'REFERENCIAL', name, sourceSha256: dto.sourceSha256, contentHash } });
+        if (again) return { created: false, reason: 'La misma plantilla ya está importada; no se crea otra versión', scale: again, observations: parsed.observations, differences: [] };
+        const last = await tx.apsSalaryScale.findFirst({ where: { kind: 'REFERENCIAL', name }, orderBy: { version: 'desc' } });
+        const prevCells = last ? await tx.apsBaseSalaryScale.findMany({ where: { scaleId: last.id }, include: { category: { select: { code: true } } } }) : [];
+        const differences = last ? parsed.cells.filter((c) => Number(prevCells.find((p) => p.category.code === c.category && p.careerLevel === c.level)?.amount ?? NaN) !== c.amount)
+          .map((c) => ({ cell: `${c.category}-${c.level}`, before: prevCells.find((p) => p.category.code === c.category && p.careerLevel === c.level)?.amount.toString() ?? null, after: String(c.amount) })) : [];
+        const observations = [...parsed.observations, ...(dto.observations ?? []).map((o) => o.trim()).filter(Boolean)];
+        const h = await tx.apsSalaryScale.create({ data: {
+          kind: 'REFERENCIAL', legalEntityId: null, name, originEmployerName: origin, currency: 'CLP', referenceDate: dayDate(dto.referenceDate),
+          version: (last?.version ?? 0) + 1, validFrom: dayDate(dto.referenceDate), jornadaRule: 'PROPORCIONAL_44', roundingRule: 'PESO_MITAD_ARRIBA',
+          reason: dto.reason.trim(), supersedesId: last?.id ?? null, contentHash, sourceUrl: dto.sourceUrl.trim(), sourceDocument: dto.sourceDocument?.trim() || null,
+          sourceSha256: dto.sourceSha256, createdBy: user.email, importedBy: user.email, importedAt: new Date(),
+          importObservations: observations as unknown as Prisma.InputJsonValue, validationReport: parsed.checks as unknown as Prisma.InputJsonValue,
+        } });
+        await tx.apsBaseSalaryScale.createMany({ data: parsed.cells.map((c) => ({
+          administrativeEntityId: null, categoryId: catId.get(c.category)!, careerLevel: c.level, weeklyHours: 44, amount: D(c.amount), effectiveFrom: dayDate(dto.referenceDate), scaleId: h.id,
+          approvalReference: `Plantilla referencial ${name} v${h.version}`,
+        })) });
+        const stored = await tx.apsBaseSalaryScale.findMany({ where: { scaleId: h.id }, include: { category: { select: { code: true } } } });
+        const storedHash = scaleContentHash(stored.map((s) => ({ category: s.category.code, level: s.careerLevel, amount: s.amount })));
+        if (stored.length !== 90 || storedHash !== contentHash) throw new ConflictException(`Verificación posterior fallida (${stored.length} celdas; huella ${storedHash === contentHash ? 'igual' : 'distinta'}): se revierte la importación`);
+        await this.audit(tx, user.email, 'ESCALA_REFERENCIAL_IMPORTADA', 'ApsSalaryScale', h.id, null, { name, version: h.version, origin, sourceUrl: dto.sourceUrl, sourceSha256: dto.sourceSha256, contentHash, cells: 90, differences: differences.length, supersedes: last?.id ?? null });
+        return { created: true, scale: h, observations, differences };
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') {
+        const existing = await findSame();
+        if (existing) return { created: false, reason: 'Importación concurrente: la misma plantilla ya quedó registrada', scale: existing, observations: parsed.observations, differences: [] };
+      }
+      throw e;
+    }
   }
 
   private async careerCells(matrixId: string): Promise<CareerCell[]> {
@@ -135,11 +196,17 @@ export class ApsCareerService {
     }
     const h = await this.prisma.apsSalaryScale.findUnique({ where: { id } });
     if (!h) throw new NotFoundException('Escala de sueldos no encontrada');
-    await this.scope.assert([h.legalEntityId]);
     const cells = await this.salaryCells(id);
+    if (h.kind === 'REFERENCIAL' || !h.legalEntityId) {
+      // APS-03: plantilla sin empleador: se muestran las validaciones de forma, nunca se activa ni se usa en cálculos.
+      const checks = validateSalaryScale({ entityId: null, jornadaRule: h.jornadaRule }, cells, await this.sbmnMap(h.validFrom), null).filter((c) => !['V-08', 'V-09'].includes(c.code));
+      checks.push({ code: 'REF', ok: false, blocking: true, message: `Escala REFERENCIAL de ${h.originEmployerName ?? 'un empleador externo'}: no pertenece a un empleador de GPR; permanece en BORRADOR y no se usa en cálculos ni se activa` });
+      return { header: h, cells, checks };
+    }
+    await this.scope.assert([h.legalEntityId]);
     const career = await this.activeCareer(h.legalEntityId, h.validFrom);
     const checks = validateSalaryScale({ entityId: h.legalEntityId, jornadaRule: h.jornadaRule }, cells, await this.sbmnMap(h.validFrom), career);
-    checks.push(...(await this.commonChecks('scale', h)));
+    checks.push(...(await this.commonChecks('scale', { ...h, legalEntityId: h.legalEntityId })));
     checks.push({ code: 'V-15', ok: !!career, blocking: true, message: career ? `Matriz de carrera activa v${career.version} a la fecha de la escala` : 'Sin Matriz de carrera ACTIVA a la fecha de la escala (coherencia cruzada)' });
     return { header: h, cells, checks };
   }
@@ -204,6 +271,7 @@ export class ApsCareerService {
   async submit(kind: Kind, id: string, user: AuthenticatedUser) {
     this.need(user, 'aps.matrix.prepare');
     const { header, cells, checks } = await this.checks(kind, id);
+    if (header.kind === 'REFERENCIAL') throw new ConflictException('Una escala REFERENCIAL (sin empleador en GPR) no se envía, aprueba ni activa: para usarla, regístrela como versión de un empleador de GPR con su acto');
     if (header.status !== 'BORRADOR') throw new ConflictException('Solo una versión en BORRADOR se envía a validación');
     const bad = blocking(checks);
     if (bad.length) throw new BadRequestException({ message: 'La versión tiene validaciones bloqueantes y no puede enviarse', checks: bad });

@@ -17,6 +17,10 @@ interface Header {
   id: string; legalEntityId: string; version: number; validFrom: string; validTo: string | null; status: string; reason: string; createdBy: string;
   technicalValidatedBy?: string | null; controlledBy?: string | null; resolutionNumber?: string | null; councilAgreement?: string | null;
   maxExperiencePoints?: string; maxTrainingPoints?: string; pointsPerBiennium?: string; maxBienniums?: number; jornadaRule?: string; roundingRule?: string;
+  /** APS-03: plantilla referencial (sin empleador en GPR). */
+  kind?: 'ENTIDAD' | 'REFERENCIAL'; name?: string | null; originEmployerName?: string | null; currency?: string; referenceDate?: string | null;
+  sourceUrl?: string | null; sourceDocument?: string | null; sourceSha256?: string | null; contentHash?: string | null; importedBy?: string | null; importedAt?: string | null;
+  importObservations?: string[] | null; supersedesId?: string | null;
 }
 interface Check { code: string; ok: boolean; blocking: boolean; message: string }
 interface Detail { header: Header; cells: Array<{ category: string; level: number; min?: string; max?: string | null; amount?: string; weeklyHours?: number }>; checks: Check[] }
@@ -155,9 +159,26 @@ function MatrixDetail({ kind, id, onChanged }: { kind: Kind; id: string; onChang
         </table>
       </div>
 
-      <h4>Flujo</h4>
+      {h.kind === 'REFERENCIAL' && (
+        <div className="card">
+          <h4 style={{ marginTop: 0 }}>Plantilla REFERENCIAL — {h.originEmployerName}</h4>
+          <p className="hint">No pertenece a un empleador de GPR: permanece en BORRADOR, sus montos no se modifican, no se aprueba, no se activa y no se usa en cálculos. La Asignación de Atención Primaria no se importa: el sistema la calcula (100% del sueldo base aplicable).</p>
+          <table className="table"><tbody>
+            <tr><td>Denominación</td><td>{h.name}</td></tr>
+            <tr><td>Fecha de referencia</td><td>{day(h.referenceDate)}</td></tr>
+            <tr><td>Moneda / jornada</td><td>{h.currency ?? 'CLP'} · 44 horas semanales</td></tr>
+            <tr><td>Fuente</td><td>{h.sourceUrl ? <a href={h.sourceUrl} target="_blank" rel="noreferrer">{h.sourceUrl}</a> : '—'}{h.sourceDocument ? <div className="hint">{h.sourceDocument}</div> : null}</td></tr>
+            <tr><td>SHA-256 del documento</td><td><code>{h.sourceSha256}</code></td></tr>
+            <tr><td>Huella de los 90 montos</td><td><code>{h.contentHash}</code></td></tr>
+            <tr><td>Importada</td><td>{h.importedAt ? new Date(h.importedAt).toLocaleString('es-CL') : '—'} por {h.importedBy}</td></tr>
+          </tbody></table>
+          {(h.importObservations ?? []).length > 0 && <><h4>Observaciones</h4><ul>{(h.importObservations ?? []).map((o, i) => <li key={i} className="hint">{o}</li>)}</ul></>}
+        </div>
+      )}
+
+      {h.kind !== 'REFERENCIAL' && <h4>Flujo</h4>}
       <div className="form-actions">
-        {h.status === 'BORRADOR' && <button type="button" disabled={bad.length > 0} onClick={() => void run(() => api.post(`/aps-career/matrices/${kind}/${id}/submit`), 'Enviada a validación técnica (contenido fijado)')}>Enviar a validación</button>}
+        {h.kind !== 'REFERENCIAL' && h.status === 'BORRADOR' &&<button type="button" disabled={bad.length > 0} onClick={() => void run(() => api.post(`/aps-career/matrices/${kind}/${id}/submit`), 'Enviada a validación técnica (contenido fijado)')}>Enviar a validación</button>}
         {h.status === 'PENDIENTE_VALIDACION' && <button type="button" onClick={() => decide(`/aps-career/matrices/${kind}/${id}/validate`, 'Validación técnica registrada')}>Validación técnica</button>}
         {h.status === 'VALIDADA' && <>
           <button type="button" onClick={() => decide(`/aps-career/matrices/${kind}/${id}/approve/1`, 'Aprobación de nivel 1 registrada')}>Aprobar nivel 1</button>
@@ -214,6 +235,64 @@ function MatricesTab({ kind, entities }: { kind: Kind; entities: LegalEntity[] }
   );
 }
 
+/** APS-03: escalas publicadas por empleadores que no existen en GPR, importadas como plantillas (siempre BORRADOR). */
+function ReferenceScalesTab() {
+  const [rows, setRows] = useState<Header[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [form, setForm] = useState({ name: '', originEmployerName: '', referenceDate: '', sourceUrl: '', sourceDocument: '', sourceSha256: '', reason: '', matrix: 'NIVEL;A;B;C;D;E;F\n' });
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => api.get<Header[]>('/aps-career/reference-scales').then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : 'No se pudo cargar'));
+  useEffect(() => { void load(); }, []);
+  const hashFile = async (f: File) => {
+    const d = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
+    setForm((x) => ({ ...x, sourceSha256: [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('') }));
+  };
+  const submit = async () => {
+    setMsg(null); setErr(null);
+    try {
+      const r = await api.post<{ created: boolean; reason?: string; scale: Header; observations: string[] }>('/aps-career/reference-scales/import', { ...form, sourceDocument: form.sourceDocument || undefined });
+      setMsg(r.created ? `Importada: ${r.scale.name} v${r.scale.version} (BORRADOR / REFERENCIAL). ${r.observations.length ? `Observaciones: ${r.observations.length}.` : ''}` : r.reason ?? 'Sin cambios');
+      setImporting(false); await load(); setSelected(r.scale.id);
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'No se pudo importar'); }
+  };
+  return (
+    <div>
+      <p className="hint">Escalas publicadas por empleadores que no existen en GPR (p. ej., para comparar o preparar una escala propia). Se importan sin modificar montos, con su fuente y huella; nunca se activan ni se vinculan a otro empleador. Reimportar el mismo documento con los mismos montos no crea otra versión.</p>
+      {msg && <p className="hint">{msg}</p>}
+      {err && <p className="error">{err}</p>}
+      <div className="page-header"><button type="button" onClick={() => setImporting((v) => !v)}>{importing ? 'Cancelar' : 'Importar escala'}</button></div>
+      {importing && (
+        <div className="card form-grid">
+          <label>Denominación<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label>Empleador de origen<input value={form.originEmployerName} onChange={(e) => setForm({ ...form, originEmployerName: e.target.value })} /></label>
+          <label>Fecha de referencia<input type="date" value={form.referenceDate} onChange={(e) => setForm({ ...form, referenceDate: e.target.value })} /></label>
+          <label>URL de la fuente<input value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} /></label>
+          <label>Documento<input value={form.sourceDocument} onChange={(e) => setForm({ ...form, sourceDocument: e.target.value })} /></label>
+          <label>Documento de origen (PDF)<input type="file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void hashFile(f); }} /><span className="hint">{form.sourceSha256 ? `SHA-256: ${form.sourceSha256.slice(0, 16)}…` : 'Se calcula la huella; el archivo no se sube.'}</span></label>
+          <label style={{ gridColumn: '1 / -1' }}>Motivo<input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
+          <label style={{ gridColumn: '1 / -1' }}>Matriz (NIVEL;A;B;C;D;E;F — 15 filas, enteros CLP sin separadores)<textarea rows={17} style={{ fontFamily: 'monospace' }} value={form.matrix} onChange={(e) => setForm({ ...form, matrix: e.target.value })} /></label>
+          <div className="form-actions"><button type="button" onClick={() => void submit()}>Importar como BORRADOR / REFERENCIAL</button></div>
+        </div>
+      )}
+      <table className="table">
+        <thead><tr><th>Denominación</th><th>Versión</th><th>Empleador de origen</th><th>Referencia</th><th>Estado</th><th>Importada</th><th></th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} style={{ background: r.id === selected ? '#eef2ff' : undefined }}>
+              <td>{r.name}</td><td>v{r.version}</td><td>{r.originEmployerName}</td><td>{day(r.referenceDate)}</td><td>{ESTADO[r.status] ?? r.status} / Referencial</td><td>{r.importedAt ? new Date(r.importedAt).toLocaleDateString('es-CL') : '—'}</td>
+              <td><button type="button" onClick={() => setSelected(r.id === selected ? null : r.id)}>{r.id === selected ? 'Cerrar' : 'Ver'}</button></td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={7} className="empty">Sin escalas referenciales.</td></tr>}
+        </tbody>
+      </table>
+      {selected && <MatrixDetail kind="escala" id={selected} onChanged={() => void load()} />}
+    </div>
+  );
+}
+
 function ActivitiesTab() {
   const [rows, setRows] = useState<ApsTrainingActivity[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -246,9 +325,9 @@ function ActivitiesTab() {
 
 export function ApsCareerPage() {
   const [params, setParams] = useSearchParams();
-  const tab = (params.get('tab') ?? 'carrera') as Kind | 'cursos';
+  const tab = (params.get('tab') ?? 'carrera') as Kind | 'cursos' | 'referenciales';
   const entities = useEntities();
-  const tabs = useMemo(() => [['carrera', 'Matriz de carrera'], ['escala', 'Escala de sueldos'], ['cursos', 'Validación de cursos']] as const, []);
+  const tabs = useMemo(() => [['carrera', 'Matriz de carrera'], ['escala', 'Escala de sueldos'], ['referenciales', 'Escalas referenciales'], ['cursos', 'Validación de cursos']] as const, []);
   return (
     <div>
       <h1>Carrera APS (Ley 19.378)</h1>
@@ -258,7 +337,7 @@ export function ApsCareerPage() {
           <button key={k} type="button" className={tab === k ? 'active' : 'secondary'} onClick={() => setParams({ tab: k })}>{label}</button>
         ))}
       </div>
-      {tab === 'cursos' ? <ActivitiesTab /> : <MatricesTab kind={tab} entities={entities} />}
+      {tab === 'cursos' ? <ActivitiesTab /> : tab === 'referenciales' ? <ReferenceScalesTab /> : <MatricesTab kind={tab} entities={entities} />}
     </div>
   );
 }

@@ -1,0 +1,15 @@
+{
+  "name": "ESCALA SUELDOS BASE APS — PUCHUNCAVÍ — ENERO 2026",
+  "originEmployerName": "Municipalidad de Puchuncaví",
+  "referenceDate": "2026-01-01",
+  "sourceUrl": "https://munipuchuncavi.cl/2.0/sitio10/pdf/transparencianew/remuneraciones/tsueldoss2026.pdf",
+  "sourceDocument": "Escala de Sueldos Enero 2026 Salud (PDF de una página exportado de Excel; creado 11-02-2026; 147.036 bytes)",
+  "sourceSha256": "884fe1241ae8116788431335904bd0092ccd8afea7883f5a5fde15f96ccc8eec",
+  "reason": "APS-03: importación referencial de la escala publicada por la Municipalidad de Puchuncaví (transparencia activa), régimen Ley 19.378, 44 horas, CLP. No es una escala nacional ni de un empleador de GPR.",
+  "observations": [
+    "Integridad: los 90 montos coinciden con el PDF de origen (extracción de texto del documento descargado el 23-11-2026).",
+    "Existe una publicación posterior «ESCALA DE SUELDOS JUNIO 2026 SALUD» (tsueldoss2026_2.pdf, SHA-256 ca0767a5fa4989c3a6df16b13c9ed1c74b7f0863cdfc2439e0389921e7766ee5), con los 90 montos reajustados en 1,4%; NO se importó (requiere su propia autorización y versión) y no reemplaza esta escala.",
+    "tsueldoss2026_3.pdf (SHA-256 2c4cb3d89df34cc1c72de6e7d8835652f330be641d8fa728cee252d00b725e23) es la escala municipal de la Contraloría (Ley 21.806, vigencia 01-06-2026); no es una escala APS.",
+    "Vigencia efectiva y acto administrativo de la escala de enero no constan en el documento: pendientes de verificación antes de cualquier uso."
+  ]
+}

@@ -152,9 +152,10 @@ export function trainingLedger(lots: LedgerLot[], years: number[], p: LedgerPara
 // ── 3. Matrices: validaciones V-01 a V-15 (§27.5) ─────────────────────────────────────────────────────
 export interface Check { code: string; ok: boolean; blocking: boolean; message: string }
 export interface CareerCell { category: string; level: number; min: Prisma.Decimal; max: Prisma.Decimal | null; entityId: string }
-export interface SalaryCell { category: string; level: number; amount: Prisma.Decimal; weeklyHours: number; entityId: string }
+/** APS-03: entityId nulo solo en una escala REFERENCIAL (sin empleador en GPR). */
+export interface SalaryCell { category: string; level: number; amount: Prisma.Decimal; weeklyHours: number; entityId: string | null }
 
-function structural(cells: Array<{ category: string; level: number; entityId: string }>, entityId: string): Check[] {
+function structural(cells: Array<{ category: string; level: number; entityId: string | null }>, entityId: string | null): Check[] {
   const cats = new Set(cells.map((c) => c.category));
   const keys = cells.map((c) => `${c.category}-${c.level}`);
   const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
@@ -200,7 +201,7 @@ export function levelFor(cells: CareerCell[], category: string, points: Prisma.D
 }
 
 export function validateSalaryScale(
-  h: { entityId: string; jornadaRule: string },
+  h: { entityId: string | null; jornadaRule: string },
   cells: SalaryCell[],
   sbmn: Partial<Record<string, Prisma.Decimal | null>>,
   career: { cells: CareerCell[]; pointsPerBiennium: Prisma.Decimal; maxBienniums: number; maxExperiencePoints: Prisma.Decimal; maxTrainingPoints: Prisma.Decimal } | null,
@@ -355,4 +356,66 @@ export function suggestCategory(professions: Array<{ code: string; name: string;
     ],
     requiresHealthRegistry: professions.some((p) => p.healthRegistryRequired),
   };
+}
+
+// ── 6. APS-03: importación de una matriz de sueldos base (texto «NIVEL;A;B;C;D;E;F», 90 enteros CLP) ─────────
+export interface ParsedScale { cells: Array<{ category: string; level: number; amount: number }>; errors: string[]; observations: string[]; checks: Check[] }
+
+/**
+ * Analiza la matriz SIN modificar ningún monto. Errores (bloquean): estructura, duplicados, faltantes, valores no enteros,
+ * nulos, negativos o cero. Observaciones (no bloquean ni corrigen): progresión no ascendente o pasos anómalos entre niveles.
+ */
+export function parseScaleMatrix(text: string): ParsedScale {
+  const errors: string[] = [], observations: string[] = [];
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '');
+  const header = lines.shift() ?? '';
+  if (header.replace(/\s/g, '').toUpperCase() !== 'NIVEL;A;B;C;D;E;F') errors.push(`Encabezado inesperado «${header}» (se espera NIVEL;A;B;C;D;E;F)`);
+  const cells: ParsedScale['cells'] = [];
+  const seenLevels = new Set<number>();
+  lines.forEach((line, i) => {
+    const f = line.split(';').map((x) => x.trim());
+    if (f.length !== 7) { errors.push(`Línea ${i + 2}: se esperan 7 columnas y hay ${f.length}`); return; }
+    if (!/^\d+$/.test(f[0])) { errors.push(`Línea ${i + 2}: nivel «${f[0]}» no es un entero`); return; }
+    const level = Number(f[0]);
+    if (level < 1 || level > 15) errors.push(`Línea ${i + 2}: nivel ${level} fuera de 1–15`);
+    if (seenLevels.has(level)) errors.push(`Nivel ${level} duplicado`);
+    seenLevels.add(level);
+    CATEGORIES.forEach((cat, j) => {
+      const raw = f[j + 1];
+      if (raw === '') errors.push(`Nivel ${level}, categoría ${cat}: valor nulo`);
+      else if (raw.startsWith('-')) errors.push(`Nivel ${level}, categoría ${cat}: valor negativo (${raw})`);
+      else if (!/^\d+$/.test(raw)) errors.push(`Nivel ${level}, categoría ${cat}: «${raw}» no es un entero en CLP sin separadores`);
+      else if (Number(raw) === 0) errors.push(`Nivel ${level}, categoría ${cat}: valor cero`);
+      else cells.push({ category: cat, level, amount: Number(raw) });
+    });
+  });
+  const keys = new Set(cells.map((c) => `${c.category}-${c.level}`));
+  const missing = CATEGORIES.flatMap((c) => LEVELS.filter((l) => !keys.has(`${c}-${l}`)).map((l) => `${c}-${l}`));
+  if (missing.length) errors.push(`Combinaciones faltantes: ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? '…' : ''}`);
+  for (const cat of CATEGORIES) {
+    const steps: Array<[number, number]> = [];
+    for (let l = 15; l > 1; l--) {
+      const a = cells.find((c) => c.category === cat && c.level === l), b = cells.find((c) => c.category === cat && c.level === l - 1);
+      if (a && b) steps.push([l, b.amount - a.amount]);
+    }
+    if (!steps.length) continue;
+    const avg = steps.reduce((t, [, d]) => t + d, 0) / steps.length;
+    for (const [l, d] of steps) {
+      if (d <= 0) observations.push(`Categoría ${cat}: el nivel ${l - 1} no supera al nivel ${l} (diferencia ${d}); progresión no ascendente, se conserva el dato de origen`);
+      else if (d < avg * 0.45) observations.push(`Categoría ${cat}: el paso del nivel ${l} al ${l - 1} es de $${d.toLocaleString('es-CL')} frente a un promedio de $${Math.round(avg).toLocaleString('es-CL')}; se conserva tal como está en la fuente`);
+    }
+  }
+  const checks: Check[] = [
+    { code: 'IMP-01', ok: CATEGORIES.every((c) => cells.some((x) => x.category === c)), blocking: true, message: 'Exactamente seis categorías (A–F)' },
+    { code: 'IMP-02', ok: seenLevels.size === 15 && [...seenLevels].every((l) => l >= 1 && l <= 15), blocking: true, message: 'Exactamente quince niveles (1 superior, 15 inicial)' },
+    { code: 'IMP-03', ok: cells.length === 90 && !missing.length, blocking: true, message: `Exactamente noventa valores (${cells.length})` },
+    { code: 'IMP-04', ok: !errors.length, blocking: true, message: errors.length ? `Errores: ${errors.slice(0, 5).join('; ')}` : 'Sin nulos, negativos, duplicados ni valores no enteros' },
+    { code: 'IMP-05', ok: !observations.some((o) => o.includes('no ascendente')), blocking: false, message: 'Progresión ascendente del nivel 15 al 1 en cada categoría' },
+  ];
+  return { cells: errors.length ? [] : cells, errors, observations, checks };
+}
+
+/** Huella del contenido salarial (independiente del orden de las filas). */
+export function scaleContentHash(cells: Array<{ category: string; level: number; amount: number | Prisma.Decimal }>, currency = 'CLP', weeklyHours = FULL_TIME_HOURS) {
+  return sha256({ currency, weeklyHours, cells: cells.map((c) => `${c.category}-${String(c.level).padStart(2, '0')}=${Number(c.amount)}`).sort() });
 }

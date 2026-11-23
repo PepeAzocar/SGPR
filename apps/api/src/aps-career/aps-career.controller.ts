@@ -6,7 +6,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { StrictBody } from '../common/validators/strict-body.pipe.js';
 import { ApsCareerService } from './aps-career.service.js';
-import { ActDto, CreateCareerMatrixDto, CreateSalaryScaleDto, DecisionCommentDto, DeterminationDto, ProfileDto, ProposeCategoryDto, ProposeLevelDto, RejectDto, ResolutionDto } from './aps-career.dto.js';
+import { ActDto, CreateCareerMatrixDto, ImportReferenceScaleDto, CreateSalaryScaleDto, DecisionCommentDto, DeterminationDto, ProfileDto, ProposeCategoryDto, ProposeLevelDto, RejectDto, ResolutionDto } from './aps-career.dto.js';
 
 class AsOfQuery { @IsOptional() @IsDate() @Type(() => Date) asOf?: Date }
 const kindOf = (k: string) => (k === 'escala' ? 'scale' : 'career') as 'career' | 'scale';
@@ -32,6 +32,13 @@ export class ApsCareerController {
 
   @Post('matrices/carrera') @Permissions('aps.view')
   createCareer(@Body() dto: CreateCareerMatrixDto, @CurrentUser() u: AuthenticatedUser) { return this.service.createCareerMatrix(dto, u); }
+
+  // APS-03: plantillas referenciales (escalas de empleadores que no existen en GPR; siempre BORRADOR).
+  @Get('reference-scales') @Permissions('aps.view')
+  referenceScales() { return this.service.listReferenceScales(); }
+
+  @Post('reference-scales/import') @Permissions('aps.view')
+  importReference(@Body() dto: ImportReferenceScaleDto, @CurrentUser() u: AuthenticatedUser) { return this.service.importReferenceScale(dto, u); }
 
   @Post('matrices/escala') @Permissions('aps.view')
   createScale(@Body() dto: CreateSalaryScaleDto, @CurrentUser() u: AuthenticatedUser) { return this.service.createSalaryScale(dto, u); }
