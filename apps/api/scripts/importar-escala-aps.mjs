@@ -53,8 +53,9 @@ if (!args.aplicar) {
 if (!args.respaldo || args['confirmar-base'] !== db || !args.responsable) { console.error('--aplicar exige --respaldo <dir>, --confirmar-base igual a la base destino y --responsable'); process.exit(2); }
 // Respaldo verificable antes de escribir.
 mkdirSync(args.respaldo, { recursive: true });
-const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13).replace('T', '_');
+const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '_');
 const file = join(args.respaldo, `${db}_pre_aps03_importacion_${stamp}.dump`);
+if (existsSync(file)) { console.error(`Ya existe ${file}: no se sobrescribe un respaldo`); process.exit(1); }
 const pgEnv = { ...process.env, PGPASSWORD: decodeURIComponent(url.password) };
 execFileSync(join(PG_BIN, 'pg_dump'), ['-Fc', '-h', url.hostname, '-p', url.port || '5432', '-U', decodeURIComponent(url.username), '-d', db, '-f', file], { env: pgEnv });
 const sha = createHash('sha256').update(readFileSync(file)).digest('hex');
