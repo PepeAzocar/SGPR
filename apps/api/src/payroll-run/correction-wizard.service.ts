@@ -6,6 +6,7 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { PayrollGateService } from '../payroll-calendar/payroll-gate.service.js';
 import { PayrollProcessesService } from '../payroll-calendar/payroll-processes.service.js';
 import { dayOf } from '../payroll-calendar/gates.js';
+import { DataClassReader } from '../payroll-data/data-class-reader.service.js';
 import { CorrectionPayrollService } from './correction-payroll.service.js';
 import { IdentityService } from '../common/identity/identity.service.js';
 import { calculationStale, circuitErrors, compareConcepts, hasPermission, MIN_REASON, nextApproval, reasonValid, wizardSteps, type CircuitLevel, type Decision } from './correction-workflow.js';
@@ -30,6 +31,7 @@ export class CorrectionWizardService {
     private readonly corrections: CorrectionPayrollService,
     private readonly identity: IdentityService,
     private readonly scope: EmployerScopeService,
+    private readonly reader: DataClassReader,
   ) {}
 
   /**
@@ -189,15 +191,18 @@ export class CorrectionWizardService {
     });
   }
 
-  /** Etapa 2: colaboradores elegibles (de la nómina regular o con contrato del empleador y régimen en el período). */
+  /**
+   * Etapa 2: colaboradores elegibles (de la nómina regular o con antecedentes del empleador y régimen vigentes en el período).
+   * La población sale SOLO de las Clases de Datos (CTR.EMPLEADOR y CTR.REGIMEN), igual que el cálculo: nunca de la tabla de contratos.
+   */
   async candidates(id: string, q?: string) {
     const p = await this.correction(id);
     const period = await this.prisma.payrollPeriod.findUniqueOrThrow({ where: { id: p.payrollPeriodId } });
-    const start = new Date(Date.UTC(period.year, period.month - 1, 1));
-    const end = new Date(Date.UTC(period.year, period.month, 0));
+    const start = dayOf(new Date(Date.UTC(period.year, period.month - 1, 1)));
+    const end = dayOf(new Date(Date.UTC(period.year, period.month, 0)));
     const [regularResults, contracts, selected, pending] = await Promise.all([
       this.prisma.payrollResult.findMany({ where: { processId: p.regularProcessId!, isCurrent: true }, select: { employeeId: true, netAmount: true, status: true } }),
-      this.prisma.contract.findMany({ where: { legalEntityId: p.legalEntityId, laborRegimeId: p.laborRegimeId, startDate: { lte: end }, OR: [{ endDate: null }, { endDate: { gte: start } }] }, select: { employeeId: true } }),
+      this.reader.contractsInScope({ legalEntityId: p.legalEntityId, laborRegimeId: p.laborRegimeId, from: start, to: end }),
       this.prisma.payrollCorrectionEmployee.findMany({ where: { processId: id } }),
       this.prisma.integrationRetroactivity.findMany({ where: { processId: p.regularProcessId!, status: 'PENDING_CORRECTION' }, select: { employeeId: true } }),
     ]);
