@@ -85,10 +85,10 @@ export function ApsBienniumsPage() {
   }
 
   async function handleDelete(b: ApsBiennium) {
-    if (!window.confirm(`¿Eliminar el bienio N°${b.bienniumNumber} de ${employeeName(b.employee)}?`)) return;
+    const reason = window.prompt('Motivo de la anulación (mínimo 10 caracteres; el registro se conserva):'); if (!reason || reason.trim().length < 10) return;
     setError(null);
     try {
-      await api.delete(`/aps-bienniums/${b.id}`);
+      await api.post(`/aps-bienniums/${b.id}/void`, { reason: reason.trim() });
       if (selectedId === b.id) setSelectedId(null);
       await loadList();
     } catch (err) {
@@ -120,10 +120,10 @@ export function ApsBienniumsPage() {
   }
 
   async function handleRemoveService(serviceId: string) {
-    if (!selectedId || !window.confirm('¿Eliminar este servicio reconocido?')) return;
+    if (!selectedId) return; const reason = window.prompt('Motivo de la anulación (mínimo 10 caracteres; el registro se conserva):'); if (!reason || reason.trim().length < 10) return;
     setError(null);
     try {
-      await api.delete(`/aps-bienniums/${selectedId}/services/${serviceId}`);
+      await api.post(`/aps-bienniums/${selectedId}/services/${serviceId}/void`, { reason: reason.trim() });
       await loadDetail(selectedId);
       await loadList();
     } catch (err) {
@@ -151,10 +151,10 @@ export function ApsBienniumsPage() {
   }
 
   async function handleRemoveExclusion(serviceId: string, exclusionId: string) {
-    if (!selectedId || !window.confirm('¿Eliminar esta exclusión?')) return;
+    if (!selectedId) return; const reason = window.prompt('Motivo de la anulación (mínimo 10 caracteres; el registro se conserva):'); if (!reason || reason.trim().length < 10) return;
     setError(null);
     try {
-      await api.delete(`/aps-bienniums/${selectedId}/services/${serviceId}/exclusions/${exclusionId}`);
+      await api.post(`/aps-bienniums/${selectedId}/services/${serviceId}/exclusions/${exclusionId}/void`, { reason: reason.trim() });
       await loadDetail(selectedId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo eliminar la exclusión');
@@ -163,7 +163,8 @@ export function ApsBienniumsPage() {
 
   return (
     <div>
-      <h1>Control Bienal</h1>
+      <h1>Control Bienal (antiguo)</h1>
+      <p className="hint">APS-01: la carrera APS toma la experiencia del módulo Control de Bienios (registro, certificación y aprobación por personas distintas). Este registro se conserva solo como consulta; sus antecedentes no se eliminan, se anulan con motivo.</p>
       <p className="hint">
         Cada bienio (maestro) se compone de los servicios reconocidos (detalle) que suman sus días — el sistema no
         recalcula automáticamente la fecha de cumplimiento ni el puntaje todavía; regístralos aquí a medida que se

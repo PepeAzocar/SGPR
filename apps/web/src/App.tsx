@@ -72,6 +72,7 @@ import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { ApsCatalogsPage } from "./pages/ApsCatalogsPage";
 import { ApsBienniumsPage } from "./pages/ApsBienniumsPage";
 import { ApsTrainingYearsPage } from "./pages/ApsTrainingYearsPage";
+import { ApsCareerPage } from "./pages/ApsCareerPage";
 import { EarningsImputationPage } from "./pages/EarningsImputationPage";
 import { ConceptCreationPage } from "./pages/ConceptCreationPage";
 import { CalculationProcessPage } from "./pages/CalculationProcessPage";
@@ -279,6 +280,7 @@ export default function App() {
             />
             <Route path="/aps-catalogs" element={<ApsCatalogsPage />} />
             <Route path="/aps-bienniums" element={<ApsBienniumsPage />} />
+            <Route path="/aps-career" element={<ApsCareerPage />} />
             <Route
               path="/aps-training-years"
               element={<ApsTrainingYearsPage />}

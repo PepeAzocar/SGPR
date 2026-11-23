@@ -109,7 +109,9 @@ export const menuTree: NavNode[] = [
       link('/family-allowance/control', 'Conciliación y Control', PEOPLE_ADMIN),
     ]),
     link('/work-requests?tipo=OVERTIME', 'Reg. Hrs. Extras'),
-    link('/aps-training-years', 'Registro de Capacitación'),
+    link('/aps-training-years', 'Registro de Capacitación', { permission: 'aps.view' }),
+    // APS-01: matrices de carrera y sueldos y validación técnica de cursos (Ley 19.378).
+    link('/aps-career', 'Carrera APS', { permission: 'aps.view' }),
     link('/biennium-control', 'Control de Bienios'),
     link('/unions', 'Sindicatos & Gremios'),
     moduleGroup(DOCUMENT_MANAGEMENT),

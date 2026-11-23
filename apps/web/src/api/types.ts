@@ -1031,6 +1031,8 @@ export interface ApsTrainingActivity {
   technicalLevelId: string;
   technicalLevel?: ApsTrainingTechnicalLevel;
   status: string;
+  /** Art. 45 DS 1.889: incluida en el Programa de Capacitación Municipal. */
+  includedInMunicipalProgram?: boolean;
 }
 
 export type ApsTrainingParticipationStatus =
@@ -1058,6 +1060,14 @@ export interface EmployeeApsTraining {
   recognizedPoints?: string | null;
   careerYear: number;
   status: ApsTrainingParticipationStatus;
+  /** APS-01: resultado del motor de puntajes (solo lectura). */
+  calcStatus?: 'SIN_CALCULO' | 'CALCULADO' | 'PENDIENTE' | 'NO_COMPUTABLE';
+  calcReasons?: string[] | null;
+  registeredBy?: string | null;
+  technicalValidatedBy?: string | null;
+  recognizedBy?: string | null;
+  recognitionResolution?: string | null;
+  rejectionReason?: string | null;
 }
 
 export interface ApsEmployeeTrainingYear {
@@ -1079,6 +1089,12 @@ export interface ApsEmployeeTrainingYear {
   closed: boolean;
   closingDate?: string | null;
   trainings?: EmployeeApsTraining[];
+  /** APS-01: libro anual (art. 54) asentado por el motor. */
+  carriedInPoints?: string;
+  pendingExcessPoints?: string;
+  careerCapExcessPoints?: string;
+  blockedPoints?: string;
+  ledgerVersion?: number;
 }
 
 export interface ApsHealthFacility {

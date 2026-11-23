@@ -185,3 +185,16 @@ No se consultaron hoy fuentes externas: los textos legales usados (arts. 24, 25,
 | F4 | Sueldo base y asignación APS | IMPLEMENTADO Y PROBADO | `aps-rules.ts`, `aps-career.service.ts` | aps01 20–23, unitarias | SBMN y parámetros por aprobar; PVJ-21 | Sin determinaciones en `gpr` |
 | F4 | Liquidación, CONTAB-02, LRE, PREVIRED | BLOQUEADO POR VALIDACIÓN JURÍDICA | — | — | PVJ-13 | **APS no liquidable** |
 | F5 | Pruebas y regresión | ver §E | `test/aps01.functional.mjs`, `aps-rules.spec.ts` | — | Casos 18, 27–30 no ejecutables aún | — |
+
+---
+
+## I. Addendum 23-11-2026 — Pantallas APS
+
+Se agregaron las pantallas que faltaban (antes solo operables por API):
+
+- **Gestión de Personas → Carrera APS** (`/aps-career`, permiso `aps.view`): pestañas *Matriz de carrera*, *Escala de sueldos* (grilla 6×15, borrador, validaciones V-01…V-15 recalculadas, envío, validación técnica, aprobación nivel 1 y 2, simulación de impacto y activación con acto y acuerdo del Concejo) y *Validación de cursos* (Responsable Técnico).
+- **Registro de Capacitación APS** rehecho: alta con nota y asistencia; anulación con motivo (sin borrado ni cierre manual); por curso: validar técnicamente, recalcular, reconocer con acto o rechazar; libro anual (generado, trasladado, computable, excedente, acumulado, versión).
+- **Acto administrativo**: componente común; la huella SHA-256 se calcula en el navegador desde el documento (no se sube).
+- **Control Bienal (antiguo)**: las eliminaciones pasan a anulación con motivo; aviso de que la carrera usa el módulo Control de Bienios.
+
+**Verificación visual** (copia aislada `gpr_tmp_ui`, API de prueba en 3790, Vite en 5181, cuenta ficticia con TOTP): escala activa con sus validaciones y 90 montos; capacitación con puntaje 96, motivo PVJ-04 y rechazo; validación de cursos; sin errores de consola. La ficha APS dentro de Contratos no se revisó visualmente (la cuenta de prueba solo tenía rol APS).
