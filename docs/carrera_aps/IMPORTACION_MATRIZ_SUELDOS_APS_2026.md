@@ -1,4 +1,4 @@
-# APS-03 — Importación de la Matriz de Sueldos Base APS (Puchuncaví, enero 2026)
+# APS-03 — Importación de la Matriz de Sueldos Base APS (Puchuncaví, enero y junio 2026)
 
 | Resultado | Valor |
 |---|---|
@@ -173,5 +173,45 @@ Fecha: 23-11-2026 · Repositorio `GPR_FASE12`, rama `fase13-base` · Base `gpr` 
   6. tener la matriz de puntajes **del mismo empleador**;
   7. completar la validación técnica, la aprobación en dos niveles y el control de remuneraciones;
   8. resolver PVJ-13 antes de cualquier pago.
-- **Escala de junio 2026:** está publicada, con un reajuste del 1,4%. No se importó; requiere autorización y debe registrarse como versión propia con vigencia desde el 01-06-2026, si corresponde.
+- **Escala de junio 2026:** importada el 23-11-2026 por autorización del usuario, como plantilla propia (ver §11). La de enero no se modificó.
 - **Observación de origen:** categoría A, paso del nivel 9 al 8 = $12.860. Conviene consultarla al municipio emisor.
+
+---
+
+## 11. Addendum — Escala de junio 2026 (importada el 23-11-2026)
+
+| Resultado | Valor |
+|---|---|
+| **MATRIZ IMPORTADA** | **SÍ** — «ESCALA SUELDOS BASE APS — PUCHUNCAVÍ — JUNIO 2026», v1, id `9965972d-096a-4c7e-9ddf-bd9a5e4ea42f` |
+| **REGISTROS** | **90 / 90** (idénticos a la fuente) |
+| **DUPLICADOS** | **0** (la simulación posterior confirma que no se crearía otra versión) |
+| **ESTADO** | **BORRADOR / REFERENCIAL**, sin empleador |
+| **REMUNERACIONES HABILITADAS** | **NO** |
+
+- **Autorización:** el usuario la pidió expresamente el 23-11-2026, tras haber respondido primero «No por ahora».
+- **Fuente:** `tsueldoss2026_2.pdf`, descargado de nuevo el 23-11-2026. Datos del documento:
+  - SHA-256 `ca0767a5fa4989c3a6df16b13c9ed1c74b7f0863cdfc2439e0389921e7766ee5`, idéntico al registrado en la importación de enero;
+  - 145.502 bytes;
+  - creado el 08-06-2026.
+- **Datos versionados:** los 90 montos están en `docs/carrera_aps/fuentes/escala_sueldos_aps_puchuncavi_2026-06.csv` y los metadatos en `docs/carrera_aps/fuentes/escala_sueldos_aps_puchuncavi_2026-06.json`.
+- **Por qué una plantilla propia y no una v2 de enero:** cada escala corresponde a una vigencia distinta. Fechas de referencia:
+  - enero: 01-01-2026;
+  - junio: 01-06-2026.
+
+  Ninguna reemplaza a la otra: `supersedesId` queda vacío en ambas. La de enero conserva su id, sus 90 montos y su huella `55a6cbbf…`. La de junio tiene la huella `61802d79…`.
+- **Relación con enero:** cada monto equivale a enero × 1,014.
+  - La razón va de 1,013997 a 1,014004.
+  - 65 de los 90 montos coinciden con el redondeo exacto. Los otros 25 difieren en ±$1, lo que se atribuye al redondeo de la fuente.
+  - Se importaron los montos publicados, sin corregir ninguno.
+- **Observación de origen (heredada):** en la categoría A, el paso del nivel 9 ($1.496.293) al 8 ($1.509.332) es de $13.039, frente a un promedio de $96.465.
+- **Respaldo previo:** `C:\Respaldos_GPR\gpr_pre_aps03_importacion_20261123_103634.dump`.
+  - SHA-256 `cb5d3297c9c18ac8d5fd0b8a62d85e2cdc755fa595cb6b74ff11f556b088fcf4`.
+  - `sha256sum -c` dio OK.
+  - El informe JSON está en `C:\Respaldos_GPR\importacion_aps03\`.
+- **Verificación posterior:**
+  - las dos plantillas tienen 90 celdas, que coinciden 90/90 con su CSV;
+  - no hay escalas de empleador;
+  - `gpr` sigue con 127 migraciones;
+  - no hubo cambios de código ni de esquema.
+- **Reversión solo de junio:** restaurar el respaldo anterior. Las guardas de la base impiden borrar una plantilla referencial por la aplicación, así que no hay otra vía. `REVERTIR_APS03.sql` elimina **ambas** plantillas.
+- **Pendiente:** acreditar la vigencia efectiva, el acto administrativo y su relación con el reajuste de la Ley 21.806.

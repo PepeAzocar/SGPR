@@ -1,0 +1,15 @@
+{
+  "name": "ESCALA SUELDOS BASE APS — PUCHUNCAVÍ — JUNIO 2026",
+  "originEmployerName": "Municipalidad de Puchuncaví",
+  "referenceDate": "2026-06-01",
+  "sourceUrl": "https://munipuchuncavi.cl/2.0/sitio10/pdf/transparencianew/remuneraciones/tsueldoss2026_2.pdf",
+  "sourceDocument": "Escala de Sueldos Junio 2026 Salud (PDF de una página exportado de Excel; creado 08-06-2026; 145.502 bytes)",
+  "sourceSha256": "ca0767a5fa4989c3a6df16b13c9ed1c74b7f0863cdfc2439e0389921e7766ee5",
+  "reason": "APS-03: importación referencial de la escala de junio 2026 publicada por la Municipalidad de Puchuncaví (transparencia activa), régimen Ley 19.378, 44 horas, CLP, autorizada por el usuario el 23-11-2026 como versión propia. No reemplaza la escala de enero 2026.",
+  "observations": [
+    "Integridad: los 90 montos coinciden con el PDF de origen (extracción de texto del documento descargado el 23-11-2026, SHA-256 verificado contra el registrado en la importación de enero).",
+    "Relación con enero 2026: cada monto es enero × 1,014 (razón entre 1,013997 y 1,014004); 65 de 90 coinciden con el redondeo exacto y 25 difieren en ±$1, atribuible al redondeo de la fuente. Se importan los montos publicados, sin corregirlos.",
+    "Anomalía de origen heredada de enero: en la categoría A, el paso del nivel 9 ($1.496.293) al 8 ($1.509.332) es de $13.039, muy inferior al resto de los pasos.",
+    "Es una plantilla distinta de la de enero 2026 (que se conserva intacta): ninguna reemplaza a la otra. Vigencia efectiva, acto administrativo y relación con el reajuste de la Ley 21.806 no constan en el documento: pendientes de verificación antes de cualquier uso."
+  ]
+}
