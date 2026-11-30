@@ -22,6 +22,8 @@ import { ENGINE_VERSION, PayrollEngineService } from './payroll-engine.service.j
 import { ENGINE_FORMULA_VARIABLES, FORMULA_ALGORITHM, isLegalConcept } from './configurable-formulas.js';
 import { SYSTEM_CONCEPT_CODES } from '../payroll-run/system-concepts.js';
 import type { PayrollEngineRegime } from '../generated/prisma/enums.js';
+import { Optional } from '@nestjs/common';
+import { EmployerScopeService } from '../common/security/employer-scope.js';
 
 /** Parámetros que la ruta CT exige para un período (de alcance global). */
 const CT_REQUIRED = [
@@ -42,6 +44,7 @@ export class PayrollEngineController {
     private readonly prisma: PrismaService,
     private readonly functions: DataFunctionsService,
     private readonly fictitious: FictitiousSimulationService,
+    @Optional() private readonly scope?: EmployerScopeService,
   ) {}
 
   /** Motor parametrizable: simulación con antecedentes ficticios (no lee ni escribe datos reales). */
@@ -81,6 +84,8 @@ export class PayrollEngineController {
       ({ code: a.code, version: a.version, description: a.description, regimes: a.regimes, dependsOn: a.dependsOn, transitional: !!a.transitional });
     const all = this.engine.registry.list();
     const codes = [...new Set(all.flatMap((a) => a.parameterCodes ?? []))];
+    // ACUM-01: los acumuladores LOCALES se ofrecen solo de las empresas del alcance del usuario.
+    const scopeIds = (await this.scope?.current()) ?? null;
     const [regimes, legalParams, formulas, maintainerVars, parameters, tables, accumulators, conceptCodes] = await Promise.all([
       this.prisma.laborRegime.findMany({ select: { id: true, code: true, name: true, engineRegime: true }, orderBy: { code: 'asc' } }),
       this.prisma.legalParameter.findMany({
@@ -92,7 +97,7 @@ export class PayrollEngineController {
       this.prisma.payrollVariable.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } }),
       this.prisma.payrollParameter.findMany({ where: { isActive: true }, select: { code: true } }),
       this.prisma.payrollTable.findMany({ where: { isActive: true }, select: { code: true } }),
-      this.prisma.payrollAccumulator.findMany({ where: { isActive: true }, select: { code: true, name: true, kind: true, source: true }, orderBy: { code: 'asc' } }),
+      this.prisma.payrollAccumulator.findMany({ where: { isActive: true, ...(scopeIds ? { OR: [{ legalEntityId: null }, { legalEntityId: { in: scopeIds } }] } : {}) }, select: { code: true, name: true, kind: true, source: true, legalEntityId: true, laborRegimeId: true, targetGroupId: true, legalEntity: { select: { name: true } }, versions: { where: { status: { in: ['ACTIVE', 'APPROVED', 'PENDING_APPROVAL', 'DRAFT'] } }, orderBy: { version: 'desc' }, take: 1, select: { stage: true, status: true } } }, orderBy: { code: 'asc' } }),
       this.prisma.payrollConcept.findMany({ where: { isActive: true }, select: { code: true, name: true }, orderBy: { code: 'asc' } }),
     ]);
     const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -141,7 +146,11 @@ export class PayrollEngineController {
         // Motor parametrizable: parámetros legales (PL_), resultados de conceptos (CONCEPTO_), acumuladores (ACUM_, etapa POST) y novedades.
         legal: LEGAL_PARAMETER_CATALOG.map((p) => ({ code: `${LEGAL_PARAM_PREFIX}${p.code}`, description: p.name })),
         concepts: conceptCodes.map((c) => ({ code: `${CONCEPT_PREFIX}${c.code}`, description: `Resultado de ${c.name}` })),
-        accumulators: accumulators.map((a) => ({ code: `${ACCUMULATOR_PREFIX}${a.code}`, description: a.name, kind: a.kind, availableInPost: a.kind === 'CONFIGURABLE' || POST_SOURCES.has(a.source ?? '') })),
+        // ACUM-01: etapa en que se resuelve cada acumulador; los LOCALES, con su empresa (solo los leen fórmulas de esa empresa).
+        accumulators: accumulators.map((a) => {
+          const stage = a.kind === 'SISTEMA' ? (POST_SOURCES.has(a.source ?? '') ? 'POST' : 'FINAL') : a.versions[0]?.stage ?? 'POST';
+          return { code: `${ACCUMULATOR_PREFIX}${a.code}`, description: a.name, kind: a.kind, stage, legalEntityId: a.legalEntityId, legalEntityName: a.legalEntity?.name ?? null, laborRegimeId: a.laborRegimeId, targetGroupId: a.targetGroupId, availableInPre: a.kind === 'LOCAL' && stage === 'PRE', availableInPost: stage === 'PRE' || stage === 'POST' };
+        }),
         occurrence: Object.entries(OCCURRENCE_VARIABLES).map(([code, description]) => ({ code, description })),
       },
       segmentations: Object.entries(SEGMENTATIONS).map(([code, description]) => ({ code, description })),

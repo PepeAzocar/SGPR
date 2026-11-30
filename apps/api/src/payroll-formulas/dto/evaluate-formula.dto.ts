@@ -36,6 +36,11 @@ export class EvaluateFormulaDto {
   @IsString()
   segmentation?: string | null;
 
+  /** ACUM-01: empresa, régimen y grupo de la versión (alcance de los acumuladores locales). */
+  @IsOptional() @IsString() legalEntityId?: string | null;
+  @IsOptional() @IsString() laborRegimeId?: string | null;
+  @IsOptional() @IsString() targetGroupId?: string | null;
+
   /** La versión tiene reajustabilidad (habilita MONTO_BASE). */
   @IsOptional()
   @IsBoolean()

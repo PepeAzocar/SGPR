@@ -58,10 +58,11 @@ export class PayrollFormulasService {
    * CONC-001: validación integral de la definición (fórmula, condiciones, funciones del
    * catálogo, variables, cobertura, reajustabilidad, redondeo y dependencias sin ciclos).
    */
-  async validate(d: { conceptId: string; formulaExpression: string; condition?: string | null; conditions?: unknown; coverage?: unknown; adjustment?: unknown; rounding?: string | null; dependsOn?: string[] | null; proportional?: boolean | null; targetGroupId?: string | null; segmentation?: string | null; stage?: string | null }, formulaId?: string) {
+  async validate(d: { conceptId: string; formulaExpression: string; condition?: string | null; conditions?: unknown; coverage?: unknown; adjustment?: unknown; rounding?: string | null; dependsOn?: string[] | null; proportional?: boolean | null; targetGroupId?: string | null; segmentation?: string | null; stage?: string | null; legalEntityId?: string | null; laborRegimeId?: string | null }, formulaId?: string) {
     return validateDefinition(this.prisma, {
       conceptId: d.conceptId, formulaExpression: d.formulaExpression, condition: d.condition, conditions: (d.conditions ?? null) as ConditionDef[] | null,
       coverage: (d.coverage ?? null) as CoverageDef | null, adjustment: (d.adjustment ?? null) as AdjustmentDef | null, rounding: d.rounding, dependsOn: d.dependsOn, proportional: d.proportional, targetGroupId: d.targetGroupId, segmentation: d.segmentation, stage: d.stage, formulaId,
+      legalEntityId: d.legalEntityId ?? null, laborRegimeId: d.laborRegimeId ?? null,
     });
   }
 
@@ -141,6 +142,7 @@ export class PayrollFormulasService {
       conditions: dto.conditions ?? current.conditions, coverage: dto.coverage ?? current.coverage, adjustment: dto.adjustment ?? current.adjustment,
       rounding: dto.rounding ?? current.rounding, dependsOn: dto.dependsOn ?? current.dependsOn, proportional: dto.proportional ?? current.proportional,
       targetGroupId: dto.targetGroupId !== undefined ? dto.targetGroupId : current.targetGroupId, segmentation: dto.segmentation !== undefined ? dto.segmentation : current.segmentation, stage: dto.stage ?? current.stage,
+      legalEntityId: dto.legalEntityId !== undefined ? dto.legalEntityId : current.legalEntityId, laborRegimeId: dto.laborRegimeId !== undefined ? dto.laborRegimeId : current.laborRegimeId,
     }, id);
     await this.assertSequenceStep(dto.sequenceStepCode !== undefined ? dto.sequenceStepCode : current.sequenceStepCode, dto.stage ?? current.stage);
     await this.assertNotClosedPeriod(dto.effectiveFrom ?? current.effectiveFrom, dto.legalEntityId !== undefined ? dto.legalEntityId : current.legalEntityId, 'La vigencia desde');
@@ -263,6 +265,7 @@ export class PayrollFormulasService {
     const check = await validateExpressions(this.prisma, {
       conceptId: dto.conceptId, formulaExpression: dto.formulaExpression, condition: dto.condition, stage: dto.stage, dependsOn: dto.dependsOn,
       segmentation: dto.segmentation, adjustment: dto.adjustment ?? null, formulaId: dto.formulaId,
+      legalEntityId: dto.legalEntityId ?? null, laborRegimeId: dto.laborRegimeId ?? null, targetGroupId: dto.targetGroupId ?? null,
     });
     if (check.errors.length) throw new BadRequestException(check.errors.join(' · '));
     try {

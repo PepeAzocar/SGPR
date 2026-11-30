@@ -36,6 +36,8 @@ const AREA_BY_CONTROLLER: Record<string, Area> = {
   // PERM-HRS: antecedentes complementarios de Gestión de Personas (consulta people.view, mantenimiento people.manage).
   'hr-supplemental-records': 'people',
   'payroll-concepts': 'payroll',
+  // ACUM-01: mantenedor de acumuladores (consulta payroll.view, mantenimiento payroll.manage; aprobación con permiso explícito).
+  accumulators: 'payroll',
   'payroll-inputs': 'payroll',
   'payroll-periods': 'payroll',
   'payroll-results': 'payroll',

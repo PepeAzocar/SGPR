@@ -19,6 +19,8 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'finiquito.legal.validate', 'finiquito.approve.l1', 'finiquito.approve.l2', 'finiquito.approve.finance', 'finiquito.ratify', 'finiquito.payment.review', 'finiquito.payment.authorize', 'finiquito.payment.register',
   'privacy.dsr.approve', 'people.bank.reveal', 'payroll.books.approve', 'payroll.books.review', 'payroll.previred.authorize',
   'family_allowance.approve',
+  // ACUM-01: aprobar o rechazar una versión de acumulador (segregación respecto de quien la preparó).
+  'payroll.accumulators.approve',
   // CONTAB-01: declarar un preasiento listo para contabilizar es un control económico.
   'accounting.journal.review', 'accounting.journal.validate',
   'requests.review', 'requests.team.review',

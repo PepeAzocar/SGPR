@@ -278,11 +278,23 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         return evaluateGroup(g.include, g.exclude, (i) => attrs.get(i), catalog.types);
       };
 
-      // Etapa POST: acumuladores disponibles (bases legales y configurables; no los totales de CT-09).
+      // ACUM-01: acumuladores vigentes visibles desde la empresa y el régimen del proceso (comunes + locales).
+      const scoped = await loadAccumulators(deps.prisma, ctx.period.end, { legalEntityId: ctx.process?.legalEntityId ?? null, laborRegimeId: ctx.process?.laborRegimeId ?? null });
+      // Etapa POST: acumuladores disponibles (bases legales, legales, configurables y locales; no los de etapa FINAL).
       const accumulators = post
-        ? computeAccumulators(await loadAccumulators(deps.prisma, ctx.period.end), { lines: state.lines, earningCodes: new Set(state.info.get('EARNING_CODES')!.split(',')), values: state.values, totals: null, stage: 'POST' })
+        ? computeAccumulators(scoped, { lines: state.lines, earningCodes: new Set(state.info.get('EARNING_CODES')!.split(',')), values: state.values, totals: null, stage: 'POST' })
         : null;
-      const accDefs = post ? new Map((await loadAccumulators(deps.prisma, ctx.period.end)).map((a) => [a.code, a])) : new Map<string, AccumulatorDef>();
+      const accDefs = post ? new Map(scoped.map((a) => [a.code, a])) : new Map<string, AccumulatorDef>();
+      // ACUM-01: etapa PRE — acumuladores LOCALES de etapa PRE (conceptos explícitos calculados antes o en esta
+      // etapa). Se resuelven por contrato al leerlos y ordenan las fórmulas: quien lee ACUM_X se calcula después
+      // de los conceptos de X (un concepto incluido en el acumulador que lee es un ciclo y se bloquea).
+      const preDefs = new Map(scoped.filter((a) => a.kind === 'LOCAL' && a.stage === 'PRE').map((a) => [a.code, a]));
+      const preMembers = (code: string, seen = new Set<string>()): string[] => {
+        const d = preDefs.get(code);
+        if (!d || seen.has(code)) return [];
+        seen.add(code);
+        return d.members.filter((m) => m.include).flatMap((m) => (m.selector === 'CONCEPTO' ? [m.value] : m.selector === 'ACUMULADOR' ? preMembers(m.value, seen) : []));
+      };
       const occurrences = JSON.parse(state.info.get('OCCURRENCES') ?? '[]') as Array<{ id: string; conceptCode: string; contractId: string; quantity: string | null; unitAmount: string | null; amount: string | null; date: string | null }>;
 
       // Etapa POST: resultado de la etapa PRE de un concepto en el contrato (cero legítimo si no fue
@@ -335,8 +347,13 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
       // Conceptos legales ya producidos por los algoritmos ejecutados antes de este paso.
       const executed = state.info.has('EXECUTED') ? new Set(state.info.get('EXECUTED')!.split(',')) : null;
       const legalAvailable = (c: string) => c === 'SUELDO_BASE' || (!!executed && !!CT_CONCEPT_PRODUCER[c] && executed.has(CT_CONCEPT_PRODUCER[c]));
-      const { ordered, cyclic } = dependencyOrder([...byConcept.values()]);
-      for (const f of cyclic) params.block(`Concepto ${f.concept.code} v${f.version}: dependencia circular entre conceptos; no se calcula`);
+      const wrapped = [...byConcept.values()].map((f) => {
+        const reads = post ? [] : [...new Set([f.formulaExpression, f.condition ?? '', JSON.stringify(f.conditions ?? [])].join(' ').match(/\bACUM_[A-Z0-9_]+/g) ?? [])].map((t) => t.slice(ACCUMULATOR_PREFIX.length)).filter((c) => preDefs.has(c));
+        return { concept: f.concept, dependsOn: [...new Set([...f.dependsOn, ...reads.flatMap((c) => preMembers(c))])], f };
+      });
+      const order = dependencyOrder(wrapped);
+      const ordered = order.ordered.map((w) => w.f), cyclic = order.cyclic.map((w) => w.f);
+      for (const f of cyclic) params.block(`Concepto ${f.concept.code} v${f.version}: dependencia circular entre conceptos (o con un acumulador que lo incluye); no se calcula`);
       const proportionalCodes = new Set([...byConcept.values()].filter((x) => isProrated(segmentationOf(x))).map((x) => x.concept.code));
       const codes = new Set(state.info.get('EARNING_CODES')!.split(','));
       const evaluations: ConceptEvaluation[] = (state.info.has('ELIGIBILITY') ? JSON.parse(state.info.get('ELIGIBILITY')!) : []) as ConceptEvaluation[];
@@ -355,6 +372,36 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
         };
         const computed = new Map<string, Decimal | null>(); // calculado; null: no verificable o bloqueado
         const theoretical = new Map<string, Decimal | null>(); // teórico (antes de la proporcionalidad)
+        /** ACUM-01: valor de un acumulador local PRE en este contrato, o el motivo por el que aún no existe. */
+        const preAccumulator = async (code: string, seen = new Set<string>()): Promise<{ value: Decimal | null; reason?: string; used: string[] }> => {
+          const d = preDefs.get(code)!;
+          if (seen.has(code)) return { value: null, reason: `dependencia circular entre acumuladores (${code})`, used: [] };
+          seen.add(code);
+          let total = new Dec(0);
+          const used: string[] = [];
+          for (const m of d.members.filter((x) => x.include)) {
+            let part: Decimal;
+            if (m.selector === 'ACUMULADOR') {
+              if (!preDefs.has(m.value)) return { value: null, reason: `${m.value} no es un acumulador local de etapa PRE`, used };
+              const r = await preAccumulator(m.value, seen);
+              if (r.value === null) return r;
+              part = r.value; used.push(`${m.value}=${r.value.toString()}`);
+            } else if (m.selector === 'CONCEPTO') {
+              const c = m.value;
+              const configurable = [...byConcept.values()].some((x) => x.concept.code === c);
+              if (configurable && !computed.has(c)) return { value: null, reason: `${c} todavía no se ha calculado en esta etapa`, used };
+              if (configurable && computed.get(c) === null) return { value: null, reason: `${c} no pudo calcularse (bloqueado o no verificable)`, used };
+              if (!configurable && (await laterStageCodes()).has(c)) return { value: null, reason: await laterMessage(c), used };
+              if (!configurable && SYSTEM_CONCEPT_CODES.includes(c as (typeof SYSTEM_CONCEPT_CODES)[number]) && !legalAvailable(c)) return { value: null, reason: `${c} lo calcula el régimen después de la etapa PRE`, used };
+              const pe = priorEval(c, contract.contractId);
+              if (pe && UNAVAILABLE.has(pe.outcome)) return { value: null, reason: `${c} no pudo calcularse (${pe.reason ?? 'bloqueado o no verificable'})`, used };
+              part = state.lines.filter((l) => l.conceptCode === c && !l.informative && (l.contractId === contract.contractId || l.contractId === null)).reduce((s, l) => s.plus(l.amount), new Dec(0));
+              used.push(`${c}=${part.toString()}`);
+            } else return { value: null, reason: `${m.selector}: un acumulador PRE se compone de conceptos explícitos`, used };
+            total = total.plus(part.times(m.sign).times(new Dec(m.factor)));
+          }
+          return { value: d.rounding === 'PESO' ? peso(total) : total.toDecimalPlaces(2, Dec.ROUND_HALF_UP), used };
+        };
         const window = { from: contract.from, to: contract.to };
 
         for (const f of ordered) {
@@ -481,7 +528,18 @@ export function formulaAlgorithm(deps: { prisma: PrismaService; reader?: DataCla
             } else if (n.startsWith(ACCUMULATOR_PREFIX)) {
               const code = n.slice(ACCUMULATOR_PREFIX.length);
               const a = accumulators?.values.get(code);
-              if (!post) { unavailable = `${n}: los acumuladores se leen solo en la etapa POST`; continue; }
+              if (!post) {
+                // ACUM-01: en PRE solo los acumuladores locales de etapa PRE (nunca un valor supuesto).
+                if (!preDefs.has(code)) { unavailable = `${n}: en la etapa PRE solo se leen acumuladores locales de etapa PRE de la empresa del proceso`; continue; }
+                const r = await preAccumulator(code);
+                if (r.value === null) { unavailable = `${n} no disponible: ${r.reason}`; continue; }
+                v = r.value;
+                const d = preDefs.get(code)!;
+                trace.push({ code: `ACUM:${code}`, id: d.versionId, version: d.version, scope: 'PAYROLL_ACCUMULATOR' });
+                for (const u of r.used) { const [k, val] = u.split('='); used.push(`${n}[${k}]=${val}`); }
+                variables[n] = v; used.push(`${n}=${v.toString()}`);
+                continue;
+              }
               if (!a) { missing.push(n); continue; }
               if (a.value === null) { unavailable = `${n} no disponible en la etapa POST (${String(a.detail.reason ?? 'sin valor')})`; continue; }
               const gap = await accumulatorGap(code, contract.contractId);

@@ -6,7 +6,8 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { extractCalls, extractVariables, FormulaError, parseFormula } from './formula-engine.js';
 import { DATA_FUNCTIONS, TEMPORAL_VARIABLES } from '../payroll-engine/data-functions.js';
 import { ACCUMULATOR_PREFIX, CONCEPT_PREFIX, doubleProportionality, ENGINE_FORMULA_VARIABLES, isLegalConcept, isProrated, LEGAL_PARAM_PREFIX, OCCURRENCE_VARIABLES, SEGMENTATIONS, type Segmentation, THEORETICAL_SUFFIX } from '../payroll-engine/configurable-formulas.js';
-import { accumulatorCycle, memberMatches, POST_SOURCES } from '../payroll-engine/accumulators.js';
+import { accumulatorCycle, dependencyCycle, LOCAL_PREFIX, memberMatches, POST_SOURCES, quadrantOf } from '../payroll-engine/accumulators.js';
+import { buildEdges, loadConceptCatalog, loadGraphAccumulators, loadGraphFormulas } from '../accumulators/accumulator-graph.js';
 import { LEGAL_PARAMETER_CATALOG } from '../legal-parameters/catalog.js';
 
 export interface ConditionDef { code: string; label: string; expression: string }
@@ -43,6 +44,9 @@ export interface DefinitionInput {
   targetGroupId?: string | null;
   segmentation?: string | null;
   stage?: string | null;
+  /** ACUM-01: empresa y régimen de la versión (un acumulador local solo lo leen fórmulas de su empresa). */
+  legalEntityId?: string | null;
+  laborRegimeId?: string | null;
 }
 
 /**
@@ -59,7 +63,7 @@ type ConceptFacts = { code: string; isSystem: boolean; type: string; isEmployerC
 const CONCEPT_FACTS = { code: true, isSystem: true, type: true, isEmployerContribution: true, pensionTaxable: true, healthTaxable: true, afcTaxable: true, incomeTaxable: true } as const;
 
 /** Lo que determina qué variables admite una expresión (mismo contexto al guardar y al Testear). */
-export type ExpressionInput = Pick<DefinitionInput, 'conceptId' | 'formulaExpression' | 'condition' | 'conditions' | 'dependsOn' | 'proportional' | 'formulaId' | 'segmentation' | 'stage'> & { adjustment?: AdjustmentDef | boolean | null };
+export type ExpressionInput = Pick<DefinitionInput, 'conceptId' | 'formulaExpression' | 'condition' | 'conditions' | 'dependsOn' | 'proportional' | 'formulaId' | 'segmentation' | 'stage' | 'legalEntityId' | 'laborRegimeId' | 'targetGroupId'> & { adjustment?: AdjustmentDef | boolean | null };
 
 /**
  * Fuente única de las variables admitidas: la usan el guardado, la validación del editor y el
@@ -128,9 +132,22 @@ async function checkExpressions(prisma: PrismaService, concept: ConceptFacts, d:
 
   // Variables con prefijo: parámetro legal del catálogo, resultado de un concepto y acumulador (POST).
   const conceptRows = prefixed.some((v) => v.startsWith(CONCEPT_PREFIX)) ? await prisma.payrollConcept.findMany({ select: { code: true, isSystem: true } }) : [];
+  // ACUM-01: acumuladores visibles desde la empresa de la fórmula (comunes + locales de esa empresa).
   const accRows = prefixed.some((v) => v.startsWith(ACCUMULATOR_PREFIX))
-    ? await prisma.payrollAccumulator.findMany({ where: { isActive: true }, include: { versions: { where: { status: { in: ['ACTIVE', 'DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED'] } }, orderBy: { version: 'desc' }, take: 1, include: { members: true } } } })
+    ? await prisma.payrollAccumulator.findMany({ where: { isActive: true, OR: [{ legalEntityId: null }, ...(d.legalEntityId ? [{ legalEntityId: d.legalEntityId }] : [])] }, include: { versions: { where: { status: { in: ['ACTIVE', 'DRAFT', 'TESTING', 'PENDING_APPROVAL', 'APPROVED'] } }, orderBy: { version: 'desc' }, take: 1, include: { members: true } } } })
     : [];
+  const localElsewhere = prefixed.some((v) => v.startsWith(`${ACCUMULATOR_PREFIX}${LOCAL_PREFIX}`))
+    ? new Set((await prisma.payrollAccumulator.findMany({ where: { kind: 'LOCAL', ...(d.legalEntityId ? { legalEntityId: { not: d.legalEntityId } } : {}) }, select: { code: true } })).map((x) => x.code))
+    : new Set<string>();
+  let graph: Map<string, Set<string>> | null = null;
+  const cycleGraph = async () => {
+    if (graph) return graph;
+    const [catalog, accs, formulas] = await Promise.all([loadConceptCatalog(prisma), loadGraphAccumulators(prisma, d.legalEntityId ?? null), loadGraphFormulas(prisma, d.legalEntityId ?? null)]);
+    // La versión que se valida reemplaza a la guardada (o se agrega, si es nueva).
+    const mine = { id: d.formulaId ?? 'NUEVA', conceptCode: concept.code, stage, status: 'DRAFT', legalEntityId: d.legalEntityId ?? null, laborRegimeId: d.laborRegimeId ?? null, targetGroupId: d.targetGroupId ?? null, effectiveTo: null, dependsOn: deps, texts: expressions.map((e) => e.text) };
+    graph = buildEdges(accs, [...formulas.filter((f) => f.id !== d.formulaId), mine], catalog);
+    return graph;
+  };
   for (const v of [...new Set(prefixed)]) {
     if (v.startsWith(LEGAL_PARAM_PREFIX)) {
       if (!legalCodes.has(v.slice(LEGAL_PARAM_PREFIX.length))) errors.push(`Variable ${v}: ${v.slice(LEGAL_PARAM_PREFIX.length)} no es un parámetro legal del catálogo`);
@@ -149,12 +166,20 @@ async function checkExpressions(prisma: PrismaService, concept: ConceptFacts, d:
     } else {
       const code = v.slice(ACCUMULATOR_PREFIX.length);
       const acc = accRows.find((x) => x.code === code);
-      if (stage !== 'POST') errors.push(`Variable ${v}: los acumuladores se leen solo en la etapa POST (después de las bases legales)`);
+      const accStage = acc ? (acc.kind === 'SISTEMA' ? (POST_SOURCES.has(acc.source ?? '') ? 'POST' : 'FINAL') : acc.versions[0]?.stage ?? 'POST') : null;
+      if (!acc && localElsewhere.has(code)) errors.push(d.legalEntityId
+        ? `Variable ${v}: ${code} es un acumulador local de otra empresa; una fórmula solo lee los acumuladores locales de su propia empresa`
+        : `Variable ${v}: ${code} es un acumulador local: la fórmula debe tener su misma empresa (indique la empresa en la versión)`);
       else if (!acc) errors.push(`Variable ${v}: acumulador ${code} inexistente o inactivo`);
-      else if (acc.kind === 'SISTEMA' && !POST_SOURCES.has(acc.source ?? '')) errors.push(`Variable ${v}: ${code} es un total de la liquidación y solo está disponible al final del cálculo`);
+      else if (acc.kind === 'LOCAL' && acc.legalEntityId !== (d.legalEntityId ?? null)) errors.push(`Variable ${v}: ${code} es un acumulador local: la fórmula debe tener su misma empresa`);
+      else if (acc.kind === 'LOCAL' && acc.laborRegimeId && acc.laborRegimeId !== (d.laborRegimeId ?? null)) errors.push(`Variable ${v}: ${code} aplica a un régimen laboral: la fórmula debe tener ese mismo régimen`);
+      else if (acc.kind === 'LOCAL' && acc.targetGroupId && acc.targetGroupId !== (d.targetGroupId ?? null)) errors.push(`Variable ${v}: ${code} está restringido a un grupo objetivo: la fórmula debe usar ese mismo grupo`);
+      else if (accStage === 'FINAL') errors.push(`Variable ${v}: ${code} se resuelve al final del cálculo (totales, costo o haberes que reciben la etapa POST): no lo lee ninguna fórmula`);
+      else if (stage === 'PRE' && accStage !== 'PRE') errors.push(`Variable ${v}: ${code} se resuelve en la etapa ${accStage}; en la etapa PRE solo se leen acumuladores locales de etapa PRE (conceptos calculados antes)`);
+      else if (await (async () => { const c = dependencyCycle(await cycleGraph(), [`C:${concept.code}`]); if (c) errors.push(`Dependencia circular: ${c.map((n) => n.slice(2)).join(' → ')} (${concept.code} no puede calcularse sobre un acumulador que lo incluye)`); return !!c; })()) { /* ciclo informado */ }
       else {
         // Ciclo: el concepto alimentaría el acumulador que lee (directa o indirectamente).
-        const facts = { code: concept.code, type: concept.isEmployerContribution ? 'APORTE' : concept.type === 'EARNING' ? 'HABER' : 'DESCUENTO', flags: new Set<string>([...(earning && concept.pensionTaxable ? ['IMPONIBLE'] : []), ...(earning && concept.healthTaxable ? ['SALUD'] : []), ...(earning && concept.afcTaxable ? ['AFC'] : []), ...(earning && concept.incomeTaxable ? ['TRIBUTABLE'] : [])]) };
+        const facts = { code: concept.code, type: concept.isEmployerContribution ? 'APORTE' : concept.type === 'EARNING' ? 'HABER' : 'DESCUENTO', flags: new Set<string>([...(earning && concept.pensionTaxable ? ['IMPONIBLE'] : []), ...(earning && concept.healthTaxable ? ['SALUD'] : []), ...(earning && concept.afcTaxable ? ['AFC'] : []), ...(earning && concept.incomeTaxable ? ['TRIBUTABLE'] : [])]), quadrant: earning ? quadrantOf(concept.pensionTaxable, concept.incomeTaxable) : null };
         const feeds = (c: string, seen = new Set<string>()): boolean => {
           if (seen.has(c)) return false;
           seen.add(c);
@@ -163,7 +188,7 @@ async function checkExpressions(prisma: PrismaService, concept: ConceptFacts, d:
           if (ms.some((m) => m.include && m.selector !== 'ACUMULADOR' && memberMatches(m, facts)) && !ms.some((m) => !m.include && memberMatches(m, facts))) return true;
           return ms.some((m) => m.include && m.selector === 'ACUMULADOR' && feeds(m.value, seen));
         };
-        if (acc.kind === 'CONFIGURABLE' && feeds(code)) errors.push(`Dependencia circular: ${concept.code} alimenta el acumulador ${code} que su fórmula lee`);
+        if (acc.kind !== 'SISTEMA' && feeds(code)) errors.push(`Dependencia circular: ${concept.code} alimenta el acumulador ${code} que su fórmula lee`);
         const cycle = accumulatorCycle(accRows.map((a) => ({ code: a.code, members: (a.versions[0]?.members ?? []).map((m) => ({ selector: m.selector, value: m.value, include: m.include, sign: m.sign, factor: m.factor.toString() })) })));
         if (cycle) errors.push(`Acumuladores con dependencia circular: ${cycle.join(' → ')}`);
       }
