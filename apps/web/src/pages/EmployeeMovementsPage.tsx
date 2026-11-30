@@ -3,6 +3,7 @@ import { PersonField } from '../components/PersonSearch';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
+import { activeCompanyName } from '../lib/reportCompany';
 import type {
   Contract,
   CostCenter,
@@ -268,7 +269,7 @@ export function EmployeeMovementsPage() {
     return { field: first.fieldCode + extra, old: first.oldValue ?? '-', nu: first.newValue ?? '-' };
   }
 
-  function handlePdf() {
+  async function handlePdf() {
     if (!employee) return;
     downloadListPdf(
       `Movimientos - ${employee.firstName} ${employee.lastName}`,
@@ -283,6 +284,7 @@ export function EmployeeMovementsPage() {
         { header: 'Estado', accessor: (r) => (r as EmployeeEvent).status },
       ],
       filteredEvents,
+      { company: await activeCompanyName() },
     );
   }
 
@@ -507,7 +509,7 @@ export function EmployeeMovementsPage() {
           <div className="card">
             <div className="page-header">
               <h2 style={{ margin: 0 }}>Historial de movimientos</h2>
-              <button onClick={handlePdf}>Generar PDF</button>
+              <button onClick={() => void handlePdf()}>Generar PDF</button>
             </div>
             <div className="row-actions" style={{ marginBottom: '1rem' }}>
               <select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}>

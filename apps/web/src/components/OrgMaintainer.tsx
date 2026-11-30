@@ -2,6 +2,8 @@ import { OrgDeleteDialog, type OrgKind } from './OrgObjectDialogs';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
+import { detailColumns } from '../lib/maintainerReport';
+import { activeCompanyName } from '../lib/reportCompany';
 import { Modal } from './Modal';
 import { MaintainerAuditPanel, type AuditRow } from './MaintainerAuditPanel';
 import { downloadBase64, loadRegistry, useMaintainerFor } from '../api/masterData';
@@ -75,6 +77,8 @@ function getPath(obj: any, path: string): any {
 function cellText(col: ColumnConfig, row: any): string {
   const value = getPath(row, col.key);
   if (col.format) return col.format(value, row);
+  // Columnas calculadas (solo `render`): si el resultado es texto, se usa (PDF, búsqueda y orden).
+  if (value == null && col.render) { const r = col.render(row); if (typeof r === 'string' || typeof r === 'number') return String(r); }
   if (value == null || value === '') return '-';
   return String(value);
 }
@@ -431,12 +435,25 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
     }
   }
 
-  function handlePdf() {
-    downloadListPdf(
-      title,
-      columns.map((c) => ({ header: c.label, accessor: (row: unknown) => cellText(c, row) })),
-      sorted,
-    );
+  // PDF-01: listado resumido (columnas de la grilla) y, donde los datos son extensos, listado detallado (todos los campos).
+  const hasLongData = fields.some((f) => f.type === 'textarea' || f.type === 'multiselect') || columns.length > 6;
+  async function handlePdf(mode: 'resumen' | 'detalle') {
+    setError(null);
+    const filters = [
+      search.trim() && `Búsqueda: «${search.trim()}»`,
+      stateFilter && `Estado: ${stateFilter === 'true' ? 'Activos' : 'Inactivos'}`,
+      validityFilter && `Vigencia: ${({ vigente: 'Vigentes hoy', futura: 'Futuras', vencida: 'Vencidas' } as Record<string, string>)[validityFilter]}`,
+      entityFilter && `Empresa: ${entityFilter === '__COMMON__' ? 'Comunes a todas' : entities.find((e) => e.id === entityFilter)?.name ?? entityFilter}`,
+      sort && `Orden: ${columns.find((c) => c.key === sort.key)?.label ?? sort.key} ${sort.dir === 1 ? 'ascendente' : 'descendente'}`,
+    ].filter((x): x is string => !!x);
+    const summary = columns.map((c) => ({ header: c.label, accessor: (row: unknown) => cellText(c, row) }));
+    try {
+      downloadListPdf(title, summary, sorted, {
+        mode, filters, company: await activeCompanyName(entities, optionsCache.legalEntityId),
+        detailFields: mode === 'detalle' ? detailColumns(fields, columns, optionsCache) : undefined,
+        recordTitle: (row) => [getPath(row, 'code'), label(row)].filter((x) => x != null && x !== '').join(' - '),
+      });
+    } catch { setError('No se pudo generar el PDF'); }
   }
 
   return (
@@ -444,7 +461,8 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
       <div className="page-header">
         <h1>{title}</h1>
         <div className="row-actions">
-          <button onClick={handlePdf}>Generar PDF</button>
+          <button onClick={() => void handlePdf('resumen')}>{hasLongData ? 'PDF resumido' : 'Generar PDF'}</button>
+          {hasLongData && <button onClick={() => void handlePdf('detalle')}>PDF detallado</button>}
           {can.export && <button onClick={() => void exportList('xlsx')}>Exportar Excel</button>}
           {can.export && <button onClick={() => void exportList('csv')}>Exportar CSV</button>}
           {can.import && <button onClick={() => setImporting(true)}>Importar Excel</button>}

@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError, isRouteMissing } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
+import { activeCompanyName } from '../lib/reportCompany';
 import { AGREEMENT_VALIDITY, fmtDay, periodLabel } from '../lib/effectiveRecords';
 import { usePeoplePermissions } from '../auth/usePeoplePermissions';
 import { Icon } from '../components/Icon';
@@ -533,7 +534,7 @@ export function ContractsPage() {
     }
   }
 
-  function handlePdf() {
+  async function handlePdf() {
     downloadListPdf(
       'Contratos',
       [
@@ -551,6 +552,7 @@ export function ContractsPage() {
         { header: 'Estado', accessor: (r) => { const c = r as Contract; return AGREEMENT_VALIDITY[c.validity ?? '']?.label ?? (c.isActive ? 'Activo' : 'Inactivo'); } },
       ],
       contracts,
+      { company: await activeCompanyName() },
     );
   }
 
@@ -559,7 +561,7 @@ export function ContractsPage() {
       <div className="page-header">
         <h1>Contratos</h1>
         <div className="row-actions">
-          <button onClick={handlePdf}>Generar PDF</button>
+          <button onClick={() => void handlePdf()}>Generar PDF</button>
           <Link className="button secondary" to={`/vinculaciones${employeeFilter ? `?employeeId=${employeeFilter}` : ''}`}>Vinculaciones</Link>
           {canManage && <button onClick={mode === 'closed' ? startCreate : closeForm}>{mode === 'closed' ? 'Nueva contratación' : 'Cancelar'}</button>}
         </div>

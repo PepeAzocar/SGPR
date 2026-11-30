@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import { downloadListPdf } from '../lib/listPdf';
+import { activeCompanyName } from '../lib/reportCompany';
 import type { Bank, BankAccountType, Employee, EmployeeBankAccount, PaymentMethod } from '../api/types';
 import { PersonField } from '../components/PersonSearch';
 
@@ -204,7 +205,7 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
     setShowForm(true);
   }
 
-  function handlePdf() {
+  async function handlePdf() {
     if (!employee) return;
     downloadListPdf(
       `Registro bancario - ${employee.firstName} ${employee.lastName}`,
@@ -222,6 +223,7 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
         { header: 'Estado', accessor: (r) => (r as EmployeeBankAccount).status },
       ],
       history,
+      { company: await activeCompanyName() },
     );
   }
 
@@ -254,7 +256,7 @@ export function EmployeeBankAccountsPage({ employeeId: fixedEmployeeId }: { empl
               vigencia) con motivo, y queda en la bitácora. No puede haber dos cuentas principales vigentes el mismo día.
             </p>
             <div className="row-actions">
-              <button onClick={handlePdf}>Generar PDF</button>
+              <button onClick={() => void handlePdf()}>Generar PDF</button>
               <button onClick={toggleNew}>{showForm ? 'Cancelar' : 'Registrar cuenta bancaria'}</button>
             </div>
           </div>
