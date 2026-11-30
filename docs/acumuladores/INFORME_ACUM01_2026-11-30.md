@@ -364,3 +364,24 @@ Verá el resultado, los conceptos incorporados y excluidos, las fórmulas que lo
   - `gpr`: sin cambios (127 migraciones).
   - Copias de prueba: `gpr_tmp_acum` (con datos de demostración), `gpr_tmp_acumfin` (E2E final), `gpr_tmp_acumreg` (revertida), `gpr_tmp_acumbase` (línea base) y `gpr_tmp_acumorig` (esquema original).
 - Respaldo: `C:\Respaldos_GPR\gpr_pre_acumlocales_20261130_1133.dump` (+ `.sha256`).
+
+---
+
+## 22. Despliegue en `gpr` (30-11-2026, 13:09–13:12, autorizado por el usuario)
+
+| Paso | Resultado |
+|---|---|
+| Respaldo de la base | `C:\Respaldos_GPR\gpr_pre_acum01_despliegue_20261130_1309.dump`; SHA-256 `152e66fb…1437` en `.sha256`; 375 tablas con datos |
+| Respaldo de la API anterior | `C:\Respaldos_GPR\dist_a78f7d1_20261130_1309` |
+| Huella histórica previa | `PayrollResultAccumulator` 168 (`ca566f04…`), `PayrollResult` 19 (`140d29e7…`), `PayrollResultDetail` 222 (`f8987e16…`) |
+| API oficial detenida | pid 4100 |
+| Migración | `20270103090000_acum01_legales_locales` aplicada: `gpr` pasa de 127 a **128**. Activos: los 4 LEGALES (`HAB_NO_IMP_NO_TRIB` en etapa FINAL), el permiso `payroll.accumulators.approve` y los 4 triggers |
+| API oficial | `npm run build` (commit `7a9d192`) e inicio con `node --enable-source-maps .\dist\main` en el puerto 3000 (pid 16392); `/api/health` OK; `/api/accumulators` responde (401 sin sesión) |
+| Web | El servidor de desarrollo del puerto 5173 ya sirve las pantallas nuevas (`/accumulators` → 200) |
+| Huella histórica posterior | **idéntica** en las tres tablas |
+| Control en datos reales | 18/18 liquidaciones con haberes cuadran: Σ cuadrantes = total de haberes. Todo es IT: 92.498.230 |
+
+**Notas posteriores al despliegue**
+- Las liquidaciones históricas no se recalcularon. Los valores de los cuatro acumuladores legales quedarán guardados desde el próximo cálculo.
+- Revertir: detener la API, ejecutar `REVERTIR_ACUM01.sql` en `gpr` y restaurar `dist_a78f7d1_20261130_1309`, o bien `pg_restore` del respaldo.
+- Pendiente humano: asignar el rol `PAYROLL_ACCUMULATOR_APPROVER` a una persona distinta de quien prepara.
