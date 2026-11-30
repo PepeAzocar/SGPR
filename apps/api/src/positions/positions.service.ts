@@ -10,6 +10,7 @@ import { UpdatePositionDto } from './dto/update-position.dto.js';
 import { normalizeEffectiveDates } from '../common/utils/date.util.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
+import { allocationErrors, classificationDeviations, referenceValidFor, validityOverlaps, wouldCreateCycle } from './position-rules.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 
 type Tx = Prisma.TransactionClient;
@@ -17,9 +18,9 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const REQUIREMENT_KEYS = ['formacion', 'titulo', 'especialidad', 'experienciaMinimaMeses', 'habilitaciones', 'competencias', 'certificaciones', 'otros'];
 /** Campos propios de la posición (el resto del DTO son relaciones o metadatos del cambio). */
 const SCALAR_KEYS = ['code', 'title', 'description', 'effectiveFrom', 'effectiveTo', 'status', 'departmentId', 'cargoId', 'costCenterId', 'positionTypeId', 'occupationalFamilyId', 'parentPositionId', 'establishmentId', 'workplaceId',
-  'responsibilityLevelId', 'salaryBandId', 'gradeId', 'workdayModalityId', 'adminStatusId', 'budgetStatusId', 'authorizedSlots', 'authorizedWeeklyHours', 'referenceWeeklyHours', 'budgetAmount', 'occupancyMode', 'requirements', 'sectorProfileId', 'sectorAttributes', 'staffingDefined'] as const;
+  'responsibilityLevelId', 'salaryBandId', 'gradeId', 'workdayModalityId', 'adminStatusId', 'budgetStatusId', 'authorizedSlots', 'authorizedWeeklyHours', 'referenceWeeklyHours', 'budgetAmount', 'occupancyMode', 'requirements', 'sectorProfileId', 'sectorAttributes', 'staffingDefined', 'physicalLocationId', 'classificationOverrideReason'] as const;
 const CATALOG_FIELDS: Record<string, string> = { positionTypeId: 'POSITION_TYPE', occupationalFamilyId: 'OCCUPATIONAL_FAMILY', establishmentId: 'WORKPLACE', workplaceId: 'WORKPLACE', responsibilityLevelId: 'RESPONSIBILITY_LEVEL',
-  gradeId: 'GRADE', workdayModalityId: 'WORKDAY_MODALITY', adminStatusId: 'ADMIN_STATUS', budgetStatusId: 'BUDGET_STATUS' };
+  gradeId: 'GRADE', workdayModalityId: 'WORKDAY_MODALITY', adminStatusId: 'ADMIN_STATUS', budgetStatusId: 'BUDGET_STATUS', physicalLocationId: 'WORKPLACE' };
 
 /**
  * POS-02 — Posición universal (cualquier empresa, sector y régimen): misma entidad que ya usan Contratos y
@@ -72,12 +73,6 @@ export class PositionsService {
       const exp = dto.requirements.experienciaMinimaMeses;
       if (exp !== undefined && exp !== null && !(Number.isInteger(Number(exp)) && Number(exp) >= 0)) throw new BadRequestException('La experiencia mínima se expresa en meses (entero ≥ 0)');
     }
-    if (dto.costCenterAllocations?.length) {
-      const total = Math.round(dto.costCenterAllocations.reduce((a, x) => a + Number(x.percentage), 0) * 100) / 100;
-      if (total !== 100) throw new BadRequestException(`La distribución entre centros de costo debe sumar 100 % (suma ${total} %)`);
-      if (new Set(dto.costCenterAllocations.map((x) => x.costCenterId)).size !== dto.costCenterAllocations.length) throw new BadRequestException('Un centro de costo figura más de una vez en la distribución');
-      if (dto.costCenterId && !dto.costCenterAllocations.some((x) => x.costCenterId === dto.costCenterId)) throw new BadRequestException('El centro de costo principal debe formar parte de la distribución');
-    }
     const profileId = dto.sectorProfileId !== undefined ? dto.sectorProfileId : current?.sectorProfileId;
     if (dto.sectorProfileId !== undefined || dto.sectorAttributes !== undefined) {
       await this.catalogs.validateSectorAttributes(profileId, (dto.sectorAttributes ?? (current?.sectorAttributes as Record<string, unknown> | null)) ?? null);
@@ -91,9 +86,93 @@ export class PositionsService {
     if (dto.laborRegimeIds?.length && (await this.prisma.laborRegime.count({ where: { id: { in: dto.laborRegimeIds } } })) !== new Set(dto.laborRegimeIds).size) throw new BadRequestException('Un régimen laboral permitido no existe');
   }
 
+  /**
+   * POS-04 — Coherencia estructural de la posición con su empresa y su vigencia: catálogos (incluida la ubicación
+   * física), herencia de familia ocupacional y nivel de responsabilidad desde el cargo (excepción solo con
+   * justificación), dependencia jerárquica (misma empresa, sin autorreferencia ni ciclos, vigencias compatibles;
+   * superior vacante o posición raíz admitidos) y centros de costo (empresa, estado, vigencia y distribución).
+   * Las referencias ya asignadas que luego se desactivaron se conservan (no se reescribe la historia).
+   * Devuelve los campos en que la posición se aparta del cargo (null si no se evaluó).
+   */
+  private async validateStructure(dto: Partial<CreatePositionDto>, current: Record<string, unknown> | null, legalEntityId: string | null): Promise<string[] | null> {
+    const d = dto as Record<string, unknown>;
+    const has = (k: string) => d[k] !== undefined;
+    const merged = (k: string): string | null => (has(k) ? ((d[k] as string) || null) : ((current?.[k] as string | null | undefined) ?? null));
+    const changed = (k: string) => !current || (has(k) && ((d[k] as string) || null) !== ((current[k] as string | null | undefined) ?? null));
+    const dayOf = (v: unknown) => (v ? (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10)) : null);
+    const rawDate = (k: string) => (has(k) ? d[k] || null : current?.[k] ?? null);
+    const period = { from: dayOf(rawDate('effectiveFrom')), to: dayOf(rawDate('effectiveTo')) };
+    if (period.from && period.to && period.to < period.from) throw new BadRequestException('La vigencia hasta no puede ser anterior a la vigencia desde');
+    const errors: string[] = [];
+
+    // Catálogos: misma empresa (o comunes) y vigentes en algún momento de la vigencia de la posición (solo asignaciones nuevas).
+    const LABEL: Record<string, string> = { positionTypeId: 'Tipo de posición', occupationalFamilyId: 'Familia ocupacional', establishmentId: 'Establecimiento', workplaceId: 'Lugar de prestación de servicios', responsibilityLevelId: 'Nivel de responsabilidad',
+      gradeId: 'Grado', workdayModalityId: 'Modalidad de jornada', adminStatusId: 'Estado administrativo', budgetStatusId: 'Estado presupuestario', physicalLocationId: 'Ubicación física' };
+    for (const k of Object.keys(CATALOG_FIELDS)) {
+      const id = merged(k);
+      if (!id || !changed(k)) continue;
+      const it = await this.prisma.positionCatalogItem.findUnique({ where: { id }, select: { legalEntityId: true, effectiveFrom: true, effectiveTo: true, code: true } });
+      if (!it) continue; // la pertenencia al catálogo la valida validate()
+      if (it.legalEntityId && it.legalEntityId !== legalEntityId) errors.push(`${LABEL[k] ?? k}: «${it.code}» pertenece a otra empresa`);
+      else if (!referenceValidFor(it, period)) errors.push(`${LABEL[k] ?? k}: «${it.code}» no está vigente en el período de la posición`);
+    }
+
+    // Herencia desde el cargo: la familia y el nivel de la posición son los del cargo, salvo excepción justificada.
+    let deviations: string[] | null = null;
+    const cargoId = merged('cargoId');
+    if (cargoId && (changed('cargoId') || changed('occupationalFamilyId') || changed('responsibilityLevelId') || changed('classificationOverrideReason'))) {
+      const cargo = await this.prisma.cargo.findUnique({ where: { id: cargoId }, select: { code: true, status: true, effectiveFrom: true, effectiveTo: true, occupationalFamilyId: true, responsibilityLevelId: true } });
+      if (!cargo) errors.push('El cargo no existe');
+      else {
+        if (changed('cargoId') && cargo.status !== 'ACTIVE') errors.push(`El cargo «${cargo.code}» no está activo`);
+        else if (changed('cargoId') && !referenceValidFor(cargo, period)) errors.push(`El cargo «${cargo.code}» no está vigente en el período de la posición`);
+        deviations = classificationDeviations(cargo, { occupationalFamilyId: merged('occupationalFamilyId'), responsibilityLevelId: merged('responsibilityLevelId') });
+        const why = (merged('classificationOverrideReason') ?? '').trim();
+        if (deviations.length && why.length < 10) errors.push(`La posición se aparta de su cargo en ${deviations.join(' y ')}: registre la justificación de la excepción (mínimo 10 caracteres)`);
+      }
+    }
+
+    // Dependencia jerárquica: cualquier nivel, misma empresa, sin autorreferencia ni ciclos, vigencias compatibles.
+    const parentId = merged('parentPositionId');
+    if (parentId && (changed('parentPositionId') || changed('effectiveFrom') || changed('effectiveTo'))) {
+      const selfId = (current?.id as string | undefined) ?? null;
+      const parent = await this.prisma.position.findUnique({ where: { id: parentId }, select: { code: true, legalEntityId: true, status: true, effectiveFrom: true, effectiveTo: true } });
+      if (!parent) errors.push('La posición superior no existe');
+      else if (selfId && parentId === selfId) errors.push('Una posición no puede depender de sí misma');
+      else if (parent.legalEntityId !== legalEntityId) errors.push('La posición superior pertenece a otra empresa');
+      else {
+        const tree = await this.prisma.position.findMany({ where: { legalEntityId }, select: { id: true, parentPositionId: true } });
+        const up = new Map(tree.map((x) => [x.id, x.parentPositionId]));
+        if (wouldCreateCycle(selfId, parentId, (x) => up.get(x))) errors.push(`Dependencia circular: «${parent.code}» ya depende (directa o indirectamente) de esta posición`);
+        if (changed('parentPositionId') && parent.status !== 'ACTIVE') errors.push(`La posición superior «${parent.code}» no está activa`);
+        if (!validityOverlaps({ from: parent.effectiveFrom, to: parent.effectiveTo }, period)) errors.push(`La vigencia de la posición superior «${parent.code}» no es compatible con la de esta posición`);
+      }
+    }
+
+    // Centros de costo: principal y distribución (empresa, estado y vigencia; reglas de la distribución).
+    if (has('costCenterAllocations') || changed('costCenterId')) {
+      const allocs = (dto.costCenterAllocations ?? (current ? (await this.prisma.positionCostCenterAllocation.findMany({ where: { positionId: current.id as string }, select: { costCenterId: true, percentage: true } })).map((a) => ({ costCenterId: a.costCenterId, percentage: Number(a.percentage) })) : []));
+      errors.push(...allocationErrors(merged('costCenterId'), allocs));
+      const before = current ? new Set([(current.costCenterId as string | null) ?? '', ...(await this.prisma.positionCostCenterAllocation.findMany({ where: { positionId: current.id as string }, select: { costCenterId: true } })).map((a) => a.costCenterId)]) : new Set<string>();
+      const ids = [...new Set([merged('costCenterId'), ...allocs.map((a) => a.costCenterId)].filter((x): x is string => !!x))];
+      const ccs = ids.length ? await this.prisma.costCenter.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, legalEntityId: true, status: true, effectiveFrom: true, effectiveTo: true } }) : [];
+      for (const id of ids) {
+        const c = ccs.find((x) => x.id === id);
+        if (!c) { errors.push('Un centro de costo indicado no existe'); continue; }
+        if (before.has(id)) continue; // ya asignado: se conserva (no se reescribe la historia)
+        if (c.legalEntityId && c.legalEntityId !== legalEntityId) errors.push(`El centro de costo «${c.code}» pertenece a otra empresa`);
+        else if (c.status !== 'ACTIVE') errors.push(`El centro de costo «${c.code}» no está activo`);
+        else if (!referenceValidFor(c, period)) errors.push(`El centro de costo «${c.code}» no está vigente en el período de la posición`);
+      }
+    }
+    if (errors.length) throw new BadRequestException([...new Set(errors)].join('; '));
+    return deviations;
+  }
+
   private data(dto: Partial<CreatePositionDto>) {
     const d = normalizeEffectiveDates(Object.fromEntries(SCALAR_KEYS.filter((k) => (dto as Record<string, unknown>)[k] !== undefined).map((k) => [k, (dto as Record<string, unknown>)[k]])) as Record<string, unknown>) as Record<string, unknown>;
-    for (const k of ['costCenterId', 'parentPositionId', 'salaryBandId', 'sectorProfileId', ...Object.keys(CATALOG_FIELDS)]) if (d[k] === '') d[k] = null;
+    for (const k of ['costCenterId', 'parentPositionId', 'salaryBandId', 'sectorProfileId', 'classificationOverrideReason', ...Object.keys(CATALOG_FIELDS)]) if (d[k] === '') d[k] = null;
+    if (typeof d.classificationOverrideReason === 'string') d.classificationOverrideReason = d.classificationOverrideReason.trim() || null;
     return d;
   }
 
@@ -117,10 +196,13 @@ export class PositionsService {
     if (!unit) throw new BadRequestException('La unidad organizacional no existe');
     await this.assertScope(user, unit.legalEntityId);
     await this.validate(dto);
+    const deviations = await this.validateStructure(dto, null, unit.legalEntityId);
+    const data = this.data(dto);
+    if (deviations && !deviations.length) data.classificationOverrideReason = null; // sin excepción no se guarda justificación
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.context(tx, actingUserEmail, dto.reason || 'Creación de la posición', dto.effectiveDate ?? dto.effectiveFrom);
-        const p = await tx.position.create({ data: { staffingDefined: true, ...(this.data(dto) as Prisma.PositionUncheckedCreateInput), createdBy: actingUserEmail, updatedBy: actingUserEmail } });
+        const p = await tx.position.create({ data: { staffingDefined: true, ...(data as Prisma.PositionUncheckedCreateInput), createdBy: actingUserEmail, updatedBy: actingUserEmail } });
         await this.writeRelations(tx, p.id, dto);
         return p;
       });
@@ -280,7 +362,8 @@ export class PositionsService {
     const rows = await this.prisma.position.findMany({
       where: { AND: [scope ? { legalEntityId: { in: scope } } : {}, q.legalEntityId ? { legalEntityId: q.legalEntityId } : {}, q.departmentId ? { departmentId: q.departmentId } : {},
         q.status ? { status: q.status as 'ACTIVE' | 'INACTIVE' } : {}, q.q ? { OR: [{ code: { contains: q.q, mode: 'insensitive' } }, { title: { contains: q.q, mode: 'insensitive' } }] } : {}] },
-      include: { department: true, cargo: true, costCenter: true, salaryBand: { select: { code: true, name: true, minValue: true, referenceValue: true, maxValue: true, currency: true, periodicity: true } }, positionType: { select: { code: true, name: true } } },
+      include: { department: true, cargo: true, costCenter: true, salaryBand: { select: { code: true, name: true, minValue: true, referenceValue: true, maxValue: true, currency: true, periodicity: true } }, positionType: { select: { code: true, name: true } },
+        physicalLocation: { select: { id: true, code: true, name: true } }, parentPosition: { select: { id: true, code: true, title: true } } },
       orderBy: { title: 'asc' },
     });
     const occ = await this.occupancy(rows.map((r) => r.id), q.on ?? dayOfDate(new Date()));
@@ -295,7 +378,7 @@ export class PositionsService {
         // Ficha PDF: empresa (identificación y logotipo) y clasificación del cargo.
         legalEntity: { select: { id: true, code: true, name: true, legalName: true, rut: true, address: true, city: true } },
         cargo: { include: { occupationalFamily: { select: { code: true, name: true } }, classification: { select: { code: true, name: true } }, responsibilityLevel: { select: { code: true, name: true } }, professionalCategory: { select: { code: true, name: true } }, competencyProfile: { select: { code: true, name: true } } } }, parentPosition: { select: { id: true, code: true, title: true } },
-        childPositions: { select: { id: true, code: true, title: true, status: true } }, positionType: true, occupationalFamily: true, establishment: true, workplace: true, responsibilityLevel: true, grade: true,
+        childPositions: { select: { id: true, code: true, title: true, status: true } }, positionType: true, occupationalFamily: true, establishment: true, workplace: true, physicalLocation: true, responsibilityLevel: true, grade: true,
         workdayModality: true, adminStatus: true, budgetStatus: true, laborRegimes: { include: { laborRegime: { select: { id: true, code: true, name: true } } } },
         costCenterAllocations: { include: { costCenter: { select: { id: true, code: true, name: true } } } }, versions: { orderBy: { version: 'desc' } },
         professionalRequirements: { include: { catalogItem: { select: { id: true, catalogType: true, code: true, name: true, status: true, parent: { select: { id: true, code: true, name: true } } } } } },
@@ -316,6 +399,9 @@ export class PositionsService {
       if (u?.legalEntityId !== current.legalEntityId && current.legalEntityId) throw new BadRequestException('Una posición no cambia de empresa: cree la posición en la otra empresa');
     }
     await this.validate(dto, current);
+    const deviations = await this.validateStructure(dto, current as unknown as Record<string, unknown>, current.legalEntityId);
+    const data = this.data(dto);
+    if (deviations && !deviations.length) data.classificationOverrideReason = null;
     // La reducción de cupos u horas no puede dejar contratos vigentes fuera de la capacidad autorizada.
     if (dto.authorizedSlots !== undefined || dto.authorizedWeeklyHours !== undefined) {
       const occ = (await this.occupancy([id], dayOfDate(new Date()))).get(id)!;
@@ -325,7 +411,7 @@ export class PositionsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.context(tx, actingUserEmail, dto.reason || 'Modificación de la posición', dto.effectiveDate);
-        const updated = await tx.position.update({ where: { id }, data: { ...this.data(dto), updatedBy: actingUserEmail } });
+        const updated = await tx.position.update({ where: { id }, data: { ...data, updatedBy: actingUserEmail } });
         await this.writeRelations(tx, id, dto);
         // B5: cada colaborador con contratos en la posición recibe el evento (área del contrato).
         const holders = await tx.contract.findMany({ where: { positionId: id }, select: { employeeId: true } });

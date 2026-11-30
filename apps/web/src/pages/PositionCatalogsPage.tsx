@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { OrgMaintainerPage, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
+import { KIND_BY_CATALOG, MASTER } from '../components/MasterData';
 
 /**
  * POS-01 — Catálogos estructurales de posiciones: catálogos tipados (listas desplegables con código,
@@ -17,13 +18,12 @@ const CAT_COLUMNS: ColumnConfig[] = [
   { key: 'code', label: 'Código' }, { key: 'name', label: 'Denominación' }, { key: 'description', label: 'Descripción' },
   { key: 'effectiveFrom', label: 'Desde', format: day }, { key: 'effectiveTo', label: 'Hasta', format: day }, { key: 'status', label: 'Estado', render: status },
 ];
-/** DOC-19070: perfil de competencias — relación perfil–competencia y marca de aplicabilidad (attributes del perfil). */
-const PROFILE_COLUMNS: ColumnConfig[] = [
-  ...CAT_COLUMNS.slice(0, 3),
-  { key: 'attributes.competencias', label: 'Competencias del perfil', format: (v) => (Array.isArray(v) && v.length ? `${v.length}: ${v.map((x: { codigo: string }) => x.codigo).join(', ')}` : '—') },
-  { key: 'attributes.cargoReferencia', label: 'Cargo · aplicabilidad', format: (v) => { const r = v as { codigo?: string; aplicabilidad?: string; funcionEstatutaria?: string; area?: string } | null; return r?.codigo ? [r.codigo, r.funcionEstatutaria ?? r.area, r.aplicabilidad].filter(Boolean).join(' · ') : '—'; } },
-  ...CAT_COLUMNS.slice(3),
-];
+/**
+ * POS-04: Perfiles de competencias (competencias, cargo de referencia y aplicabilidad) y Establecimientos y lugares
+ * de trabajo (ubicación física: tipo, país, región, comuna y dirección) usan la definición única de MasterData,
+ * la misma de los accesos «+ Nuevo» / «Ver» de Posiciones y Cargos.
+ */
+const RICH = new Set(['COMPETENCY_PROFILE', 'WORKPLACE']);
 const CAT_FIELDS: FieldConfig[] = [
   { key: 'code', label: 'Código', type: 'text', required: true, maxLength: 50 }, { key: 'name', label: 'Denominación', type: 'text', required: true, maxLength: 150 },
   { key: 'description', label: 'Descripción', type: 'textarea', maxLength: 500 }, { key: 'legalEntityId', label: 'Empresa (vacío = todas)', type: 'select', options: { resource: '/legal-entities' } },
@@ -94,7 +94,9 @@ export function PositionCatalogsPage() {
         <small>Cargos, centros de costo, bandas salariales, profesiones, especialidades y habilitaciones: Gestión de Personas → Estructura Organizacional.</small>
       </div>
       {tab === 'PROFILES' && <SectorProfiles canWrite={canWrite} />}
-      {tab !== 'PROFILES' && <OrgMaintainerPage key={tab} title={types.find((t) => t.code === tab)?.name ?? tab} resource={`/position-catalogs/${tab}`} orgKind={tab === 'WORKPLACE' ? 'workplace' : undefined} columns={tab === 'COMPETENCY_PROFILE' ? PROFILE_COLUMNS : CAT_COLUMNS} fields={CAT_FIELDS} historyEntity="PositionCatalogItem" canWrite={canWrite} />}
+      {tab !== 'PROFILES' && (() => { const def = RICH.has(tab) ? MASTER[KIND_BY_CATALOG[tab]] : null; return (
+        <OrgMaintainerPage key={tab} title={types.find((t) => t.code === tab)?.name ?? tab} resource={`/position-catalogs/${tab}`} orgKind={tab === 'WORKPLACE' ? 'workplace' : undefined}
+          columns={def?.columns ?? CAT_COLUMNS} fields={def?.fields ?? CAT_FIELDS} toForm={def?.toForm} toPayload={def?.toPayload} historyEntity="PositionCatalogItem" canWrite={canWrite} />); })()}
     </div>
   );
 }

@@ -298,7 +298,7 @@ model Position {
   code                     String?                           @unique @db.VarChar(50)
   costCenterId             String?
   createdBy                String?                           @db.VarChar(150)
-  description              String?                           @db.VarChar(500)
+  description              String?                           @db.Text
   effectiveFrom            DateTime?
   effectiveTo              DateTime?
   status                   OrgUnitStatus                     @default(ACTIVE)
@@ -347,12 +347,18 @@ model Position {
   workdayModality          PositionCatalogItem?              @relation("PosWorkday", fields: [workdayModalityId], references: [id], onDelete: Restrict)
   adminStatus              PositionCatalogItem?              @relation("PosAdminStatus", fields: [adminStatusId], references: [id], onDelete: Restrict)
   budgetStatus             PositionCatalogItem?              @relation("PosBudgetStatus", fields: [budgetStatusId], references: [id], onDelete: Restrict)
+  /// POS-04: ubicación física (catálogo WORKPLACE), independiente de la unidad, el centro de costo y la dependencia.
+  physicalLocationId       String?
+  physicalLocation         PositionCatalogItem?              @relation("PosPhysicalLocation", fields: [physicalLocationId], references: [id], onDelete: Restrict)
+  /// POS-04: justificación de la excepción a la familia ocupacional / nivel de responsabilidad heredados del cargo.
+  classificationOverrideReason String?                       @db.VarChar(500)
   laborRegimes             PositionLaborRegime[]
   costCenterAllocations    PositionCostCenterAllocation[]
   versions                 PositionVersion[]
   professionalRequirements PositionProfessionalRequirement[]
 
   @@index([legalEntityId])
+  @@index([physicalLocationId])
 }
 
 /// POS-02: regímenes laborales permitidos en la posición.
@@ -4544,6 +4550,7 @@ model PositionCatalogItem {
   posWorkday           Position[]                        @relation("PosWorkday")
   posAdminStatus       Position[]                        @relation("PosAdminStatus")
   posBudgetStatus      Position[]                        @relation("PosBudgetStatus")
+  posPhysicalLocation  Position[]                        @relation("PosPhysicalLocation")
   /// POS-01: especialidad → profesión.
   parentId             String?
   parent               PositionCatalogItem?              @relation("CatalogParent", fields: [parentId], references: [id], onDelete: Restrict)

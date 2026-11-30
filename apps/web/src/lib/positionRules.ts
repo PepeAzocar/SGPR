@@ -1,0 +1,59 @@
+/**
+ * POS-04 — Reglas de presentación de la posición (mismo criterio que la API, apps/api/src/positions/position-rules.ts):
+ * distribución entre centros de costo, herencia de clasificación desde el cargo y tipos de ubicación física.
+ */
+
+/** Tipos de ubicación física (COLEGIO y CLINICA_DENTAL son los códigos ya en uso en los datos). */
+export const WORKPLACE_KINDS: Record<string, string> = {
+  CASA_MATRIZ: 'Casa Matriz', OFICINA: 'Oficinas', CESFAM: 'CESFAM', CLINICA_DENTAL: 'Clínica odontológica', SALUD_MENTAL: 'Salud mental', COLEGIO: 'Establecimiento educacional', OTRO: 'Otro',
+};
+
+export type AllocRow = { costCenterId: string; percentage: string };
+export type AllocState = { mode: 'single' | 'none' | 'split'; total: number; pending: number; errors: string[] };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Estado de la imputación: sin distribución, el 100 % va al centro principal (no hay «pendiente»); con varios
+ * centros, la suma debe ser exactamente 100 %, incluir el principal, sin duplicados ni porcentajes ≤ 0.
+ */
+export function allocationState(principalId: string, rows: AllocRow[]): AllocState {
+  const used = rows.filter((r) => r.costCenterId || r.percentage !== '');
+  if (!used.length) return { mode: principalId ? 'single' : 'none', total: principalId ? 100 : 0, pending: 0, errors: [] };
+  const total = round2(used.reduce((s, r) => s + (Number(r.percentage) || 0), 0));
+  const errors: string[] = [];
+  if (!principalId) errors.push('Indique el centro de costo principal');
+  if (used.some((r) => !r.costCenterId)) errors.push('Cada línea debe indicar un centro de costo');
+  if (used.some((r) => !(Number(r.percentage) > 0))) errors.push('Los porcentajes deben ser mayores que 0');
+  if (new Set(used.map((r) => r.costCenterId).filter(Boolean)).size !== used.filter((r) => r.costCenterId).length) errors.push('Un centro de costo está repetido');
+  if (principalId && !used.some((r) => r.costCenterId === principalId)) errors.push('La distribución debe incluir el centro principal');
+  if (total !== 100) errors.push(total < 100 ? `Pendiente por asignar: ${round2(100 - total)} %` : `Exceso: ${round2(total - 100)} %`);
+  return { mode: 'split', total, pending: round2(100 - total), errors };
+}
+
+/** Campos en que la posición se aparta de su cargo (requieren justificación). */
+export function classificationDeviations(cargo: { occupationalFamilyId?: string | null; responsibilityLevelId?: string | null } | null | undefined, form: { occupationalFamilyId?: string; responsibilityLevelId?: string }): string[] {
+  if (!cargo) return [];
+  const out: string[] = [];
+  if (cargo.occupationalFamilyId && (form.occupationalFamilyId || null) !== cargo.occupationalFamilyId) out.push('Familia ocupacional');
+  if (cargo.responsibilityLevelId && (form.responsibilityLevelId || null) !== cargo.responsibilityLevelId) out.push('Nivel de responsabilidad');
+  return out;
+}
+
+/** Ids de la posición y todas sus dependientes (no pueden ser su superior). */
+export function descendantsOf(id: string, rows: Array<{ id: string; parentPositionId?: unknown }>): Set<string> {
+  const out = new Set<string>([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const r of rows) if (r.parentPositionId && out.has(String(r.parentPositionId)) && !out.has(r.id)) { out.add(r.id); grew = true; }
+  }
+  return out;
+}
+
+/** Vigente hoy (sin fechas = vigente). */
+export function validToday(row: { status?: string | null; effectiveFrom?: string | null; effectiveTo?: string | null; validAt?: boolean }): boolean {
+  if (row.validAt !== undefined) return row.validAt;
+  const t = new Date().toLocaleDateString('en-CA');
+  return (!row.status || row.status === 'ACTIVE') && (!row.effectiveFrom || String(row.effectiveFrom).slice(0, 10) <= t) && (!row.effectiveTo || String(row.effectiveTo).slice(0, 10) >= t);
+}

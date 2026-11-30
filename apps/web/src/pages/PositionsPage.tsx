@@ -5,6 +5,7 @@ import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { MASTER, QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
+import { allocationState, classificationDeviations, descendantsOf, validToday } from '../lib/positionRules';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
 
@@ -12,11 +13,16 @@ import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
  * POS-02 — Mantenedor universal de posiciones (cualquier empresa, sector y régimen). La ocupación y la
  * disponibilidad se calculan desde los contratos vigentes; el historial de versiones lo registra GPR.
  */
-type Opt = { id: string; code?: string | null; name?: string; title?: string; level?: number; legalEntityId?: string | null; parentId?: string | null; parent?: { name: string } | null; status?: string };
+type Opt = { id: string; code?: string | null; name?: string; title?: string; level?: number; legalEntityId?: string | null; parentId?: string | null; parent?: { name: string } | null; status?: string;
+  effectiveFrom?: string | null; effectiveTo?: string | null; validAt?: boolean; occupationalFamilyId?: string | null; responsibilityLevelId?: string | null; parentPositionId?: string | null; department?: { level: number; name: string } | null };
 type ProfReq = { catalogItemId: string; mandatory: boolean; notes: string };
-/** Lista de opciones y recurso de cada maestro con creación rápida. */
-const QUICK: Record<MasterKind, [string, string]> = { cargo: ['cargos', '/cargos'], costCenter: ['costCenters', '/cost-centers'], band: ['bands', '/salary-bands?status=ACTIVE'],
+/** Lista de opciones y recurso de cada maestro con creación rápida (los catálogos, acotados a la empresa activa). */
+const QUICK_FIXED: Partial<Record<MasterKind, [string, string]>> = { cargo: ['cargos', '/cargos'], costCenter: ['costCenters', '/cost-centers'], band: ['bands', '/salary-bands?status=ACTIVE'],
   profession: ['PROFESSION', '/position-catalogs/PROFESSION?status=ACTIVE'], specialty: ['PROFESSIONAL_SPECIALTY', '/position-catalogs/PROFESSIONAL_SPECIALTY?status=ACTIVE'], requirement: ['PROFESSIONAL_REQUIREMENT', '/position-catalogs/PROFESSIONAL_REQUIREMENT?status=ACTIVE'] };
+const quickSource = (kind: MasterKind, le: string): [string, string] => {
+  const t = MASTER[kind].catalogType;
+  return QUICK_FIXED[kind] ?? [t!, `/position-catalogs/${t}?status=ACTIVE${le ? `&legalEntityId=${le}` : ''}`];
+};
 const REQ_KIND: Record<string, string> = { PROFESSION: 'Profesión', PROFESSIONAL_SPECIALTY: 'Especialidad', PROFESSIONAL_REQUIREMENT: 'Requisito / habilitación' };
 type Capacity = { authorizedSlots: number; authorizedHours: number | null; referenceHours: number | null; authorizedFte: number | null; occupiedSlots: number; occupiedHours: number; occupiedFte: number | null; availableSlots: number; availableHours: number | null; status: string; overAllocated: boolean;
   contracts: Array<{ id: string; employeeId: string; startDate: string; endDate: string | null; weeklyHours: number }> };
@@ -27,11 +33,14 @@ const today = () => new Date().toISOString().slice(0, 10);
 const msgOf = (e: unknown, f: string) => (e instanceof ApiError ? e.message : f);
 const CATALOGS = [['positionTypeId', 'POSITION_TYPE', 'Tipo de posición'], ['occupationalFamilyId', 'OCCUPATIONAL_FAMILY', 'Familia ocupacional'], ['responsibilityLevelId', 'RESPONSIBILITY_LEVEL', 'Nivel de responsabilidad'],
   ['gradeId', 'GRADE', 'Grado o clasificación'], ['establishmentId', 'WORKPLACE', 'Establecimiento'], ['workplaceId', 'WORKPLACE', 'Lugar de prestación de servicios'], ['workdayModalityId', 'WORKDAY_MODALITY', 'Modalidad de jornada'],
-  ['adminStatusId', 'ADMIN_STATUS', 'Estado administrativo'], ['budgetStatusId', 'BUDGET_STATUS', 'Estado presupuestario']] as const;
+  ['adminStatusId', 'ADMIN_STATUS', 'Estado administrativo'], ['budgetStatusId', 'BUDGET_STATUS', 'Estado presupuestario'], ['physicalLocationId', 'WORKPLACE', 'Ubicación física']] as const;
+/** POS-04: catálogos con accesos «+ Nuevo» / «Ver» en las bandas Identificación y Dependencia y organización. */
+const CAT_KIND: Record<string, MasterKind> = { positionTypeId: 'positionType', occupationalFamilyId: 'family', responsibilityLevelId: 'responsibility', gradeId: 'grade',
+  establishmentId: 'workplace', workplaceId: 'workplace', workdayModalityId: 'workdayModality', physicalLocationId: 'workplace' };
 const REQS: Array<[string, string, 'text' | 'number' | 'list']> = [['formacion', 'Formación requerida', 'text'], ['titulo', 'Título profesional', 'text'], ['especialidad', 'Especialidad', 'text'], ['experienciaMinimaMeses', 'Experiencia mínima (meses)', 'number'],
   ['habilitaciones', 'Habilitaciones (separadas por ;)', 'list'], ['competencias', 'Competencias (separadas por ;)', 'list'], ['certificaciones', 'Certificaciones (separadas por ;)', 'list'], ['otros', 'Otros requisitos', 'text']];
 const blank = (): Record<string, string> => ({ code: '', title: '', description: '', departmentId: '', cargoId: '', costCenterId: '', parentPositionId: '', salaryBandId: '', authorizedSlots: '1', authorizedWeeklyHours: '', referenceWeeklyHours: '', budgetAmount: '',
-  occupancyMode: 'INDIVIDUAL', sectorProfileId: '', effectiveFrom: today(), effectiveTo: '', status: 'ACTIVE', reason: '', ...Object.fromEntries(CATALOGS.map(([k]) => [k, ''])) });
+  occupancyMode: 'INDIVIDUAL', sectorProfileId: '', effectiveFrom: today(), effectiveTo: '', status: 'ACTIVE', reason: '', classificationOverrideReason: '', ...Object.fromEntries(CATALOGS.map(([k]) => [k, ''])) });
 
 export function PositionsPage() {
   const { user } = useAuth();
@@ -40,6 +49,7 @@ export function PositionsPage() {
   const [f, setF] = useState({ legalEntityId: '', departmentId: '', status: '', q: '' });
   const [rows, setRows] = useState<Pos[]>([]);
   const [units, setUnits] = useState<Opt[]>([]);
+  const [allPos, setAllPos] = useState<Opt[]>([]);
   const [opts, setOpts] = useState<Record<string, Opt[]>>({});
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [form, setForm] = useState<Record<string, string> | null>(null);
@@ -48,6 +58,8 @@ export function PositionsPage() {
   const [alloc, setAlloc] = useState<Array<{ costCenterId: string; percentage: string }>>([]);
   const [regimes, setRegimes] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
+  // Clasificación con que se abrió la posición: la excepción al cargo se exige solo si se cambia (no se reescriben posiciones existentes).
+  const [loadedClass, setLoadedClass] = useState<string>('');
   const [detail, setDetail] = useState<Pos | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [orgDel, setOrgDel] = useState<string | null>(null);
@@ -57,7 +69,7 @@ export function PositionsPage() {
   const [view, setView] = useState<{ kind: MasterKind; row: Opt } | null>(null);
   // MNT-01: la creación rápida exige el permiso de creación del mantenedor (misma regla que la API); sin él no se ofrece.
   const mdReg = useMasterRegistry();
-  const canQuick = (kind: MasterKind) => !!findByResource(mdReg, MASTER[kind].resource)?.can.create;
+  const canQuick = (kind: MasterKind) => !MASTER[kind].protected && !!findByResource(mdReg, MASTER[kind].resource)?.can.create;
   const quickDefaults = (kind: MasterKind): Record<string, string> => {
     const le = (form?.legalEntityId as string | undefined) || f.legalEntityId;
     return MASTER[kind].fields.some((x) => x.key === 'legalEntityId') && le ? { legalEntityId: le } : {};
@@ -65,18 +77,29 @@ export function PositionsPage() {
   const loadOpt = async (key: string, path: string) => { try { const r = await api.get<Opt[]>(path); setOpts((o) => ({ ...o, [key]: r })); } catch { /* sin acceso */ } };
 
   useEffect(() => {
-    api.get<LegalEntity[]>('/legal-entities').then((e) => { setEntities(e); if (e.length) setF((x) => ({ ...x, legalEntityId: e[0].id })); }).catch(() => setEntities([]));
-    const load = async (key: string, path: string) => { try { const r = await api.get<Opt[]>(path); setOpts((o) => ({ ...o, [key]: r })); } catch { /* sin acceso */ } };
-    void load('cargos', '/cargos'); void load('costCenters', '/cost-centers'); void load('bands', '/salary-bands?status=ACTIVE'); void load('regimes', '/labor-regimes');
-    for (const [, type] of CATALOGS) void load(type, `/position-catalogs/${type}?status=ACTIVE`);
-    for (const k of ['profession', 'specialty', 'requirement'] as const) void load(QUICK[k][0], QUICK[k][1]);
+    api.get<LegalEntity[]>('/legal-entities').then((e) => {
+      setEntities(e);
+      // Empresa activa del usuario (selector general) si está entre las autorizadas; si no, la primera.
+      let active = ''; try { active = localStorage.getItem('gpr_company') ?? ''; } catch { /* preferencia opcional */ }
+      if (e.length) setF((x) => ({ ...x, legalEntityId: e.some((y) => y.id === active) ? active : e[0].id }));
+    }).catch(() => setEntities([]));
+    void loadOpt('cargos', '/cargos'); void loadOpt('costCenters', '/cost-centers'); void loadOpt('bands', '/salary-bands?status=ACTIVE'); void loadOpt('regimes', '/labor-regimes');
+    for (const k of ['profession', 'specialty', 'requirement'] as const) void loadOpt(...quickSource(k, ''));
     api.get<Profile[]>('/sector-profiles').then(setProfiles).catch(() => setProfiles([]));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Catálogos acotados a la empresa (comunes + propios de la empresa).
+  useEffect(() => {
+    if (!f.legalEntityId) return;
+    for (const t of new Set(CATALOGS.map(([, type]) => type))) void loadOpt(t, `/position-catalogs/${t}?status=ACTIVE&legalEntityId=${f.legalEntityId}`);
+  }, [f.legalEntityId]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = () => {
     if (!f.legalEntityId) return;
     const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]);
     api.get<Pos[]>(`/positions?${p.toString()}`).then(setRows).catch((e) => setMsg({ ok: false, text: msgOf(e, 'No se pudieron cargar las posiciones') }));
-    api.get<Opt[]>(`/org-units?legalEntityId=${f.legalEntityId}&status=ACTIVE`).then(setUnits).catch(() => setUnits([]));
+    // Todas las posiciones de la empresa (para la dependencia jerárquica, sin los filtros de la grilla).
+    api.get<Opt[]>(`/positions?legalEntityId=${f.legalEntityId}`).then(setAllPos).catch(() => setAllPos([]));
+    // Unidades de TODOS los niveles (N1 a N5 o más) de la empresa; el selector ofrece las vigentes.
+    api.get<Opt[]>(`/org-units?legalEntityId=${f.legalEntityId}`).then(setUnits).catch(() => setUnits([]));
   };
   useEffect(load, [f.legalEntityId]); // eslint-disable-line react-hooks/exhaustive-deps
   const profile = useMemo(() => profiles.find((p) => p.id === form?.sectorProfileId) ?? null, [profiles, form?.sectorProfileId]);
@@ -84,22 +107,55 @@ export function PositionsPage() {
   const sel = (k: string, label: string, list: Opt[] | undefined, lab: (o: Opt) => string = (o) => `${o.code ?? ''} ${o.name ?? o.title ?? ''}`) => (
     <label>{label}<select value={form?.[k] ?? ''} onChange={set(k)}><option value="">—</option>{vigentes(list, form?.[k]).map((o) => <option key={o.id} value={o.id}>{lab(o)}</option>)}</select></label>);
 
+  const le = f.legalEntityId;
+  // Opciones de la empresa activa: comunes (sin empresa) o propias; se conserva el valor ya elegido.
+  const ofEntity = (list: Opt[] | undefined, k: string) => vigentes(list, form?.[k]).filter((o) => !o.legalEntityId || o.legalEntityId === le || o.id === form?.[k]);
+  const btn = { flex: 'none', whiteSpace: 'nowrap' } as const;
   // Selector con «+ Nuevo» (creación rápida en modal, sin perder el formulario) y «Ver» (detalle e historial).
-  const selPlus = (k: string, label: string, kind: MasterKind) => {
-    const list = opts[QUICK[kind][0]];
+  // Los catálogos técnicos protegidos solo se consultan.
+  const selPlus = (k: string, label: string, kind: MasterKind, onPick?: (id: string) => void) => {
+    const list = opts[quickSource(kind, le)[0]];
     const cur = list?.find((o) => o.id === form?.[k]);
     return (
       <label>{label}
         <span style={{ display: 'flex', gap: 4, minWidth: 0, alignItems: 'center' }}>
-          <select style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form?.[k] ?? ''} onChange={set(k)}><option value="">—</option>{vigentes(list, form?.[k]).map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}`}</option>)}</select>
-          {canWrite && canQuick(kind) && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: { __target: k, ...quickDefaults(kind) } })}>+ Nuevo</button>}
-          <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} disabled={!cur} onClick={() => cur && setView({ kind, row: cur })}>Ver</button>
+          <select aria-label={label} style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form?.[k] ?? ''} onChange={(e) => (onPick ? onPick(e.target.value) : set(k)(e))}><option value="">—</option>{ofEntity(list, k).map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}`}</option>)}</select>
+          {canWrite && canQuick(kind) && <button type="button" className="btn" style={btn} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: { __target: k, ...quickDefaults(kind) } })}>+ Nuevo</button>}
+          <button type="button" className="btn" style={btn} disabled={!cur} title={MASTER[kind].protected ? 'Catálogo técnico protegido: solo consulta' : undefined} onClick={() => cur && setView({ kind, row: cur })}>Ver</button>
         </span>
       </label>
     );
   };
+  const catSel = (k: string) => { const c = CATALOGS.find(([x]) => x === k)!; return selPlus(k, c[2], CAT_KIND[k]); };
+  // POS-04: al elegir el cargo se heredan su familia ocupacional y su nivel de responsabilidad.
+  const cargoOf = (id?: string) => (opts.cargos ?? []).find((c) => c.id === id);
+  const pickCargo = (id: string) => setForm((x) => {
+    if (!x) return x;
+    const c = cargoOf(id);
+    return { ...x, cargoId: id, ...(c?.occupationalFamilyId ? { occupationalFamilyId: c.occupationalFamilyId } : {}), ...(c?.responsibilityLevelId ? { responsibilityLevelId: c.responsibilityLevelId } : {}), classificationOverrideReason: '' };
+  });
+  const deviations = form ? classificationDeviations(cargoOf(form.cargoId), form) : [];
+  const classKey = (x: Record<string, string> | null) => (x ? [x.cargoId, x.occupationalFamilyId, x.responsibilityLevelId].join('|') : '');
+  const needsJustification = deviations.length > 0 && (!editing || classKey(form) !== loadedClass);
+  const inherited = (k: 'occupationalFamilyId' | 'responsibilityLevelId') => { const c = cargoOf(form?.cargoId); return !!c?.[k] && c[k] === form?.[k]; };
+  // Unidades de todos los niveles, en orden jerárquico, vigentes (más la ya asignada).
+  const unitOptions = useMemo(() => {
+    const byParent = new Map<string, Opt[]>();
+    for (const u of units) { const p = u.parentId ?? ''; byParent.set(p, [...(byParent.get(p) ?? []), u]); }
+    const ids = new Set(units.map((u) => u.id)), out: Opt[] = [];
+    const walk = (p: string) => { for (const u of (byParent.get(p) ?? []).sort((a, b) => `${a.code ?? ''}`.localeCompare(`${b.code ?? ''}`))) { out.push(u); walk(u.id); } };
+    walk(''); for (const u of units) if (u.parentId && !ids.has(u.parentId)) { out.push(u); walk(u.id); }
+    return out.filter((u) => validToday(u) || u.id === form?.departmentId);
+  }, [units, form?.departmentId]);
+  // Dependencia: cualquier posición de la empresa salvo ella misma y sus dependientes (evita ciclos).
+  const parentOptions = useMemo(() => {
+    const banned = editing ? descendantsOf(editing, allPos) : new Set<string>();
+    return allPos.filter((p) => !banned.has(p.id) && (p.status === 'ACTIVE' || p.id === form?.parentPositionId)).sort((a, b) => (a.department?.level ?? 9) - (b.department?.level ?? 9) || `${a.code}`.localeCompare(`${b.code}`));
+  }, [allPos, editing, form?.parentPositionId]);
+  const ccList = ofEntity(opts.costCenters, 'costCenterId');
+  const allocInfo = allocationState(form?.costCenterId ?? '', alloc);
   const reqPicker = (kind: 'profession' | 'specialty' | 'requirement', label: string) => {
-    const list = (opts[QUICK[kind][0]] ?? []).filter((o) => kind !== 'specialty' || !pick.profession || o.parentId === pick.profession);
+    const list = (opts[quickSource(kind, le)[0]] ?? []).filter((o) => kind !== 'specialty' || !pick.profession || o.parentId === pick.profession);
     const cur = list.find((o) => o.id === pick[kind]);
     const add = () => { if (pick[kind] && !profReqs.some((r) => r.catalogItemId === pick[kind])) setProfReqs([...profReqs, { catalogItemId: pick[kind], mandatory: true, notes: '' }]); };
     return (
@@ -121,10 +177,11 @@ export function PositionsPage() {
   const created = async (row: { id: string }) => {
     if (!quick) return;
     const { kind, defaults } = quick;
-    await loadOpt(QUICK[kind][0], QUICK[kind][1]);
+    await loadOpt(...quickSource(kind, le));
     if (kind === 'profession' || kind === 'specialty' || kind === 'requirement') {
       setPick((p) => ({ ...p, [kind]: row.id, ...(kind === 'specialty' && 'parentId' in (row as Record<string, unknown>) ? { profession: String((row as Record<string, unknown>).parentId) } : {}) }));
-    } else if (defaults?.__target) setForm((x) => (x ? { ...x, [defaults.__target]: row.id } : x));
+    } else if (defaults?.__target === 'cargoId') pickCargo(row.id);
+    else if (defaults?.__target) setForm((x) => (x ? { ...x, [defaults.__target]: row.id } : x));
     setQuick(null);
     setMsg({ ok: true, text: 'Registro creado en su mantenedor y seleccionado' });
   };
@@ -134,6 +191,7 @@ export function PositionsPage() {
     const p = await api.get<Pos>(`/positions/${id}`);
     const s = (k: string) => (p[k] === null || p[k] === undefined ? '' : String(p[k]));
     setEditing(id);
+    setLoadedClass([s('cargoId'), s('occupationalFamilyId'), s('responsibilityLevelId')].join('|'));
     setForm({ ...blank(), ...Object.fromEntries(Object.keys(blank()).map((k) => [k, s(k)])), effectiveFrom: s('effectiveFrom').slice(0, 10) || today(), effectiveTo: s('effectiveTo').slice(0, 10), reason: '' });
     const rq = (p.requirements ?? {}) as Record<string, unknown>;
     setReqs(Object.fromEntries(Object.entries(rq).map(([k, v]) => [k, Array.isArray(v) ? v.join('; ') : String(v ?? '')])));
@@ -144,13 +202,15 @@ export function PositionsPage() {
   };
   const save = async () => {
     if (!form) return;
+    if (needsJustification && form.classificationOverrideReason.trim().length < 10) { setMsg({ ok: false, text: `La posición se aparta de su cargo en ${deviations.join(' y ')}: registre la justificación de la excepción (mínimo 10 caracteres)` }); return; }
+    if (allocInfo.mode === 'split' && allocInfo.errors.length) { setMsg({ ok: false, text: `Distribución de centros de costo: ${allocInfo.errors.join('; ')}` }); return; }
     const n = (k: string) => (form[k] === '' ? undefined : Number(form[k]));
     const requirements = Object.fromEntries(REQS.filter(([k]) => reqs[k]?.trim()).map(([k, , t]) => [k, t === 'list' ? reqs[k].split(';').map((x) => x.trim()).filter(Boolean) : t === 'number' ? Number(reqs[k]) : reqs[k].trim()]));
     const body: Record<string, unknown> = {
       ...Object.fromEntries(Object.entries(form).filter(([k]) => !['authorizedSlots', 'authorizedWeeklyHours', 'referenceWeeklyHours', 'budgetAmount', 'reason'].includes(k)).map(([k, v]) => [k, v === '' ? (editing ? '' : undefined) : v])),
       authorizedSlots: n('authorizedSlots'), authorizedWeeklyHours: n('authorizedWeeklyHours'), referenceWeeklyHours: n('referenceWeeklyHours'), budgetAmount: n('budgetAmount'),
       requirements, sectorAttributes: profile ? Object.fromEntries(Object.entries(sector).filter(([, v]) => v !== '' && !(Array.isArray(v) && !v.length)).map(([k, v]) => [k, profile.schema.fields.find((x) => x.key === k)?.type === 'number' ? Number(v) : v])) : undefined,
-      costCenterAllocations: alloc.filter((a) => a.costCenterId).map((a) => ({ costCenterId: a.costCenterId, percentage: Number(a.percentage) })), laborRegimeIds: regimes, reason: form.reason || undefined,
+      costCenterAllocations: alloc.filter((a) => a.costCenterId || a.percentage !== '').map((a) => ({ costCenterId: a.costCenterId, percentage: Number(a.percentage) })), laborRegimeIds: regimes, reason: form.reason || undefined,
       professionalRequirements: profReqs.map((r) => ({ catalogItemId: r.catalogItemId, mandatory: r.mandatory, notes: r.notes || undefined })),
     };
     if (!body.effectiveTo) delete body.effectiveTo;
@@ -200,22 +260,45 @@ export function PositionsPage() {
           <div className="form-grid">
             <label>Código<input value={form.code} maxLength={50} onChange={set('code')} /></label>
             <label>Denominación<input value={form.title} maxLength={150} onChange={set('title')} /></label>
-            <label>Descripción<input value={form.description} maxLength={500} onChange={set('description')} /></label>
-            {sel('departmentId', 'Unidad organizacional (N1, N2 o N3)', units, (u) => `N${u.level} · ${u.code ?? ''} ${u.name}`)}
-            {selPlus('cargoId', 'Cargo', 'cargo')}
-            {sel(CATALOGS[0][0], CATALOGS[0][2], opts[CATALOGS[0][1]])}{sel(CATALOGS[1][0], CATALOGS[1][2], opts[CATALOGS[1][1]])}
+            <label style={{ gridColumn: '1 / -1' }}>Descripción
+              <textarea aria-label="Descripción" rows={4} value={form.description} onChange={set('description')} style={{ width: '100%', resize: 'vertical', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} />
+              <small className="hint">Texto libre multilínea; se guarda completo, sin truncar ({form.description.length} caracteres).</small></label>
+            {sel('departmentId', 'Unidad organizacional', unitOptions, (u) => `${'\u00a0\u00a0'.repeat(Math.max(0, (u.level ?? 1) - 1))}N${u.level} · ${u.code ?? ''} ${u.name}`)}
+            {selPlus('cargoId', 'Cargo', 'cargo', pickCargo)}
+            {catSel('positionTypeId')}
+            <span>{catSel('occupationalFamilyId')}{form.cargoId && <small className="hint">{inherited('occupationalFamilyId') ? 'Heredada del cargo' : cargoOf(form.cargoId)?.occupationalFamilyId ? 'Excepción al cargo' : 'El cargo no define familia'}</small>}</span>
           </div>
           <h4>Dependencia y organización</h4>
           <div className="form-grid">
-            {sel('parentPositionId', 'Posición superior', rows.filter((r) => r.id !== editing), (o) => `${o.code ?? ''} ${o.title ?? ''}`)}
+            <label>Posición superior
+              <select aria-label="Posición superior" value={form.parentPositionId} onChange={set('parentPositionId')}><option value="">— Sin superior (posición raíz) —</option>
+                {parentOptions.map((o) => <option key={o.id} value={o.id}>{`${o.department ? `N${o.department.level} · ` : ''}${o.code ?? ''} ${o.title ?? ''}`}</option>)}</select>
+              <small className="hint">Cualquier nivel de la empresa; puede estar vacante.</small></label>
             {selPlus('costCenterId', 'Centro de costo principal', 'costCenter')}
-            {CATALOGS.slice(2, 7).map(([k, t, l]) => <span key={k}>{sel(k, l, opts[t])}</span>)}
+            <span>{catSel('responsibilityLevelId')}{form.cargoId && <small className="hint">{inherited('responsibilityLevelId') ? 'Heredado del cargo' : cargoOf(form.cargoId)?.responsibilityLevelId ? 'Excepción al cargo' : 'El cargo no define nivel'}</small>}</span>
+            {catSel('gradeId')}{catSel('establishmentId')}{catSel('workplaceId')}{catSel('workdayModalityId')}
+            {catSel('physicalLocationId')}
             {selPlus('salaryBandId', 'Banda salarial', 'band')}
+            {deviations.length > 0 && (
+              <label style={{ gridColumn: '1 / -1' }}>Justificación de la excepción al cargo{needsJustification ? ' *' : ''} <small className="hint">({deviations.join(' y ')} distinto de lo definido en el cargo{needsJustification ? '' : '; registrado antes de esta corrección: se exige solo si cambia el cargo, la familia o el nivel'}; queda en el historial de versiones)</small>
+                <textarea aria-label="Justificación de la excepción" rows={2} maxLength={500} value={form.classificationOverrideReason} onChange={set('classificationOverrideReason')} style={{ width: '100%', resize: 'vertical' }} /></label>)}
           </div>
-          <p>Centros de costo adicionales (distribución; debe sumar 100 % e incluir el principal): {alloc.map((a, i) => (
-            <span key={i}> <select value={a.costCenterId} onChange={(e) => setAlloc(alloc.map((x, j) => (j === i ? { ...x, costCenterId: e.target.value } : x)))}><option value="">—</option>{(opts.costCenters ?? []).map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}</select>
-              <input style={{ width: 70 }} type="number" value={a.percentage} onChange={(e) => setAlloc(alloc.map((x, j) => (j === i ? { ...x, percentage: e.target.value } : x)))} /> % </span>))}
-            <button className="btn" onClick={() => setAlloc([...alloc, { costCenterId: '', percentage: '' }])}>+</button> <small>Suma: {alloc.reduce((s, a) => s + (Number(a.percentage) || 0), 0)} %</small></p>
+          <div className="card" style={{ marginTop: 8 }}>
+            <strong>Imputación a centros de costo</strong>{' '}
+            {allocInfo.mode === 'none' && <span className="hint">Sin centro de costo principal.</span>}
+            {allocInfo.mode === 'single' && <span>100 % al centro principal{(() => { const c = ccList.find((x) => x.id === form.costCenterId); return c ? ` (${c.code} ${c.name})` : ''; })()}.</span>}
+            {allocInfo.mode === 'single' && <> <button type="button" className="btn" onClick={() => setAlloc([{ costCenterId: form.costCenterId, percentage: '100' }, { costCenterId: '', percentage: '' }])}>Distribuir entre varios centros</button></>}
+            {allocInfo.mode === 'split' && (<>
+              <table className="table"><thead><tr><th>Centro de costo</th><th>%</th><th /></tr></thead>
+                <tbody>{alloc.map((a, i) => (
+                  <tr key={i}><td><select aria-label={`Centro de costo ${i + 1}`} value={a.costCenterId} onChange={(e) => setAlloc(alloc.map((x, j) => (j === i ? { ...x, costCenterId: e.target.value } : x)))}><option value="">—</option>{ccList.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}{c.id === form.costCenterId ? ' (principal)' : ''}</option>)}</select></td>
+                    <td><input aria-label={`Porcentaje ${i + 1}`} style={{ width: 90 }} type="number" min={0.01} max={100} step={0.01} value={a.percentage} onChange={(e) => setAlloc(alloc.map((x, j) => (j === i ? { ...x, percentage: e.target.value } : x)))} /></td>
+                    <td><button type="button" className="btn" onClick={() => setAlloc(alloc.filter((_, j) => j !== i))}>Quitar</button></td></tr>))}</tbody></table>
+              <button type="button" className="btn" onClick={() => setAlloc([...alloc, { costCenterId: '', percentage: allocInfo.pending > 0 ? String(allocInfo.pending) : '' }])}>+ Agregar centro</button>{' '}
+              <small>Suma {allocInfo.total} %{allocInfo.pending > 0 ? ` · pendiente ${allocInfo.pending} %` : ''}</small>
+              {allocInfo.errors.length > 0 ? <p className="error" role="alert">{allocInfo.errors.join(' · ')}</p> : <p className="success">Distribución completa (100 %).</p>}
+            </>)}
+          </div>
           <h4>Dotación y presupuesto</h4>
           <div className="form-grid">
             <label>Modalidad de ocupación<select value={form.occupancyMode} onChange={set('occupancyMode')}><option value="INDIVIDUAL">Individual (1 cupo)</option><option value="MULTIPLE">Múltiples cupos</option><option value="COMPARTIDA">Compartida (horas)</option></select></label>
@@ -224,7 +307,7 @@ export function PositionsPage() {
             <label>Jornada completa de referencia<input type="number" min={0} max={45} value={form.referenceWeeklyHours} onChange={set('referenceWeeklyHours')} /></label>
             <label>FTE autorizado (calculado)<input readOnly value={form.authorizedWeeklyHours && form.referenceWeeklyHours ? (Number(form.authorizedWeeklyHours) / Number(form.referenceWeeklyHours)).toFixed(3) : ''} /></label>
             <label>Presupuesto asociado<input type="number" min={0} value={form.budgetAmount} onChange={set('budgetAmount')} /></label>
-            {CATALOGS.slice(7).map(([k, t, l]) => <span key={k}>{sel(k, l, opts[t])}</span>)}
+            {CATALOGS.slice(7, 9).map(([k, t, l]) => <span key={k}>{sel(k, l, opts[t])}</span>)}
           </div>
           <h4>Requisitos profesionales de la posición</h4>
           <p className="hint">Lo que exige el puesto (profesiones, especialidades y habilitaciones); no es la profesión registrada del colaborador.</p>
@@ -272,6 +355,16 @@ export function PositionsPage() {
       {detail && (
         <div className="card">
           <h3>{detail.code} · {detail.title} <button className="btn" disabled={pdfBusy === detail.id} onClick={() => pdf(detail.id)}>{pdfBusy === detail.id ? 'Generando…' : 'Generar PDF'}</button> <button className="btn" onClick={() => setDetail(null)}>Cerrar</button></h3>
+          {(() => { const d = detail as Record<string, any>; return (
+            <dl className="compact">
+              <div><dt>Unidad organizacional</dt><dd>{d.department ? `N${d.department.level} · ${d.department.code ?? ''} ${d.department.name}` : '—'}</dd></div>
+              <div><dt>Cargo</dt><dd>{d.cargo ? `${d.cargo.code} ${d.cargo.name}` : '—'}</dd></div>
+              <div><dt>Familia ocupacional · nivel</dt><dd>{[d.occupationalFamily?.name, d.responsibilityLevel?.name].filter(Boolean).join(' · ') || '—'}{d.classificationOverrideReason ? ` (excepción al cargo: ${d.classificationOverrideReason})` : ''}</dd></div>
+              <div><dt>Posición superior</dt><dd>{d.parentPosition ? `${d.parentPosition.code} ${d.parentPosition.title}` : 'Sin superior (raíz)'}</dd></div>
+              <div><dt>Ubicación física</dt><dd>{d.physicalLocation ? `${d.physicalLocation.code} ${d.physicalLocation.name}${d.physicalLocation.attributes?.direccion ? ` · ${d.physicalLocation.attributes.direccion}` : ''}` : '—'}</dd></div>
+              <div><dt>Centros de costo</dt><dd>{(d.costCenterAllocations ?? []).length ? d.costCenterAllocations.map((a: any) => `${a.costCenter.code} ${Number(a.percentage)} %`).join(' · ') : d.costCenter ? `${d.costCenter.code} 100 %` : '—'}</dd></div>
+              <div style={{ gridColumn: '1 / -1' }}><dt>Descripción</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{d.description || '—'}</dd></div>
+            </dl>); })()}
           <p>Cupos {detail.capacity?.occupiedSlots}/{detail.capacity?.authorizedSlots} · horas {detail.capacity?.occupiedHours}/{detail.capacity?.authorizedHours ?? '—'}{fte(detail.capacity)} · disponibles {detail.capacity?.availableSlots} cupo(s){detail.capacity?.availableHours !== null ? ` / ${detail.capacity?.availableHours} h` : ''} · {detail.capacity?.status}</p>
           <h4>Requisitos profesionales</h4>
           <ul>{((detail.professionalRequirements ?? []) as Array<{ id: string; mandatory: boolean; notes: string | null; catalogItem: { catalogType: string; code: string; name: string; parent?: { name: string } | null } }>).map((r) => (

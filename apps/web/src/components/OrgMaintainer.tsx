@@ -14,6 +14,8 @@ export type FieldType = 'text' | 'textarea' | 'date' | 'select' | 'number' | 'bo
 export interface FieldOptionSource {
   resource: string;
   labelKey?: string; // default 'name'
+  /** POS-04: propiedad que se guarda como valor (por defecto 'id'; p. ej. 'code' para referencias por código). */
+  valueKey?: string;
 }
 
 export interface FieldConfig {
@@ -29,12 +31,31 @@ export interface FieldConfig {
    * `option.attributes[attribute]` (p. ej. las competencias de un perfil). Solo suma: no quita lo ya marcado.
    */
   fills?: { target: string; attribute: string; hint?: string };
+  /** POS-04: ofrece solo los elementos comunes o de la empresa elegida en el formulario (campo legalEntityId). */
+  scopeByEntity?: boolean;
+  /** POS-04: opciones dependientes de otro campo del formulario (p. ej. regiones del país elegido: { field: 'paisId', prop: 'countryId' }). */
+  filterBy?: { field: string; prop: string };
+  /** POS-04: alto inicial del área de texto (filas); siempre ampliable y con ajuste de línea. */
+  rows?: number;
 }
+
+/** Contexto que recibe el complemento de un campo («+ Nuevo» / «Ver» de catálogos auxiliares). */
+export type FieldAddon = (f: FieldConfig, form: Record<string, string>, setForm: (f: Record<string, string>) => void, reload: () => void, options: Record<string, any[]>) => ReactNode;
 
 /** Ids que aporta la opción elegida (attributes[attribute] = [{ id }]). */
 export function fillIds(option: any, attribute: string): string[] {
   const list = option?.attributes?.[attribute];
   return Array.isArray(list) ? list.map((x: { id?: unknown }) => (typeof x?.id === 'string' ? x.id : '')).filter(Boolean) : [];
+}
+
+/**
+ * POS-04: al REEMPLAZAR la opción (p. ej. otro perfil de competencias) se quitan los elementos aportados por la
+ * opción anterior y se agregan los de la nueva; los agregados manualmente (no aportados por la anterior) se conservan.
+ */
+export function replaceIds(current: string, previous: string[], next: string[]): string {
+  const prev = new Set(previous);
+  const kept = (current ? current.split(',').filter(Boolean) : []).filter((id) => !prev.has(id));
+  return mergeIds(kept.join(','), next);
 }
 
 /** Une los ids aportados a la selección actual (formato "a,b,c"), sin duplicar ni quitar. */
@@ -63,6 +84,12 @@ export interface OrgMaintainerConfig {
   historyEntity?: string;
   /** Recurso de listado cuando difiere del de escritura (p. ej. con filtros). */
   listResource?: string;
+  /** POS-04: valores del formulario que no son columnas directas (p. ej. claves dentro de `attributes`). */
+  toForm?: (row: any) => Record<string, string>;
+  /** POS-04: ajusta el cuerpo antes de enviarlo (p. ej. reagrupa campos en `attributes`). */
+  toPayload?: (payload: Record<string, unknown>, form: Record<string, string>, row: any | null, options: Record<string, any[]>) => Record<string, unknown>;
+  /** POS-04: complemento junto a un campo (accesos «+ Nuevo» / «Ver» a catálogos auxiliares). */
+  fieldAddon?: FieldAddon;
 }
 
 const STATUS_OPTIONS = [
@@ -129,9 +156,10 @@ export function buildPayload(fields: FieldConfig[], form: Record<string, string>
  * MNT-01b: selección estructurada de elementos de un catálogo (casillas). Los elementos inactivos no se ofrecen para
  * nuevas asignaciones, pero los ya asociados se muestran y se conservan.
  */
-function MultiCatalog({ value, items, label, onChange }: { value: string; items: any[]; label: string; onChange: (v: string) => void }) {
+function MultiCatalog({ value, items, label, onChange, origin }: { value: string; items: any[]; label: string; onChange: (v: string) => void; origin?: { ids: Set<string>; label: string } }) {
   const sel = value ? value.split(',').filter(Boolean) : [];
   const [q, setQ] = useState('');
+  const byId = new Map(items.map((o) => [o.id, o]));
   const shown = items.filter((o) => (o.status === 'ACTIVE' || sel.includes(o.id)) && (!q.trim() || `${o.code ?? ''} ${o.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
   const toggle = (id: string) => onChange((sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]).join(','));
   return (
@@ -146,36 +174,52 @@ function MultiCatalog({ value, items, label, onChange }: { value: string; items:
         {!shown.length && <small className="hint">Sin elementos en el catálogo.</small>}
       </span>
       <small className="hint">{sel.length} seleccionado(s)</small>
+      {sel.length > 0 && (
+        <span role="list" aria-label={`${label}: seleccionados`} style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {sel.map((id) => { const o = byId.get(id); const src = origin ? (origin.ids.has(id) ? `del ${origin.label.toLowerCase()}` : 'agregada manualmente') : null; return (
+            <span role="listitem" key={id} className="badge" style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontWeight: 'normal' }} title={src ?? undefined}>
+              {o ? `${o.code ?? ''} ${o.name ?? ''}`.trim() : id}{src ? <em style={{ opacity: 0.75 }}> · {src}</em> : null}
+              <button type="button" className="btn-link" aria-label={`Quitar ${o?.code ?? id}`} onClick={() => onChange(sel.filter((x) => x !== id).join(','))}>×</button>
+            </span>); })}
+        </span>
+      )}
     </span>
   );
 }
 
 /** Campos del formulario (mismo diseño y validaciones de navegador que el mantenedor). */
-export function MaintainerFields({ fields, form, setForm, options }: { fields: FieldConfig[]; form: Record<string, string>; setForm: (f: Record<string, string>) => void; options: Record<string, any[]> }) {
+export function MaintainerFields({ fields, form, setForm, options, addon, reload }: { fields: FieldConfig[]; form: Record<string, string>; setForm: (f: Record<string, string>) => void; options: Record<string, any[]>; addon?: FieldAddon; reload?: () => void }) {
+  // POS-04: origen de cada elemento de una selección múltiple alimentada por otra opción (p. ej. competencias del perfil).
+  const originOf = (target: string) => {
+    const src = fields.find((x) => x.fills?.target === target);
+    if (!src?.fills || !form[src.key]) return undefined;
+    return { ids: new Set(fillIds((options[src.key] ?? []).find((o) => o.id === form[src.key]), src.fills.attribute)), label: src.label };
+  };
   return (
     <>
-      {fields.map((f) => (
-        <label key={f.key}>
-          {f.label}{f.required ? ' *' : ''}
-          {f.type === 'multiselect' ? (
-            <MultiCatalog value={form[f.key] ?? ''} items={options[f.key] ?? []} label={f.label} onChange={(v) => setForm({ ...form, [f.key]: v })} />
+      {fields.map((f) => {
+        const extra = addon?.(f, form, setForm, reload ?? (() => {}), options);
+        const control = f.type === 'multiselect' ? (
+            <MultiCatalog value={form[f.key] ?? ''} items={scoped(f, form, options[f.key] ?? [])} label={f.label} origin={originOf(f.key)} onChange={(v) => setForm({ ...form, [f.key]: v })} />
           ) : f.type === 'select' || f.type === 'boolean' ? (
-            <select required={f.required} value={form[f.key] ?? ''} onChange={(e) => {
+            <select required={f.required} style={extra ? { flex: '1 1 0', minWidth: 0, width: 'auto' } : undefined} value={form[f.key] ?? ''} onChange={(e) => {
               const next = { ...form, [f.key]: e.target.value };
-              if (f.fills && e.target.value) {
-                const add = fillIds((options[f.key] ?? []).find((o) => o.id === e.target.value), f.fills.attribute);
-                if (add.length) next[f.fills.target] = mergeIds(form[f.fills.target] ?? '', add);
+              if (f.fills) {
+                const list = options[f.key] ?? [];
+                const prev = fillIds(list.find((o) => o.id === form[f.key]), f.fills.attribute);
+                const add = e.target.value ? fillIds(list.find((o) => o.id === e.target.value), f.fills.attribute) : [];
+                if (prev.length || add.length) next[f.fills.target] = replaceIds(form[f.fills.target] ?? '', prev, add);
               }
               setForm(next);
             }}>
               {f.type === 'select' && <option value="">-- Seleccionar --</option>}
               {(f.type === 'boolean'
                 ? [{ value: 'true', label: 'Activo' }, { value: 'false', label: 'Inactivo' }]
-                : (f.staticOptions ?? (options[f.key] ?? []).map((o) => ({ value: o.id, label: o.code && f.options?.labelKey !== 'code' ? `${o.code} · ${o[f.options?.labelKey ?? 'name']}` : o[f.options?.labelKey ?? 'name'] })))
+                : (f.staticOptions ?? scoped(f, form, options[f.key] ?? []).map((o) => ({ value: o[f.options?.valueKey ?? 'id'], label: o.code && f.options?.labelKey !== 'code' ? `${o.code} · ${o[f.options?.labelKey ?? 'name']}` : o[f.options?.labelKey ?? 'name'] })))
               ).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
           ) : f.type === 'textarea' ? (
-            <textarea value={form[f.key] ?? ''} maxLength={f.maxLength} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+            <textarea rows={f.rows} style={{ resize: 'vertical', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} value={form[f.key] ?? ''} maxLength={f.maxLength} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
           ) : (
             <input
               type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
@@ -185,15 +229,30 @@ export function MaintainerFields({ fields, form, setForm, options }: { fields: F
               value={form[f.key] ?? ''}
               onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
             />
-          )}
+          );
+        return (
+        <label key={f.key} style={f.type === 'textarea' || f.type === 'multiselect' ? { gridColumn: '1 / -1' } : undefined}>
+          {f.label}{f.required ? ' *' : ''}
+          {extra ? <span style={{ display: 'flex', gap: 4, minWidth: 0, alignItems: 'center' }}>{control}{extra}</span> : control}
           {f.type === 'select' && f.fills && (
             <small className="hint">{f.fills.hint ?? 'Al elegir una opción se agregan sus elementos asociados.'}
               {form[f.key] ? ` (${fillIds((options[f.key] ?? []).find((o) => o.id === form[f.key]), f.fills.attribute).length} asociados a la opción elegida)` : ''}</small>
           )}
         </label>
-      ))}
+        );
+      })}
     </>
   );
+}
+
+/** POS-04: con `scopeByEntity`, solo los elementos comunes o de la empresa del formulario (los ya elegidos se conservan). */
+function scoped(f: FieldConfig, form: Record<string, string>, items: any[]): any[] {
+  const sel = new Set((form[f.key] ?? '').split(',').filter(Boolean));
+  const keep = (o: any) => sel.has(o[f.options?.valueKey ?? 'id']);
+  let out = items;
+  if (f.scopeByEntity && form.legalEntityId) out = out.filter((o) => !o.legalEntityId || o.legalEntityId === form.legalEntityId || keep(o));
+  if (f.filterBy && form[f.filterBy.field]) out = out.filter((o) => o[f.filterBy!.prop] === form[f.filterBy!.field] || keep(o));
+  return out;
 }
 
 type HistoryRow = { id: string; action: string; changes: Record<string, unknown> | null; performedBy: string | null; performedAt: string };
@@ -234,7 +293,7 @@ function validity(row: any): 'vigente' | 'futura' | 'vencida' | null {
   return 'vigente';
 }
 
-export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, rowLabel, historyEntity, listResource, orgKind }: OrgMaintainerConfig) {
+export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, rowLabel, historyEntity, listResource, orgKind, toForm, toPayload, fieldAddon }: OrgMaintainerConfig) {
   const [orgDelete, setOrgDelete] = useState<string | null>(null);
   // MNT-01: operaciones permitidas según la API (roles y permisos del endpoint oficial o permisos granulares).
   const { def: md } = useMaintainerFor(resource);
@@ -328,7 +387,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
       const v = getPath(row, f.key);
       initial[f.key] = f.type === 'multiselect' ? (Array.isArray(v) ? v.join(',') : '') : f.type === 'date' && v ? String(v).slice(0, 10) : v == null ? '' : String(v);
     });
-    setForm(initial);
+    setForm({ ...initial, ...(toForm ? toForm(row) : {}) });
     setEditing(row);
   }
 
@@ -342,7 +401,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
     setError(null);
     setNotice(null);
     setSaving(true);
-    const payload = buildPayload(fields, form);
+    let payload = buildPayload(fields, form);
     if (form.effectiveFrom && form.effectiveTo && form.effectiveTo < form.effectiveFrom) {
       setError('«Vigencia hasta» no puede ser anterior a «Vigencia desde»');
       setSaving(false);
@@ -350,6 +409,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
     }
     // Al editar, un campo vaciado se envía como null para que realmente se borre (p. ej. «Vigencia hasta»).
     if (editing?.id) for (const f of fields) if (f.type !== 'multiselect' && form[f.key] === '' && getPath(editing, f.key) != null) payload[f.key] = null;
+    if (toPayload) payload = toPayload(payload, form, editing?.id ? editing : null, optionsCache);
     try {
       if (editing?.id) {
         await api.patch(`${resource}/${editing.id}`, payload, reasonHeader(reason));
@@ -483,7 +543,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
 
       {editing && (editing.id ? can.update : can.create) && (
         <form className="card form-grid" onSubmit={handleSubmit}>
-          <MaintainerFields fields={fields} form={form} setForm={setForm} options={optionsCache} />
+          <MaintainerFields fields={fields} form={form} setForm={setForm} options={optionsCache} addon={fieldAddon} reload={reloadOptions} />
           {editing.id && audited && <label>Motivo del cambio<input maxLength={500} required minLength={10} value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
           <div className="form-actions row-actions">
             <button type="submit" disabled={saving}>

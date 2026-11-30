@@ -24,9 +24,10 @@ export class CreatePositionDto {
   @MaxLength(150)
   title: string;
 
+  /** POS-04: descripción multilínea sin truncar (columna TEXT). */
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @MaxLength(20000)
   description?: string;
 
   @IsDateString()
@@ -40,7 +41,7 @@ export class CreatePositionDto {
   @IsEnum(OrgUnitStatus)
   status?: OrgUnitStatus;
 
-  /** Unidad organizacional (N1, N2 o N3). */
+  /** Unidad organizacional de cualquier nivel (N1 a N5 o más), de la empresa y vigente. */
   @IsString()
   departmentId: string;
 
@@ -64,6 +65,10 @@ export class CreatePositionDto {
   @IsOptional() @IsString() workdayModalityId?: string;
   @IsOptional() @IsString() adminStatusId?: string;
   @IsOptional() @IsString() budgetStatusId?: string;
+  /** POS-04: ubicación física (catálogo WORKPLACE), independiente de la unidad, el centro de costo y la dependencia. */
+  @IsOptional() @IsString() physicalLocationId?: string;
+  /** POS-04: justificación de la excepción a la familia ocupacional o al nivel de responsabilidad del cargo. */
+  @IsOptional() @IsString() @MaxLength(500) classificationOverrideReason?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10000) authorizedSlots?: number;
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.5) @Max(45000) authorizedWeeklyHours?: number;
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.5) @Max(45) referenceWeeklyHours?: number;

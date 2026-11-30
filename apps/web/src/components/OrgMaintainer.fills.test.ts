@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillIds, mergeIds } from './OrgMaintainer';
+import { fillIds, mergeIds, replaceIds } from './OrgMaintainer';
 import { MASTER } from './MasterData';
 
 // DOC-19070: el perfil de competencias propone sus competencias al crear o modificar un cargo.
@@ -15,3 +15,12 @@ describe('Cargo: el perfil agrega sus competencias', () => {
     expect(MASTER.cargo.fields.some((x) => x.key === 'competencyIds' && x.type === 'multiselect')).toBe(true);
   });
 });
+
+// POS-04: al reemplazar el perfil se quitan las competencias del anterior y se conservan las agregadas manualmente.
+describe('Cargo: reemplazo del perfil de competencias', () => {
+  it('quita las del perfil anterior, agrega las del nuevo y conserva las manuales', () => expect(replaceIds('a1,a2,m1', ['a1', 'a2'], ['b1', 'a2'])).toBe('m1,b1,a2'));
+  it('sin perfil anterior solo agrega', () => expect(replaceIds('m1', [], ['b1'])).toBe('m1,b1'));
+  it('quitar el perfil deja solo las manuales', () => expect(replaceIds('a1,m1', ['a1'], [])).toBe('m1'));
+  it('el hint describe el reemplazo', () => expect(MASTER.cargo.fields.find((x) => x.key === 'competencyProfileId')?.fills?.hint).toMatch(/reemplazarlo/));
+});
+
