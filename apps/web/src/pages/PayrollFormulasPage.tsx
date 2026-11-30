@@ -37,7 +37,7 @@ interface EngineCatalog {
     parameters: string[];
     tables: string[];
     /** Acumuladores (ACUM_): en la etapa POST se leen los disponibles antes de CT-09. */
-    accumulators?: Array<{ code: string; description: string; kind: string; availableInPost: boolean }>;
+    accumulators?: Array<{ code: string; description: string; kind: string; availableInPost: boolean; availableInPre?: boolean; legalEntityId?: string | null; legalEntityName?: string | null }>;
   };
 }
 
@@ -916,13 +916,13 @@ function FormulasTab({ isAdmin }: { isAdmin: boolean }) {
             <p className="hint" style={{ gridColumn: '1 / -1' }}>
               Variables disponibles en la etapa {form.stage}: {engineVars.engine.map((v) => v.code).join(', ')}
               {engineVars.parameters.length ? `, ${engineVars.parameters.join(', ')}` : ''}
-              {form.stage === 'POST' && engineVars.accumulators?.length
-                ? `, ${engineVars.accumulators.filter((a) => a.availableInPost).map((a) => a.code).join(', ')}`
+              {engineVars.accumulators?.some((a) => (form.stage === 'POST' ? a.availableInPost : a.availableInPre) && (!a.legalEntityId || a.legalEntityId === form.legalEntityId))
+                ? `, ${engineVars.accumulators.filter((a) => (form.stage === 'POST' ? a.availableInPost : a.availableInPre) && (!a.legalEntityId || a.legalEntityId === form.legalEntityId)).map((a) => a.code).join(', ')}`
                 : ''}
               ; además PL_ (parámetros legales) y CONCEPTO_ (conceptos ya calculados).
               {form.stage === 'POST'
                 ? ' Total de haberes imponibles sin tope: ACUM_BASE_PREVISIONAL; base con tope AFP/salud: ACUM_BASE_AFP.'
-                : ' Los acumuladores ACUM_ solo se leen en la etapa POST.'}
+                : ' En la etapa PRE solo se leen acumuladores locales de etapa PRE (ACUM_LOC_…) de la empresa de la versión; los legales y las bases legales, en POST.'}
             </p>
           )}
 

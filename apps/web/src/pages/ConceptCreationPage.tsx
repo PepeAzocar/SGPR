@@ -29,6 +29,9 @@ export function ConceptCreationPage() {
   const [categoryFilter,setCategoryFilter]=useState('ALL');
   const [inputFilter,setInputFilter]=useState('ALL');
   const [regimeFilter,setRegimeFilter]=useState('ALL');
+  // ACUM-01: acumuladores (legales, comunes y locales) que incluyen cada haber y los que pueden leer sus fórmulas.
+  const [accDeps,setAccDeps]=useState<Array<{code:string;kind:string;stage:string|null;legalEntityId:string|null;feeds:string[];readers:Array<{concept:string}>}>>([]);
+  useEffect(()=>{api.get<typeof accDeps>('/accumulators/dependencies').then(setAccDeps).catch(()=>undefined);},[]);
   const load=()=>Promise.all([
     api.get<PayrollConcept[]>('/payroll-concepts').then(setConcepts),
     api.get<LaborRegime[]>('/labor-regimes').then(setRegimes)
@@ -98,6 +101,17 @@ export function ConceptCreationPage() {
       <h4>Propiedades</h4><div className="check-grid">{[['allowsManualInput','Permite imputación manual'],['allowsInstallments','Permite cuotas'],['requiresValidity','Requiere vigencia'],['requiresCostCenter','Exige centro de costo'],['isActive','Activo']].map(([k,l])=><label key={k}><input type="checkbox" checked={Boolean(form[k as keyof typeof form])} onChange={bool(k as keyof typeof initial)}/>{l}</label>)}</div><p className="hint">Imponibilidad y tributabilidad se determinan automáticamente desde la categoría seleccionada.</p>
       <h4>Regímenes aplicables</h4><div className="check-grid">{regimes.filter(r=>r.isActive).map(r=><label key={r.id}><input type="checkbox" checked={form.laborRegimeIds.includes(r.id)} onChange={e=>setForm({...form,laborRegimeIds:e.target.checked?[...form.laborRegimeIds,r.id]:form.laborRegimeIds.filter(x=>x!==r.id)})}/>{r.name}</label>)}</div>
       <div style={{display:'flex',gap:8,marginTop:16}}><button type="submit">{editing?'Guardar cambios':'Guardar haber'}</button>{editing&&<button type="button" className="secondary" onClick={cancel}>Cancelar edición</button>}</div>
+      {editing&&(()=>{
+        const legal=accDeps.find(a=>a.kind==='LEGAL'&&a.feeds.includes(editing.code));
+        const inAcc=accDeps.filter(a=>a.kind!=='LEGAL'&&a.feeds.includes(editing.code));
+        const readable=accDeps.filter(a=>a.kind!=='SISTEMA'&&a.stage!=='FINAL');
+        return <div className="card" style={{marginTop:12,background:'#f8fafc'}}>
+          <h4 style={{marginTop:0}}>Acumuladores</h4>
+          <p className="hint">Clasificación legal primaria: <strong>{legal?legal.code:'— (sin cuadrante: revise la definición)'}</strong>. La define la categoría de este haber; incluirlo en otros acumuladores no la cambia.</p>
+          <p className="hint">Acumuladores que lo incluyen: {inAcc.map(a=>`${a.code}${a.kind==='LOCAL'?' (local)':''}`).join(', ')||'ninguno'}.</p>
+          <p className="hint">Recursos para sus fórmulas (Def. Proc. Cálculo / Maestro de conceptos): {readable.map(a=>`ACUM_${a.code} [${a.stage}]`).join(', ')}. Los locales se leen solo en versiones de su empresa; en la etapa PRE, solo los locales de etapa PRE. Administre su composición en <a href="/accumulators">Nómina → Acumuladores</a>.</p>
+        </div>;
+      })()}
       {editing&&<p className="hint" style={{marginTop:12}}>Creado: {editing.createdAt?new Date(editing.createdAt).toLocaleString('es-CL'):'Sin dato'}{editing.createdBy?` por ${editing.createdBy}`:''} · Última modificación: {editing.updatedAt?new Date(editing.updatedAt).toLocaleString('es-CL'):'Sin dato'}{editing.updatedBy?` por ${editing.updatedBy}`:''}</p>}
     </form>
 

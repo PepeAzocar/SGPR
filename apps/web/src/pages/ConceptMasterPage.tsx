@@ -19,7 +19,7 @@ interface Coverage { legalEntityIds?: string[]; laborRegimeIds?: string[]; staff
 interface Adjustment { mode: 'FIXED' | 'PERCENT_SUELDO' | 'UF' | 'UTM' | 'IMM'; amount: number; periodicity?: string; applicationDate?: string; rule?: string }
 export interface FormulaVersion {
   id: string; conceptId: string; version: number; formulaExpression: string; condition: string | null; status: string; effectiveFrom: string; effectiveTo: string | null;
-  laborRegimeId: string | null; priority: number; conditions: Condition[] | null; coverage: Coverage | null; adjustment: Adjustment | null; rounding: string; dependsOn: string[];
+  laborRegimeId: string | null; legalEntityId?: string | null; priority: number; conditions: Condition[] | null; coverage: Coverage | null; adjustment: Adjustment | null; rounding: string; dependsOn: string[];
   proportional: boolean; notes: string | null; approvedBy: string | null; approvedAt: string | null; createdBy: string | null;
   /** Motor parametrizable: grupo objetivo, comportamiento frente al Splitter y etapa. */
   targetGroupId: string | null; segmentation: string | null; stage: string;
@@ -34,7 +34,7 @@ interface Position { id: string; title: string }
 interface Catalogs {
   entities: LegalEntity[]; regimes: LaborRegime[]; categories: StaffCategory[]; departments: Department[]; positions: Position[]; costCenters: CostCenter[]; employees: Employee[];
   functions: FunctionCatalog | null; engineVariables: Array<{ code: string; description: string }>; parameters: string[]; legalConcepts: string[]; classes: Array<{ code: string; name: string }>;
-  legalVars: Var[]; conceptVars: Var[]; accumulatorVars: Array<Var & { availableInPost: boolean }>; occurrenceVars: Var[]; segmentations: Var[];
+  legalVars: Var[]; conceptVars: Var[]; accumulatorVars: Array<Var & { availableInPost: boolean; availableInPre?: boolean; kind?: string; legalEntityId?: string | null; legalEntityName?: string | null }>; occurrenceVars: Var[]; segmentations: Var[];
   groups: TargetGroupRef[]; accumulators: AccumulatorRef[];
 }
 /** Naturaleza imponible y tributable (marcas independientes). */
@@ -73,7 +73,7 @@ const nature = (c: Concept) => (c.isEmployerContribution ? 'Aporte institucional
 // Conceptos legales (isSystem): el motor emite sus líneas según la categoría, no según las marcas del mantenedor.
 const classif = (c: Concept) => (c.type === 'EARNING' ? (c.isSystem ? (c.category === 'TAXABLE' ? TAX_CLASSES.IMP_TRIB.label : TAX_CLASSES.NO_IMP.label) : TAX_CLASSES[taxClassOf(c)].label) : c.category === 'LEGAL_DEDUCTION' ? 'Descuento legal' : 'Otro descuento');
 const emptyConcept = { lreProposedCode: '' as string | number, weeklyRestBase: false, taxClass: 'IMP_TRIB', code: '', name: '', type: 'EARNING', category: 'TAXABLE', description: '', periodicity: 'MENSUAL', benefitOrigin: 'POLITICA_INSTITUCIONAL', legalInstrument: '', responsible: '', projectedAmount: '', budgetAmount: '', fundingSource: '', budgetCostCenterId: '', isEmployerContribution: false, dataClassCode: '', laborRegimeIds: [] as string[], effectiveFrom: '', effectiveTo: '' };
-const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null, targetGroupId: null, segmentation: null, stage: 'PRE', sequenceStepCode: null });
+const emptyVersion = (): Omit<FormulaVersion, 'id' | 'conceptId' | 'version' | 'status' | 'approvedBy' | 'approvedAt' | 'createdBy'> => ({ formulaExpression: '', condition: null, effectiveFrom: '', effectiveTo: null, laborRegimeId: null, legalEntityId: null, priority: 500, conditions: [], coverage: {}, adjustment: null, rounding: 'PESO', dependsOn: [], proportional: false, notes: null, targetGroupId: null, segmentation: null, stage: 'PRE', sequenceStepCode: null });
 
 /** Selector múltiple compacto. */
 function Multi({ label, options, value, onChange }: { label: string; options: Array<{ id: string; label: string }>; value: string[] | undefined; onChange: (v: string[]) => void }) {
@@ -132,7 +132,7 @@ export function ConceptMasterPage() {
       safe(api.get<TargetGroupRef[]>('/target-groups'), []), safe(api.get<AccumulatorRef[]>('/accumulators'), []),
     ]).then(([c, entities, regimes, categories, departments, positions, costCenters, employees, functions, alg, classes, groups, accumulators]) => {
       setConcepts(c);
-      const v = alg.variables as unknown as { engine: Var[]; parameters: string[]; legal?: Var[]; concepts?: Var[]; accumulators?: Array<Var & { availableInPost: boolean }>; occurrence?: Var[] };
+      const v = alg.variables as unknown as { engine: Var[]; parameters: string[]; legal?: Var[]; concepts?: Var[]; accumulators?: Array<Var & { availableInPost: boolean; availableInPre?: boolean; kind?: string; legalEntityId?: string | null; legalEntityName?: string | null }>; occurrence?: Var[] };
       setCat({ entities, regimes, categories, departments, positions, costCenters, employees, functions, engineVariables: v.engine, parameters: v.parameters, legalConcepts: alg.legalConcepts, classes,
         legalVars: v.legal ?? [], conceptVars: v.concepts ?? [], accumulatorVars: v.accumulators ?? [], occurrenceVars: v.occurrence ?? [], segmentations: (alg as unknown as { segmentations?: Var[] }).segmentations ?? [], groups, accumulators });
     }).catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo cargar el maestro'));
@@ -204,7 +204,7 @@ export function ConceptMasterPage() {
   }
 
   const versionBody = () => ({
-    conceptId: selected!.id, formulaExpression: draft.formulaExpression, laborRegimeId: draft.laborRegimeId || undefined, priority: draft.priority,
+    conceptId: selected!.id, formulaExpression: draft.formulaExpression, laborRegimeId: draft.laborRegimeId || undefined, legalEntityId: draft.legalEntityId || undefined, priority: draft.priority,
     effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo || undefined, conditions: (draft.conditions ?? []).filter((c) => c.expression.trim()),
     coverage: draft.coverage ?? {}, adjustment: draft.adjustment ?? undefined, rounding: draft.rounding, dependsOn: draft.dependsOn, proportional: draft.proportional, notes: draft.notes || undefined,
     targetGroupId: draft.targetGroupId || null, segmentation: draft.segmentation || null, stage: draft.stage || 'PRE', sequenceStepCode: draft.sequenceStepCode || null,
@@ -265,13 +265,15 @@ export function ConceptMasterPage() {
     ...(cat?.parameters ?? []).map((p) => ({ code: p, hint: 'Parámetro configurable' })),
     ...(cat?.legalVars ?? []).map((v) => ({ code: v.code, hint: `Parámetro legal vigente: ${v.description}` })),
     ...(cat?.conceptVars ?? []).map((v) => ({ code: v.code, hint: v.description })),
-    ...(draft.stage === 'POST' ? (cat?.accumulatorVars ?? []).filter((a) => a.availableInPost).map((a) => ({ code: a.code, hint: `Acumulador ${a.description} (etapa POST)` })) : []),
+    // ACUM-01: acumuladores legibles en la etapa de la versión; los LOCALES, solo los de la empresa de la versión.
+    ...(cat?.accumulatorVars ?? []).filter((a) => (draft.stage === 'POST' ? a.availableInPost : a.availableInPre) && (!a.legalEntityId || a.legalEntityId === draft.legalEntityId))
+      .map((a) => ({ code: a.code, hint: `Acumulador ${a.kind === 'LOCAL' ? `local de ${a.legalEntityName}` : (a.kind ?? '').toLowerCase()}: ${a.description} (etapa ${draft.stage})` })),
     ...(draft.segmentation === 'OCURRENCIA' ? (cat?.occurrenceVars ?? []).map((v) => ({ code: v.code, hint: v.description })) : []),
     ...draft.dependsOn.flatMap((d) => [
       { code: d, hint: 'Monto calculado del concepto del que depende (con su proporcionalidad)' },
       { code: `${d}_TEORICO`, hint: 'Monto teórico (mes completo) del concepto del que depende: úselo en fórmulas proporcionales' },
     ]),
-  ], [cat, draft.adjustment, draft.dependsOn, draft.stage, draft.segmentation]);
+  ], [cat, draft.adjustment, draft.dependsOn, draft.stage, draft.segmentation, draft.legalEntityId]);
 
   return (
     <div>
@@ -553,6 +555,11 @@ export function ConceptMasterPage() {
                 <label>Régimen de la versión
                   <select value={draft.laborRegimeId ?? ''} onChange={(e) => setDraft({ ...draft, laborRegimeId: e.target.value || null })}>
                     <option value="">Todos</option>{cat.regimes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </select>
+                </label>
+                <label>Empresa de la versión
+                  <select value={draft.legalEntityId ?? ''} onChange={(e) => setDraft({ ...draft, legalEntityId: e.target.value || null })} title="Obligatoria para leer acumuladores locales (ACUM_LOC_…) de esa empresa">
+                    <option value="">Todas</option>{cat.entities.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
                 </label>
                 <label>Vigente desde<input type="date" value={draft.effectiveFrom} onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} /></label>
