@@ -158,8 +158,9 @@ describe('SIN_2200: una sola fuente de variables (Testear, guardado y motor)', (
     const { prisma, service } = maintainer();
     const dto = { conceptId: 'c-SIN_2200', formulaExpression: FORMULA, stage: 'PRE' };
     const save = await validateExpressions(prisma as never, dto);
-    expect(save.errors.join()).toMatch(/ACUM_BASE_PREVISIONAL: los acumuladores se leen solo en la etapa POST/);
-    await expect(service.evaluate({ ...dto, variables: { ACUM_BASE_PREVISIONAL: 1500000 } })).rejects.toThrow('solo en la etapa POST');
+    // ACUM-01: en PRE solo se leen acumuladores locales de etapa PRE; las bases legales siguen siendo POST.
+    expect(save.errors.join()).toMatch(/ACUM_BASE_PREVISIONAL: BASE_PREVISIONAL se resuelve en la etapa POST; en la etapa PRE solo se leen acumuladores locales de etapa PRE/);
+    await expect(service.evaluate({ ...dto, variables: { ACUM_BASE_PREVISIONAL: 1500000 } })).rejects.toThrow('se resuelve en la etapa POST');
   });
 
   it('Testear exige el concepto (las variables admitidas dependen de él y de la etapa)', async () => {
