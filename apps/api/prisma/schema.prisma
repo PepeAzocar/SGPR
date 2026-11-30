@@ -41,6 +41,7 @@ model User {
 }
 
 model LegalEntity {
+  payrollAccumulators PayrollAccumulator[]
   id                             String                          @id @default(cuid())
   /// MREG-01: regímenes que el empleador puede contratar (sin filas: sin restricción adicional).
   laborRegimesAllowed            LegalEntityLaborRegime[]
@@ -606,6 +607,7 @@ model EmployeePhone {
 }
 
 model LaborRegime {
+  payrollAccumulators PayrollAccumulator[]
   id                     String                       @id @default(cuid())
   documentCategories     DocumentCategory[]
   documents              EmployeeDocument[]
@@ -4958,6 +4960,7 @@ model MasterDataHistory {
 
 /// Motor parametrizable: grupo objetivo de colaboradores, definido con criterios sobre Clases de Datos.
 model PayrollTargetGroup {
+  payrollAccumulators PayrollAccumulator[]
   id          String                      @id @default(cuid())
   code        String                      @unique @db.VarChar(40)
   name        String                      @db.VarChar(150)
@@ -4996,13 +4999,25 @@ model PayrollTargetGroupVersion {
 
 /// Motor parametrizable: acumulador. SISTEMA = proyección de una base o total legal del motor
 /// (solo lectura); CONFIGURABLE = suma de las líneas que cumplen sus miembros.
+/// ACUM-LOC: el código es único dentro de su ámbito (índices parciales en SQL): global para LEGAL,
+/// SISTEMA y CONFIGURABLE (legalEntityId nulo) y por empresa para LOCAL (prefijo reservado LOC_).
 model PayrollAccumulator {
   id          String                      @id @default(cuid())
-  code        String                      @unique @db.VarChar(40)
+  code        String                      @db.VarChar(40)
   name        String                      @db.VarChar(150)
   description String?                     @db.VarChar(500)
-  /// SISTEMA | CONFIGURABLE
+  /// LEGAL (cuatro cuadrantes, protegidos) | SISTEMA (proyecciones del motor) | CONFIGURABLE (común, C3.0) | LOCAL (por empresa)
   kind        String                      @db.VarChar(20)
+  /// ACUM-LOC: finalidad (aguinaldo, bono, control…), empresa, régimen y grupo objetivo del acumulador local.
+  purpose       String?                   @db.VarChar(300)
+  legalEntityId String?
+  legalEntity   LegalEntity?              @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  laborRegimeId String?
+  laborRegime   LaborRegime?              @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
+  targetGroupId String?
+  targetGroup   PayrollTargetGroup?       @relation(fields: [targetGroupId], references: [id], onDelete: Restrict)
+  copiedFromId  String?
+  audits        PayrollAccumulatorAudit[]
   /// HABERES | DESCUENTOS | BASE | TOTAL | APORTES | INFORMATIVO
   category    String                      @db.VarChar(20)
   /// SISTEMA: valor del motor que proyecta (p. ej. IMPONIBLE_TOPADO, TOTAL:netAmount).
@@ -5013,6 +5028,23 @@ model PayrollAccumulator {
   createdAt   DateTime                    @default(now())
   updatedAt   DateTime                    @updatedAt
   versions    PayrollAccumulatorVersion[]
+
+  @@index([legalEntityId, code])
+}
+
+/// ACUM-LOC: auditoría inmutable del mantenedor de acumuladores (un trigger rechaza UPDATE y DELETE).
+model PayrollAccumulatorAudit {
+  id            String             @id @default(cuid())
+  accumulatorId String
+  versionId     String?
+  /// CREAR | COPIAR | VERSION | EDITAR_BORRADOR | ENVIAR | APROBAR | RECHAZAR | ACTIVAR | INACTIVAR | EDITAR_FICHA | ELIMINAR_BORRADOR
+  action        String             @db.VarChar(30)
+  performedBy   String?            @db.VarChar(150)
+  detail        Json?
+  createdAt     DateTime           @default(now())
+  accumulator   PayrollAccumulator @relation(fields: [accumulatorId], references: [id], onDelete: Restrict)
+
+  @@index([accumulatorId, createdAt])
 }
 
 model PayrollAccumulatorVersion {
@@ -5024,9 +5056,22 @@ model PayrollAccumulatorVersion {
   status        PayrollFormulaStatus       @default(DRAFT)
   /// PESO | NINGUNO
   rounding      String                     @default("NINGUNO") @db.VarChar(20)
+  /// ACUM-LOC: etapa en que se resuelve: PRE (lo leen fórmulas PRE y POST), POST (fórmulas POST), FINAL (solo resultado y reportes).
+  stage         String                     @default("POST") @db.VarChar(10)
   notes         String?                    @db.VarChar(500)
   createdBy     String?                    @db.VarChar(150)
   createdAt     DateTime                   @default(now())
+  /// ACUM-LOC: envío a validación, aprobación (persona distinta de quien la creó o envió), rechazo e inactivación.
+  submittedBy   String?                    @db.VarChar(150)
+  submittedAt   DateTime?
+  approvedBy    String?                    @db.VarChar(150)
+  approvedAt    DateTime?
+  rejectedBy    String?                    @db.VarChar(150)
+  rejectedAt    DateTime?
+  rejectionReason String?                  @db.VarChar(500)
+  inactivatedBy String?                    @db.VarChar(150)
+  inactivatedAt DateTime?
+  inactivationReason String?               @db.VarChar(500)
   activatedBy   String?                    @db.VarChar(150)
   activatedAt   DateTime?
   accumulator   PayrollAccumulator         @relation(fields: [accumulatorId], references: [id], onDelete: Restrict)
