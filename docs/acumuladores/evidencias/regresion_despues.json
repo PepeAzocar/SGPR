@@ -1,0 +1,102 @@
+{
+  "db": "gpr_tmp_acumreg",
+  "dist": "dist_acum",
+  "octoberBefore": {
+    "lines": 37,
+    "totals": [
+      {
+        "employeeId": "cmtj2f31a00008wuekjv1vb29",
+        "te": "5450000.00",
+        "td": "1032210.00",
+        "na": "4417790.00"
+      },
+      {
+        "employeeId": "cmvi89uqi000r44uefc67rjpc",
+        "te": "960000.00",
+        "td": "182784.00",
+        "na": "777216.00"
+      },
+      {
+        "employeeId": "cmvl071ja000060uezufo8u28",
+        "te": "8019115.00",
+        "td": "1653255.00",
+        "na": "6365860.00"
+      }
+    ],
+    "hash": "ed2106f06df5821bf028eb326229578cd691e99f59b3ad03a731dd5e83261590"
+  },
+  "octoberAfter": {
+    "lines": 49,
+    "totals": [
+      {
+        "employeeId": "cmtj2f31a00008wuekjv1vb29",
+        "te": "5268333.00",
+        "td": "1022547.00",
+        "na": "4245786.00"
+      },
+      {
+        "employeeId": "cmvi89uqi000r44uefc67rjpc",
+        "te": "960000.00",
+        "td": "182784.00",
+        "na": "777216.00"
+      },
+      {
+        "employeeId": "cmvl071ja000060uezufo8u28",
+        "te": "5419115.00",
+        "td": "1027880.00",
+        "na": "4391235.00"
+      }
+    ],
+    "hash": "1df19f2e5f2e9ea7ac6d2b4cab155cb7f97860362c56b44185623be132aee954"
+  },
+  "octoberCalcResponse": {
+    "status": 201,
+    "message": ""
+  },
+  "octoberWithHire": {
+    "lines": 63,
+    "totals": [
+      {
+        "employeeId": "cmtj2f31a00008wuekjv1vb29",
+        "te": "5268333.00",
+        "td": "1022547.00",
+        "na": "4245786.00"
+      },
+      {
+        "employeeId": "cmvi89uqi000r44uefc67rjpc",
+        "te": "960000.00",
+        "td": "182784.00",
+        "na": "777216.00"
+      },
+      {
+        "employeeId": "cmvl071ja000060uezufo8u28",
+        "te": "5419115.00",
+        "td": "1027880.00",
+        "na": "4391235.00"
+      },
+      {
+        "employeeId": "nct_p_fd6467",
+        "te": "900000.00",
+        "td": "171360.00",
+        "na": "728640.00"
+      }
+    ],
+    "hash": "1461b34671fb964f2db96ceb893efef15899d067e7be0df64cd40c8faba31968"
+  },
+  "retroEvent": {
+    "s": "INTEGRATED",
+    "r": "Retroactiva: afecta una nómina cerrada; identificada para corrección. Nóminas cerradas alcanzadas: 2"
+  },
+  "correction": {
+    "result": {
+      "id": "cmx3eauxo00c3v8ue8jvcfn2p",
+      "d": "43179.00",
+      "na": "43179.00",
+      "pn": "728640.00"
+    },
+    "sueldo": "53333.00",
+    "expectedIf30DayBase": 953333
+  },
+  "pass": 21,
+  "fail": 0
+}

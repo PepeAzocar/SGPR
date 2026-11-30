@@ -1,0 +1,474 @@
+{
+  "db": "gpr_tmp_acumfin",
+  "dist": "dist_acum",
+  "historyBefore": {
+    "accumulators": 168,
+    "results": 19,
+    "details": 222,
+    "hash": "3a55eb54666f9fc43ee13dc98f489d45e5ac1d59006f20bd4926b021f8861801"
+  },
+  "accumulator": {
+    "id": "cmx3esfl2004zksuezx6ii5uq",
+    "code": "LOC_BASE_AGUI_1CC50A",
+    "v1": "cmx3esfok0051ksue4kyewukp"
+  },
+  "simulation": {
+    "accumulator": {
+      "code": "LOC_BASE_AGUI_1CC50A",
+      "kind": "LOCAL",
+      "version": 1,
+      "status": "ACTIVE",
+      "stage": "PRE",
+      "rounding": "PESO"
+    },
+    "source": {
+      "kind": "SINTETICO"
+    },
+    "value": "1000000",
+    "reason": null,
+    "included": [
+      {
+        "conceptCode": "SUELDO_BASE",
+        "contractId": "SIM",
+        "amount": "800000",
+        "member": "CONCEPTO:SUELDO_BASE"
+      },
+      {
+        "conceptCode": "ASIG_RESP_1CC50A",
+        "contractId": "SIM",
+        "amount": "120000",
+        "member": "CONCEPTO:ASIG_RESP_1CC50A"
+      },
+      {
+        "conceptCode": "ASIG_ANTIG_1CC50A",
+        "contractId": "SIM",
+        "amount": "80000",
+        "member": "CONCEPTO:ASIG_ANTIG_1CC50A"
+      }
+    ],
+    "nested": [],
+    "excluded": [],
+    "notSelected": [
+      {
+        "conceptCode": "COLACION_1CC50A",
+        "amount": "50000"
+      }
+    ],
+    "composition": [
+      {
+        "selector": "CONCEPTO",
+        "value": "SUELDO_BASE",
+        "include": true,
+        "sign": 1,
+        "factor": "1",
+        "label": "Sueldo base"
+      },
+      {
+        "selector": "CONCEPTO",
+        "value": "ASIG_RESP_1CC50A",
+        "include": true,
+        "sign": 1,
+        "factor": "1",
+        "label": "Asignación de responsabilidad (prueba)"
+      },
+      {
+        "selector": "CONCEPTO",
+        "value": "ASIG_ANTIG_1CC50A",
+        "include": true,
+        "sign": 1,
+        "factor": "1",
+        "label": "Asignación de antigüedad (prueba)"
+      }
+    ],
+    "readers": [
+      {
+        "concept": "AGUINALDO_1CC50A",
+        "formulaId": "cmx3esfx5005lksueczims9y6",
+        "status": "ACTIVE",
+        "stage": "PRE",
+        "expression": "ACUM_LOC_BASE_AGUI_1CC50A * 0.15",
+        "simulated": "150000",
+        "note": null
+      }
+    ],
+    "dependencies": {
+      "direct": {
+        "accumulators": [],
+        "concepts": [
+          "ASIG_ANTIG_1CC50A",
+          "ASIG_RESP_1CC50A",
+          "SUELDO_BASE"
+        ]
+      },
+      "indirect": [
+        "C:ASIG_ANTIG_1CC50A",
+        "C:ASIG_RESP_1CC50A",
+        "C:SUELDO_BASE"
+      ],
+      "dependents": [
+        "A:HABERES_IMPONIBLES",
+        "A:HAB_IMP_TRIB",
+        "A:LOC_IND_1CC50A",
+        "C:AGUINALDO_1CC50A"
+      ]
+    },
+    "diff": {
+      "previous": null,
+      "added": [
+        "+CONCEPTO:SUELDO_BASE",
+        "+CONCEPTO:ASIG_RESP_1CC50A",
+        "+CONCEPTO:ASIG_ANTIG_1CC50A"
+      ],
+      "removed": [],
+      "changed": [],
+      "stageChanged": null
+    },
+    "processes": [
+      {
+        "id": "acu_proc_1cc50a",
+        "period": "2026-12",
+        "type": "REGULAR",
+        "status": "CALCULATION_OPEN",
+        "affected": true
+      }
+    ],
+    "note": "Simulación: no se escriben liquidaciones ni resultados."
+  },
+  "result": {
+    "res": {
+      "id": "cmx3esgot007wksuekpydehxj",
+      "isBlocked": true,
+      "te": "1200000.00",
+      "tp": "0.00",
+      "tt": "0.00",
+      "cb": "[\"Topes imponibles: falta el parámetro legal UF vigente al 2026-12-31 — El parámetro legal UF no tiene valor registrado para la fecha (2026-12-31)\"]"
+    },
+    "lines": {
+      "AGUINALDO_1CC50A": "150000.00",
+      "ASIG_ANTIG_1CC50A": "80000.00",
+      "ASIG_RESP_1CC50A": "120000.00",
+      "COLACION_1CC50A": "50000.00",
+      "SUELDO_BASE": "800000.00"
+    }
+  },
+  "quadrants": [
+    1150000,
+    0,
+    0,
+    50000
+  ],
+  "historyAfter": {
+    "accumulators": 328,
+    "results": 29,
+    "details": 244,
+    "hash": "1f4985b07a3968557503eac01358e4012f4024112e831719fdb18359887453d9"
+  },
+  "pass": 76,
+  "fail": 0,
+  "evidence": [
+    {
+      "ok": true,
+      "m": "usuarios de prueba: preparador, aprobador, otra empresa y alcance global"
+    },
+    {
+      "ok": true,
+      "m": "proceso regular de diciembre 2026 abierto al cálculo (copia)"
+    },
+    {
+      "ok": true,
+      "m": "contratación CT desde 01-12-2026, sueldo base 800.000 → 201 "
+    },
+    {
+      "ok": true,
+      "m": "integración a las Clases de Datos procesada"
+    },
+    {
+      "ok": true,
+      "m": "concepto ASIG_RESP_1CC50A (imponible tributable) → 201 "
+    },
+    {
+      "ok": true,
+      "m": "concepto ASIG_ANTIG_1CC50A (imponible tributable) → 201 "
+    },
+    {
+      "ok": true,
+      "m": "concepto AGUINALDO_1CC50A (imponible tributable) → 201 "
+    },
+    {
+      "ok": true,
+      "m": "concepto COLACION_1CC50A (no imponible no tributable) → 201 "
+    },
+    {
+      "ok": true,
+      "m": "fórmula PRE ASIG_RESP_1CC50A = 120.000 activa → 201  "
+    },
+    {
+      "ok": true,
+      "m": "fórmula PRE ASIG_ANTIG_1CC50A = 80.000 activa → 201  "
+    },
+    {
+      "ok": true,
+      "m": "fórmula PRE COLACION_1CC50A = 50.000 activa → 201  "
+    },
+    {
+      "ok": true,
+      "m": "acumulador local creado con prefijo reservado: LOC_BASE_AGUI_1CC50A → 201 "
+    },
+    {
+      "ok": true,
+      "m": "un local sin empresa se rechaza → 400 Un acumulador local pertenece a una empresa: indíquela"
+    },
+    {
+      "ok": true,
+      "m": "el prefijo LOC_ está reservado a los locales → 400 El prefijo LOC_ está reservado para los acumuladores locales de una empresa"
+    },
+    {
+      "ok": true,
+      "m": "un configurable común exige alcance global (usuario con una empresa) → 403 Un acumulador configurable común afecta a todas las empresas: requiere el privilegio explícito payroll.scope.global"
+    },
+    {
+      "ok": true,
+      "m": "etapa PRE con marca se rechaza: Etapa PRE: solo conceptos explícitos o acumuladores PRE (las marcas, tipos y cuadrantes dependen de líneas que aún no existen)"
+    },
+    {
+      "ok": true,
+      "m": "etapa PRE con un concepto legal posterior (AFP) se rechaza: Etapa PRE: AFP es un concepto legal calculado después de las fórmulas PRE (solo SUELDO_BASE está disponible); use la etapa POST"
+    },
+    {
+      "ok": true,
+      "m": "borrador v1 guardado (con colación, se corrige a continuación) → 201 "
+    },
+    {
+      "ok": true,
+      "m": "edición de la composición del borrador: se quita colación (3 miembros) → 200 "
+    },
+    {
+      "ok": true,
+      "m": "un local no se activa sin aprobación → 400 Un acumulador local se activa solo después de aprobado por otra persona (estado DRAFT)"
+    },
+    {
+      "ok": true,
+      "m": "enviado a validación → 201 "
+    },
+    {
+      "ok": true,
+      "m": "el ADMIN legado sin el permiso explícito no aprueba → 403"
+    },
+    {
+      "ok": true,
+      "m": "aprobado por otra persona con payroll.accumulators.approve → 201 "
+    },
+    {
+      "ok": true,
+      "m": "activado (vigente desde 2026-12-01) → 201 "
+    },
+    {
+      "ok": true,
+      "m": "quien preparó y envió no aprueba (segregación por persona) → 403 Segregación de funciones: quien preparó o envió esta versión del acumulador no la aprueba"
+    },
+    {
+      "ok": true,
+      "m": "otra persona rechaza con motivo → 201 "
+    },
+    {
+      "ok": true,
+      "m": "una fórmula sin empresa no lee un acumulador local: Variable ACUM_LOC_BASE_AGUI_1CC50A: LOC_BASE_AGUI_1CC50A es un acumulador local: la fórmula debe tener su misma empresa (indique la empresa en la versión)"
+    },
+    {
+      "ok": true,
+      "m": "en PRE no se lee un acumulador legal (todavía no existe): rechazado"
+    },
+    {
+      "ok": true,
+      "m": "fórmula PRE AGUINALDO = ACUM_LOC_BASE_AGUI_1CC50A × 0,15 validada y activa → 201  "
+    },
+    {
+      "ok": true,
+      "m": "ciclo directo rechazado antes de activar: Dependencia circular: LOC_BASE_AGUI_1CC50A → AGUINALDO_1CC50A → LOC_BASE_AGUI_1CC50A (un concepto no puede calcularse sobre un acumulador que lo incluye)"
+    },
+    {
+      "ok": true,
+      "m": "ciclo indirecto (vía otro acumulador) rechazado: Dependencia circular: LOC_BASE_AGUI_1CC50A → LOC_IND_1CC50A → AGUINALDO_1CC50A → LOC_BASE_AGUI_1CC50A (un concepto no puede calcularse sobre un acumulador que lo incluye)"
+    },
+    {
+      "ok": true,
+      "m": "duplicación involuntaria rechazada: Duplicación: SUELDO_BASE se sumaría 2 veces en LOC_IND_1CC50A (directamente y/o por acumuladores miembros)"
+    },
+    {
+      "ok": true,
+      "m": "segundo local (SUELDO_BASE × 0,5 + responsabilidad − colación) activo → 201 "
+    },
+    {
+      "ok": true,
+      "m": "simulación: resultado 1000000 (esperado 1.000.000)"
+    },
+    {
+      "ok": true,
+      "m": "simulación: conceptos incorporados (3) y no seleccionados (colación)"
+    },
+    {
+      "ok": true,
+      "m": "simulación: la fórmula del aguinaldo daría 150000 (esperado 150.000)"
+    },
+    {
+      "ok": true,
+      "m": "impacto: dependientes (aguinaldo) y procesos potencialmente afectados (diciembre)"
+    },
+    {
+      "ok": true,
+      "m": "la simulación no escribió liquidaciones"
+    },
+    {
+      "ok": true,
+      "m": "cálculo del proceso de diciembre → 201 "
+    },
+    {
+      "ok": true,
+      "m": "líneas: sueldo 800000.00, responsabilidad 120000.00, antigüedad 80000.00"
+    },
+    {
+      "ok": true,
+      "m": "AGUINALDO calculado por el motor con el acumulador local = 150000.00 (esperado 150.000)"
+    },
+    {
+      "ok": true,
+      "m": "acumulador persistido en la liquidación: 1000000.00 con su versión v1 (trazabilidad)"
+    },
+    {
+      "ok": true,
+      "m": "el mismo concepto en otro local: LOC_BONO_VAC_1CC50A = 470000.00 (800.000 × 0,5 + 120.000 − 50.000)"
+    },
+    {
+      "ok": true,
+      "m": "cuadrantes legales: IT 1150000 (incluye el aguinaldo por sus propios atributos), INT 0, NIT 0, NINT 50000"
+    },
+    {
+      "ok": true,
+      "m": "Σ cuatro cuadrantes = total de haberes de la liquidación (1200000.00)"
+    },
+    {
+      "ok": true,
+      "m": "cuadraturas legales y derivadas sin diferencias (11 controles)"
+    },
+    {
+      "ok": true,
+      "m": "incluir conceptos en acumuladores locales no cambió su imponibilidad, tributabilidad ni clasificación contable"
+    },
+    {
+      "ok": true,
+      "m": "la base rechaza modificar la composición de una versión activa: ACUM_VERSION_GUARD: la composición de una versión ACTIVE no se modifica; cree una versión nueva"
+    },
+    {
+      "ok": true,
+      "m": "la base rechaza cambiar la vigencia de una versión activa"
+    },
+    {
+      "ok": true,
+      "m": "la base rechaza la eliminación física de un acumulador usado"
+    },
+    {
+      "ok": true,
+      "m": "la auditoría es inmutable"
+    },
+    {
+      "ok": true,
+      "m": "v2 desde 2027-01-01 (antigüedad × 0,5); v1 rige hasta el 31-12-2026 → 201 "
+    },
+    {
+      "ok": true,
+      "m": "simulación de v2 sobre la liquidación real: 960000; diferencias con v1: +CONCEPTO:ASIG_ANTIG_1CC50A: signo 1→1, factor 1→0.5"
+    },
+    {
+      "ok": true,
+      "m": "diciembre recalculado sigue usando v1 (vigente en el período): 1000000.00"
+    },
+    {
+      "ok": true,
+      "m": "otra empresa ve los comunes y legales, no los locales de LE-001"
+    },
+    {
+      "ok": true,
+      "m": "otra empresa no consulta el local de LE-001 → 403"
+    },
+    {
+      "ok": true,
+      "m": "una fórmula de otra empresa no lee el local: Variable ACUM_LOC_BASE_AGUI_1CC50A: LOC_BASE_AGUI_1CC50A es un acumulador local de otra empresa; una fórmula solo lee los acumuladores locales de su propia empresa"
+    },
+    {
+      "ok": true,
+      "m": "el código es único por empresa: otra empresa puede usar LOC_BASE_AGUI_1CC50A → 201 "
+    },
+    {
+      "ok": true,
+      "m": "no se inactiva mientras la fórmula del aguinaldo lo lea → 400 Dependencias vigentes sin resolver: fórmula AGUINALDO_1CC50A (ACTIVE). Modifíquelas o inactívelas antes"
+    },
+    {
+      "ok": true,
+      "m": "un acumulador que ya rigió no se desactiva sin fecha → 400 Un acumulador que ya rigió no se desactiva: inactívelo con fecha efectiva (conserva la historia)"
+    },
+    {
+      "ok": true,
+      "m": "sin dependencias: inactivado con fecha efectiva 30-06-2027 → 201 "
+    },
+    {
+      "ok": true,
+      "m": "no se acorta la vigencia sobre períodos cerrados o anteriores → 400 La fecha de término es anterior a la vigencia de la versión activa (2027-01-01)"
+    },
+    {
+      "ok": true,
+      "m": "un haber no imponible no entra a HAB_IMP_TRIB: COLACION_1CC50A es «No imponible y no tributable» según sus atributos: no puede integrar HAB_IMP_TRIB. Para cambiarlo de cuadrante, reclasifique el haber en Definición técnica de haberes"
+    },
+    {
+      "ok": true,
+      "m": "excluir un haber imponible y tributable lo dejaría sin cuadrante: rechazado"
+    },
+    {
+      "ok": true,
+      "m": "editar un legal exige alcance global → 403"
+    },
+    {
+      "ok": true,
+      "m": "un legal es editable: borrador con su cuadrante y un concepto explícito coherente → 201 "
+    },
+    {
+      "ok": true,
+      "m": "un legal se activa solo tras aprobación de otra persona"
+    },
+    {
+      "ok": true,
+      "m": "quien preparó el legal no lo aprueba (segregación) → 403"
+    },
+    {
+      "ok": true,
+      "m": "rechazo del borrador legal por otra persona (la v1 sigue vigente) → 201 "
+    },
+    {
+      "ok": true,
+      "m": "un acumulador del SISTEMA (base topada) sigue de solo lectura → 400"
+    },
+    {
+      "ok": true,
+      "m": "historial y auditoría: CREAR, VERSION, EDITAR_BORRADOR, ENVIAR, APROBAR, ACTIVAR, SIMULAR; v1 usada en 10 liquidación(es)"
+    },
+    {
+      "ok": true,
+      "m": "dependencias: lo alimentan ASIG_ANTIG_1CC50A, ASIG_RESP_1CC50A, SUELDO_BASE; lo lee AGUINALDO_1CC50A"
+    },
+    {
+      "ok": true,
+      "m": "el catálogo de variables no muestra locales de empresas fuera del alcance del usuario"
+    },
+    {
+      "ok": true,
+      "m": "el catálogo de variables de las fórmulas ofrece ACUM_LOC_BASE_AGUI_1CC50A (PRE, empresa LE-001) → 200 {\"code\":\"ACUM_LOC_BASE_AGUI_1CC50A\",\"description\":\"Base aguinaldo de Navidad\",\"kind\":\"LOCAL\",\"stage\":\"PRE\",\"legalEntityId\":\"seed-legal-entity\",\"legalEntityName\":\"Imaginadem SpA\",\"laborRegimeId\":\"cmtkj2l3k0000t0ueay2acyqy\",\"targetGroupId\":null,\"availableInPre\":true,\"availableInPost\":true}"
+    },
+    {
+      "ok": true,
+      "m": "no se activa una versión cuya vigencia alcanza una nómina cerrada (noviembre) → 400 La vigencia desde 2026-11-01 alcanza el período 2026-11, que tiene una nómina cerrada: use una fecha posterior al último período cerrado (lo ya pagado no se recalcula)"
+    },
+    {
+      "ok": true,
+      "m": "resultados históricos intactos (19 liquidaciones, 168 acumulados, 222 líneas; huella 3a55eb54666f…)"
+    }
+  ]
+}
