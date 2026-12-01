@@ -21,6 +21,8 @@ export interface NavLinkNode {
   /** MNT-01: visible también para quien tenga algún permiso con este prefijo (p. ej. 'masterdata.'). */
   anyPrefix?: string;
   icon?: string;
+  /** UI-01: acceso repetido a una ruta de otro módulo (no define el módulo activo ni la ruta de navegación). */
+  alias?: boolean;
 }
 
 export interface NavGroupNode {
@@ -53,29 +55,36 @@ function moduleGroup(section: ModuleSection): NavGroupNode {
 }
 const PAYROLL_ADMIN = { adminOnly: true, manage: 'payroll.manage' };
 
-// Menú principal en cuatro bloques (Gestión de Personas, Nómina, Utilidades, Seguridad).
+// Menú principal por módulos (Estructura Organizacional, Gestión de Personas, Nómina, Gestión de Honorarios,
+// Utilidades, Administración del Sistema y Seguridad).
 export const menuTree: NavNode[] = [
   link('/', 'Inicio', { end: true, dashboard: true, icon: 'home' }),
   link('/portal', 'Portal del Colaborador', { icon: 'portal' }),
   link('/team-requests', 'Solicitudes de mi equipo', { permission: 'requests.team.review', strict: true, icon: 'team' }),
   // Portal del Colaborador (gestión interna): feriados, descansos compensatorios, certificados y Agente Auditor.
   link('/vacations/admin', 'Feriados, descansos y certificados', { permission: 'vacations.view', strict: true, icon: 'team' }),
-  group('Gestión de Personas', [
-    group('Estructura Organizacional', [
-      link('/org-designer', 'Diseñador Organizacional'),
-      link('/org-structure', 'Mantenedor de Unidades'),
-      link('/org-import', 'Importar / Exportar estructura', PEOPLE_ADMIN),
-      link('/cargos', 'Mantenedor de Cargos', PEOPLE_ADMIN),
-      link('/cost-centers', 'Mantenedor de Centros de Costos', PAYROLL_ADMIN),
-      link('/salary-bands', 'Mantenedor de Bandas Salariales'),
-      link('/professions', 'Mantenedor de Profesiones y Especialidades'),
-    ]),
+  // UI-01: Estructura Organizacional en el primer nivel, con Posiciones debajo. Conserva el permiso de
+  // consulta de Gestión de Personas (people.view) que antes heredaba de su grupo contenedor.
+  group('Estructura Organizacional', [
+    link('/org-designer', 'Diseñador Organizacional'),
+    link('/org-structure', 'Mantenedor de Unidades'),
     link('/positions', 'Posiciones'),
+    link('/org-import', 'Importar / Exportar estructura', PEOPLE_ADMIN),
+    link('/cargos', 'Mantenedor de Cargos', PEOPLE_ADMIN),
+    link('/cost-centers', 'Mantenedor de Centros de Costos', PAYROLL_ADMIN),
+    link('/salary-bands', 'Mantenedor de Bandas Salariales'),
+    link('/professions', 'Mantenedor de Profesiones y Especialidades'),
+  ], 'people.view', 'org'),
+  group('Gestión de Personas', [
     pending('Perfil del Colaborador'),
     link('/employees', 'Ficha Persona'),
-    link('/contracts', 'Contratos'),
-    link('/contract-regimes', 'Regímenes contractuales'),
-    link('/vinculaciones', 'Vinculaciones (laborales y honorarios)'),
+    // UI-01: los contratos a honorarios siguen disponibles desde Contratos (misma ruta del módulo Honorarios).
+    group('Contratos', [
+      link('/contracts', 'Contratos laborales'),
+      link('/honorarios', 'Contratos a honorarios', { permission: 'honorarios.view', end: true, alias: true }),
+      link('/contract-regimes', 'Regímenes contractuales'),
+      link('/vinculaciones', 'Vinculaciones (laborales y honorarios)'),
+    ]),
     link('/movements', 'Registro de eventos'),
     pending('Monitor de réplica'),
     group('Licencias Médicas', [
@@ -150,7 +159,8 @@ export const menuTree: NavNode[] = [
     link('/previred-file', 'Archivo Previred', { permission: 'payroll.previred.view' }),
     pending('Centralización Contable'),
   ], 'payroll.view', 'payroll'),
-  group('Honorarios', [
+  // UI-01: Gestión de Honorarios como módulo independiente (mismas rutas y permisos de Honorarios).
+  group('Gestión de Honorarios', [
     link('/honorarios/prestadores', 'Prestadores de servicios', { permission: 'honorarios.view' }),
     link('/honorarios', 'Contratos de honorarios', { permission: 'honorarios.view', end: true }),
     link('/honorarios/boletas', 'Boletas de honorarios', { permission: 'honorarios.view' }),
@@ -163,7 +173,7 @@ export const menuTree: NavNode[] = [
     link('/honorarios/transferencias', 'Transferencias y conciliación', { permission: 'honorarios.view' }),
     link('/honorarios/historial', 'Historial y reportes', { permission: 'honorarios.view' }),
     link('/honorarios/configuracion', 'Configuración y responsables', { permission: 'honorarios.view' }),
-  ], 'honorarios.view'),
+  ], 'honorarios.view', 'briefcase'),
   group('Utilidades', [
     group('Define compañía', [
       link('/legal-entities', 'Entidades legales', PEOPLE_ADMIN),
@@ -238,7 +248,7 @@ export function isVisible(node: NavNode, user?: AuthUser | null, gated = false):
 
 /** null: grupo oculto; true/false: si sus hijos se evalúan en modo restringido. */
 export function childGating(node: NavGroupNode, user: AuthUser | null | undefined, gated: boolean): boolean | null {
-  const legacyEmployee = user?.role === 'EMPLOYEE' && !user?.accessRoles?.length && ['Gestión de Personas', 'Nómina', 'Utilidades', 'Seguridad', 'Honorarios', 'Administración del Sistema'].includes(node.label);
+  const legacyEmployee = user?.role === 'EMPLOYEE' && !user?.accessRoles?.length && ['Estructura Organizacional', 'Gestión de Personas', 'Nómina', 'Utilidades', 'Seguridad', 'Gestión de Honorarios', 'Administración del Sistema'].includes(node.label);
   const own = !legacyEmployee && (gated ? grants(user, node.permission) : hasPermission(user, node.permission));
   if (own) return false;
   // Sin acceso al grupo: se recorre solo para encontrar módulos con permiso propio (nunca para usuarios legados sin roles).
@@ -256,4 +266,31 @@ export function visibleLinks(user: AuthUser | null | undefined, nodes: NavNode[]
     out.push(...visibleLinks(user, node.children, childGating(node, user, gated) ?? true));
   }
   return out;
+}
+
+/** UI-01: coincidencia de una opción del menú con la ruta actual (misma regla que el menú lateral anterior). */
+export function linkIsActive(to: string, pathname: string, search: string, end?: boolean): boolean {
+  const [path, query] = to.split('?');
+  const pathMatch = end ? pathname === path : pathname === path || pathname.startsWith(path + '/');
+  if (!pathMatch) return false;
+  return query ? search.includes(query) : true;
+}
+
+/**
+ * UI-01: ruta de navegación (módulo → grupo → opción) de la pantalla actual. Los accesos repetidos
+ * (alias) solo se usan si la ruta no pertenece a ningún otro módulo.
+ */
+export function findTrail(pathname: string, search = '', nodes: NavNode[] = menuTree): string[] | null {
+  const walk = (list: NavNode[], useAlias: boolean): string[] | null => {
+    for (const node of list) {
+      if (node.type === 'link') {
+        if (!node.pending && (useAlias || !node.alias) && linkIsActive(node.to, pathname, search, node.end)) return [node.label];
+        continue;
+      }
+      const found = walk(node.children, useAlias);
+      if (found) return [node.label, ...found];
+    }
+    return null;
+  };
+  return walk(nodes, false) ?? walk(nodes, true);
 }

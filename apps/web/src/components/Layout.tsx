@@ -1,37 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ReturnToFicha } from './person-related/ReturnToFicha';
 import { useAuth, type AuthUser } from '../auth/AuthContext';
+import { landingPath } from '../auth/landing';
 import { api } from '../api/client';
 import { Icon } from './Icon';
-import { childGating, isVisible, menuTree, type NavNode } from '../navigation/menu';
+import { childGating, findTrail, isVisible, linkIsActive, menuTree, type NavGroupNode, type NavNode } from '../navigation/menu';
 
-function linkIsActive(to: string, pathname: string, search: string, end?: boolean): boolean {
-  const [path, query] = to.split('?');
-  const pathMatch = end ? pathname === path : pathname === path || pathname.startsWith(path + '/');
-  if (!pathMatch) return false;
-  return query ? search.includes(query) : true;
-}
-
-function findLabel(nodes: NavNode[], pathname: string, search: string): string | null {
-  for (const node of nodes) {
-    if (node.type === 'link' && !node.pending && linkIsActive(node.to, pathname, search, node.end)) return node.label;
-    if (node.type === 'group') {
-      const found = findLabel(node.children, pathname, search);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function NavTree({ nodes, user, depth, openGroups, onToggle, gated = false }: {
-  nodes: NavNode[];
-  user?: AuthUser | null;
-  gated?: boolean;
-  depth: number;
-  openGroups: Record<string, boolean>;
-  onToggle: (label: string) => void;
-}) {
+/**
+ * UI-01: navegación compacta. El menú es un panel flotante por módulos (sin barra lateral permanente)
+ * que aplica exactamente las mismas reglas de visibilidad del árbol del menú (isVisible / childGating).
+ */
+function MenuLinks({ nodes, user, gated }: { nodes: NavNode[]; user?: AuthUser | null; gated: boolean }) {
   const location = useLocation();
   return (
     <>
@@ -40,36 +20,49 @@ function NavTree({ nodes, user, depth, openGroups, onToggle, gated = false }: {
         if (node.type === 'link') {
           if (node.pending) {
             return (
-              <span key={node.label} className="nav-item pending" title="Funcionalidad aún no disponible">
-                {node.label}<span className="nav-tag">Pronto</span>
+              <span key={node.label} className="mega-link pending" title="Funcionalidad aún no disponible">
+                <span className="nav-label">{node.label}</span><span className="nav-tag">Pronto</span>
               </span>
             );
           }
           const active = linkIsActive(node.to, location.pathname, location.search, node.end);
           return (
-            <NavLink key={node.to} to={node.to} end={node.end} className={() => `nav-item ${depth === 0 ? 'top' : ''} ${active ? 'active' : ''}`}>
-              {node.icon && <Icon name={node.icon} />}
+            <NavLink key={`${node.to}-${node.label}`} to={node.to} end={node.end} className={() => `mega-link ${active ? 'active' : ''}`}>
               <span className="nav-label">{node.label}</span>
             </NavLink>
           );
         }
-        const isOpen = openGroups[node.label] ?? depth === 0;
         return (
-          <div className={`nav-group depth-${depth}`} key={node.label}>
-            <button type="button" className="nav-group-toggle" onClick={() => onToggle(node.label)} aria-expanded={isOpen} title={node.label}>
-              {node.icon && <Icon name={node.icon} />}
-              <span className="nav-label">{node.label}</span>
-              <Icon name="chevron" size={14} className={`chevron ${isOpen ? 'open' : ''}`} />
-            </button>
-            {isOpen && (
-              <div className="nav-group-children">
-                <NavTree nodes={node.children} user={user} gated={childGating(node, user, gated) ?? true} depth={depth + 1} openGroups={openGroups} onToggle={onToggle} />
-              </div>
-            )}
+          <div className="mega-sub" key={node.label}>
+            <span className="mega-sub-title">{node.label}</span>
+            <MenuLinks nodes={node.children} user={user} gated={childGating(node, user, gated) ?? true} />
           </div>
         );
       })}
     </>
+  );
+}
+
+function ModulePanel({ node, user }: { node: NavGroupNode; user?: AuthUser | null }) {
+  const gated = childGating(node, user, false) ?? true;
+  const direct = node.children.filter((c) => c.type === 'link');
+  const groups = node.children.filter((c): c is NavGroupNode => c.type === 'group');
+  const showDirect = direct.some((c) => isVisible(c, user, gated));
+  return (
+    <div className="mega-columns">
+      {showDirect && (
+        <section className="mega-section">
+          <h4>{node.label}</h4>
+          <MenuLinks nodes={direct} user={user} gated={gated} />
+        </section>
+      )}
+      {groups.map((g) => isVisible(g, user, gated) && (
+        <section className="mega-section" key={g.label}>
+          <h4>{g.label}</h4>
+          <MenuLinks nodes={g.children} user={user} gated={childGating(g, user, gated) ?? true} />
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -86,18 +79,15 @@ function roleLabel(user?: AuthUser | null): string {
   return { ADMIN: 'Administrador', RRHH: 'Recursos Humanos', EMPLOYEE: 'Colaborador' }[user.role] ?? user.role;
 }
 
-function readFlag(key: string): boolean {
-  try { return localStorage.getItem(key) === '1'; } catch { return false; }
-}
-
 type Company = { id: string; name: string; status?: string };
 
 export function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-  const [collapsed, setCollapsed] = useState(() => readFlag('gpr_sidebar_collapsed'));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [userOpen, setUserOpen] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [company, setCompany] = useState(() => { try { return localStorage.getItem('gpr_company') ?? ''; } catch { return ''; } });
   const [pendingCount, setPendingCount] = useState<number | null>(null);
@@ -137,26 +127,25 @@ export function Layout() {
     }
   }, [seesPeople, reviewsTeam, location.pathname]);
 
+  // Al navegar se cierran el menú y el panel de usuario (ajuste durante el render, sin efecto).
+  const navKey = location.pathname + location.search;
+  const [lastNav, setLastNav] = useState(navKey);
+  if (lastNav !== navKey) {
+    setLastNav(navKey);
+    setMenuOpen(false);
+    setUserOpen(false);
+  }
+
+  useEffect(() => {
+    if (!menuOpen && !userOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenuOpen(false); setUserOpen(false); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen, userOpen]);
+
   function handleLogout() {
     logout();
     navigate('/login');
-  }
-
-  function toggleGroup(label: string) {
-    if (collapsed) {
-      setCollapsed(false);
-      try { localStorage.setItem('gpr_sidebar_collapsed', '0'); } catch { /* preferencia opcional */ }
-      setOpenGroups((prev) => ({ ...prev, [label]: true }));
-      return;
-    }
-    setOpenGroups((prev) => ({ ...prev, [label]: !(prev[label] ?? true) }));
-  }
-
-  function toggleSidebar() {
-    setCollapsed((c) => {
-      try { localStorage.setItem('gpr_sidebar_collapsed', c ? '0' : '1'); } catch { /* preferencia opcional */ }
-      return !c;
-    });
   }
 
   function chooseCompany(id: string) {
@@ -164,70 +153,132 @@ export function Layout() {
     try { localStorage.setItem('gpr_company', id); } catch { /* preferencia opcional */ }
   }
 
-  const title = findLabel(menuTree, location.pathname, location.search) ?? (location.pathname.startsWith('/employees/') ? 'Ficha Persona' : 'GPR');
+  const trail = findTrail(location.pathname, location.search) ?? (location.pathname.startsWith('/employees/') ? ['Gestión de Personas', 'Ficha Persona'] : null);
+  const title = trail?.[trail.length - 1] ?? 'GPR';
+  const activeModule = trail && trail.length > 1 ? trail[0] : null;
+  const topNodes = menuTree.filter((n) => isVisible(n, user, false));
+  const topGroups = topNodes.filter((n): n is NavGroupNode => n.type === 'group');
+  const current = topGroups.find((g) => g.label === (selected ?? activeModule)) ?? topGroups[0];
   const selectedCompany = companies.find((c) => c.id === company) ?? companies[0];
   const initials = (user?.email ?? '?').slice(0, 2).toUpperCase();
   const inboxPath = seesPeople ? '/leaves' : '/team-requests';
+  const home = landingPath(user);
+  // Período de referencia: mes calendario en curso (no se consulta el estado de la nómina).
+  const period = new Date().toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
+
+  function openMenu() {
+    setSelected(activeModule);
+    setUserOpen(false);
+    setMenuOpen((o) => !o);
+  }
 
   return (
-    <div className={`app-shell ${collapsed ? 'collapsed' : ''}`}>
+    <div className="app-shell">
       {/* El menú es texto de la aplicación: no se traduce automáticamente ('Nómina' se mostraba como 'Nombre'). */}
-      <aside className="sidebar notranslate" translate="no">
-        <div className="brand">
-          <div className="brand-mark">GPR</div>
-          <div className="brand-text">
+      <header className="topbar notranslate" translate="no">
+        <button type="button" className={`menu-launcher ${menuOpen ? 'open' : ''}`} onClick={openMenu} aria-expanded={menuOpen} aria-controls="gpr-menu" aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}>
+          <Icon name={menuOpen ? 'close' : 'menu'} />
+          <span className="menu-launcher-text">Menú</span>
+        </button>
+        <Link to={home} className="brand" title="GPR · Inicio">
+          <span className="brand-mark">GPR</span>
+          <span className="brand-text">
             <strong>GPR</strong>
-            <span>Sistema de Gestión de Personas y Remuneraciones</span>
-          </div>
-        </div>
-        <nav>
-          <NavTree nodes={menuTree} user={user} depth={0} openGroups={openGroups} onToggle={toggleGroup} />
-        </nav>
-        <div className="sidebar-footer">
-          <button type="button" className="nav-item logout" onClick={handleLogout} title="Cerrar sesión">
-            <Icon name="logout" /><span className="nav-label">Cerrar sesión</span>
-          </button>
-        </div>
-      </aside>
-      <div className="main">
-        <header className="topbar">
-          <button type="button" className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}>
-            <Icon name="menu" />
-          </button>
-          <div className="topbar-title">
-            <span className="topbar-kicker">GPR</span>
-            <h2>{title}</h2>
-          </div>
-          <div className="topbar-spacer" />
-          <label className="company-picker" title="Compañía seleccionada">
-            <Icon name="building" />
-            {companies.length > 1 ? (
-              <select value={selectedCompany?.id ?? ''} onChange={(e) => chooseCompany(e.target.value)}>
-                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            ) : (
-              <span>{selectedCompany?.name ?? 'Compañía no disponible'}</span>
-            )}
-          </label>
-          {(seesPeople || reviewsTeam) && (
-            <button type="button" className="icon-btn bell" onClick={() => navigate(inboxPath)} aria-label="Solicitudes pendientes" title="Solicitudes pendientes">
-              <Icon name="bell" />
-              {!!pendingCount && <span className="bell-count">{pendingCount}</span>}
-            </button>
+            <span>Gestión de Personas y Remuneraciones</span>
+          </span>
+        </Link>
+        {activeModule && <span className="module-chip" title="Módulo activo">{activeModule}</span>}
+        <div className="topbar-spacer" />
+        <label className="company-picker" title="Empresa activa">
+          <Icon name="building" size={16} />
+          {companies.length > 1 ? (
+            <select aria-label="Empresa activa" value={selectedCompany?.id ?? ''} onChange={(e) => chooseCompany(e.target.value)}>
+              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          ) : (
+            <span>{selectedCompany?.name ?? 'Compañía no disponible'}</span>
           )}
-          <div className="user-chip">
-            <div className="avatar">{initials}</div>
-            <div className="user-meta">
+        </label>
+        <span className="period-chip" title="Período de referencia (mes calendario en curso)">
+          <Icon name="calendar" size={16} />
+          <span>{period}</span>
+        </span>
+        {(seesPeople || reviewsTeam) && (
+          <button type="button" className="icon-btn bell" onClick={() => navigate(inboxPath)} aria-label="Solicitudes pendientes" title="Solicitudes pendientes">
+            <Icon name="bell" />
+            {!!pendingCount && <span className="bell-count">{pendingCount}</span>}
+          </button>
+        )}
+        <div className="user-menu">
+          <button type="button" className="user-chip" onClick={() => { setMenuOpen(false); setUserOpen((o) => !o); }} aria-expanded={userOpen} aria-label="Usuario">
+            <span className="avatar">{initials}</span>
+            <span className="user-meta">
               <strong>{user?.email}</strong>
               <span>{roleLabel(user)}</span>
+            </span>
+          </button>
+          {userOpen && (
+            <div className="user-popover" role="menu">
+              <div className="user-popover-head"><strong>{user?.email}</strong><span>{roleLabel(user)}</span></div>
+              <div className="user-popover-head">
+                <span>Empresa activa</span><strong>{selectedCompany?.name ?? 'Compañía no disponible'}</strong>
+                <span>Período</span><strong className="capitalize">{period}</strong>
+              </div>
+              <button type="button" className="user-popover-item" role="menuitem" onClick={handleLogout}><Icon name="logout" size={16} /> Cerrar sesión</button>
             </div>
-          </div>
-        </header>
-        <main className="content">
-          <ReturnToFicha />
-          <Outlet />
-        </main>
+          )}
+        </div>
+      </header>
+
+      {menuOpen && (
+        <div className="mega-backdrop notranslate" translate="no" onClick={() => setMenuOpen(false)}>
+          <nav id="gpr-menu" className="mega-menu" aria-label="Menú principal" onClick={(e) => e.stopPropagation()}>
+            <div className="mega-rail">
+              {topNodes.map((node) => {
+                if (node.type === 'link') {
+                  const active = linkIsActive(node.to, location.pathname, location.search, node.end);
+                  return (
+                    <NavLink key={node.to} to={node.to} end={node.end} className={() => `mega-rail-item ${active ? 'active' : ''}`}>
+                      <Icon name={node.icon ?? 'file'} size={17} /><span className="nav-label">{node.label}</span>
+                    </NavLink>
+                  );
+                }
+                const isCurrent = current?.label === node.label;
+                return (
+                  <button type="button" key={node.label} className={`mega-rail-item group ${isCurrent ? 'selected' : ''} ${activeModule === node.label ? 'active-module' : ''}`}
+                    onClick={() => setSelected(node.label)} onMouseEnter={() => setSelected(node.label)} aria-pressed={isCurrent}>
+                    <Icon name={node.icon ?? 'layers'} size={17} /><span className="nav-label">{node.label}</span><Icon name="chevron" size={14} className="chevron" />
+                  </button>
+                );
+              })}
+              <button type="button" className="mega-rail-item logout" onClick={handleLogout}><Icon name="logout" size={17} /><span className="nav-label">Cerrar sesión</span></button>
+            </div>
+            <div className="mega-body">
+              {current ? (
+                <>
+                  <div className="mega-body-head"><Icon name={current.icon ?? 'layers'} size={20} /><h3>{current.label}</h3></div>
+                  <ModulePanel node={current} user={user} />
+                </>
+              ) : <p className="empty-state">Sin módulos disponibles para su cuenta.</p>}
+            </div>
+          </nav>
+        </div>
+      )}
+
+      <div className="context-bar notranslate" translate="no">
+        <nav className="breadcrumb" aria-label="Ruta de navegación">
+          <Link to={home}>Inicio</Link>
+          {trail && trail.slice(0, -1).map((label) => (
+            <span key={label} className="crumb"><Icon name="chevron" size={12} />{label}</span>
+          ))}
+          {trail && trail.length > 0 && location.pathname !== '/' && <span className="crumb current"><Icon name="chevron" size={12} />{title}</span>}
+        </nav>
       </div>
+
+      <main className="content">
+        <ReturnToFicha />
+        <Outlet />
+      </main>
     </div>
   );
 }

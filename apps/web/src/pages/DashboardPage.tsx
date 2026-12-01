@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth, type AuthUser } from '../auth/AuthContext';
 import { Icon } from '../components/Icon';
 import type { Employee, Leave, PayrollPeriod } from '../api/types';
+import { HOME_LEVEL_1, HOME_LEVEL_2, HOME_LEVEL_3, visibleHomeModules, type HomeModule } from '../navigation/homeModules';
 
 type LeaveRow = Leave & { createdAt?: string };
 type WorkRow = { id: string; type: 'OVERTIME' | 'SCHEDULE_EXTENSION'; status: string; workDate: string; minutes: number; createdAt?: string; firstName?: string; lastName?: string };
@@ -32,18 +33,37 @@ function dateOnly(value: string) {
   return new Date(value).toLocaleDateString('es-CL', { timeZone: 'UTC' });
 }
 
-function Kpi({ icon, tone, label, value, detail, to }: { icon: string; tone: string; label: string; value: string; detail: string; to?: string }) {
-  const body = (
-    <>
-      <div className={`kpi-icon ${tone}`}><Icon name={icon} size={22} /></div>
-      <div className="kpi-body">
-        <span className="kpi-label">{label}</span>
-        <strong className="kpi-value">{value}</strong>
-        <span className="kpi-detail">{detail}</span>
-      </div>
-    </>
+/** UI-01: indicador existente del panel (mismos datos de siempre, sin consultas nuevas). */
+function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return (
+    <div className="bento-stat">
+      <span className="bento-stat-label">{label}</span>
+      <strong className="bento-stat-value">{value}</strong>
+      <span className="bento-stat-detail">{detail}</span>
+    </div>
   );
-  return to ? <Link to={to} className="kpi-card">{body}</Link> : <div className="kpi-card">{body}</div>;
+}
+
+function Tile({ module, level, children }: { module: HomeModule; level: 1 | 2 | 3; children?: ReactNode }) {
+  return (
+    <article className={`bento-tile l${level} k-${module.key}`} aria-label={module.title}>
+      <header className="bento-head">
+        <span className="bento-icon"><Icon name={module.icon} size={level === 3 ? 18 : 22} /></span>
+        <div className="bento-title">
+          <h3>{module.title}</h3>
+          <p>{module.description}</p>
+        </div>
+      </header>
+      {children && <div className="bento-stats">{children}</div>}
+      <div className="bento-links">
+        {module.shortcuts.map((x) => x.pending ? (
+          <span key={x.label} className="bento-link pending" title="Funcionalidad aún no disponible">{x.label}<span className="nav-tag">Pronto</span></span>
+        ) : (
+          <Link key={x.to} to={x.to} className="bento-link">{x.label}<Icon name="arrow" size={14} /></Link>
+        ))}
+      </div>
+    </article>
+  );
 }
 
 export function DashboardPage() {
@@ -85,51 +105,64 @@ export function DashboardPage() {
     ...(work ?? []).map((w) => ({ id: `w-${w.id}`, at: w.createdAt ?? w.workDate, icon: 'clock', title: `${w.type === 'OVERTIME' ? 'Hora extra' : 'Extensión horaria'} · ${Math.floor(w.minutes / 60)}h ${w.minutes % 60}m`, who: [w.firstName, w.lastName].filter(Boolean).join(' '), status: w.status, to: `/work-requests?tipo=${w.type}` })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
 
-  const shortcuts = [
-    { to: '/employees', label: 'Ficha Persona', icon: 'people', ok: people },
-    { to: '/contracts', label: 'Contratos', icon: 'file', ok: people },
-    { to: '/leaves', label: 'Ausencias', icon: 'calendar', ok: people },
-    { to: '/work-requests?tipo=OVERTIME', label: 'Reg. Hrs. Extras', icon: 'clock', ok: people },
-    { to: '/earnings-imputation', label: 'Ingreso de Haberes', icon: 'wallet', ok: can(user, 'payroll.manage') },
-    { to: '/calculation-process', label: 'Proceso de cálculo', icon: 'payroll', ok: can(user, 'payroll.manage') },
-    { to: '/payslip-lookup', label: 'Recibos de liquidación', icon: 'file', ok: payroll },
-    { to: '/portal', label: 'Portal del Colaborador', icon: 'portal', ok: true },
-  ].filter((s) => s.ok);
-
   const dash = loading ? '…' : '—';
+  const level1 = visibleHomeModules(HOME_LEVEL_1, user);
+  const level2 = visibleHomeModules(HOME_LEVEL_2, user);
+  const level3 = visibleHomeModules(HOME_LEVEL_3, user);
+
+  const stats: Record<string, ReactNode> = {
+    people: <Stat label="Colaboradores activos" value={active == null ? dash : String(active)} detail={employees ? `${employees.length} registrados · ${onLeave ?? 0} con licencia` : 'Sin datos'} />,
+    payroll: <Stat label="Nómina" value={lastPeriod ? periodName(lastPeriod) : dash} detail={lastPeriod ? `Período ${PERIOD_STATUS[lastPeriod.status].toLowerCase()}` : 'Sin períodos registrados'} />,
+    attendance: (
+      <>
+        <Stat label="Solicitudes pendientes" value={pendingTotal == null ? dash : String(pendingTotal)} detail={pendingTotal == null ? 'Sin datos' : `${pendingLeaves ?? 0} ausencias · ${pendingWork ?? 0} de jornada`} />
+        <Stat label="Ausencias en curso" value={current == null ? dash : String(current.length)} detail={leaves ? `${sick ?? 0} licencias médicas registradas` : 'Sin datos'} />
+      </>
+    ),
+  };
 
   return (
-    <div className="dashboard">
+    <div className="dashboard bento">
       <div className="dashboard-hero">
         <div>
           <span className="eyebrow">Panel de administración</span>
           <h1>Bienvenido a GPR</h1>
-          <p>Resumen de personas, solicitudes y nómina con la información registrada en el sistema.</p>
+          <p>Accesos por módulo según su perfil, con la información registrada en el sistema.</p>
         </div>
-        <div className="hero-date"><Icon name="calendar" /> {new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+        <div className="hero-side">
+          <div className="hero-date"><Icon name="calendar" /> {new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+          <Link to="/portal" className="hero-link"><Icon name="portal" size={16} /> Portal del Colaborador</Link>
+        </div>
       </div>
 
-      <div className="kpi-grid">
-        <Kpi icon="people" tone="blue" label="Colaboradores activos" value={active == null ? dash : String(active)}
-          detail={employees ? `${employees.length} registrados · ${onLeave ?? 0} con licencia` : 'Sin datos'} to={people ? '/employees' : undefined} />
-        <Kpi icon="alert" tone="amber" label="Solicitudes pendientes" value={pendingTotal == null ? dash : String(pendingTotal)}
-          detail={pendingTotal == null ? 'Sin datos' : `${pendingLeaves ?? 0} ausencias · ${pendingWork ?? 0} de jornada`} to={people ? '/leaves' : undefined} />
-        <Kpi icon="calendar" tone="teal" label="Ausencias en curso" value={current == null ? dash : String(current.length)}
-          detail={leaves ? `${sick ?? 0} licencias médicas registradas` : 'Sin datos'} to={people ? '/leaves' : undefined} />
-        <Kpi icon="payroll" tone="violet" label="Nómina" value={lastPeriod ? periodName(lastPeriod) : dash}
-          detail={lastPeriod ? `Período ${PERIOD_STATUS[lastPeriod.status].toLowerCase()}` : 'Sin períodos registrados'} to={payroll ? '/payroll-periods' : undefined} />
-      </div>
-
-      <div className="dashboard-grid">
-        <section className="panel">
-          <header className="panel-header"><h3>Accesos rápidos</h3></header>
-          <div className="shortcut-grid">
-            {shortcuts.map((s) => (
-              <Link key={s.to} to={s.to} className="shortcut"><span className="shortcut-icon"><Icon name={s.icon} size={20} /></span>{s.label}</Link>
-            ))}
+      {level1.length > 0 && (
+        <section className="bento-level" aria-labelledby="bento-l1">
+          <h2 id="bento-l1" className="bento-level-title">Módulos principales</h2>
+          <div className="bento-grid l1">
+            {level1.map((m) => <Tile key={m.key} module={m} level={1}>{stats[m.key]}</Tile>)}
           </div>
         </section>
+      )}
 
+      {level2.length > 0 && (
+        <section className="bento-level" aria-labelledby="bento-l2">
+          <h2 id="bento-l2" className="bento-level-title">Operación y control</h2>
+          <div className="bento-grid l2">
+            {level2.map((m) => <Tile key={m.key} module={m} level={2}>{stats[m.key]}</Tile>)}
+          </div>
+        </section>
+      )}
+
+      {level3.length > 0 && (
+        <section className="bento-level" aria-labelledby="bento-l3">
+          <h2 id="bento-l3" className="bento-level-title">Administración del sistema</h2>
+          <div className="bento-grid l3">
+            {level3.map((m) => <Tile key={m.key} module={m} level={3} />)}
+          </div>
+        </section>
+      )}
+
+      <div className="dashboard-grid">
         <section className="panel">
           <header className="panel-header"><h3>Últimas actividades</h3></header>
           {activity.length === 0 ? (
@@ -160,17 +193,6 @@ export function DashboardPage() {
               ))}
             </ul>
           )}
-        </section>
-
-        <section className="panel">
-          <header className="panel-header"><h3>Personas y ausencias</h3></header>
-          <ul className="metric-list">
-            <li><span>Colaboradores registrados</span><strong>{employees?.length ?? dash}</strong></li>
-            <li><span>Con licencia o ausencia</span><strong>{onLeave ?? dash}</strong></li>
-            <li><span>Ausencias pendientes</span><strong>{pendingLeaves ?? dash}</strong></li>
-            <li><span>Horas extra / extensiones pendientes</span><strong>{pendingWork ?? dash}</strong></li>
-            <li><span>Saldo de vacaciones</span><strong className="muted">Sin datos</strong></li>
-          </ul>
         </section>
       </div>
     </div>
