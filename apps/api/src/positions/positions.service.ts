@@ -19,7 +19,7 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const REQUIREMENT_KEYS = ['formacion', 'titulo', 'especialidad', 'experienciaMinimaMeses', 'habilitaciones', 'competencias', 'certificaciones', 'otros'];
 /** Campos propios de la posición (el resto del DTO son relaciones o metadatos del cambio). */
 const SCALAR_KEYS = ['code', 'title', 'description', 'effectiveFrom', 'effectiveTo', 'status', 'departmentId', 'cargoId', 'costCenterId', 'positionTypeId', 'occupationalFamilyId', 'parentPositionId', 'establishmentId', 'workplaceId',
-  'responsibilityLevelId', 'salaryBandId', 'gradeId', 'workdayModalityId', 'adminStatusId', 'budgetStatusId', 'authorizedSlots', 'authorizedWeeklyHours', 'referenceWeeklyHours', 'budgetAmount', 'occupancyMode', 'requirements', 'sectorProfileId', 'sectorAttributes', 'staffingDefined', 'physicalLocationId', 'classificationOverrideReason'] as const;
+  'responsibilityLevelId', 'salaryBandId', 'gradeId', 'workdayModalityId', 'adminStatusId', 'budgetStatusId', 'authorizedSlots', 'authorizedWeeklyHours', 'referenceWeeklyHours', 'budgetAmount', 'budgetPeriodicity', 'occupancyMode', 'requirements', 'sectorProfileId', 'sectorAttributes', 'staffingDefined', 'physicalLocationId', 'classificationOverrideReason'] as const;
 const CATALOG_FIELDS: Record<string, string> = { positionTypeId: 'POSITION_TYPE', occupationalFamilyId: 'OCCUPATIONAL_FAMILY', establishmentId: 'WORKPLACE', workplaceId: 'WORKPLACE', responsibilityLevelId: 'RESPONSIBILITY_LEVEL',
   gradeId: 'GRADE', workdayModalityId: 'WORKDAY_MODALITY', adminStatusId: 'ADMIN_STATUS', budgetStatusId: 'BUDGET_STATUS', physicalLocationId: 'WORKPLACE' };
 
@@ -211,7 +211,7 @@ export class PositionsService {
 
   private data(dto: Partial<CreatePositionDto>) {
     const d = normalizeEffectiveDates(Object.fromEntries(SCALAR_KEYS.filter((k) => (dto as Record<string, unknown>)[k] !== undefined).map((k) => [k, (dto as Record<string, unknown>)[k]])) as Record<string, unknown>) as Record<string, unknown>;
-    for (const k of ['costCenterId', 'parentPositionId', 'salaryBandId', 'sectorProfileId', 'classificationOverrideReason', ...Object.keys(CATALOG_FIELDS)]) if (d[k] === '') d[k] = null;
+    for (const k of ['costCenterId', 'parentPositionId', 'salaryBandId', 'sectorProfileId', 'classificationOverrideReason', 'budgetPeriodicity', ...Object.keys(CATALOG_FIELDS)]) if (d[k] === '') d[k] = null;
     if (typeof d.classificationOverrideReason === 'string') d.classificationOverrideReason = d.classificationOverrideReason.trim() || null;
     return d;
   }

@@ -18,10 +18,10 @@ export type PositionDetail = Record<string, unknown> & {
   positionType?: Named; occupationalFamily?: Named; responsibilityLevel?: Named; grade?: Named; establishment?: Named; workplace?: Named; physicalLocation?: (Named & { attributes?: Record<string, unknown> | null }) | null; classificationOverrideReason?: string | null; workdayModality?: Named; adminStatus?: Named; budgetStatus?: Named;
   costCenter?: Named; costCenterAllocations?: Array<{ percentage: string | number; costCenter: Named }>;
   salaryBand?: (Named & { currency?: string; minValue?: string | number; referenceValue?: string | number; maxValue?: string | number; periodicity?: string; referenceWeeklyHours?: string | number | null }) | null;
-  occupancyMode?: string; authorizedSlots?: number; authorizedWeeklyHours?: string | number | null; referenceWeeklyHours?: string | number | null; budgetAmount?: string | number | null; staffingDefined?: boolean;
+  occupancyMode?: string; authorizedSlots?: number; authorizedWeeklyHours?: string | number | null; referenceWeeklyHours?: string | number | null; budgetAmount?: string | number | null; budgetPeriodicity?: string | null; staffingDefined?: boolean;
   laborRegimes?: Array<{ laborRegime: Named }>; requirements?: Record<string, unknown> | null; sectorProfile?: (Named & { version?: number }) | null; sectorAttributes?: Record<string, unknown> | null;
   professionalRequirements?: Array<{ mandatory: boolean; notes?: string | null; catalogItem: Named & { catalogType: string; parent?: Named } }>;
-  versions?: Array<{ version: number; effectiveDate: string; changeType: string }>;
+  versions?: Array<{ version: number; effectiveDate: string; changeType: string; performedBy?: string | null; performedAt?: string | null; snapshot?: unknown }>;
   capacity?: { authorizedSlots: number; authorizedHours: number | null; referenceHours: number | null; authorizedFte: number | null; occupiedSlots: number; occupiedHours: number; occupiedFte: number | null; availableSlots: number; availableHours: number | null; status: string; overAllocated: boolean } | null;
 };
 
@@ -50,6 +50,7 @@ export const money = (v: unknown, currency = 'CLP') => {
   return `$ ${n.toLocaleString('es-CL', Number.isInteger(n) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 const named = (n: Named) => (n ? [n.code, n.name].filter(Boolean).join(' · ') : '');
+const BUDGET_PERIOD: Record<string, string> = { ANUAL: 'anual', MENSUAL: 'mensual' };
 const STATUS: Record<string, string> = { ACTIVE: 'Activa', INACTIVE: 'Inactiva' };
 const CHANGE: Record<string, string> = { CREACION: 'Creación', MODIFICACION: 'Modificación', DESACTIVACION: 'Desactivación', REACTIVACION: 'Reactivación' };
 const OCCUPANCY: Record<string, string> = { INDIVIDUAL: 'Individual (1 cupo)', MULTIPLE: 'Múltiples cupos', COMPARTIDA: 'Compartida (por horas)' };
@@ -102,7 +103,7 @@ const TOP = 94;
 export const LOGO_W = 130, LOGO_H = 44;
 type Block = { measure: () => number; first: () => number; draw: () => void };
 
-export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number; format?: 'PNG' | 'JPEG' } | null; issuedAt?: Date } = {}): jsPDF {
+export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number; format?: 'PNG' | 'JPEG' } | null; issuedAt?: Date; verification?: string | null } = {}): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
   const issued = issuedText(opts.issuedAt ?? new Date());
   const version = p.versions?.[0];
@@ -345,7 +346,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
       ['Jornada semanal autorizada', hours(k?.authorizedHours ?? p.authorizedWeeklyHours)], ['Jornada completa de referencia', hours(k?.referenceHours ?? p.referenceWeeklyHours)],
       ['Horas ocupadas', k ? hours(k.occupiedHours) : ''], ['Horas disponibles', k ? hours(k.availableHours) : ''],
       ['FTE autorizado', k ? fixed(k.authorizedFte) : ''], ['FTE ocupado', k ? fixed(k.occupiedFte) : ''],
-      ['Presupuesto asociado', isNum(p.budgetAmount) ? `${money(p.budgetAmount)} (período no registrado)` : ''], ['Estado presupuestario', named(p.budgetStatus)],
+      ['Presupuesto asociado', isNum(p.budgetAmount) ? `${money(p.budgetAmount)} ${BUDGET_PERIOD[p.budgetPeriodicity ?? ''] ?? '(período no informado)'}` : ''], ['Estado presupuestario', named(p.budgetStatus)],
     ]),
     ...(p.staffingDefined === false ? [paragraph('Dotación no definida: la capacidad no se valida al contratar.', true)] : []),
   ]);
@@ -417,8 +418,10 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   // ── Control de la ficha (emitir el PDF no crea versiones) ─────────────
   section('Versión y emisión', [fields([
     ['Versión de la posición', version ? `${version.version} (${CHANGE[version.changeType] ?? capitalize(version.changeType)})` : ''], ['Vigente desde la versión', version ? day(version.effectiveDate) : ''],
+    ['Registrada por', version?.performedBy ?? ''], ['Fecha de registro', version?.performedAt ? issuedText(new Date(version.performedAt)) : ''],
     ['Fecha de emisión', issued], ['Origen', 'GPR · Posiciones'],
-  ])]);
+    ...(opts.verification ? [['Código de verificación', opts.verification] as [string, string]] : []),
+  ]), ...(opts.verification ? [paragraph('El código de verificación es la huella SHA-256 del contenido registrado de esta versión: cualquier cambio en la posición genera una versión con otro código.', true)] : [])]);
 
   // ── Pie con paginación ───────────────────────────────────────────────
   const pages = doc.getNumberOfPages();
@@ -433,7 +436,19 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
 }
 
 /** LOGO-01: la ficha usa el logotipo corporativo registrado de la empresa de la posición (sin logotipo, solo su identificación). */
+/** JSON canónico (claves ordenadas) para que la huella no dependa del orden de las propiedades. */
+export const canonicalJson = (v: unknown): string => Array.isArray(v) ? `[${v.map(canonicalJson).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v ?? null);
+/** Código de verificación de la versión: SHA-256 del contenido registrado (snapshot), primeros 16 hex en 4 grupos. */
+export async function versionVerificationCode(p: PositionDetail): Promise<string | null> {
+  const v = p.versions?.[0];
+  if (!v?.snapshot || !globalThis.crypto?.subtle) return null;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(v.snapshot)));
+  const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return `${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`;
+}
+
 export async function downloadPositionPdf(p: PositionDetail) {
-  const doc = buildPositionPdf(p, { logo: await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id) });
+  const doc = buildPositionPdf(p, { logo: await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id), verification: await versionVerificationCode(p) });
   doc.save(`ficha-posicion-${(p.code ?? p.id).replace(/[^a-zA-Z0-9-]/g, '')}.pdf`);
 }

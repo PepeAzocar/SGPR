@@ -158,8 +158,20 @@ describe('PDF-POS ficha de posición: presentación (revisión v15)', () => {
     expect(t.indexOf('MENES LABORALES')).toBeGreaterThan(0);
     expect(t.indexOf('nota del cargo')).toBeGreaterThan(t.indexOf('MENES LABORALES'));
   });
-  it('presupuesto: indica que la posición no registra el período', () => {
-    expect(text(buildPositionPdf(full, at))).toMatch(/odo no(\) Tj\s+T\* \(| )registrado/);
+  it('presupuesto: período registrado o «no informado» (no se infiere)', () => {
+    expect(text(buildPositionPdf(full, at))).toMatch(/odo no(\) Tj\s+T\* \(| )informado/);
+    expect(text(buildPositionPdf({ ...full, budgetPeriodicity: 'ANUAL' } as PositionDetail, at))).toContain('$ 72.000.000 anual');
+  });
+  it('versión: registrada por, fecha de registro y código de verificación estable', async () => {
+    const { versionVerificationCode, canonicalJson } = await import('./positionPdf');
+    expect(canonicalJson({ b: 1, a: [2, { d: 1, c: null }] })).toBe('{"a":[2,{"c":null,"d":1}],"b":1}');
+    const v = { ...full, versions: [{ version: 16, effectiveDate: '2026-12-01T00:00:00.000Z', changeType: 'MODIFICACION', performedBy: 'admin@gpr.local', performedAt: '2026-12-01T22:00:00.000Z', snapshot: { b: 1, a: 2 } }] } as PositionDetail;
+    const code = await versionVerificationCode(v);
+    expect(code).toMatch(/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+    expect(await versionVerificationCode({ ...v, versions: [{ ...v.versions![0], snapshot: { a: 2, b: 1 } }] } as PositionDetail)).toBe(code);
+    expect(await versionVerificationCode({ ...v, versions: [{ ...v.versions![0], snapshot: { a: 3, b: 1 } }] } as PositionDetail)).not.toBe(code);
+    const t2 = text(buildPositionPdf(v, { ...at, verification: code }));
+    expect(t2).toContain('admin@gpr.local'); expect(t2).toContain(code!); expect(t2).toContain('Registrada por');
   });
   it('ubicaciones iguales se muestran una sola vez con la dirección', () => {
     const same = { code: 'UBI-1', name: 'Casa matriz' };

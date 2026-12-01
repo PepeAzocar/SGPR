@@ -41,7 +41,7 @@ const CAT_KIND: Record<string, MasterKind> = { positionTypeId: 'positionType', o
   establishmentId: 'workplace', workplaceId: 'workplace', workdayModalityId: 'workdayModality', physicalLocationId: 'workplace' };
 const REQS: Array<[string, string, 'text' | 'number' | 'list']> = [['formacion', 'Formación requerida', 'text'], ['titulo', 'Título profesional', 'text'], ['especialidad', 'Especialidad', 'text'], ['experienciaMinimaMeses', 'Experiencia mínima (meses)', 'number'],
   ['habilitaciones', 'Habilitaciones (separadas por ;)', 'list'], ['competencias', 'Competencias (separadas por ;)', 'list'], ['certificaciones', 'Certificaciones (separadas por ;)', 'list'], ['otros', 'Otros requisitos', 'text']];
-const blank = (): Record<string, string> => ({ code: '', title: '', description: '', departmentId: '', cargoId: '', costCenterId: '', parentPositionId: '', salaryBandId: '', authorizedSlots: '1', authorizedWeeklyHours: '', referenceWeeklyHours: '', budgetAmount: '',
+const blank = (): Record<string, string> => ({ code: '', title: '', description: '', departmentId: '', cargoId: '', costCenterId: '', parentPositionId: '', salaryBandId: '', authorizedSlots: '1', authorizedWeeklyHours: '', referenceWeeklyHours: '', budgetAmount: '', budgetPeriodicity: '',
   occupancyMode: 'INDIVIDUAL', sectorProfileId: '', effectiveFrom: today(), effectiveTo: '', status: 'ACTIVE', reason: '', classificationOverrideReason: '', ...Object.fromEntries(CATALOGS.map(([k]) => [k, ''])) });
 
 export function PositionsPage() {
@@ -398,6 +398,7 @@ export function PositionsPage() {
             <label>Jornada completa de referencia<input type="number" min={0} max={45} value={form.referenceWeeklyHours} onChange={set('referenceWeeklyHours')} /></label>
             <label>FTE autorizado (calculado)<input readOnly value={form.authorizedWeeklyHours && form.referenceWeeklyHours ? (Number(form.authorizedWeeklyHours) / Number(form.referenceWeeklyHours)).toFixed(3) : ''} /></label>
             <label>Presupuesto asociado<input type="number" min={0} value={form.budgetAmount} onChange={set('budgetAmount')} /></label>
+            <label>Período del presupuesto<select value={form.budgetPeriodicity} onChange={set('budgetPeriodicity')}><option value="">No informado</option><option value="ANUAL">Anual</option><option value="MENSUAL">Mensual</option></select></label>
             {CATALOGS.slice(7, 9).map(([k, t, l]) => <span key={k}>{sel(k, l, opts[t])}</span>)}
           </div>
           <h4>Requisitos profesionales de la posición</h4>

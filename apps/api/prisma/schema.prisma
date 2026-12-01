@@ -328,6 +328,8 @@ model Position {
   authorizedWeeklyHours    Decimal?                          @db.Decimal(6, 2)
   referenceWeeklyHours     Decimal?                          @db.Decimal(5, 2)
   budgetAmount             Decimal?                          @db.Decimal(14, 2)
+  /// POS-FIN: período del presupuesto asociado (ANUAL | MENSUAL); null = no informado.
+  budgetPeriodicity        String?                           @db.VarChar(10)
   /// INDIVIDUAL | COMPARTIDA | MULTIPLE
   occupancyMode            String                            @default("INDIVIDUAL") @db.VarChar(12)
   requirements             Json?

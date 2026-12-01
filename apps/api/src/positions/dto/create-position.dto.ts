@@ -73,6 +73,8 @@ export class CreatePositionDto {
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.5) @Max(45000) authorizedWeeklyHours?: number;
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.5) @Max(45) referenceWeeklyHours?: number;
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) budgetAmount?: number;
+  /** POS-FIN: período del presupuesto asociado. Vacío = no informado. */
+  @IsOptional() @IsIn(['ANUAL', 'MENSUAL', '']) budgetPeriodicity?: string;
   @IsOptional() @IsIn(['INDIVIDUAL', 'COMPARTIDA', 'MULTIPLE']) occupancyMode?: string;
   /** Requisitos del puesto: formacion, titulo, especialidad, experienciaMinimaMeses, habilitaciones[], competencias[], certificaciones[], otros. */
   @IsOptional() @keepRaw('requirements') @IsObject() requirements?: Record<string, unknown>;
