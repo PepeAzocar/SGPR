@@ -301,13 +301,22 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     const a = n.attributes ?? {}, addr = [a.direccion, a.comuna, a.region].filter(Boolean).join(', ');
     return `${named(n)}${addr ? ` (${addr})` : ''}`;
   };
+  // Establecimiento, lugar de prestación y ubicación física: si coinciden, se muestran una sola vez (con la dirección).
+  const locGroups: Array<{ key: string; labels: string[]; value: string }> = [];
+  ([['Establecimiento', p.establishment], ['Lugar de prestación de servicios', p.workplace], ['Ubicación física', p.physicalLocation]] as Array<[string, Named & { attributes?: Record<string, unknown> | null }]>)
+    .forEach(([label, n]) => {
+      const key = named(n); if (!key) return;
+      const g = locGroups.find((x) => x.key === key), v = place(n);
+      if (g) { g.labels.push(label); if (v.length > g.value.length) g.value = v; } else locGroups.push({ key, labels: [label], value: v });
+    });
+  const joinLabels = (l: string[]) => [l[0], ...l.slice(1).map((x) => x.charAt(0).toLowerCase() + x.slice(1))].join(', ').replace(/, ([^,]*)$/, ' y $1');
+  const locations = locGroups.map((g) => [joinLabels(g.labels), g.value] as [string, string]);
   const children = (p.childPositions ?? []).map((ch) => `${ch.code ?? ''} ${ch.title}${ch.status !== 'ACTIVE' ? ' (inactiva)' : ''}`.trim());
   section('Estructura organizacional', [
     fields([
       ['Unidad organizacional', chain.length ? chain.join(' > ') : ''], ['Posición superior', parentPositionLabel(p)],
-      ['Establecimiento', named(p.establishment)], ['Lugar de prestación de servicios', named(p.workplace)],
     ]),
-    fields([['Ubicación física', place(p.physicalLocation)]], true),
+    ...(locations.length ? [fields(locations, true)] : []),
     ...(children.length ? [bullets('Posiciones dependientes', children, '', 2)] : []),
   ]);
 
@@ -336,7 +345,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
       ['Jornada semanal autorizada', hours(k?.authorizedHours ?? p.authorizedWeeklyHours)], ['Jornada completa de referencia', hours(k?.referenceHours ?? p.referenceWeeklyHours)],
       ['Horas ocupadas', k ? hours(k.occupiedHours) : ''], ['Horas disponibles', k ? hours(k.availableHours) : ''],
       ['FTE autorizado', k ? fixed(k.authorizedFte) : ''], ['FTE ocupado', k ? fixed(k.occupiedFte) : ''],
-      ['Presupuesto asociado', money(p.budgetAmount)], ['Estado presupuestario', named(p.budgetStatus)],
+      ['Presupuesto asociado', isNum(p.budgetAmount) ? `${money(p.budgetAmount)} (período no registrado)` : ''], ['Estado presupuestario', named(p.budgetStatus)],
     ]),
     ...(p.staffingDefined === false ? [paragraph('Dotación no definida: la capacidad no se valida al contratar.', true)] : []),
   ]);
@@ -356,7 +365,8 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   // ── Requisitos profesionales: obligatorios y deseables, con observaciones; sin repetir información idéntica ─
   const reqs = p.professionalRequirements ?? [];
   const reqRow = (r: (typeof reqs)[number]) => [REQ_TYPE[r.catalogItem.catalogType] ?? r.catalogItem.catalogType,
-    `${named(r.catalogItem)}${r.catalogItem.parent && r.catalogItem.catalogType === 'PROFESSIONAL_SPECIALTY' ? ` (profesión: ${r.catalogItem.parent.name})` : ''}`, r.notes ?? ''];
+    // Profesiones y especialidades: solo el nombre (sus códigos son identificadores internos del importador).
+    `${r.catalogItem.catalogType === 'PROFESSIONAL_REQUIREMENT' ? named(r.catalogItem) : r.catalogItem.name || named(r.catalogItem)}${r.catalogItem.parent && r.catalogItem.catalogType === 'PROFESSIONAL_SPECIALTY' ? ` (profesión: ${r.catalogItem.parent.name})` : ''}`, r.notes ?? ''];
   const reqTable = (mandatory: boolean, label: string) => {
     const rows = reqs.filter((r) => r.mandatory === mandatory).sort((a, b2) => (Object.keys(REQ_TYPE).indexOf(a.catalogItem.catalogType) - Object.keys(REQ_TYPE).indexOf(b2.catalogItem.catalogType))).map(reqRow);
     const withNotes = rows.some((r) => r[2]);
@@ -379,7 +389,11 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   // Los grupos «Observaciones…» del texto del cargo son notas, no competencias: se muestran como observación.
   const allGroups = cargoCompetencyGroups(c?.competencies);
   const groups = allGroups.filter((g) => !/^observaci/i.test(g.title));
-  const notes = allGroups.filter((g) => /^observaci/i.test(g.title)).map((g) => `${g.title}: ${g.items.join('; ')}.`);
+  const noteGroups = allGroups.filter((g) => /^observaci/i.test(g.title));
+  // Las observaciones del cargo sobre el régimen van en «Regímenes laborales»; las demás, en Competencias.
+  const isRegimeNote = (g: { title: string }) => /r[eé]gimen/i.test(g.title);
+  const notes = noteGroups.filter((g) => !isRegimeNote(g)).map((g) => `${g.title}: ${g.items.join('; ')}.`);
+  const regimeNotes = noteGroups.filter(isRegimeNote).map((g) => `${g.items.join('; ')}.`);
   const cargoItems = new Set(groups.flatMap((g) => g.items.map(norm)));
   const posComp = (Array.isArray(rq.competencias) ? rq.competencias : listText(rq.competencias).split(/\s*;\s*/)).map((x) => String(x).trim()).filter(Boolean);
   const specific = posComp.filter((x) => !cargoItems.has(norm(x)));
@@ -398,7 +412,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     ['Regímenes permitidos', (p.laborRegimes ?? []).map((r) => r.laborRegime?.name || r.laborRegime?.code || '').filter(Boolean).join('; ') || 'Sin restricción (cualquier régimen)'],
     ['Perfil sectorial', p.sectorProfile ? `${named(p.sectorProfile)}${p.sectorProfile.version ? ` (v${p.sectorProfile.version})` : ''}` : ''],
     ...Object.entries(p.sectorAttributes ?? {}).map(([kk, v]) => [kk, listText(v)] as [string, string]),
-  ])]);
+  ]), ...regimeNotes.map((n) => paragraph(`Observación del cargo: ${n}`, true))]);
 
   // ── Control de la ficha (emitir el PDF no crea versiones) ─────────────
   section('Versión y emisión', [fields([

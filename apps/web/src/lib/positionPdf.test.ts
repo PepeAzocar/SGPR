@@ -146,3 +146,26 @@ describe('PDF-POS peso y regímenes', () => {
     expect(t).not.toContain('CODIGO_TRABAJO');
   });
 });
+
+describe('PDF-POS ficha de posición: presentación (revisión v15)', () => {
+  it('profesiones y especialidades sin código interno; requisitos de habilitación conservan su código', () => {
+    const t = text(buildPositionPdf({ ...full, professionalRequirements: [...(full.professionalRequirements ?? []),
+      { mandatory: true, notes: null, catalogItem: { catalogType: 'PROFESSIONAL_REQUIREMENT', code: 'REQ-DIR', name: 'Experiencia directiva' } }] } as PositionDetail, at));
+    expect(t).toContain('Abogado/a'); expect(t).not.toContain('PR-1'); expect(t).not.toContain('ES-1'); expect(t).toContain('REQ-DIR');
+  });
+  it('la observación de régimen del cargo va en «Regímenes laborales», no en Competencias', () => {
+    const t = text(buildPositionPdf(full, at));
+    expect(t.indexOf('MENES LABORALES')).toBeGreaterThan(0);
+    expect(t.indexOf('nota del cargo')).toBeGreaterThan(t.indexOf('MENES LABORALES'));
+  });
+  it('presupuesto: indica que la posición no registra el período', () => {
+    expect(text(buildPositionPdf(full, at))).toMatch(/odo no(\) Tj\s+T\* \(| )registrado/);
+  });
+  it('ubicaciones iguales se muestran una sola vez con la dirección', () => {
+    const same = { code: 'UBI-1', name: 'Casa matriz' };
+    const t = text(buildPositionPdf({ ...full, establishment: same, workplace: same } as PositionDetail, at));
+    expect((t.match(/UBI-1/g) ?? []).length).toBe(1); expect(t).toContain('Pasaje El Ruil 2631');
+    const d = text(buildPositionPdf(full, at));
+    expect(d).toContain('EST-1'); expect(d).toContain('LUG-1'); expect(d).toContain('UBI-1');
+  });
+});
