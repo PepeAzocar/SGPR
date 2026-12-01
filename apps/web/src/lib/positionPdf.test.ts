@@ -22,3 +22,87 @@ describe('POS-RAIZ ficha PDF de la posición', () => {
     expect(t).not.toContain('Sin superior');
   });
 });
+
+import { cargoCompetencyGroups, fixed } from './positionPdf';
+const full = {
+  ...base, legalEntity: { code: 'E1', name: 'Empresa Uno' }, versions: [{ version: 15, effectiveDate: '2026-12-01T00:00:00.000Z', changeType: 'MODIFICACION' }],
+  physicalLocation: { code: 'UBI-1', name: 'Casa matriz', attributes: { direccion: 'Pasaje El Ruil 2631', comuna: 'Puente Alto' } },
+  establishment: { code: 'EST-1', name: 'Sede' }, workplace: { code: 'LUG-1', name: 'Oficina' },
+  occupationalFamily: { code: 'F-POS', name: 'Familia posición' }, responsibilityLevel: { code: 'R-1', name: 'Nivel uno' },
+  cargo: { code: 'C-1', name: 'Cargo', occupationalFamily: { code: 'F-CAR', name: 'Familia cargo' }, responsibilityLevel: { code: 'R-1', name: 'Nivel uno' },
+    competencyProfile: { code: 'PERF', name: 'Perfil' }, competencies: 'Competencias técnicas: Planificación; Presupuesto. Competencias transversales: Probidad. Observaciones régimen: nota del cargo.', educationRequirements: 'Título profesional' },
+  classificationOverrideReason: 'Justificación registrada de la excepción',
+  capacity: { authorizedSlots: 2, authorizedHours: 88, referenceHours: 44, authorizedFte: 2, occupiedSlots: 1, occupiedHours: 22, occupiedFte: 0.5, availableSlots: 1, availableHours: 66, status: 'PARCIAL', overAllocated: false },
+  budgetAmount: '72000000',
+  professionalRequirements: [
+    { mandatory: true, notes: 'Observación registrada', catalogItem: { catalogType: 'PROFESSION', code: 'PR-1', name: 'Abogado/a' } },
+    { mandatory: false, notes: null, catalogItem: { catalogType: 'PROFESSIONAL_SPECIALTY', code: 'ES-1', name: 'Gestión', parent: { name: 'Abogado/a' } } },
+  ],
+  requirements: { especialidad: 'Gestión', formacion: 'Título profesional', competencias: ['Planificación', 'Liderazgo'] },
+} as unknown as PositionDetail;
+const at = { issuedAt: new Date(2026, 11, 1, 10, 0) };
+
+describe('PDF-POS ficha de posición: contenido', () => {
+  it('formato chileno: FTE con tres decimales y montos con separador de miles', () => {
+    expect(fixed(1)).toBe('1,000'); expect(fixed(0.5)).toBe('0,500'); expect(fixed(null)).toBe('');
+    const t = text(buildPositionPdf(full, at));
+    expect(t).toContain('2,000'); expect(t).toContain('0,500'); expect(t).toContain('$ 72.000.000');
+  });
+  it('estructura: ubicación física con dirección, independiente de establecimiento y lugar', () => {
+    const t = text(buildPositionPdf(full, at));
+    expect(t).toContain('Ubicaci'); expect(t).toContain('UBI-1'); expect(t).toContain('Pasaje El Ruil 2631'); expect(t).toContain('EST-1'); expect(t).toContain('LUG-1');
+  });
+  it('cargo: excepción con justificación y atributos heredados identificados', () => {
+    const t = text(buildPositionPdf(full, at));
+    expect(t).toContain('Justificaci'); expect(t).toContain('Justificación registrada de la excepción'.slice(0, 20));
+    expect(t).toContain('excepci'); expect(t).toContain('heredado');
+    const noReason = text(buildPositionPdf({ ...full, classificationOverrideReason: null } as PositionDetail, at));
+    expect(noReason).toContain('No registrada');
+    const inherited = text(buildPositionPdf({ ...full, occupationalFamily: { code: 'F-CAR', name: 'Familia cargo' }, classificationOverrideReason: null } as PositionDetail, at));
+    expect(inherited).not.toContain('No registrada');
+  });
+  it('requisitos: obligatorios y deseables, observaciones, sin repetir información idéntica', () => {
+    const t = text(buildPositionPdf(full, at));
+    expect(t).toContain('Obligatorios'); expect(t).toContain('Deseables'); expect(t).toContain('Observación registrada'); expect(t).toContain('profesi');
+    // «Especialidad: Gestión» ya figura como requisito de catálogo y la formación del cargo es idéntica a la del puesto.
+    expect(t.match(/Formaci.n \(seg.n el cargo\)/g)).toBeNull();
+    expect((t.match(/\(Gesti.n\)/g) ?? []).length).toBe(0);
+  });
+  it('competencias: listas individuales, heredadas del cargo vs. específicas, sin duplicar', () => {
+    expect(cargoCompetencyGroups('Competencias técnicas: A; B. Competencias transversales: C.')).toEqual([{ title: 'Competencias técnicas', items: ['A', 'B'] }, { title: 'Competencias transversales', items: ['C'] }]);
+    expect(cargoCompetencyGroups('A; B\nC')).toEqual([{ title: '', items: ['A', 'B', 'C'] }]);
+    expect(cargoCompetencyGroups(null)).toEqual([]);
+    const t = text(buildPositionPdf(full, at));
+    expect(t).toContain('Heredadas del cargo'); expect(t).toContain('Espec'); expect(t).toContain('(Liderazgo)');
+    expect((t.match(/\(Planificaci.n\)/g) ?? []).length).toBe(1);
+    expect(t).toContain('nota del cargo');
+  });
+});
+
+describe('PDF-POS ficha de posición: paginación', () => {
+  const many = {
+    ...full,
+    professionalRequirements: Array.from({ length: 60 }, (_, i) => ({ mandatory: true, notes: `Observación ${i}`, catalogItem: { catalogType: 'PROFESSION', code: `PR-${i}`, name: `Profesión ${i}` } })),
+    requirements: { competencias: Array.from({ length: 80 }, (_, i) => `Competencia ${i}`) },
+  } as unknown as PositionDetail;
+  const pages = (d: ReturnType<typeof buildPositionPdf>) => Array.from({ length: d.getNumberOfPages() }, (_, i) => ((d.internal as unknown as { pages: string[][] }).pages[i + 1] ?? []).join('\n'));
+  it('repite encabezado de tabla y título como «continuación»; pie con página, código y versión en todas', () => {
+    const ps = pages(buildPositionPdf(many, at));
+    expect(ps.length).toBeGreaterThan(2);
+    expect(ps.some((x) => x.includes('(continuaci'))).toBe(true);
+    const cont = ps.filter((x) => x.includes('REQUISITOS PROFESIONALES \\(continuaci'));
+    expect(cont.length).toBeGreaterThan(0);
+    cont.forEach((x) => expect(x).toContain('(Requisito)'));
+    ps.forEach((x, i) => { expect(x).toContain(`gina ${i + 1} de ${ps.length}`); expect(x).toContain('versi'); expect(x).toContain('DEMO-POS-SG-001'); });
+  });
+  it('ningún título de sección queda como último elemento de una página', () => {
+    const titles = ['IDENTIFICACI', 'ESTRUCTURA ORGANIZACIONAL', 'CARGO Y CLASIFICACI', 'DOTACI', 'CENTROS DE COSTO', 'REQUISITOS PROFESIONALES', 'COMPETENCIAS', 'REG', 'VERSI'];
+    for (const d of [buildPositionPdf(full, at), buildPositionPdf(many, at)]) {
+      for (const pg of pages(d)) {
+        const texts = [...pg.matchAll(/\((.*?)\) Tj/g)].map((m) => m[1]).filter((s) => !/^GPR|^P.gina|Ficha de Posici|versi.n \d|^EMPRESA|^Empresa Uno/.test(s));
+        const last = texts[texts.length - 1] ?? '';
+        expect(titles.some((t) => last.startsWith(t))).toBe(false);
+      }
+    }
+  });
+});

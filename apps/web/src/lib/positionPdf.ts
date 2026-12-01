@@ -5,7 +5,7 @@ import { parentPositionLabel } from './positionRules';
  * Ficha de Posición Organizacional (PDF carta). Se construye solo con el detalle de la posición que entrega
  * la API (GET /positions/:id, que aplica permisos y aislamiento por empresa): no incluye contratos ni
  * remuneraciones personales; la banda salarial es la referencia del puesto. Los datos opcionales ausentes
- * se muestran como «No informado» (no se infieren valores).
+ * se muestran como «No informado» (no se infieren valores). Emitir la ficha no modifica la posición ni crea versiones.
  */
 type Named = { code?: string | null; name?: string | null } | null | undefined;
 type Unit = { code?: string | null; name: string; level?: number | null; parent?: Unit | null } | null | undefined;
@@ -14,7 +14,7 @@ export type PositionDetail = Record<string, unknown> & {
   legalEntity?: { code: string; name: string; legalName?: string | null; rut?: string | null; address?: string | null; city?: string | null } | null;
   department?: Unit; parentPosition?: { code?: string | null; title: string } | null; childPositions?: Array<{ code?: string | null; title: string; status: string }>;
   cargo?: (Named & { description?: string | null; educationRequirements?: string | null; competencies?: string | null; occupationalFamily?: Named; classification?: Named; responsibilityLevel?: Named; professionalCategory?: Named; competencyProfile?: Named }) | null;
-  positionType?: Named; occupationalFamily?: Named; responsibilityLevel?: Named; grade?: Named; establishment?: Named; workplace?: Named; workdayModality?: Named; adminStatus?: Named; budgetStatus?: Named;
+  positionType?: Named; occupationalFamily?: Named; responsibilityLevel?: Named; grade?: Named; establishment?: Named; workplace?: Named; physicalLocation?: (Named & { attributes?: Record<string, unknown> | null }) | null; classificationOverrideReason?: string | null; workdayModality?: Named; adminStatus?: Named; budgetStatus?: Named;
   costCenter?: Named; costCenterAllocations?: Array<{ percentage: string | number; costCenter: Named }>;
   salaryBand?: (Named & { currency?: string; minValue?: string | number; referenceValue?: string | number; maxValue?: string | number; periodicity?: string; referenceWeeklyHours?: string | number | null }) | null;
   occupancyMode?: string; authorizedSlots?: number; authorizedWeeklyHours?: string | number | null; referenceWeeklyHours?: string | number | null; budgetAmount?: string | number | null; staffingDefined?: boolean;
@@ -28,7 +28,7 @@ const NI = 'No informado';
 const BLUE: [number, number, number] = [31, 95, 191];
 const SOFT: [number, number, number] = [232, 240, 251];
 const GREY: [number, number, number] = [110, 118, 129];
-const PAGE_W = 612, PAGE_H = 792, MX = 48, CONTENT_W = PAGE_W - 2 * MX, BOTTOM = PAGE_H - 56, LINE = 11;
+const PAGE_W = 612, PAGE_H = 792, MX = 48, CONTENT_W = PAGE_W - 2 * MX, BOTTOM = PAGE_H - 50, LINE = 11;
 
 /** Texto compatible con la fuente estándar del PDF (WinAnsi): sin flechas, espacios finos ni comillas tipográficas. */
 export const pdfText = (s: string) => s
@@ -65,6 +65,40 @@ function unitChain(u: Unit): string[] {
   return out;
 }
 
+/** Formato numérico chileno con decimales fijos (FTE: 1,000). */
+export const fixed = (v: unknown, decimals = 3) => (isNum(v) ? Number(v).toLocaleString('es-CL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : '');
+const norm = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[.;:,\s]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Competencias del cargo: el texto del mantenedor de Cargos puede venir agrupado («Competencias técnicas: A; B.
+ * Competencias transversales: C; D. Observaciones: …»). Se separa en grupos con elementos individuales; un texto sin
+ * grupos se divide por «;», saltos de línea o viñetas. No se agregan ni infieren competencias.
+ */
+export function cargoCompetencyGroups(text?: string | null): Array<{ title: string; items: string[] }> {
+  const t = String(text ?? '').trim();
+  if (!t) return [];
+  const split = (s: string) => s.split(/\s*(?:;|\n|•|·)\s*/).map((x) => x.replace(/^[-–\s]+/, '').trim().replace(/\.+$/, '').trim()).filter(Boolean);
+  const re = /(^|[.;]\s+|\n)([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü ]{2,60}):\s*/g;
+  const marks: Array<{ title: string; at: number; end: number }> = [];
+  for (let m = re.exec(t); m; m = re.exec(t)) marks.push({ title: m[2].trim(), at: m.index, end: re.lastIndex });
+  if (!marks.length) return [{ title: '', items: split(t) }];
+  const out: Array<{ title: string; items: string[] }> = [];
+  if (marks[0].at > 0) out.push({ title: '', items: split(t.slice(0, marks[0].at)) });
+  marks.forEach((mk, i) => out.push({ title: mk.title, items: split(t.slice(mk.end, i + 1 < marks.length ? marks[i + 1].at : t.length)) }));
+  return out.filter((g) => g.items.length);
+}
+
+/** Atributo de clasificación: heredado del cargo, definido en la posición (excepción) o solo de la posición. */
+function classified(pos: Named, cargo: Named): string {
+  const pv = named(pos), cv = named(cargo);
+  if (pv && cv) return pv === cv ? `${pv} (heredado del cargo)` : `${pv} (excepción de la posición; el cargo indica ${cv})`;
+  if (pv) return `${pv} (definido en la posición)`;
+  return cv ? `${cv} (heredado del cargo)` : '';
+}
+
+const TOP = 94;
+type Block = { measure: () => number; first: () => number; draw: () => void };
+
 export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number } | null; issuedAt?: Date } = {}): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
   const issued = issuedText(opts.issuedAt ?? new Date());
@@ -73,13 +107,13 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   const wrap = (s: string, w: number) => doc.splitTextToSize(pdfText(s), w) as string[];
   let y = 0;
 
-  // ── Encabezado institucional ─────────────────────────────────────────
+  // ── Encabezado institucional (en cada página): logotipo registrado, empresa, código y versión ─
   const header = () => {
     doc.setFillColor(...BLUE); doc.rect(0, 0, PAGE_W, 6, 'F');
     let x = MX;
     if (opts.logo) {
-      const h = 40, w = Math.min(120, (opts.logo.width / opts.logo.height) * h);
-      doc.addImage(opts.logo.data, 'PNG', MX, 22, w, h);
+      const h = 44, w = Math.min(130, (opts.logo.width / opts.logo.height) * h);
+      doc.addImage(opts.logo.data, 'PNG', MX, 18, w, h);
       x = MX + w + 14;
     }
     const titleW = 200, companyW = PAGE_W - MX - titleW - x - 10;
@@ -92,171 +126,272 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     doc.text(pdfText('Ficha de Posición Organizacional'), PAGE_W - MX, 34, { align: 'right' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...GREY);
     doc.text(pdfText(`${p.code ?? 'Sin código'} · versión ${version ? version.version : 'no registrada'}`), PAGE_W - MX, 46, { align: 'right' });
-    doc.setDrawColor(...BLUE); doc.setLineWidth(1); doc.line(MX, 74, PAGE_W - MX, 74);
+    doc.setDrawColor(...BLUE); doc.setLineWidth(1); doc.line(MX, 70, PAGE_W - MX, 70);
     doc.setTextColor(20);
-    y = 94;
+    y = TOP;
   };
-  const ensure = (h: number) => { if (y + h > BOTTOM) { doc.addPage(); header(); } };
+  const newPage = () => { doc.addPage(); header(); };
 
-  const section = (title: string) => {
-    ensure(44);
+  // ── Bloques medibles: cada sección se pagina sin dejar su título solo al pie de una página ─
+  const TITLE_H = 24;
+  let current = '';
+  const drawTitle = (title: string, cont = false) => {
     y += 6;
     doc.setFillColor(...SOFT); doc.rect(MX, y - 12, CONTENT_W, 18, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...BLUE);
-    doc.text(pdfText(title.toUpperCase()), MX + 6, y);
+    doc.text(pdfText(`${title.toUpperCase()}${cont ? ' (continuación)' : ''}`), MX + 6, y);
     doc.setTextColor(20); y += 18;
   };
-  // Pares etiqueta/valor en dos columnas: etiqueta y valor se ajustan en varias líneas y la fila
-  // toma la altura del contenido más extenso (sin superposiciones).
-  const fields = (pairs: Array<[string, string]>) => {
-    const colW = CONTENT_W / 2, labelW = 112, valueW = colW - labelW - 12;
-    for (let i = 0; i < pairs.length; i += 2) {
-      const row = pairs.slice(i, i + 2).map(([l, v]) => {
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(8); const labels = wrap(l, labelW - 6);
-        doc.setFont('helvetica', v ? 'normal' : 'italic'); doc.setFontSize(9); const values = wrap(v || NI, valueW);
-        return { labels, values, empty: !v };
-      });
-      const h = Math.max(...row.map((r) => Math.max(r.labels.length, r.values.length))) * LINE + 5;
-      // Valor más alto que una página completa: se escribe a ancho completo, línea a línea, continuando en la página siguiente.
-      if (h > BOTTOM - 94) {
-        for (const r of row) {
-          ensure(LINE * 2);
-          doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(r.labels.join(' '), MX, y); y += LINE;
-          doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(20);
-          for (const ln of wrap(r.values.join(' '), CONTENT_W)) { ensure(LINE + 1); doc.text(ln, MX, y); y += LINE; }
-          y += 5;
-        }
-        continue;
+  // Salto de página dentro de una sección: repite su título como «continuación».
+  const breakInSection = () => { newPage(); if (current) drawTitle(current, true); };
+  const fit = (h: number) => { if (y + h > BOTTOM) breakInSection(); };
+  const section = (title: string, blocks: Block[]) => {
+    const list = blocks.filter(Boolean);
+    if (!list.length) return;
+    const total = TITLE_H + list.reduce((a, b) => a + b.measure(), 0), first = TITLE_H + list[0].first();
+    const avail = BOTTOM - y, page = BOTTOM - TOP;
+    // El título nunca queda solo: exige espacio para su primer bloque. Una sección que cabe completa en una página no
+    // se divide si en la actual le falta espacio y quedan pocas líneas útiles (evita cortes innecesarios).
+    if (first > avail || (total > avail && total <= page * 0.55)) newPage();
+    current = title; drawTitle(title);
+    for (const b of list) b.draw();
+    current = '';
+  };
+
+  // Pares etiqueta/valor en dos columnas (o a ancho completo): etiqueta y valor se ajustan en varias líneas.
+  const fields = (pairs: Array<[string, string]>, full = false): Block => {
+    const colW = full ? CONTENT_W : CONTENT_W / 2, labelW = full ? 150 : 112, valueW = colW - labelW - 12, per = full ? 1 : 2;
+    const rows = () => {
+      const out: Array<{ cells: Array<{ labels: string[]; values: string[]; empty: boolean }>; h: number }> = [];
+      for (let i = 0; i < pairs.length; i += per) {
+        const cells = pairs.slice(i, i + per).map(([l, v]) => {
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(8); const labels = wrap(l, labelW - 6);
+          doc.setFont('helvetica', v ? 'normal' : 'italic'); doc.setFontSize(9); const values = wrap(v || NI, valueW);
+          return { labels, values, empty: !v };
+        });
+        out.push({ cells, h: Math.max(...cells.map((r) => Math.max(r.labels.length, r.values.length))) * LINE + 5 });
       }
-      ensure(h);
-      row.forEach((r, j) => {
-        const x = MX + j * colW;
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(r.labels, x, y, { lineHeightFactor: LINE / 8 });
-        doc.setFont('helvetica', r.empty ? 'italic' : 'normal'); doc.setFontSize(9); doc.setTextColor(r.empty ? 150 : 20); doc.text(r.values, x + labelW, y, { lineHeightFactor: LINE / 9 });
-      });
-      doc.setTextColor(20);
-      y += h;
-    }
+      return out;
+    };
+    return {
+      measure: () => rows().reduce((a, r) => a + r.h, 0), first: () => Math.min(rows()[0]?.h ?? 0, LINE * 4),
+      draw: () => {
+        for (const r of rows()) {
+          if (r.h > BOTTOM - TOP - TITLE_H) {
+            // Valor más alto que una página: línea a línea a ancho completo.
+            for (const c of r.cells) {
+              fit(LINE * 2);
+              doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(c.labels.join(' '), MX, y); y += LINE;
+              doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(20);
+              for (const ln of wrap(c.values.join(' '), CONTENT_W)) { fit(LINE + 1); doc.text(ln, MX, y); y += LINE; }
+              y += 5;
+            }
+            continue;
+          }
+          fit(r.h);
+          r.cells.forEach((c, j) => {
+            const x = MX + j * colW;
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(c.labels, x, y, { lineHeightFactor: LINE / 8 });
+            doc.setFont('helvetica', c.empty ? 'italic' : 'normal'); doc.setFontSize(9); doc.setTextColor(c.empty ? 150 : 20); doc.text(c.values, x + labelW, y, { lineHeightFactor: LINE / 9 });
+          });
+          doc.setTextColor(20); y += r.h;
+        }
+      },
+    };
   };
-  const paragraph = (text: string, italic = false) => {
-    doc.setFont('helvetica', italic ? 'italic' : 'normal'); doc.setFontSize(9); doc.setTextColor(italic ? 150 : 20);
-    for (const ln of wrap(text, CONTENT_W)) { ensure(LINE + 1); doc.text(ln, MX, y); y += LINE; }
-    doc.setTextColor(20); y += 4;
+  const paragraph = (text: string, italic = false): Block => {
+    const lines = () => { doc.setFont('helvetica', italic ? 'italic' : 'normal'); doc.setFontSize(9); return wrap(text, CONTENT_W); };
+    return {
+      measure: () => lines().length * LINE + 4, first: () => Math.min(lines().length, 3) * LINE,
+      draw: () => { const ls = lines(); doc.setTextColor(italic ? 150 : 20); for (const ln of ls) { fit(LINE + 1); doc.setFont('helvetica', italic ? 'italic' : 'normal'); doc.setFontSize(9); doc.text(ln, MX, y); y += LINE; } doc.setTextColor(20); y += 4; },
+    };
   };
-  // Tabla con encabezado; columnas en fracciones del ancho y filas de altura variable.
-  const table = (head: string[], widths: number[], rows: string[][], empty: string) => {
-    if (!rows.length) { paragraph(empty, true); return; }
+  const SUB_H = 14;
+  const subtitle = (t: string) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...BLUE); doc.text(pdfText(t), MX, y); doc.setTextColor(20); y += SUB_H; };
+  // Lista de elementos individuales (viñetas) en una o dos columnas, con subtítulo opcional que no queda separado.
+  const bullets = (label: string, items: string[], empty: string, cols = 2): Block => {
+    const colW = CONTENT_W / cols, bw = colW - 18;
+    const rows = () => {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      const cells = items.map((t) => wrap(t, bw));
+      const out: Array<{ cells: string[][]; h: number }> = [];
+      for (let i = 0; i < cells.length; i += cols) { const row = cells.slice(i, i + cols); out.push({ cells: row, h: Math.max(...row.map((c) => c.length)) * LINE + 2 }); }
+      return out;
+    };
+    return {
+      measure: () => (label ? SUB_H : 0) + (items.length ? rows().reduce((a, r) => a + r.h, 0) : LINE + 2) + 6,
+      first: () => (label ? SUB_H : 0) + (items.length ? rows()[0].h : LINE + 2),
+      draw: () => {
+        const rs = rows();
+        fit((label ? SUB_H : 0) + (rs[0]?.h ?? LINE + 2));
+        if (label) subtitle(label);
+        if (!items.length) { doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(150); doc.text(pdfText(empty), MX + 8, y); doc.setTextColor(20); y += LINE + 2 + 6; return; }
+        for (const r of rs) {
+          if (y + r.h > BOTTOM) { breakInSection(); if (label) subtitle(`${label} (continuación)`); }
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(20);
+          r.cells.forEach((c, j) => { const x = MX + j * colW; doc.setFillColor(...BLUE); doc.circle(x + 6, y - 3, 1.4, 'F'); doc.text(c, x + 14, y, { lineHeightFactor: LINE / 9 }); });
+          y += r.h;
+        }
+        y += 6;
+      },
+    };
+  };
+  // Tabla con encabezado repetido al continuar en otra página; columnas en fracciones del ancho.
+  const table = (label: string, head: string[], widths: number[], rows: string[][], empty: string): Block => {
+    const HEAD_H = 15;
+    const cellRows = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); return rows.map((r) => { const cells = r.map((c, i) => wrap(c || '—', widths[i] * CONTENT_W - 8)); return { cells, h: Math.max(...cells.map((c) => c.length)) * LINE + 4 }; }); };
     const xs = widths.reduce<number[]>((a, _w, i) => [...a, i ? a[i - 1] + widths[i - 1] * CONTENT_W : MX], []);
     const drawHead = () => {
-      doc.setFillColor(245, 247, 250); doc.rect(MX, y - 10, CONTENT_W, 15, 'F');
+      doc.setFillColor(245, 247, 250); doc.rect(MX, y - 10, CONTENT_W, HEAD_H, 'F');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GREY);
       head.forEach((h, i) => doc.text(pdfText(h), xs[i] + 4, y));
-      doc.setTextColor(20); y += 15;
+      doc.setTextColor(20); y += HEAD_H;
     };
-    ensure(32); drawHead();
-    for (const r of rows) {
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
-      const cells = r.map((c, i) => wrap(c || '-', widths[i] * CONTENT_W - 8));
-      const h = Math.max(...cells.map((c) => c.length)) * LINE + 4;
-      if (y + h > BOTTOM) { doc.addPage(); header(); drawHead(); }
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(20);
-      cells.forEach((c, i) => doc.text(c, xs[i] + 4, y, { lineHeightFactor: LINE / 8.5 }));
-      doc.setDrawColor(230); doc.setLineWidth(0.5); doc.line(MX, y + h - 9, PAGE_W - MX, y + h - 9);
-      y += h;
-    }
-    y += 4;
+    return {
+      measure: () => (label ? SUB_H : 0) + (rows.length ? HEAD_H + cellRows().reduce((a, r) => a + r.h, 0) : LINE + 2) + 6,
+      first: () => (label ? SUB_H : 0) + (rows.length ? HEAD_H + cellRows()[0].h : LINE + 2),
+      draw: () => {
+        const rs = cellRows();
+        fit((label ? SUB_H : 0) + (rs.length ? HEAD_H + rs[0].h : LINE + 2));
+        if (label) subtitle(label);
+        if (!rs.length) { doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(150); doc.text(pdfText(empty), MX + 8, y); doc.setTextColor(20); y += LINE + 2 + 6; return; }
+        drawHead();
+        for (const r of rs) {
+          if (y + r.h > BOTTOM) { breakInSection(); if (label) subtitle(`${label} (continuación)`); drawHead(); }
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(20);
+          r.cells.forEach((c, i) => doc.text(c, xs[i] + 4, y, { lineHeightFactor: LINE / 8.5 }));
+          doc.setDrawColor(230); doc.setLineWidth(0.5); doc.line(MX, y + r.h - 9, PAGE_W - MX, y + r.h - 9);
+          y += r.h;
+        }
+        y += 6;
+      },
+    };
   };
 
   header();
-  // ── Identificación ───────────────────────────────────────────────────
+  // ── Título y descripción ─────────────────────────────────────────────
   doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
   const titleLines = wrap(p.title, CONTENT_W);
   doc.text(titleLines, MX, y, { lineHeightFactor: 1.15 }); y += 17 * (titleLines.length - 1) + 10;
-  if (p.description) { y += 4; paragraph(p.description); } else y += 6;
-  section('Identificación');
-  fields([
+  if (p.description) { y += 4; paragraph(p.description).draw(); } else y += 6;
+
+  section('Identificación', [fields([
     ['Código', p.code ?? ''], ['Estado', STATUS[p.status] ?? p.status],
     ['Empresa', company ? `${company.code} · ${company.legalName || company.name}` : ''], ['Tipo de posición', named(p.positionType)],
     ['Vigencia desde', day(p.effectiveFrom)], ['Vigencia hasta', p.effectiveTo && !p.effectiveTo.startsWith('9999') ? day(p.effectiveTo) : 'Indefinida'],
-    ['Estado administrativo', named(p.adminStatus)], ['Estado presupuestario', named(p.budgetStatus)],
-  ]);
+    ['Estado administrativo', named(p.adminStatus)], ['Versión de la posición', version ? String(version.version) : ''],
+  ])]);
 
-  // ── Estructura organizacional ────────────────────────────────────────
-  section('Estructura organizacional');
+  // ── Estructura organizacional: dependencia jerárquica, establecimiento, lugar y ubicación física ─
   const chain = unitChain(p.department);
-  fields([
-    ['Unidad organizacional', chain.length ? chain.join(' > ') : ''], ['Posición superior', parentPositionLabel(p)],
-    ['Establecimiento', named(p.establishment)], ['Lugar de prestación', named(p.workplace)],
+  const place = (n: (Named & { attributes?: Record<string, unknown> | null }) | null | undefined) => {
+    if (!n) return '';
+    const a = n.attributes ?? {}, addr = [a.direccion, a.comuna, a.region].filter(Boolean).join(', ');
+    return `${named(n)}${addr ? ` (${addr})` : ''}`;
+  };
+  const children = (p.childPositions ?? []).map((ch) => `${ch.code ?? ''} ${ch.title}${ch.status !== 'ACTIVE' ? ' (inactiva)' : ''}`.trim());
+  section('Estructura organizacional', [
+    fields([
+      ['Unidad organizacional', chain.length ? chain.join(' > ') : ''], ['Posición superior', parentPositionLabel(p)],
+      ['Establecimiento', named(p.establishment)], ['Lugar de prestación de servicios', named(p.workplace)],
+    ]),
+    fields([['Ubicación física', place(p.physicalLocation)]], true),
+    ...(children.length ? [bullets('Posiciones dependientes', children, '', 2)] : []),
   ]);
-  const children = (p.childPositions ?? []).map((c) => `${c.code ?? ''} ${c.title}${c.status !== 'ACTIVE' ? ' (inactiva)' : ''}`.trim());
-  if (children.length) fields([['Posiciones dependientes', children.join('; ')]]);
 
-  // ── Cargo y clasificación (solo lo configurado; sin valores inferidos) ─
-  section('Cargo y clasificación');
+  // ── Cargo y clasificación: heredado del cargo vs. excepción de la posición, con su justificación ─
   const c = p.cargo;
-  fields([
-    ['Cargo', named(c)], ['Familia ocupacional', named(p.occupationalFamily) || named(c?.occupationalFamily)],
-    ['Clasificación del cargo', named(c?.classification)], ['Nivel de responsabilidad', named(p.responsibilityLevel) || named(c?.responsibilityLevel)],
-    ['Categoría profesional', named(c?.professionalCategory)], ['Grado o clasificación', named(p.grade)],
+  const exception = !!(p.occupationalFamily && c?.occupationalFamily && named(p.occupationalFamily) !== named(c.occupationalFamily))
+    || !!(p.responsibilityLevel && c?.responsibilityLevel && named(p.responsibilityLevel) !== named(c.responsibilityLevel));
+  const reason = String(p.classificationOverrideReason ?? '').trim();
+  section('Cargo y clasificación', [
+    fields([
+      ['Cargo', named(c)], ['Clasificación del cargo', named(c?.classification)],
+      ['Familia ocupacional', classified(p.occupationalFamily, c?.occupationalFamily)], ['Nivel de responsabilidad', classified(p.responsibilityLevel, c?.responsibilityLevel)],
+      ['Categoría profesional', named(c?.professionalCategory) ? `${named(c?.professionalCategory)} (del cargo)` : ''], ['Grado o clasificación', named(p.grade)],
+    ]),
+    ...(exception || reason ? [fields([['Justificación de la excepción', reason || (exception ? 'No registrada' : '')]], true)] : []),
+  ]);
+
+  // ── Dotación y presupuesto: dotación, jornada, FTE (3 decimales) y presupuesto en una sola sección ─
+  const k = p.capacity;
+  const hours = (v: unknown) => (isNum(v) ? `${num(v, 2)} h` : '');
+  section('Dotación y presupuesto', [
+    fields([
+      ['Modalidad de ocupación', OCCUPANCY[p.occupancyMode ?? ''] ?? p.occupancyMode ?? ''], ['Modalidad de jornada', named(p.workdayModality)],
+      ['Cupos autorizados', k ? num(k.authorizedSlots) : num(p.authorizedSlots)], ['Cupos ocupados', k ? num(k.occupiedSlots) : ''],
+      ['Cupos disponibles', k ? num(k.availableSlots) : ''], ['Estado de ocupación', k ? `${capitalize(k.status)}${k.overAllocated ? ' (sobre la dotación)' : ''}` : ''],
+      ['Jornada semanal autorizada', hours(k?.authorizedHours ?? p.authorizedWeeklyHours)], ['Jornada completa de referencia', hours(k?.referenceHours ?? p.referenceWeeklyHours)],
+      ['Horas ocupadas', k ? hours(k.occupiedHours) : ''], ['Horas disponibles', k ? hours(k.availableHours) : ''],
+      ['FTE autorizado', k ? fixed(k.authorizedFte) : ''], ['FTE ocupado', k ? fixed(k.occupiedFte) : ''],
+      ['Presupuesto asociado', money(p.budgetAmount)], ['Estado presupuestario', named(p.budgetStatus)],
+    ]),
+    ...(p.staffingDefined === false ? [paragraph('Dotación no definida: la capacidad no se valida al contratar.', true)] : []),
   ]);
 
   // ── Centros de costo y banda salarial ────────────────────────────────
-  section('Centros de costo y banda salarial');
-  fields([['Centro de costo principal', named(p.costCenter)], ['Presupuesto asociado', money(p.budgetAmount)]]);
-  table(['Centro de costo', 'Distribución'], [0.8, 0.2], (p.costCenterAllocations ?? []).map((a) => [named(a.costCenter), `${num(a.percentage, 2)} %`]), 'Sin distribución adicional de centros de costo.');
   const b = p.salaryBand, cur = b?.currency ?? 'CLP';
-  fields([
-    ['Banda salarial', named(b)], ['Moneda y periodicidad', b ? `${cur}${b.periodicity ? ` · ${capitalize(b.periodicity)}` : ''}` : ''],
-    ['Mínimo', b ? money(b.minValue, cur) : ''], ['Referencial', b ? money(b.referenceValue, cur) : ''],
-    ['Máximo', b ? money(b.maxValue, cur) : ''], ['Jornada de referencia de la banda', b?.referenceWeeklyHours ? `${num(b.referenceWeeklyHours, 2)} h semanales` : ''],
+  section('Centros de costo y banda salarial', [
+    fields([['Centro de costo principal', named(p.costCenter)], ['Banda salarial', named(b)]]),
+    table('', ['Centro de costo', 'Distribución'], [0.8, 0.2], (p.costCenterAllocations ?? []).map((a) => [named(a.costCenter), `${num(a.percentage, 2)} %`]), 'Sin distribución adicional de centros de costo.'),
+    fields([
+      ['Moneda y periodicidad de la banda', b ? `${cur}${b.periodicity ? ` · ${capitalize(b.periodicity)}` : ''}` : ''], ['Jornada de referencia de la banda', b?.referenceWeeklyHours ? `${num(b.referenceWeeklyHours, 2)} h semanales` : ''],
+      ['Mínimo', b ? money(b.minValue, cur) : ''], ['Referencial', b ? money(b.referenceValue, cur) : ''], ['Máximo', b ? money(b.maxValue, cur) : ''],
+    ]),
+    paragraph('La banda salarial es una referencia del puesto; no corresponde a la remuneración pactada en ningún contrato.', true),
   ]);
-  paragraph('La banda salarial es una referencia del puesto; no corresponde a la remuneración pactada en ningún contrato.', true);
 
-  // ── Dotación, jornada y FTE ──────────────────────────────────────────
-  section('Dotación, jornada y FTE');
-  const k = p.capacity;
-  const hours = (v: unknown) => (isNum(v) ? `${num(v, 2)} h` : '');
-  fields([
-    ['Modalidad de ocupación', OCCUPANCY[p.occupancyMode ?? ''] ?? p.occupancyMode ?? ''], ['Modalidad de jornada', named(p.workdayModality)],
-    ['Cupos autorizados', k ? num(k.authorizedSlots) : num(p.authorizedSlots)], ['Cupos ocupados', k ? num(k.occupiedSlots) : ''],
-    ['Cupos disponibles', k ? num(k.availableSlots) : ''], ['Estado de ocupación', k ? `${capitalize(k.status)}${k.overAllocated ? ' (sobre la dotación)' : ''}` : ''],
-    ['Jornada semanal autorizada', hours(k?.authorizedHours ?? p.authorizedWeeklyHours)], ['Jornada completa de referencia', hours(k?.referenceHours ?? p.referenceWeeklyHours)],
-    ['Horas ocupadas', k ? hours(k.occupiedHours) : ''], ['Horas disponibles', k ? hours(k.availableHours) : ''],
-    ['FTE autorizado', k && isNum(k.authorizedFte) ? num(k.authorizedFte, 3) : ''], ['FTE ocupado', k && isNum(k.occupiedFte) ? num(k.occupiedFte, 3) : ''],
-  ]);
-  if (p.staffingDefined === false) paragraph('Dotación no definida: la capacidad no se valida al contratar.', true);
-
-  // ── Requisitos profesionales (obligatorios y deseables) ──────────────
-  const reqRows = (mandatory: boolean) => (p.professionalRequirements ?? []).filter((r) => r.mandatory === mandatory)
-    .map((r) => [REQ_TYPE[r.catalogItem.catalogType] ?? r.catalogItem.catalogType, `${named(r.catalogItem)}${r.catalogItem.parent ? ` (${r.catalogItem.parent.name})` : ''}`, r.notes ?? '']);
-  section('Requisitos profesionales obligatorios');
-  table(['Tipo', 'Requisito', 'Observación'], [0.22, 0.48, 0.3], reqRows(true), 'Sin requisitos profesionales obligatorios registrados.');
-  section('Requisitos profesionales deseables');
-  table(['Tipo', 'Requisito', 'Observación'], [0.22, 0.48, 0.3], reqRows(false), 'Sin requisitos profesionales deseables registrados.');
+  // ── Requisitos profesionales: obligatorios y deseables, con observaciones; sin repetir información idéntica ─
+  const reqs = p.professionalRequirements ?? [];
+  const reqRow = (r: (typeof reqs)[number]) => [REQ_TYPE[r.catalogItem.catalogType] ?? r.catalogItem.catalogType,
+    `${named(r.catalogItem)}${r.catalogItem.parent && r.catalogItem.catalogType === 'PROFESSIONAL_SPECIALTY' ? ` (profesión: ${r.catalogItem.parent.name})` : ''}`, r.notes ?? ''];
+  const reqTable = (mandatory: boolean, label: string) => {
+    const rows = reqs.filter((r) => r.mandatory === mandatory).sort((a, b2) => (Object.keys(REQ_TYPE).indexOf(a.catalogItem.catalogType) - Object.keys(REQ_TYPE).indexOf(b2.catalogItem.catalogType))).map(reqRow);
+    const withNotes = rows.some((r) => r[2]);
+    return withNotes ? table(label, ['Tipo', 'Requisito', 'Observación'], [0.2, 0.45, 0.35], rows, `Sin requisitos ${mandatory ? 'obligatorios' : 'deseables'} registrados.`)
+      : table(label, ['Tipo', 'Requisito'], [0.22, 0.78], rows.map((r) => r.slice(0, 2)), `Sin requisitos ${mandatory ? 'obligatorios' : 'deseables'} registrados.`);
+  };
   const rq = p.requirements ?? {};
-  const textReqs = TEXT_REQS.map(([key, label]) => [label, listText(rq[key])] as [string, string]).filter(([, v]) => v);
-  if (textReqs.length || c?.educationRequirements) {
-    section('Otros requisitos del puesto');
-    fields([...textReqs, ...(c?.educationRequirements ? [['Formación (según el cargo)', c.educationRequirements] as [string, string]] : [])]);
-  }
+  const known = new Set(reqs.map((r) => norm(r.catalogItem.name)));
+  const textReqs = TEXT_REQS.map(([key, label]) => [label, key === 'experienciaMinimaMeses' && isNum(rq[key]) ? `${num(rq[key])} meses` : listText(rq[key])] as [string, string])
+    .filter(([, v]) => v && !known.has(norm(v)));
+  const cargoEdu = String(c?.educationRequirements ?? '').trim();
+  const eduDup = !cargoEdu || textReqs.some(([, v]) => norm(v) === norm(cargoEdu));
+  const otherReqs = [...textReqs, ...(eduDup ? [] : [['Formación (según el cargo)', cargoEdu] as [string, string]])];
+  section('Requisitos profesionales', [
+    reqTable(true, 'Obligatorios'), reqTable(false, 'Deseables'),
+    ...(otherReqs.length ? [fields(otherReqs, true)] : []),
+  ]);
 
-  // ── Competencias ─────────────────────────────────────────────────────
-  section('Competencias');
-  fields([['Perfil de competencias', named(c?.competencyProfile)], ['Competencias del puesto', listText(rq.competencias)], ['Competencias del cargo', c?.competencies ?? '']]);
+  // ── Competencias: perfil, heredadas del cargo y específicas de la posición, como listas individuales ─
+  // Los grupos «Observaciones…» del texto del cargo son notas, no competencias: se muestran como observación.
+  const allGroups = cargoCompetencyGroups(c?.competencies);
+  const groups = allGroups.filter((g) => !/^observaci/i.test(g.title));
+  const notes = allGroups.filter((g) => /^observaci/i.test(g.title)).map((g) => `${g.title}: ${g.items.join('; ')}.`);
+  const cargoItems = new Set(groups.flatMap((g) => g.items.map(norm)));
+  const posComp = (Array.isArray(rq.competencias) ? rq.competencias : listText(rq.competencias).split(/\s*;\s*/)).map((x) => String(x).trim()).filter(Boolean);
+  const specific = posComp.filter((x) => !cargoItems.has(norm(x)));
+  const shared = posComp.length - specific.length;
+  section('Competencias', [
+    fields([['Perfil de competencias', named(c?.competencyProfile) ? `${named(c?.competencyProfile)} (del cargo)` : '']], true),
+    ...(groups.length ? groups.map((g) => bullets(`Heredadas del cargo${g.title ? ` · ${g.title}` : ''}`, g.items, '', 2)) : [bullets('Heredadas del cargo', [], 'El cargo no registra competencias.', 2)]),
+    bullets('Específicas de la posición', specific, posComp.length ? 'Todas las competencias de la posición coinciden con las del cargo.' : 'La posición no registra competencias propias.', 2),
+    ...notes.map((n) => paragraph(`Observación del cargo · ${n}`, true)),
+    ...(shared > 0 && specific.length ? [paragraph(`${shared} competencia(s) de la posición coinciden con las del cargo y se muestran una sola vez.`, true)] : []),
+  ]);
 
   // ── Regímenes laborales y perfil sectorial ───────────────────────────
-  section('Regímenes laborales y perfil sectorial');
-  fields([
-    ['Regímenes permitidos', (p.laborRegimes ?? []).map((r) => named(r.laborRegime)).join('; ')], ['Perfil sectorial', p.sectorProfile ? `${named(p.sectorProfile)}${p.sectorProfile.version ? ` (v${p.sectorProfile.version})` : ''}` : ''],
+  section('Regímenes laborales y perfil sectorial', [fields([
+    ['Regímenes permitidos', (p.laborRegimes ?? []).map((r) => named(r.laborRegime)).join('; ') || 'Sin restricción (cualquier régimen)'],
+    ['Perfil sectorial', p.sectorProfile ? `${named(p.sectorProfile)}${p.sectorProfile.version ? ` (v${p.sectorProfile.version})` : ''}` : ''],
     ...Object.entries(p.sectorAttributes ?? {}).map(([kk, v]) => [kk, listText(v)] as [string, string]),
-  ]);
+  ])]);
 
-  // ── Control de la ficha ──────────────────────────────────────────────
-  section('Versión y emisión');
-  fields([
+  // ── Control de la ficha (emitir el PDF no crea versiones) ─────────────
+  section('Versión y emisión', [fields([
     ['Versión de la posición', version ? `${version.version} (${CHANGE[version.changeType] ?? capitalize(version.changeType)})` : ''], ['Vigente desde la versión', version ? day(version.effectiveDate) : ''],
-    ['Fecha de emisión', issued], ['Origen', 'GPR - Gestión de Personas > Posiciones'],
-  ]);
+    ['Fecha de emisión', issued], ['Origen', 'GPR · Posiciones'],
+  ])]);
 
   // ── Pie con paginación ───────────────────────────────────────────────
   const pages = doc.getNumberOfPages();
