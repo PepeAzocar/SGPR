@@ -1,6 +1,7 @@
 import { readStoredFile, sha256Of } from '../medical-leaves/private-storage.js';
 import { EmployerScopeService } from '../common/security/employer-scope.js';
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, Optional } from '@nestjs/common';
+import { CompanyLogoService } from '../legal-entities/company-logo.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { displayValue, maskAccount, medicalLeaveSection, paymentConsistency, receiptSections, type ReceiptField } from './payroll-receipt.js';
 import { DataClassReader, type DataReading } from '../payroll-data/data-class-reader.service.js';
@@ -35,6 +36,7 @@ export class PayrollResultsService {
     private prisma: PrismaService,
     private reader: DataClassReader,
     private scope: EmployerScopeService,
+    @Optional() private logos?: CompanyLogoService,
   ) {}
 
   /**
@@ -144,7 +146,7 @@ export class PayrollResultsService {
         process: {
           select: {
             id: true, type: true, correctionNumber: true, status: true, closedAt: true,
-            legalEntity: { select: { code: true, name: true, legalName: true, rut: true, address: true, city: true } },
+            legalEntity: { select: { id: true, code: true, name: true, legalName: true, rut: true, address: true, city: true } },
           },
         },
         contracts: { select: { contractId: true, baseSalary: true, contract: { select: { contractNumber: true } } } },
@@ -178,7 +180,7 @@ export class PayrollResultsService {
       title: isCorrection ? `Liquidación de remuneraciones — Corrección N° ${r.process?.correctionNumber ?? r.resultSequence}` : 'Liquidación de remuneraciones',
       status: r.status, isCurrent: r.isCurrent, isBlocked: r.isBlocked, closed: r.process?.status === 'CLOSED',
       period: r.payrollPeriod, calculationDate: r.calculationDate, resultSequence: r.resultSequence,
-      employer: le ? { code: le.code, name: le.legalName ?? le.name, rut: le.rut, address: [le.address, le.city].filter(Boolean).join(', ') || null, logoUrl: `/branding/legal-entities/${encodeURIComponent(le.code)}.png` } : null,
+      employer: le ? { code: le.code, name: le.legalName ?? le.name, rut: le.rut, address: [le.address, le.city].filter(Boolean).join(', ') || null, logoUrl: (await this.logos?.dataUri(le.id)) ?? undefined } : null,
       employee: { id: r.employee.id, rut: r.employee.rut, name },
       identification,
       netAmountInWords: pesosInWords(r.netAmount.toNumber()),

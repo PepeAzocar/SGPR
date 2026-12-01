@@ -3,7 +3,8 @@ import { PayslipPdfService } from '../payroll-results/payslip-pdf.service.js';
 import { PAYSLIP_FORMAT_VERSION, type PayslipData } from '../payroll-results/payslip-template.js';
 /** Marca de versión con el recibo oficial (gd_version.changeReason). */
 export const OFFICIAL_MARK = 'FORMATO_OFICIAL';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { CompanyLogoService } from '../legal-entities/company-logo.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { buildPdf, htmlToText } from '../common/pdf/simple-pdf.js';
@@ -31,6 +32,7 @@ export class DocumentSourcesService {
     private readonly gd: DocumentManagementService,
     private readonly results: PayrollResultsService,
     private readonly pdf: PayslipPdfService,
+    @Optional() private readonly logos?: CompanyLogoService,
   ) {}
 
   /** LIQ-OFICIAL: PDF del recibo oficial (misma plantilla y mismos datos que el sistema administrativo). */
@@ -59,7 +61,8 @@ export class DocumentSourcesService {
         const category = pick(kind, g.contract.legalEntityId, g.contract.laborRegimeId);
         if (!category) { report.sinCategoria.push(`${kind} (${g.documentNumber})`); return null; }
         const title = `${isAnnex ? 'Anexo de contrato' : g.documentType === 'CONTRATO' ? 'Contrato de trabajo' : category.name} ${g.documentNumber}`;
-        const render = (ident: DocumentIdent) => buildPdf({ title, header: identHeader(ident, g.documentNumber), lines: htmlToText(g.content).split('\n'), footer: `Origen GPR ${g.documentNumber} · SHA-256 del contenido de origen ${g.contentHash}` });
+        const logo = (await this.logos?.raw(g.contract.legalEntityId)) ?? null;
+        const render = (ident: DocumentIdent) => buildPdf({ logo, title, header: identHeader(ident, g.documentNumber), lines: htmlToText(g.content).split('\n'), footer: `Origen GPR ${g.documentNumber} · SHA-256 del contenido de origen ${g.contentHash}` });
         return {
           data: {
             employeeId: g.employeeId, legalEntityId: g.contract.legalEntityId, laborRegimeId: g.contract.laborRegimeId, categoryId: category.id, title,

@@ -4,8 +4,11 @@
  *
  * Determinista: el mismo contenido produce exactamente los mismos bytes (sin fechas de creación ni
  * identificadores aleatorios), de modo que el SHA-256 de un documento generado es reproducible.
- * Una marca de agua opcional identifica las simulaciones en todas las páginas.
+ * Una marca de agua opcional identifica las simulaciones en todas las páginas. LOGO-01: logotipo corporativo opcional
+ * en la primera página (proporciones originales; JPEG sin recomprimir, PNG sin pérdida).
  */
+import { toPdfImage } from './pdf-image.js';
+
 export interface PdfLine {
   text: string;
   bold?: boolean;
@@ -24,7 +27,12 @@ export interface PdfInput {
   watermark?: string;
   /** Identificación documental en el encabezado de cada página (número, versión, trazabilidad). */
   header?: string;
+  /** LOGO-01: logotipo corporativo de la empresa (encabezado de la primera página). */
+  logo?: { mimeType: string; data: Buffer } | null;
 }
+const LOGO_MAX_H = 44, LOGO_MAX_W = 150;
+/** Tamaño del logotipo en el documento conservando su proporción. */
+export function logoBox(w: number, h: number) { const k = Math.min(LOGO_MAX_H / h, LOGO_MAX_W / w); return { w: w * k, h: h * k }; }
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -74,9 +82,9 @@ function wrap(text: string, size: number, bold: boolean): string[] {
 
 interface Placed { text: string; bold: boolean; size: number; y: number; align: 'left' | 'right' }
 
-function layout(input: PdfInput): Placed[][] {
+function layout(input: PdfInput, reserve = 0): Placed[][] {
   const pages: Placed[][] = [[]];
-  let y = PAGE_H - MARGIN;
+  let y = PAGE_H - MARGIN - reserve;
   const bottom = MARGIN + 30;
   const push = (text: string, bold: boolean, size: number, gap: number, align: 'left' | 'right') => {
     const lead = size * 1.35;
@@ -98,9 +106,13 @@ function layout(input: PdfInput): Placed[][] {
 }
 
 export function buildPdf(input: PdfInput): Buffer {
-  const pages = layout({ ...input, title: toWinAnsi(input.title) });
+  const img = input.logo ? toPdfImage(input.logo.mimeType, input.logo.data) : null;
+  const box = img ? logoBox(img.width, img.height) : null;
+  const pages = layout({ ...input, title: toWinAnsi(input.title) }, box ? box.h + 10 : 0);
   const objects: string[] = [];
   const add = (body: string) => { objects.push(body); return objects.length; };
+  // Objetos binarios (imagen) se escriben en latin1 byte a byte.
+  const addStream = (dict: string, bytes: Buffer) => add(`<< ${dict} /Length ${bytes.length} >>\nstream\n${bytes.toString('latin1')}\nendstream`);
 
   const catalogId = add('');
   const pagesId = add('');
@@ -110,6 +122,11 @@ export function buildPdf(input: PdfInput): Buffer {
   const footer = input.footer ? toWinAnsi(input.footer) : '';
   const header = input.header ? toWinAnsi(input.header) : '';
   const watermark = input.watermark ? toWinAnsi(input.watermark) : '';
+  let logoRef = 0;
+  if (img) {
+    const smask = img.alpha ? addStream(`/Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, img.alpha) : 0;
+    logoRef = addStream(`/Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.colorSpace} /BitsPerComponent 8 /Filter /${img.filter}${smask ? ` /SMask ${smask} 0 R` : ''}`, img.data);
+  }
 
   pages.forEach((placed, index) => {
     let stream = '';
@@ -117,6 +134,7 @@ export function buildPdf(input: PdfInput): Buffer {
       // Diagonal, gris claro, detrás del texto.
       stream += `q 0.82 g BT /F2 34 Tf 0.7071 0.7071 -0.7071 0.7071 110 160 Tm (${escapePdf(watermark)}) Tj ET Q\n`;
     }
+    if (logoRef && box && index === 0) stream += `q ${box.w.toFixed(2)} 0 0 ${box.h.toFixed(2)} ${MARGIN} ${(PAGE_H - MARGIN - box.h).toFixed(2)} cm /Im1 Do Q\n`;
     for (const p of placed) {
       const x = p.align === 'right' ? PAGE_W - MARGIN - p.text.length * p.size * 0.5 : MARGIN;
       stream += `BT /${p.bold ? 'F2' : 'F1'} ${p.size} Tf ${x.toFixed(2)} ${p.y.toFixed(2)} Td (${escapePdf(p.text)}) Tj ET\n`;
@@ -128,7 +146,7 @@ export function buildPdf(input: PdfInput): Buffer {
     if (footer) stream += `BT /F1 8 Tf ${MARGIN} ${MARGIN - 16} Td (${escapePdf(footer)}) Tj ET\n`;
     stream += `BT /F1 8 Tf ${PAGE_W - MARGIN - pageLabel.length * 4} ${MARGIN - 16} Td (${escapePdf(pageLabel)}) Tj ET\n`;
     const content = add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}endstream`);
-    kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 ${fontRegular} 0 R /F2 ${fontBold} 0 R >> >> /Contents ${content} 0 R >>`));
+    kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 ${fontRegular} 0 R /F2 ${fontBold} 0 R >>${logoRef && index === 0 ? ` /XObject << /Im1 ${logoRef} 0 R >>` : ''} >> /Contents ${content} 0 R >>`));
   });
   objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
   objects[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;

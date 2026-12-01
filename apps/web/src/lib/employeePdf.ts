@@ -1,15 +1,18 @@
 import { jsPDF } from 'jspdf';
 import type { Employee } from '../api/types';
+import { activeCompanyId, drawLogo, loadCompanyLogo } from './companyLogo';
 
 function fmtDate(value?: string | null): string {
   if (!value) return '-';
   return new Date(value).toLocaleDateString('es-CL');
 }
 
-export function downloadEmployeePdf(employee: Employee) {
+export async function downloadEmployeePdf(employee: Employee) {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
   const marginX = 48;
   let y = 56;
+  // LOGO-01: logotipo corporativo de la empresa activa (sin logotipo registrado, solo la identificación).
+  drawLogo(doc, await loadCompanyLogo(activeCompanyId()), 564, 26, 120, 40, 'right');
 
   doc.setFontSize(16);
   doc.text('Ficha de Colaborador', marginX, y);

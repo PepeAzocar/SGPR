@@ -506,11 +506,12 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
       entityFilter && `Empresa: ${entityFilter === '__COMMON__' ? 'Comunes a todas' : entities.find((e) => e.id === entityFilter)?.name ?? entityFilter}`,
       sort && `Orden: ${columns.find((c) => c.key === sort.key)?.label ?? sort.key} ${sort.dir === 1 ? 'ascendente' : 'descendente'}`,
     ].filter((x): x is string => !!x);
-    const summary = columns.map((c) => ({ header: c.label, accessor: (row: unknown) => cellText(c, row) }));
+    // LOGO-01: las columnas de acción (clave «__…», p. ej. «Logotipo corporativo») no forman parte del informe.
+    const summary = columns.filter((c) => !c.key.startsWith('__')).map((c) => ({ header: c.label, accessor: (row: unknown) => cellText(c, row) }));
     try {
       downloadListPdf(title, summary, sorted, {
         mode, filters, company: await activeCompanyName(entities, optionsCache.legalEntityId),
-        detailFields: mode === 'detalle' ? detailColumns(fields, columns, optionsCache) : undefined,
+        detailFields: mode === 'detalle' ? detailColumns(fields, columns.filter((c) => !c.key.startsWith('__')), optionsCache) : undefined,
         recordTitle: (row) => [getPath(row, 'code'), label(row)].filter((x) => x != null && x !== '').join(' - '),
       });
     } catch { setError('No se pudo generar el PDF'); }
@@ -641,7 +642,7 @@ export function OrgMaintainerPage({ title, resource, columns, fields, canWrite, 
       )}
       {detail && (
         <Modal title={`Detalle · ${label(detail)}`} onClose={() => setDetail(null)}>
-          <dl className="compact">{columns.map((c) => <div key={c.key}><dt>{c.label}</dt><dd>{cellText(c, detail)}</dd></div>)}</dl>
+          <dl className="compact">{columns.filter((c) => !c.key.startsWith('__')).map((c) => <div key={c.key}><dt>{c.label}</dt><dd>{cellText(c, detail)}</dd></div>)}</dl>
         </Modal>
       )}
     </div>

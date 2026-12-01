@@ -1,6 +1,7 @@
 import { OrgDeleteDialog, OrgMoveDialog } from '../components/OrgObjectDialogs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
+import { loadCompanyLogo, logoHeaderHtml } from '../lib/companyLogo';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 
@@ -152,7 +153,8 @@ export function OrgDesignerPage() {
     const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = (layout.width + 40) * 2; c.height = (layout.height + 40) * 2; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.scale(2, 2); g.drawImage(img, 0, 0); const a = document.createElement('a'); a.download = `organigrama_${on || today()}.png`; a.href = c.toDataURL('image/png'); a.click(); };
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText())}`;
   };
-  const exportPdf = () => { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<html><head><title>Organigrama ${on || today()}</title><style>@page{size:landscape;margin:10mm}body{margin:0}svg{max-width:100%;height:auto}</style></head><body>${svgText()}</body></html>`); w.document.close(); w.focus(); w.print(); };
+  // LOGO-01: el organigrama impreso lleva el logotipo corporativo de la empresa seleccionada.
+  const exportPdf = async () => { const w = window.open('', '_blank'); if (!w) return; const logo = logoHeaderHtml(await loadCompanyLogo(le), 'Logotipo corporativo'); w.document.write(`<html><head><title>Organigrama ${on || today()}</title><style>@page{size:landscape;margin:10mm}body{margin:0}svg{max-width:100%;height:auto}</style></head><body>${logo}${svgText()}</body></html>`); w.document.close(); w.focus(); w.print(); };
 
   const nodeAt = (cx: number, cy: number) => layout.nodes.find((p) => cx >= p.x && cx <= p.x + W && cy >= p.y && cy <= p.y + H) ?? null;
   const toChart = (e: { clientX: number; clientY: number }) => { const r = wrapRef.current!.getBoundingClientRect(); return { x: (e.clientX - r.left - pan.x) / zoom, y: (e.clientY - r.top - pan.y) / zoom }; };

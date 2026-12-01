@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { activeCompanyId, loadCompanyLogo } from './companyLogo';
 
 /**
  * PDF-01 — Generador común de informes de listado (mantenedores y listados de personas). Dos formatos:
@@ -19,6 +20,8 @@ export interface PdfColumn {
 export interface ListPdfOptions {
   /** Nombre de la empresa activa. */
   company?: string | null;
+  /** LOGO-01: logotipo corporativo de la empresa (primera página); undefined = el de la empresa activa, null = sin logotipo. */
+  logo?: { data: string; width: number; height: number } | null;
   /** Filtros aplicados, ya redactados («Estado: Activos»). */
   filters?: string[];
   /** Formato del informe (por defecto «resumen»). */
@@ -171,6 +174,12 @@ export function buildListPdf(title: string, columns: PdfColumn[], rows: unknown[
     setFill(MINERAL);
     doc.rect(M, y, usable, 3, 'F');
     y += 14;
+    // LOGO-01: logotipo de la empresa en la primera página, proporcional (sin deformar).
+    if (first && options.logo) {
+      const k = Math.min(110 / options.logo.width, 34 / options.logo.height), lw = options.logo.width * k, lh = options.logo.height * k;
+      doc.addImage(options.logo.data, 'PNG', M, y - 6, lw, lh);
+      y += lh + 4;
+    }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(first ? 14 : 10.5);
     setText(GRAPHITE);
@@ -368,7 +377,8 @@ export function buildListPdf(title: string, columns: PdfColumn[], rows: unknown[
   }
 }
 
-export function downloadListPdf(title: string, columns: PdfColumn[], rows: unknown[], options: ListPdfOptions = {}) {
-  const doc = buildListPdf(title, columns, rows, options);
+export async function downloadListPdf(title: string, columns: PdfColumn[], rows: unknown[], options: ListPdfOptions = {}) {
+  const logo = options.logo !== undefined ? options.logo : await loadCompanyLogo(activeCompanyId());
+  const doc = buildListPdf(title, columns.filter((c) => !c.header.startsWith('__')), rows, { ...options, logo });
   doc.save(options.fileName ?? fileNameOf(title, options.mode ?? 'resumen'));
 }

@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { CompanyLogoModal } from '../components/CompanyLogoModal';
 import { OrgMaintainerPage, STATUS_OPTIONS, type ColumnConfig, type FieldConfig } from '../components/OrgMaintainer';
 
 function fmtDate(value: unknown): string {
@@ -64,12 +66,17 @@ const affiliationFields: FieldConfig[] = [
 
 export function LegalEntitiesPage() {
   const { user } = useAuth();
+  // LOGO-01: «Logotipo corporativo» de cada empresa (consulta según acceso; cargar, reemplazar y eliminar: ADMIN).
+  const [logoOf, setLogoOf] = useState<{ id: string; code: string; name: string } | null>(null);
+  const withLogo: ColumnConfig[] = [...columns, { key: '__logo', label: 'Logotipo corporativo', render: (r) => (
+    <button type="button" className="btn" style={{ whiteSpace: 'nowrap' }} onClick={() => setLogoOf({ id: r.id, code: r.code, name: r.legalName || r.name })}>Logotipo corporativo</button>) }];
   return (
     <>
+      {logoOf && <CompanyLogoModal company={logoOf} canWrite={user?.role === 'ADMIN'} onClose={() => setLogoOf(null)} />}
       <OrgMaintainerPage
         title="Entidades legales"
         resource="/legal-entities"
-        columns={columns}
+        columns={withLogo}
         fields={fields}
         canWrite={user?.role === 'ADMIN'}
       />

@@ -468,7 +468,7 @@ export class JudicialPaymentsService {
     }
     const numbers = new Map((await this.prisma.employeeDocument.findMany({ where: { id: { in: docIds } }, select: { id: true, number: true } })).map((x) => [x.id, x.number]));
     const html = renderCertificate({ employerName: entity?.name ?? '', employee: `${employee.firstName} ${employee.lastName}`, run: employee.rut ?? '', periodLabel: d.periodKey ?? 'Todos los períodos', issuedBy: u.email, issuedAt: new Date().toISOString().slice(0, 16).replace('T', ' '), sections, docNumber: (id) => (id ? numbers.get(id) ?? id : '—') });
-    const buffer = await this.pdf.renderHtml(html);
+    const buffer = await this.pdf.renderHtml(html, { legalEntityId: orders[0].legalEntityId });
     const category = await this.category('RETENCION_JUDICIAL_CERTIFICADO');
     const sourceId = `CERT:${d.employeeId}:${d.orderId ?? 'TODAS'}:${d.periodKey ?? 'TODOS'}`;
     const originalName = `Certificado_Retenciones_${d.periodKey ?? 'historico'}.pdf`;

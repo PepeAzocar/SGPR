@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { CompanyLogoService } from '../legal-entities/company-logo.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
@@ -76,7 +77,7 @@ const today = () => dayOfDate(new Date());
  */
 @Injectable()
 export class DocumentManagementService {
-  constructor(private readonly prisma: PrismaService, private readonly contractDocuments: GeneratedDocumentsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly contractDocuments: GeneratedDocumentsService, @Optional() private readonly logos?: CompanyLogoService) {}
 
   // ── Alcance por empresa ───────────────────────────────────────────────────────────────────
   /** Empresas permitidas (null = todas: administradores y usuarios sin restricción). */
@@ -251,7 +252,8 @@ export class DocumentManagementService {
       where: { templateId: matrix.templateId, status: 'PUBLISHED', AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: documentDate } }] }, { OR: [{ validTo: null }, { validTo: { gte: documentDate } }] }] },
       orderBy: { versionNumber: 'desc' },
     });
-    const render = (ident: DocumentIdent) => buildPdf({ title: dto.title, header: identHeader(ident, `plantilla ${matrix.template.code} v${version.versionNumber}`), lines: htmlToText(rendered.content).split('\n'), footer: `Matriz ${matrix.code} · plantilla ${matrix.template.code} v${version.versionNumber}` });
+    const logo = (await this.logos?.raw(contract.legalEntityId)) ?? null;
+    const render = (ident: DocumentIdent) => buildPdf({ logo, title: dto.title, header: identHeader(ident, `plantilla ${matrix.template.code} v${version.versionNumber}`), lines: htmlToText(rendered.content).split('\n'), footer: `Matriz ${matrix.code} · plantilla ${matrix.template.code} v${version.versionNumber}` });
     const { document } = await this.prisma.$transaction((tx) => this.createWithVersion(tx, {
       employeeId, legalEntityId: contract.legalEntityId, laborRegimeId: contract.laborRegimeId, categoryId: category.id, title: dto.title, sourceType: 'PLANTILLA',
       contractId: contract.id, templateVersionId: version.id, status: 'BORRADOR', isOfficial: category.isOfficial, validFrom: dto.validFrom, validTo: dto.validTo, responsibleEmail: dto.responsibleEmail ?? user.email,

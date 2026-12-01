@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { parentPositionLabel } from './positionRules';
+import { loadCompanyLogo } from './companyLogo';
 
 /**
  * Ficha de Posición Organizacional (PDF carta). Se construye solo con el detalle de la posición que entrega
@@ -112,8 +113,9 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     doc.setFillColor(...BLUE); doc.rect(0, 0, PAGE_W, 6, 'F');
     let x = MX;
     if (opts.logo) {
-      const h = 44, w = Math.min(130, (opts.logo.width / opts.logo.height) * h);
-      doc.addImage(opts.logo.data, 'PNG', MX, 18, w, h);
+      // Proporción original: se ajusta dentro de 130 × 44 pt sin estirar.
+      const k = Math.min(130 / opts.logo.width, 44 / opts.logo.height), w = opts.logo.width * k, h = opts.logo.height * k;
+      doc.addImage(opts.logo.data, 'PNG', MX, 18 + (44 - h) / 2, w, h);
       x = MX + w + 14;
     }
     const titleW = 200, companyW = PAGE_W - MX - titleW - x - 10;
@@ -405,20 +407,8 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   return doc;
 }
 
-/** Logotipo de la empresa (convención /branding/legal-entities/<código>.png); null si no está disponible. */
-export async function loadCompanyLogo(code?: string | null): Promise<{ data: string; width: number; height: number } | null> {
-  if (!code) return null;
-  try {
-    const res = await fetch(`/branding/legal-entities/${encodeURIComponent(code)}.png`);
-    if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null;
-    const blob = await res.blob();
-    const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = data; });
-    return { data, width: img.naturalWidth, height: img.naturalHeight };
-  } catch { return null; }
-}
-
+/** LOGO-01: la ficha usa el logotipo corporativo registrado de la empresa de la posición (sin logotipo, solo su identificación). */
 export async function downloadPositionPdf(p: PositionDetail) {
-  const doc = buildPositionPdf(p, { logo: await loadCompanyLogo(p.legalEntity?.code) });
+  const doc = buildPositionPdf(p, { logo: await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id) });
   doc.save(`ficha-posicion-${(p.code ?? p.id).replace(/[^a-zA-Z0-9-]/g, '')}.pdf`);
 }

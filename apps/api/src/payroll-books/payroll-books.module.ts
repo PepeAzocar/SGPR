@@ -98,9 +98,9 @@ export class PayrollBooksController {
     const full = await this.s.build(q, u);
     const input = { meta: book.meta, columns: book.columns, rows: mode === 'DETALLE' ? full.rows : [], total: book.total, subtotals: book.subtotals, filterLabels: q.filterLabels ?? [], mode, issuedBy: u.email } as Parameters<typeof renderBook>[0];
     const preview = renderBook(input);
-    const pdf = kind === 'PDF' ? await this.pdf.renderHtml(preview) : null;
+    const pdf = kind === 'PDF' ? await this.pdf.renderHtml(preview, { legalEntityId: q.legalEntityId }) : null;
     const emission = await this.s.record(kind, q, full, pdf ?? preview, u);
-    const html = kind === 'IMPRESION' ? renderBook({ ...input, emissionNumber: emission.number }) : preview;
+    const html = kind === 'IMPRESION' ? await this.pdf.brand(renderBook({ ...input, emissionNumber: emission.number }), q.legalEntityId) : preview;
     const name = `libro_remuneraciones_${book.meta.from}${book.meta.to !== book.meta.from ? `_${book.meta.to}` : ''}_${book.meta.scope.toLowerCase()}_${emission.number}.pdf`;
     return { html, pdf, emission, name };
   }

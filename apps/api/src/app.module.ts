@@ -52,6 +52,7 @@ import { EmployeeAfpModule } from './employee-afp/employee-afp.module.js';
 import { EmployeePensionSavingsModule } from './employee-pension-savings/employee-pension-savings.module.js';
 import { HealthAffiliationsModule } from './health-affiliations/health-affiliations.module.js';
 import { LegalEntitiesModule } from './legal-entities/legal-entities.module.js';
+import { CompanyLogoModule } from './legal-entities/company-logo.module.js';
 import { BusinessUnitsModule } from './business-units/business-units.module.js';
 import { DivisionsModule } from './divisions/divisions.module.js';
 import { CostCentersModule } from './cost-centers/cost-centers.module.js';
@@ -149,6 +150,7 @@ import { PayrollAccountingModule } from './payroll-accounting/payroll-accounting
     EmployeePensionSavingsModule,
     HealthAffiliationsModule,
     LegalEntitiesModule,
+    CompanyLogoModule,
     BusinessUnitsModule,
     DivisionsModule,
     CostCentersModule,

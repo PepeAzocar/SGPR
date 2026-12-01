@@ -78,7 +78,7 @@ export class SeparationsService {
   }
   /** Documento generado: cada emisión es una versión nueva con SHA-256 en Gestión Documental. */
   private async generated(c: Case, kind: string, title: string, html: string, u: U) {
-    const buffer = await this.pdf.renderHtml(html);
+    const buffer = await this.pdf.renderHtml(html, { legalEntityId: c.legalEntityId });
     const categoryId = await this.category('FINIQUITO_DOCUMENTO');
     const sourceId = `FIN:${c.id}:${kind}`;
     return this.prisma.$transaction(async (tx) => {

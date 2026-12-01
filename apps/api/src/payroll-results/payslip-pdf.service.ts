@@ -1,4 +1,6 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { CompanyLogoService } from '../legal-entities/company-logo.service.js';
+import { withCompanyLogo } from '../legal-entities/logo-html.js';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +28,7 @@ const CANDIDATES = [
 @Injectable()
 export class PayslipPdfService {
   readonly formatVersion = PAYSLIP_FORMAT_VERSION;
+  constructor(@Optional() private readonly logos?: CompanyLogoService) {}
 
   private browser() {
     const found = CANDIDATES.find((p) => existsSync(p));
@@ -33,22 +36,27 @@ export class PayslipPdfService {
     return found;
   }
 
-  /** Logo del empleador incrustado (data URI) desde la carpeta pública de la web; sin logo si no existe. */
+  /** LOGO-01: logotipo corporativo registrado de la empresa (data URI desde la base); sin logotipo, solo la identificación. */
   private logo(data: PayslipData): string | null {
     const url = data.employer?.logoUrl;
-    if (!url) return null;
-    const dir = process.env.BRANDING_PUBLIC_DIR ?? resolve(process.cwd(), '..', 'web', 'public');
-    const file = join(dir, decodeURIComponent(url.replace(/^\/+/, '')));
-    if (!file.startsWith(resolve(dir)) || !existsSync(file)) return null;
-    return `data:image/png;base64,${readFileSync(file).toString('base64')}`;
+    return url && /^data:image\/(png|jpeg|webp);base64,/.test(url) ? url : null;
+  }
+
+  /** LOGO-01: documento HTML con el logotipo corporativo de la empresa (para su vista de impresión en la web). */
+  async brand(html: string, legalEntityId: string | null | undefined): Promise<string> {
+    return legalEntityId && this.logos ? withCompanyLogo(html, await this.logos.dataUri(legalEntityId)) : html;
   }
 
   async render(data: PayslipData): Promise<Buffer> {
     return this.renderHtml(renderPayslipDocument(data, { logoSrc: this.logo(data) }));
   }
 
-  /** Imprime un documento HTML completo con el mismo motor local (sin servicios externos). */
-  async renderHtml(document: string): Promise<Buffer> {
+  /**
+   * Imprime un documento HTML completo con el mismo motor local (sin servicios externos). Con `legalEntityId`, LOGO-01
+   * antepone el logotipo corporativo registrado de esa empresa (sin logotipo, el documento queda igual).
+   */
+  async renderHtml(document: string, opts: { legalEntityId?: string | null } = {}): Promise<Buffer> {
+    if (opts.legalEntityId && this.logos) document = withCompanyLogo(document, await this.logos.dataUri(opts.legalEntityId));
     const browser = this.browser();
     const dir = mkdtempSync(join(tmpdir(), 'gpr-liq-'));
     try {

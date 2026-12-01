@@ -42,6 +42,8 @@ model User {
 
 model LegalEntity {
   payrollAccumulators PayrollAccumulator[]
+  /// LOGO-01: logotipo corporativo (opcional).
+  logo                LegalEntityLogo?
   id                             String                          @id @default(cuid())
   /// MREG-01: regímenes que el empleador puede contratar (sin filas: sin restricción adicional).
   laborRegimesAllowed            LegalEntityLaborRegime[]
@@ -4586,6 +4588,22 @@ model ProfessionSpecialty {
 
   @@index([professionId])
   @@index([specialtyId])
+}
+
+/// LOGO-01: logotipo corporativo de la empresa (uno por empresa; archivo original intacto; auditoría en mantenedor_auditoria).
+model LegalEntityLogo {
+  legalEntityId String      @id
+  mimeType      String      @db.VarChar(20)
+  data          Bytes
+  sizeBytes     Int
+  width         Int
+  height        Int
+  sha256        String      @db.Char(64)
+  originalName  String?     @db.VarChar(200)
+  uploadedBy    String      @db.VarChar(150)
+  uploadedAt    DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  legalEntity   LegalEntity @relation(fields: [legalEntityId], references: [id], onDelete: Cascade)
 }
 
 /// POS-01: banda salarial (referencia; no reemplaza la remuneración pactada en el contrato).
