@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, parentCandidates, quickParentErrors, specialtiesFor, specialtyCompatibilityErrors, specialtyScope } from './positionRules';
+import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, parentCandidates, parentPositionLabel, quickParentErrors, ROOT_POSITION_LABEL, specialtiesFor, specialtyCompatibilityErrors, specialtyScope } from './positionRules';
 import { KIND_BY_CATALOG, MASTER } from '../components/MasterData';
 
 // POS-04 — reglas de la ficha de Posiciones (mismo criterio que la API).
@@ -114,5 +114,14 @@ describe('POS-SUP alta rápida de la posición superior', () => {
     expect(quickParentErrors({ ...ok, effectiveFrom: '2026-01-01', effectiveTo: '2026-06-30' }, { effectiveFrom: '2026-11-30' })[0]).toMatch(/no es compatible/);
     expect(quickParentErrors({ ...ok, effectiveFrom: '2026-12-15' }, { effectiveFrom: '2026-11-30' })).toEqual([]);
     expect(quickParentErrors({ ...ok, effectiveTo: '2026-01-01' }, {})[0]).toMatch(/anterior/);
+  });
+});
+
+describe('POS-RAIZ presentación de la posición superior', () => {
+  it('sin superior: «Sin superior – Posición raíz»; con superior: código y denominación', () => {
+    expect(ROOT_POSITION_LABEL).toBe('Sin superior – Posición raíz');
+    expect(parentPositionLabel({ parentPosition: null })).toBe(ROOT_POSITION_LABEL);
+    expect(parentPositionLabel({})).toBe(ROOT_POSITION_LABEL);
+    expect(parentPositionLabel({ parentPosition: { code: 'DEMO-POS-SG-001', title: 'Secretario/a General' } })).toBe('DEMO-POS-SG-001 Secretario/a General');
   });
 });

@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { parentPositionLabel } from './positionRules';
 
 /**
  * Ficha de Posición Organizacional (PDF carta). Se construye solo con el detalle de la posición que entrega
@@ -184,7 +185,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   section('Estructura organizacional');
   const chain = unitChain(p.department);
   fields([
-    ['Unidad organizacional', chain.length ? chain.join(' > ') : ''], ['Posición superior', p.parentPosition ? `${p.parentPosition.code ?? ''} ${p.parentPosition.title}`.trim() : ''],
+    ['Unidad organizacional', chain.length ? chain.join(' > ') : ''], ['Posición superior', parentPositionLabel(p)],
     ['Establecimiento', named(p.establishment)], ['Lugar de prestación', named(p.workplace)],
   ]);
   const children = (p.childPositions ?? []).map((c) => `${c.code ?? ''} ${c.title}${c.status !== 'ACTIVE' ? ' (inactiva)' : ''}`.trim());

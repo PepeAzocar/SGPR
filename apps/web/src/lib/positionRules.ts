@@ -141,3 +141,11 @@ export function quickParentErrors(d: QuickParent, origin: { effectiveFrom?: stri
     e.push('La vigencia de la posición superior no es compatible con la de la posición que se está registrando');
   return e;
 }
+
+/**
+ * POS-RAIZ — Presentación única de la posición superior. Sin superior asignada, la posición es raíz de la estructura
+ * (el modelo no registra un estado «pendiente de informar»: la ausencia de superior es la condición de raíz).
+ */
+export const ROOT_POSITION_LABEL = 'Sin superior – Posición raíz';
+export const parentPositionLabel = (p: { parentPosition?: { code?: string | null; title?: string | null } | null } | null | undefined): string =>
+  p?.parentPosition ? `${p.parentPosition.code ?? ''} ${p.parentPosition.title ?? ''}`.trim() : ROOT_POSITION_LABEL;

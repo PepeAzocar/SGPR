@@ -6,7 +6,7 @@ import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { MASTER, QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
-import { allocationState, classificationDeviations, parentCandidates, quickParentErrors, regimeChoices, specialtiesFor, specialtyCompatibilityErrors, specialtyScope, toggleRegime, validToday, type QuickParent, type RegimeOpt, type SpecLink } from '../lib/positionRules';
+import { allocationState, classificationDeviations, parentCandidates, parentPositionLabel, quickParentErrors, ROOT_POSITION_LABEL, regimeChoices, specialtiesFor, specialtyCompatibilityErrors, specialtyScope, toggleRegime, validToday, type QuickParent, type RegimeOpt, type SpecLink } from '../lib/positionRules';
 import { CheckList } from '../components/CheckList';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
@@ -330,9 +330,9 @@ export function PositionsPage() {
           <div><button className="btn" onClick={load}>Filtrar</button></div>
         </div>
         <table className="table">
-          <thead><tr><th>Código</th><th>Posición</th><th>Unidad</th><th>Cargo</th><th>Banda</th><th>Cupos ocupados/autorizados</th><th>Horas ocupadas/autorizadas</th><th>Estado de ocupación</th><th>Estado</th><th /></tr></thead>
+          <thead><tr><th>Código</th><th>Posición</th><th>Unidad</th><th>Posición superior</th><th>Cargo</th><th>Banda</th><th>Cupos ocupados/autorizados</th><th>Horas ocupadas/autorizadas</th><th>Estado de ocupación</th><th>Estado</th><th /></tr></thead>
           <tbody>{rows.map((p) => (
-            <tr key={p.id}><td><button className="btn-link" onClick={async () => setDetail(await api.get<Pos>(`/positions/${p.id}`))}>{p.code}</button></td><td>{p.title}</td><td>{p.department ? `N${p.department.level} · ${p.department.name}` : '—'}</td><td>{p.cargo?.name ?? '—'}</td><td>{p.salaryBand?.code ?? '—'}</td>
+            <tr key={p.id}><td><button className="btn-link" onClick={async () => setDetail(await api.get<Pos>(`/positions/${p.id}`))}>{p.code}</button></td><td>{p.title}</td><td>{p.department ? `N${p.department.level} · ${p.department.name}` : '—'}</td><td>{parentPositionLabel(p as { parentPosition?: { code?: string | null; title?: string | null } | null })}</td><td>{p.cargo?.name ?? '—'}</td><td>{p.salaryBand?.code ?? '—'}</td>
               <td>{p.capacity?.occupiedSlots ?? 0}/{p.capacity?.authorizedSlots ?? 1}</td><td>{p.capacity?.occupiedHours ?? 0}/{p.capacity?.authorizedHours ?? '—'}{fte(p.capacity)}</td>
               <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" disabled={stack.length > 0} title={stack.length ? 'Termine primero la posición superior en curso' : undefined} onClick={() => startEdit(p.id)}>Editar</button>}{canWrite && <> <button className="btn btn-danger" onClick={() => setOrgDel(p.id)}>Eliminar</button></>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
           ))}</tbody>
@@ -359,7 +359,7 @@ export function PositionsPage() {
           <div className="form-grid">
             <label>Posición superior
               <span style={{ display: 'flex', gap: 4, minWidth: 0, alignItems: 'center' }}>
-                <select aria-label="Posición superior" style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form.parentPositionId} onChange={set('parentPositionId')}><option value="">— Sin superior (posición raíz) —</option>
+                <select aria-label="Posición superior" style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form.parentPositionId} onChange={set('parentPositionId')}><option value="">{ROOT_POSITION_LABEL}</option>
                   {parentOptions.map((o) => <option key={o.id} value={o.id}>{`${o.department ? `N${o.department.level} · ` : ''}${o.code ?? ''} ${o.title ?? ''}`}</option>)}</select>
                 {canWrite && <button type="button" className="btn" style={btn} title="Crear una posición para seleccionarla como superior (se conserva este formulario)" onClick={() => void parentPlus('new')}>+ Nuevo</button>}
                 <button type="button" className="btn" style={btn} disabled={!form.parentPositionId} title={canWrite ? 'Consultar o modificar la posición superior (se conserva este formulario)' : 'Consultar la posición superior'} onClick={() => void parentPlus('view')}>Ver</button>
@@ -457,7 +457,7 @@ export function PositionsPage() {
               {ofEntity(opts.cargos, '__none').map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}`}</option>)}</select></label>
             <label>Vigencia desde *<input type="date" required value={parentNew.effectiveFrom} onChange={(e) => setParentNew({ ...parentNew, effectiveFrom: e.target.value })} /></label>
             <label>Vigencia hasta<input type="date" value={parentNew.effectiveTo} onChange={(e) => setParentNew({ ...parentNew, effectiveTo: e.target.value })} /></label>
-            <label style={{ gridColumn: '1 / -1' }}>Su posición superior<select value={parentNew.parentPositionId} onChange={(e) => setParentNew({ ...parentNew, parentPositionId: e.target.value })}><option value="">— Sin superior (posición raíz) —</option>
+            <label style={{ gridColumn: '1 / -1' }}>Su posición superior<select value={parentNew.parentPositionId} onChange={(e) => setParentNew({ ...parentNew, parentPositionId: e.target.value })}><option value="">{ROOT_POSITION_LABEL}</option>
               {parentNewOptions.map((o) => <option key={o.id} value={o.id}>{`${o.department ? `N${o.department.level} · ` : ''}${o.code ?? ''} ${o.title ?? ''}`}</option>)}</select></label>
             <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>Se crea activa en la misma empresa, con la familia ocupacional y el nivel de responsabilidad de su cargo, y queda seleccionada como posición superior. Los demás datos se completan después con «Ver». El formulario de origen no se modifica.</p>
             {parentNew.error && <div className="alert alert-error" style={{ gridColumn: '1 / -1' }}>{parentNew.error}</div>}
@@ -479,7 +479,7 @@ export function PositionsPage() {
               <div><dt>Unidad organizacional</dt><dd>{d.department ? `N${d.department.level} · ${d.department.code ?? ''} ${d.department.name}` : '—'}</dd></div>
               <div><dt>Cargo</dt><dd>{d.cargo ? `${d.cargo.code} ${d.cargo.name}` : '—'}</dd></div>
               <div><dt>Familia ocupacional · nivel</dt><dd>{[d.occupationalFamily?.name, d.responsibilityLevel?.name].filter(Boolean).join(' · ') || '—'}{d.classificationOverrideReason ? ` (excepción al cargo: ${d.classificationOverrideReason})` : ''}</dd></div>
-              <div><dt>Posición superior</dt><dd>{d.parentPosition ? `${d.parentPosition.code} ${d.parentPosition.title}` : 'Sin superior (raíz)'}</dd></div>
+              <div><dt>Posición superior</dt><dd>{parentPositionLabel(d)}</dd></div>
               <div><dt>Ubicación física</dt><dd>{d.physicalLocation ? `${d.physicalLocation.code} ${d.physicalLocation.name}${d.physicalLocation.attributes?.direccion ? ` · ${d.physicalLocation.attributes.direccion}` : ''}` : '—'}</dd></div>
               <div><dt>Centros de costo</dt><dd>{(d.costCenterAllocations ?? []).length ? d.costCenterAllocations.map((a: any) => `${a.costCenter.code} ${Number(a.percentage)} %`).join(' · ') : d.costCenter ? `${d.costCenter.code} 100 %` : '—'}</dd></div>
               <div style={{ gridColumn: '1 / -1' }}><dt>Descripción</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{d.description || '—'}</dd></div>
