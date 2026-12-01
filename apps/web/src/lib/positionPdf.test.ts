@@ -125,3 +125,24 @@ describe('PDF-POS logotipo en la ficha', () => {
     expect(s[0]![0] / s[0]![1]).toBeCloseTo(9, 1); expect(s[0]![0]).toBeLessThanOrEqual(260.01);
   });
 });
+
+describe('PDF-POS peso y regímenes', () => {
+  // Imagen opaca de 800 × 800 (como la que prepara el navegador): el PDF debe quedar liviano y con una sola copia.
+  const jpeg800 = (() => {
+    const c = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
+    return 'data:image/jpeg;base64,' + c.toString('base64');
+  })();
+  it('el logotipo se incrusta una sola vez y comprimido en todas las páginas', () => {
+    const many = { ...base, requirements: { competencias: Array.from({ length: 120 }, (_, i) => `Competencia ${i}`) } } as unknown as PositionDetail;
+    const d = buildPositionPdf(many, { logo: { data: jpeg800, width: 1, height: 1, format: 'JPEG' }, issuedAt: new Date(2026, 11, 1) });
+    const out = d.output();
+    expect(d.getNumberOfPages()).toBeGreaterThan(1);
+    expect((out.match(/\/Subtype \/Image/g) ?? []).length).toBe(1);
+    expect(out).toContain('/DCTDecode');
+  });
+  it('regímenes permitidos: solo la denominación, sin el código técnico', () => {
+    const t = text(buildPositionPdf({ ...base, laborRegimes: [{ laborRegime: { code: 'CODIGO_TRABAJO', name: 'Código del Trabajo' } }] } as unknown as PositionDetail, at));
+    expect(t).toContain('(Código del Trabajo)'.replace('ó', 'ó'));
+    expect(t).not.toContain('CODIGO_TRABAJO');
+  });
+});

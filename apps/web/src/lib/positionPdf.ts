@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { parentPositionLabel } from './positionRules';
-import { loadCompanyLogo } from './companyLogo';
+import { loadCompanyLogo, LOGO_ALIAS, LOGO_COMPRESSION } from './companyLogo';
 
 /**
  * Ficha de Posición Organizacional (PDF carta). Se construye solo con el detalle de la posición que entrega
@@ -102,7 +102,7 @@ const TOP = 94;
 export const LOGO_W = 130, LOGO_H = 44;
 type Block = { measure: () => number; first: () => number; draw: () => void };
 
-export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number } | null; issuedAt?: Date } = {}): jsPDF {
+export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number; format?: 'PNG' | 'JPEG' } | null; issuedAt?: Date } = {}): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
   const issued = issuedText(opts.issuedAt ?? new Date());
   const version = p.versions?.[0];
@@ -120,7 +120,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     let x = MX, logoH = 0;
     if (opts.logo) {
       const k = Math.min(boxW / opts.logo.width, boxH / opts.logo.height), w = opts.logo.width * k, h = opts.logo.height * k;
-      doc.addImage(opts.logo.data, 'PNG', MX, 18, w, h);
+      doc.addImage(opts.logo.data, opts.logo.format ?? 'PNG', MX, 18, w, h, LOGO_ALIAS, LOGO_COMPRESSION);
       x = MX + w + 14; logoH = h;
     }
     const titleW = 200;
@@ -394,7 +394,8 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
 
   // ── Regímenes laborales y perfil sectorial ───────────────────────────
   section('Regímenes laborales y perfil sectorial', [fields([
-    ['Regímenes permitidos', (p.laborRegimes ?? []).map((r) => named(r.laborRegime)).join('; ') || 'Sin restricción (cualquier régimen)'],
+    // Solo la denominación del régimen (el código es técnico).
+    ['Regímenes permitidos', (p.laborRegimes ?? []).map((r) => r.laborRegime?.name || r.laborRegime?.code || '').filter(Boolean).join('; ') || 'Sin restricción (cualquier régimen)'],
     ['Perfil sectorial', p.sectorProfile ? `${named(p.sectorProfile)}${p.sectorProfile.version ? ` (v${p.sectorProfile.version})` : ''}` : ''],
     ...Object.entries(p.sectorAttributes ?? {}).map(([kk, v]) => [kk, listText(v)] as [string, string]),
   ])]);

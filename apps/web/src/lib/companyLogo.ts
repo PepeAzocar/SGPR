@@ -7,9 +7,14 @@ import { apiFile } from '../api/client';
  * (el archivo registrado no se modifica). Sin logotipo registrado (o sin acceso), null: el documento muestra solo la
  * identificación corporativa.
  */
-export type LogoImage = { data: string; width: number; height: number; original: string };
+export type LogoImage = { data: string; width: number; height: number; original: string; format?: 'PNG' | 'JPEG' };
 const cache = new Map<string, Promise<LogoImage | null>>();
 
+/** Lado máximo (px) de la imagen que se incrusta en los PDF del navegador. */
+export const LOGO_RASTER_PX = 800;
+/** Inserción del logotipo en jsPDF: misma imagen reutilizada en todas las páginas y comprimida sin pérdida (Flate). */
+export const LOGO_ALIAS = 'gpr-company-logo';
+export const LOGO_COMPRESSION = 'FAST' as const;
 export const LOGO_ACCEPT = '.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp';
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 /** Validación previa en el navegador (la API valida además el contenido real del archivo). */
@@ -35,11 +40,14 @@ async function fetchLogo(legalEntityId: string): Promise<LogoImage | null> {
     const img = await loadImage(original);
     const w = img.naturalWidth, h = img.naturalHeight;
     if (!w || !h) return null;
-    // PNG para jsPDF (admite transparencia; WEBP no es compatible con todos los visores PDF). Máximo 1600 px de lado.
-    const k = Math.min(1, 1600 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
+    // PNG para jsPDF (admite transparencia; WEBP no es compatible con todos los visores PDF). Máximo LOGO_RASTER_PX de lado:
+    // suficiente para el encabezado (≈ 600 ppp a 88 pt) sin inflar el documento. El archivo registrado no se modifica.
+    const k = Math.min(1, LOGO_RASTER_PX / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
     const canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = ch;
     canvas.getContext('2d')!.drawImage(img, 0, 0, cw, ch);
-    return { data: canvas.toDataURL('image/png'), width: cw, height: ch, original };
+    // Un JPEG (sin transparencia) se incrusta como JPEG de alta calidad; PNG y WEBP como PNG (conservan la transparencia).
+    const jpeg = blob.type === 'image/jpeg';
+    return { data: jpeg ? canvas.toDataURL('image/jpeg', 0.92) : canvas.toDataURL('image/png'), format: jpeg ? 'JPEG' : 'PNG', width: cw, height: ch, original };
   } catch { return null; }
 }
 
@@ -55,10 +63,10 @@ export function forgetCompanyLogo(legalEntityId: string) { cache.delete(legalEnt
 export function activeCompanyId(): string | null { try { return localStorage.getItem('gpr_company'); } catch { return null; } }
 
 /** Dibuja el logotipo en un documento jsPDF dentro de un recuadro, alineado a la derecha o izquierda, sin deformar. */
-export function drawLogo(doc: { addImage: (d: string, f: string, x: number, y: number, w: number, h: number) => unknown }, logo: LogoImage | null, x: number, y: number, maxW: number, maxH: number, align: 'left' | 'right' = 'left'): number {
+export function drawLogo(doc: { addImage: (d: string, f: string, x: number, y: number, w: number, h: number, alias?: string, compression?: 'FAST') => unknown }, logo: LogoImage | null, x: number, y: number, maxW: number, maxH: number, align: 'left' | 'right' = 'left'): number {
   if (!logo) return 0;
   const b = fitBox(logo.width, logo.height, maxW, maxH);
-  doc.addImage(logo.data, 'PNG', align === 'right' ? x - b.w : x, y, b.w, b.h);
+  doc.addImage(logo.data, logo.format ?? 'PNG', align === 'right' ? x - b.w : x, y, b.w, b.h, LOGO_ALIAS, LOGO_COMPRESSION);
   return b.h;
 }
 

@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { activeCompanyId, loadCompanyLogo } from './companyLogo';
+import { activeCompanyId, loadCompanyLogo, LOGO_ALIAS, LOGO_COMPRESSION } from './companyLogo';
 
 /**
  * PDF-01 — Generador común de informes de listado (mantenedores y listados de personas). Dos formatos:
@@ -21,7 +21,7 @@ export interface ListPdfOptions {
   /** Nombre de la empresa activa. */
   company?: string | null;
   /** LOGO-01: logotipo corporativo de la empresa (primera página); undefined = el de la empresa activa, null = sin logotipo. */
-  logo?: { data: string; width: number; height: number } | null;
+  logo?: { data: string; width: number; height: number; format?: 'PNG' | 'JPEG' } | null;
   /** Filtros aplicados, ya redactados («Estado: Activos»). */
   filters?: string[];
   /** Formato del informe (por defecto «resumen»). */
@@ -177,7 +177,7 @@ export function buildListPdf(title: string, columns: PdfColumn[], rows: unknown[
     // LOGO-01: logotipo de la empresa en la primera página, proporcional (sin deformar).
     if (first && options.logo) {
       const k = Math.min(110 / options.logo.width, 34 / options.logo.height), lw = options.logo.width * k, lh = options.logo.height * k;
-      doc.addImage(options.logo.data, 'PNG', M, y - 6, lw, lh);
+      doc.addImage(options.logo.data, options.logo.format ?? 'PNG', M, y - 6, lw, lh, LOGO_ALIAS, LOGO_COMPRESSION);
       y += lh + 4;
     }
     doc.setFont('helvetica', 'bold');
