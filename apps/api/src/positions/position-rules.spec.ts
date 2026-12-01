@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { allocationErrors, classificationDeviations, validityOverlaps, wouldCreateCycle } from './position-rules.js';
+import { allocationErrors, classificationDeviations, regimeSelectionErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
 import { PositionsService } from './positions.service.js';
 import { PositionCatalogsService } from '../position-catalogs/position-catalogs.service.js';
 
@@ -125,4 +125,22 @@ describe('POS-04 perfiles de competencias y ubicaciones (atributos)', () => {
     const ok = await svcWith([], geo).checkAttributes('WORKPLACE', { tipo: 'CESFAM', paisId: 'cl', regionId: 'r5', comunaId: 'k1', direccion: ' Av. 1 ' }, 'LE1', { unidadOrganizacionalId: 'u' });
     expect(ok).toMatchObject({ unidadOrganizacionalId: 'u', tipo: 'CESFAM', pais: 'Chile', region: 'Valparaíso', comuna: 'Puchuncaví', direccion: 'Av. 1' });
   });
+});
+
+// REG-POS — Regímenes laborales permitidos de la posición.
+describe('REG-POS regímenes laborales permitidos', () => {
+  const R = (id: string, extra: Partial<{ isActive: boolean; effectiveFrom: string | null; effectiveTo: string | null }> = {}) => ({ id, name: `Régimen ${id}`, isActive: true, effectiveFrom: null, effectiveTo: null, ...extra });
+  const base = { previous: [] as string[], inUse: [] as string[], today: '2026-12-01' };
+  it('selección vacía (sin restricción) siempre es válida, aunque haya contratos vigentes', () => expect(regimeSelectionErrors({ ...base, selected: [], inUse: ['a'], regimes: [] })).toEqual([]));
+  it('uno o varios regímenes activos son válidos', () => expect(regimeSelectionErrors({ ...base, selected: ['a', 'b'], regimes: [R('a'), R('b')] })).toEqual([]));
+  it('duplicados no generan error', () => expect(regimeSelectionErrors({ ...base, selected: ['a', 'a'], regimes: [R('a')] })).toEqual([]));
+  it('régimen inexistente', () => expect(regimeSelectionErrors({ ...base, selected: ['x'], regimes: [] }).join()).toMatch(/no existe/));
+  it('no se agrega un régimen inactivo o fuera de vigencia', () => {
+    expect(regimeSelectionErrors({ ...base, selected: ['a'], regimes: [R('a', { isActive: false })] }).join()).toMatch(/no está activo/);
+    expect(regimeSelectionErrors({ ...base, selected: ['a'], regimes: [R('a', { effectiveTo: '2026-01-31' })] }).join()).toMatch(/no está activo/);
+    expect(regimeSelectionErrors({ ...base, selected: ['a'], regimes: [R('a', { effectiveFrom: '2027-01-01' })] }).join()).toMatch(/no está activo/);
+  });
+  it('un régimen ya asignado que luego se desactivó se conserva', () => expect(regimeSelectionErrors({ ...base, previous: ['a'], selected: ['a'], regimes: [R('a', { isActive: false })] })).toEqual([]));
+  it('se puede desmarcar un régimen sin contratos vigentes', () => expect(regimeSelectionErrors({ ...base, previous: ['a', 'b'], inUse: ['a'], selected: ['a'], regimes: [R('a')] })).toEqual([]));
+  it('no se excluye el régimen de un contrato vigente (inmutable)', () => expect(regimeSelectionErrors({ ...base, previous: ['a', 'b'], inUse: ['a'], selected: ['b'], regimes: [R('a'), R('b')] }).join()).toMatch(/contratos vigentes con el régimen «Régimen a»/));
 });

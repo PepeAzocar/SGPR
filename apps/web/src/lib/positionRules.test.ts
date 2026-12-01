@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocationState, classificationDeviations, descendantsOf } from './positionRules';
+import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime } from './positionRules';
 import { KIND_BY_CATALOG, MASTER } from '../components/MasterData';
 
 // POS-04 — reglas de la ficha de Posiciones (mismo criterio que la API).
@@ -39,5 +39,28 @@ describe('Catálogos auxiliares: definición única', () => {
     expect(MASTER.competencyProfile.toForm!(row)).toEqual({ competencyIds: 'c1', cargoRefCodigo: 'OLD', aplicabilidad: '' });
     const body = MASTER.competencyProfile.toPayload!({ code: 'P', competencyIds: ['c1', 'c2'] }, { competencyIds: 'c1,c2', cargoRefCodigo: 'DEMO-SECGEN', aplicabilidad: 'Estatuto' }, row, {});
     expect(body).toEqual({ code: 'P', attributes: { lote: 'L', competencias: [{ id: 'c1', codigo: 'C1', tipo: 'T' }, { id: 'c2' }], cargoReferencia: { codigo: 'DEMO-SECGEN', area: 'Adm', aplicabilidad: 'Estatuto' } } });
+  });
+});
+
+describe('REG-POS selector de regímenes laborales permitidos', () => {
+  const T = '2026-12-01';
+  const all = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', isActive: false }, { id: 'c', name: 'C', effectiveTo: '2026-01-31' }, { id: 'd', name: 'D' }];
+  it('marca y desmarca varios regímenes libremente', () => {
+    let s = toggleRegime([], 'a', []);
+    s = toggleRegime(s, 'd', []);
+    expect(s).toEqual(['a', 'd']);
+    s = toggleRegime(s, 'a', []);
+    expect(s).toEqual(['d']);
+    expect(toggleRegime(s, 'd', [])).toEqual([]);
+  });
+  it('el régimen de un contrato vigente se incluye al restringir y no se desmarca', () => {
+    const s = toggleRegime([], 'd', ['a']);
+    expect(s.sort()).toEqual(['a', 'd']);
+    expect(toggleRegime(s, 'a', ['a']).sort()).toEqual(['a', 'd']);
+    expect(toggleRegime(s, 'd', ['a'])).toEqual(['a']);
+  });
+  it('ofrece solo regímenes activos y vigentes, más los ya asignados o en uso', () => {
+    expect(regimeChoices(all, [], [], T).map((r) => r.id)).toEqual(['a', 'd']);
+    expect(regimeChoices(all, ['b'], ['c'], T).map((r) => r.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 });

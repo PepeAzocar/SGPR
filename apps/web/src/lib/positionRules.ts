@@ -57,3 +57,22 @@ export function validToday(row: { status?: string | null; effectiveFrom?: string
   const t = new Date().toLocaleDateString('en-CA');
   return (!row.status || row.status === 'ACTIVE') && (!row.effectiveFrom || String(row.effectiveFrom).slice(0, 10) <= t) && (!row.effectiveTo || String(row.effectiveTo).slice(0, 10) >= t);
 }
+
+/**
+ * REG-POS — Regímenes laborales permitidos (mismo criterio que la API, regimeSelectionErrors).
+ * Lista vacía = sin restricción. Se ofrecen los regímenes activos y vigentes a la fecha, más los ya asignados
+ * aunque luego se hayan desactivado (se conservan). Los regímenes de contratos vigentes de la posición quedan
+ * fijos mientras exista restricción: al empezar a restringir se incluyen solos y no pueden desmarcarse.
+ */
+export type RegimeOpt = { id: string; name?: string; code?: string | null; isActive?: boolean; effectiveFrom?: string | null; effectiveTo?: string | null };
+export function regimeAvailable(r: RegimeOpt, today: string): boolean {
+  const from = r.effectiveFrom?.slice(0, 10), to = r.effectiveTo?.slice(0, 10);
+  return r.isActive !== false && !(from && from > today) && !(to && to < today);
+}
+export function regimeChoices<T extends RegimeOpt>(all: readonly T[] | undefined, selected: readonly string[], inUse: readonly string[], today: string): T[] {
+  return (all ?? []).filter((r) => regimeAvailable(r, today) || selected.includes(r.id) || inUse.includes(r.id));
+}
+export function toggleRegime(selected: readonly string[], id: string, inUse: readonly string[]): string[] {
+  if (selected.includes(id)) return inUse.includes(id) ? [...selected] : selected.filter((x) => x !== id);
+  return [...new Set([...selected, ...inUse, id])];
+}

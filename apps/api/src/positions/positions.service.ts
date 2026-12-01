@@ -10,7 +10,7 @@ import { UpdatePositionDto } from './dto/update-position.dto.js';
 import { normalizeEffectiveDates } from '../common/utils/date.util.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
-import { allocationErrors, classificationDeviations, referenceValidFor, validityOverlaps, wouldCreateCycle } from './position-rules.js';
+import { allocationErrors, classificationDeviations, referenceValidFor, regimeSelectionErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 
 type Tx = Prisma.TransactionClient;
@@ -83,7 +83,27 @@ export class PositionsService {
       const found = await this.prisma.positionCatalogItem.count({ where: { id: { in: ids }, catalogType: { in: ['PROFESSION', 'PROFESSIONAL_SPECIALTY', 'PROFESSIONAL_REQUIREMENT'] } } });
       if (found !== ids.length) throw new BadRequestException('Un requisito profesional no existe o no es profesión, especialidad o habilitación');
     }
-    if (dto.laborRegimeIds?.length && (await this.prisma.laborRegime.count({ where: { id: { in: dto.laborRegimeIds } } })) !== new Set(dto.laborRegimeIds).size) throw new BadRequestException('Un régimen laboral permitido no existe');
+  }
+
+  /** REG-POS — regímenes laborales permitidos (ver regimeSelectionErrors). Solo se evalúa si el DTO los trae. */
+  private async validateRegimes(dto: Partial<CreatePositionDto>, positionId: string | null) {
+    if (!dto.laborRegimeIds) return;
+    const today = dayOfDate(new Date());
+    const [previous, inUse] = await Promise.all([
+      positionId ? this.prisma.positionLaborRegime.findMany({ where: { positionId }, select: { laborRegimeId: true } }) : [],
+      positionId ? this.regimesInUse(positionId, today) : [],
+    ]);
+    const ids = [...new Set([...dto.laborRegimeIds, ...inUse])];
+    const regimes = ids.length ? await this.prisma.laborRegime.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true, effectiveFrom: true, effectiveTo: true } }) : [];
+    const errors = regimeSelectionErrors({ selected: dto.laborRegimeIds, previous: previous.map((r) => r.laborRegimeId), inUse, regimes, today });
+    if (errors.length) throw new BadRequestException(errors.join('; '));
+  }
+
+  /** Regímenes de los contratos vigentes (o por iniciar) de la posición a la fecha: inmutables en esos contratos. */
+  async regimesInUse(positionId: string, today = dayOfDate(new Date())): Promise<string[]> {
+    const day = new Date(`${today}T00:00:00Z`);
+    const rows = await this.prisma.contract.findMany({ where: { positionId, OR: [{ endDate: null }, { endDate: { gte: day } }] }, select: { laborRegimeId: true }, distinct: ['laborRegimeId'] });
+    return rows.map((r) => r.laborRegimeId);
   }
 
   /**
@@ -196,6 +216,7 @@ export class PositionsService {
     if (!unit) throw new BadRequestException('La unidad organizacional no existe');
     await this.assertScope(user, unit.legalEntityId);
     await this.validate(dto);
+    await this.validateRegimes(dto, null);
     const deviations = await this.validateStructure(dto, null, unit.legalEntityId);
     const data = this.data(dto);
     if (deviations && !deviations.length) data.classificationOverrideReason = null; // sin excepción no se guarda justificación
@@ -387,7 +408,8 @@ export class PositionsService {
     if (!position) throw new NotFoundException('Posición no encontrada');
     await this.assertScope(user, position.legalEntityId);
     const capacity = (await this.occupancy([id], dayOfDate(new Date()))).get(id);
-    return { ...position, capacity };
+    // REG-POS: regímenes que no pueden excluirse por estar en contratos vigentes de la posición.
+    return { ...position, capacity, laborRegimesInUse: await this.regimesInUse(id) };
   }
 
   async update(id: string, dto: UpdatePositionDto, actingUserEmail: string, user?: AuthenticatedUser) {
@@ -399,6 +421,7 @@ export class PositionsService {
       if (u?.legalEntityId !== current.legalEntityId && current.legalEntityId) throw new BadRequestException('Una posición no cambia de empresa: cree la posición en la otra empresa');
     }
     await this.validate(dto, current);
+    await this.validateRegimes(dto, id);
     const deviations = await this.validateStructure(dto, current as unknown as Record<string, unknown>, current.legalEntityId);
     const data = this.data(dto);
     if (deviations && !deviations.length) data.classificationOverrideReason = null;

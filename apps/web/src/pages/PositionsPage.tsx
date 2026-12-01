@@ -5,7 +5,8 @@ import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { MASTER, QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
-import { allocationState, classificationDeviations, descendantsOf, validToday } from '../lib/positionRules';
+import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, validToday, type RegimeOpt } from '../lib/positionRules';
+import { CheckList } from '../components/CheckList';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
 
@@ -57,6 +58,8 @@ export function PositionsPage() {
   const [sector, setSector] = useState<Record<string, string | string[]>>({});
   const [alloc, setAlloc] = useState<Array<{ costCenterId: string; percentage: string }>>([]);
   const [regimes, setRegimes] = useState<string[]>([]);
+  // REG-POS: regímenes de contratos vigentes de la posición (inmutables en esos contratos: no se excluyen).
+  const [regimesInUse, setRegimesInUse] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   // Clasificación con que se abrió la posición: la excepción al cargo se exige solo si se cambia (no se reescriben posiciones existentes).
   const [loadedClass, setLoadedClass] = useState<string>('');
@@ -186,7 +189,7 @@ export function PositionsPage() {
     setMsg({ ok: true, text: 'Registro creado en su mantenedor y seleccionado' });
   };
 
-  const startNew = () => { setEditing(null); setForm(blank()); setReqs({}); setSector({}); setAlloc([]); setRegimes([]); setProfReqs([]); };
+  const startNew = () => { setEditing(null); setForm(blank()); setReqs({}); setSector({}); setAlloc([]); setRegimes([]); setRegimesInUse([]); setProfReqs([]); };
   const startEdit = async (id: string) => {
     const p = await api.get<Pos>(`/positions/${id}`);
     const s = (k: string) => (p[k] === null || p[k] === undefined ? '' : String(p[k]));
@@ -198,6 +201,7 @@ export function PositionsPage() {
     setSector((p.sectorAttributes ?? {}) as Record<string, string>);
     setAlloc(((p.costCenterAllocations ?? []) as Array<{ costCenterId: string; percentage: string }>).map((a) => ({ costCenterId: a.costCenterId, percentage: String(Number(a.percentage)) })));
     setRegimes(((p.laborRegimes ?? []) as Array<{ laborRegimeId: string }>).map((r) => r.laborRegimeId));
+    setRegimesInUse((p.laborRegimesInUse ?? []) as string[]);
     setProfReqs(((p.professionalRequirements ?? []) as Array<{ catalogItemId: string; mandatory: boolean; notes: string | null }>).map((r) => ({ catalogItemId: r.catalogItemId, mandatory: r.mandatory, notes: r.notes ?? '' })));
   };
   const save = async () => {
@@ -330,14 +334,18 @@ export function PositionsPage() {
           <h4>Perfil sectorial y regímenes permitidos</h4>
           <div className="form-grid">
             <label>Perfil sectorial<select value={form.sectorProfileId} onChange={(e) => { setForm({ ...form, sectorProfileId: e.target.value }); setSector({}); }}><option value="">—</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name} (v{p.version})</option>)}</select></label>
-            {profile?.schema.fields.map((fl) => (
+            {profile?.schema.fields.map((fl) => fl.type === 'multiselect' ? (
+              <CheckList key={fl.key} legend={`${fl.label}${fl.required ? ' *' : ''}`} options={fl.options!.map((o) => ({ value: o, label: o }))} selected={(sector[fl.key] as string[]) ?? []} onChange={(v) => setSector({ ...sector, [fl.key]: v })} />
+            ) : (
               <label key={fl.key}>{fl.label}{fl.required ? ' *' : ''}
                 {fl.type === 'select' ? <select value={String(sector[fl.key] ?? '')} onChange={(e) => setSector({ ...sector, [fl.key]: e.target.value })}><option value="">—</option>{fl.options!.map((o) => <option key={o}>{o}</option>)}</select>
-                  : fl.type === 'multiselect' ? <select multiple value={(sector[fl.key] as string[]) ?? []} onChange={(e) => setSector({ ...sector, [fl.key]: [...e.target.selectedOptions].map((o) => o.value) })}>{fl.options!.map((o) => <option key={o}>{o}</option>)}</select>
                     : fl.type === 'catalog' ? <select value={String(sector[fl.key] ?? '')} onChange={(e) => setSector({ ...sector, [fl.key]: e.target.value })}><option value="">—</option>{(opts[fl.catalogType ?? ''] ?? []).map((o) => <option key={o.id} value={o.id}>{o.code} {o.name}</option>)}</select>
                       : <input type={fl.type === 'number' ? 'number' : 'text'} value={String(sector[fl.key] ?? '')} onChange={(e) => setSector({ ...sector, [fl.key]: e.target.value })} />}
               </label>))}
-            <label>Regímenes laborales permitidos<select multiple value={regimes} onChange={(e) => setRegimes([...e.target.selectedOptions].map((o) => o.value))}>{(opts.regimes ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+            <CheckList legend="Regímenes laborales permitidos" selected={regimes} onChange={setRegimes} onToggle={(v) => toggleRegime(regimes, v, regimesInUse)}
+              options={regimeChoices((opts.regimes ?? []) as RegimeOpt[], regimes, regimesInUse, today()).map((r) => ({ value: r.id, label: r.name ?? r.code ?? r.id, note: r.isActive === false ? 'inactivo' : undefined }))}
+              locked={regimesInUse} lockedNote="en uso por contratos vigentes" emptyText="Sin restricción: se admite cualquier régimen laboral"
+              hint="Marque uno o varios regímenes. Sin ninguno marcado, la posición admite cualquier régimen. El régimen de los contratos vigentes no puede excluirse." />
           </div>
           <h4>Control administrativo</h4>
           <div className="form-grid">
