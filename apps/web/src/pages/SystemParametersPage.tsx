@@ -9,12 +9,18 @@ import { screenOf, useMasterRegistry, type MdMaintainer, type MdOp } from '../ap
  */
 const OPS: Array<[MdOp, string]> = [['view', 'Consultar'], ['create', 'Crear'], ['update', 'Modificar'], ['delete', 'Eliminar'], ['status', 'Desactivar'], ['import', 'Importar'], ['export', 'Exportar']];
 const CLASS_LABEL: Record<MdMaintainer['dataClass'], string> = { CATALOGO: 'Catálogo administrable', LEGAL: 'Tabla legal oficial', CONFIGURACION: 'Configuración del sistema' };
+/**
+ * UBF-01: accesos con otro nombre a un mantenedor ya registrado (misma pantalla, permisos y capacidades).
+ * «Ubicaciones Físicas» es el catálogo WORKPLACE que usa el campo «Ubicación física» de Posiciones.
+ */
+const ALIASES: Array<{ of: string; label: string }> = [{ of: 'pos.WORKPLACE', label: 'Ubicaciones Físicas' }];
+const withAliases = (list: MdMaintainer[]) => list.flatMap((m) => [m, ...ALIASES.filter((a) => a.of === m.key).map((a) => ({ ...m, label: a.label }))]);
 
 export function SystemParametersPage() {
   const reg = useMasterRegistry();
   const [category, setCategory] = useState('');
   const [search, setSearch] = useState('');
-  const list = useMemo(() => (reg?.maintainers ?? []).filter((m) => (!category || m.category === category) && (!search.trim() || `${m.label} ${m.categoryLabel}`.toLowerCase().includes(search.trim().toLowerCase()))), [reg, category, search]);
+  const list = useMemo(() => withAliases(reg?.maintainers ?? []).filter((m) => (!category || m.category === category) && (!search.trim() || `${m.label} ${m.categoryLabel}`.toLowerCase().includes(search.trim().toLowerCase()))), [reg, category, search]);
   if (!reg) return <div className="page"><p>Cargando mantenedores…</p></div>;
   const cats = reg.categories.filter((c) => reg.maintainers.some((m) => m.category === c.key));
   return (
@@ -40,7 +46,7 @@ export function SystemParametersPage() {
               <thead><tr><th>Mantenedor</th><th>Tipo</th>{OPS.map(([, l]) => <th key={l} style={{ textAlign: 'center' }}>{l}</th>)}<th /></tr></thead>
               <tbody>
                 {rows.map((m) => (
-                  <tr key={m.key}>
+                  <tr key={`${m.key}|${m.label}`}>
                     <td>{m.label}{m.sensitive && <span className="badge" title="Parámetro sensible: por la vía granular exige además masterdata.sensitive" style={{ marginLeft: 6 }}>sensible</span>}</td>
                     <td><small>{CLASS_LABEL[m.dataClass]}</small></td>
                     {OPS.map(([op]) => (
