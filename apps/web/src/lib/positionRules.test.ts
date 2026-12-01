@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, parentCandidates, specialtiesFor, specialtyCompatibilityErrors, specialtyScope } from './positionRules';
+import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, parentCandidates, quickParentErrors, specialtiesFor, specialtyCompatibilityErrors, specialtyScope } from './positionRules';
 import { KIND_BY_CATALOG, MASTER } from '../components/MasterData';
 
 // POS-04 — reglas de la ficha de Posiciones (mismo criterio que la API).
@@ -100,5 +100,19 @@ describe('POS-SUP posiciones seleccionables como superior', () => {
   it('respeta las fechas efectivas y conserva la superior ya registrada', () => {
     expect(ids(parentCandidates(all, null, null, { from: '2026-07-01' }))).toBe('A,B,C');
     expect(ids(parentCandidates(all, null, 'D', { from: '2026-07-01' }))).toBe('A,B,C,D');
+  });
+});
+
+describe('POS-SUP alta rápida de la posición superior', () => {
+  const ok = { code: 'SUP-1', title: 'Jefatura', departmentId: 'u1', cargoId: 'c1', effectiveFrom: '2026-11-30', effectiveTo: '' };
+  it('exige los datos mínimos', () => {
+    expect(quickParentErrors(ok, { effectiveFrom: '2026-11-30' })).toEqual([]);
+    expect(quickParentErrors({ ...ok, code: ' ', departmentId: '', cargoId: '' }, {}).length).toBe(3);
+  });
+  it('exige vigencia compatible con la posición de origen', () => {
+    expect(quickParentErrors({ ...ok, effectiveFrom: '2027-02-01' }, { effectiveFrom: '2026-11-30', effectiveTo: '2026-12-31' })[0]).toMatch(/no es compatible/);
+    expect(quickParentErrors({ ...ok, effectiveFrom: '2026-01-01', effectiveTo: '2026-06-30' }, { effectiveFrom: '2026-11-30' })[0]).toMatch(/no es compatible/);
+    expect(quickParentErrors({ ...ok, effectiveFrom: '2026-12-15' }, { effectiveFrom: '2026-11-30' })).toEqual([]);
+    expect(quickParentErrors({ ...ok, effectiveTo: '2026-01-01' }, {})[0]).toMatch(/anterior/);
   });
 });

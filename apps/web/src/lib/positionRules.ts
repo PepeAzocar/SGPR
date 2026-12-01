@@ -122,3 +122,22 @@ export function parentCandidates<T extends { id: string; status?: string | null;
   const fits = (p: T) => (!period.to || !p.effectiveFrom || p.effectiveFrom.slice(0, 10) <= period.to) && (!period.from || !p.effectiveTo || p.effectiveTo.slice(0, 10) >= period.from);
   return all.filter((p) => !banned.has(p.id) && ((p.status === 'ACTIVE' && fits(p)) || p.id === current));
 }
+
+/**
+ * POS-SUP — Alta rápida de una posición superior desde el formulario de otra posición: datos mínimos obligatorios y
+ * vigencia compatible con la de la posición de origen (la API aplica además todas las validaciones de Posiciones).
+ */
+export type QuickParent = { code: string; title: string; departmentId: string; cargoId: string; effectiveFrom: string; effectiveTo: string };
+export function quickParentErrors(d: QuickParent, origin: { effectiveFrom?: string | null; effectiveTo?: string | null }): string[] {
+  const e: string[] = [];
+  if (!d.code.trim()) e.push('Indique el código de la posición superior');
+  if (d.title.trim().length < 2) e.push('Indique la denominación de la posición superior');
+  if (!d.departmentId) e.push('Seleccione la unidad organizacional');
+  if (!d.cargoId) e.push('Seleccione el cargo');
+  if (!d.effectiveFrom) e.push('Indique la vigencia desde');
+  if (d.effectiveFrom && d.effectiveTo && d.effectiveTo < d.effectiveFrom) e.push('La vigencia hasta no puede ser anterior a la vigencia desde');
+  const of = origin.effectiveFrom || null, ot = origin.effectiveTo || null;
+  if (d.effectiveFrom && ((ot && d.effectiveFrom > ot) || (of && d.effectiveTo && d.effectiveTo < of)))
+    e.push('La vigencia de la posición superior no es compatible con la de la posición que se está registrando');
+  return e;
+}

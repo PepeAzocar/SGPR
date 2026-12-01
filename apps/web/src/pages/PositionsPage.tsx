@@ -1,11 +1,12 @@
 import { OrgDeleteDialog } from '../components/OrgObjectDialogs';
 import { vigentes } from '../lib/vigentes';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal } from '../components/Modal';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { MASTER, QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
-import { allocationState, classificationDeviations, parentCandidates, regimeChoices, specialtiesFor, specialtyCompatibilityErrors, specialtyScope, toggleRegime, validToday, type RegimeOpt, type SpecLink } from '../lib/positionRules';
+import { allocationState, classificationDeviations, parentCandidates, quickParentErrors, regimeChoices, specialtiesFor, specialtyCompatibilityErrors, specialtyScope, toggleRegime, validToday, type QuickParent, type RegimeOpt, type SpecLink } from '../lib/positionRules';
 import { CheckList } from '../components/CheckList';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
@@ -76,6 +77,13 @@ export function PositionsPage() {
   type Frame = { form: Record<string, string>; editing: string | null; reqs: Record<string, string>; sector: Record<string, string | string[]>; alloc: typeof alloc; regimes: string[]; regimesInUse: string[];
     profReqs: ProfReq[]; savedReqs: string[]; loadedClass: string; pick: typeof pick; mode: 'new' | 'edit'; origin: string };
   const [stack, setStack] = useState<Frame[]>([]);
+  // POS-SUP: «+ Nuevo» de la posición superior = alta rápida en ventana (como los demás «+ Nuevo»): el formulario de
+  // origen no se toca y la posición creada queda seleccionada como superior.
+  const [parentNew, setParentNew] = useState<(QuickParent & { parentPositionId: string; error: string | null; saving: boolean }) | null>(null);
+  const formRef = useRef<HTMLDivElement | null>(null);
+  // Al abrir o cerrar la posición superior con «Ver», mostrar el formulario desde su encabezado (contexto visible),
+  // una vez renderizado el contenido nuevo.
+  const showFormTop = () => setTimeout(() => formRef.current?.scrollIntoView({ block: 'start' }), 60);
   const loadLinks = () => api.get<NonNullable<typeof specLinks>>('/profession-specialties?status=ACTIVE').then(setSpecLinks).catch(() => setSpecLinks(null));
   const [pick, setPick] = useState({ profession: '', specialty: '', requirement: '' });
   const [quick, setQuick] = useState<{ kind: MasterKind; defaults?: Record<string, string> } | null>(null);
@@ -233,16 +241,42 @@ export function PositionsPage() {
     setStack((st) => st.slice(0, -1));
     setEditing(top.editing); setForm(createdId ? { ...top.form, parentPositionId: createdId } : top.form); setReqs(top.reqs); setSector(top.sector); setAlloc(top.alloc);
     setRegimes(top.regimes); setRegimesInUse(top.regimesInUse); setProfReqs(top.profReqs); setSavedReqs(top.savedReqs); setLoadedClass(top.loadedClass); setPick(top.pick);
+    showFormTop();
     return true;
   };
   const parentPlus = async (mode: 'new' | 'view') => {
     if (!form) return;
     if (mode === 'view' && !canWrite) { if (form.parentPositionId) setDetail(await api.get<Pos>(`/positions/${form.parentPositionId}`)); return; }
-    const from = form.effectiveFrom, target = form.parentPositionId;
-    pushFrame(mode === 'new' ? 'new' : 'edit');
-    if (mode === 'new') { startNew(); setForm((x) => (x ? { ...x, effectiveFrom: from || x.effectiveFrom } : x)); }
-    else { try { await startEdit(target); } catch (e) { popFrame(); setMsg({ ok: false, text: msgOf(e, 'No se pudo abrir la posición superior') }); } }
-    setMsg(null);
+    if (mode === 'new') {
+      setParentNew({ code: '', title: '', departmentId: form.departmentId, cargoId: '', effectiveFrom: form.effectiveFrom || today(), effectiveTo: '', parentPositionId: '', error: null, saving: false });
+      return;
+    }
+    const target = form.parentPositionId;
+    pushFrame('edit');
+    try { await startEdit(target); setMsg(null); showFormTop(); } catch (e) { popFrame(); setMsg({ ok: false, text: msgOf(e, 'No se pudo abrir la posición superior') }); }
+  };
+  // Alta rápida: mismo servicio de Posiciones (POST /positions, con todas sus validaciones); hereda del cargo su familia
+  // ocupacional y su nivel de responsabilidad. El resto de los datos se completa después con «Ver».
+  // Sin la posición de origen ni sus dependientes: la nueva superior no puede depender de ellas (ciclo).
+  const parentNewOptions = parentNew ? parentCandidates(allPos, editing, null, { from: parentNew.effectiveFrom, to: parentNew.effectiveTo || null }) : [];
+  const saveParentNew = async () => {
+    if (!parentNew || !form) return;
+    const errors = quickParentErrors(parentNew, { effectiveFrom: form.effectiveFrom, effectiveTo: form.effectiveTo });
+    if (errors.length) { setParentNew({ ...parentNew, error: errors.join('; ') }); return; }
+    const c = cargoOf(parentNew.cargoId);
+    setParentNew({ ...parentNew, saving: true, error: null });
+    try {
+      const created = await api.post<{ id: string; code: string; title: string }>('/positions', {
+        code: parentNew.code.trim(), title: parentNew.title.trim(), departmentId: parentNew.departmentId, cargoId: parentNew.cargoId, effectiveFrom: parentNew.effectiveFrom,
+        ...(parentNew.effectiveTo ? { effectiveTo: parentNew.effectiveTo } : {}), ...(parentNew.parentPositionId ? { parentPositionId: parentNew.parentPositionId } : {}),
+        ...(c?.occupationalFamilyId ? { occupationalFamilyId: c.occupationalFamilyId } : {}), ...(c?.responsibilityLevelId ? { responsibilityLevelId: c.responsibilityLevelId } : {}),
+        status: 'ACTIVE', reason: 'Creada como posición superior desde el formulario de Posiciones' });
+      if (f.legalEntityId) setAllPos(await api.get<Opt[]>(`/positions?legalEntityId=${f.legalEntityId}`));
+      setForm((x) => (x ? { ...x, parentPositionId: created.id } : x));
+      setParentNew(null);
+      setMsg({ ok: true, text: `Posición «${created.code} ${created.title}» creada y seleccionada como posición superior (los datos del formulario se conservan; guarde para registrar la dependencia)` });
+      load();
+    } catch (e) { setParentNew((x) => (x ? { ...x, saving: false, error: msgOf(e, 'No se pudo crear la posición superior') } : x)); }
   };
   const cancel = () => { if (!popFrame()) setForm(null); };
   const save = async () => {
@@ -306,7 +340,7 @@ export function PositionsPage() {
       </div>
 
       {form && (
-        <div className="card">
+        <div className="card" ref={formRef} style={{ scrollMarginTop: 72 }}>
           <h3>{editing ? 'Modificar posición' : 'Nueva posición'}{stack.length ? ' superior' : ''}</h3>
           {stack.length > 0 && <div className="alert alert-warning">Mantenedor de posiciones · posición superior de «{stack[stack.length - 1].origin}». Al guardar o cancelar vuelve al formulario de origen con sus datos sin guardar{stack[stack.length - 1].mode === 'new' ? '; la posición creada queda seleccionada como superior' : ''}.</div>}
           <h4>Identificación</h4>
@@ -408,8 +442,31 @@ export function PositionsPage() {
             <label>Estado<select value={form.status} onChange={set('status')}><option value="ACTIVE">Activa</option><option value="INACTIVE">Inactiva</option></select></label>
             <label>Motivo de la modificación<input value={form.reason} maxLength={500} onChange={set('reason')} /></label>
           </div>
+          {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`} style={{ margin: '0.5rem 0' }}>{msg.text}</div>}
           <button className="btn btn-primary" onClick={save}>Guardar</button> <button className="btn" onClick={cancel}>{stack.length ? 'Cancelar y volver al formulario de origen' : 'Cancelar'}</button>
         </div>
+      )}
+      {parentNew && form && (
+        <Modal title="Nueva posición superior" subtitle={`Para «${`${form.code} ${form.title}`.trim() || 'la posición en edición'}» · mantenedor de Posiciones`} onClose={() => setParentNew(null)}>
+          <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void saveParentNew(); }}>
+            <label>Código *<input required maxLength={50} value={parentNew.code} onChange={(e) => setParentNew({ ...parentNew, code: e.target.value })} /></label>
+            <label>Denominación *<input required maxLength={150} value={parentNew.title} onChange={(e) => setParentNew({ ...parentNew, title: e.target.value })} /></label>
+            <label>Unidad organizacional *<select required value={parentNew.departmentId} onChange={(e) => setParentNew({ ...parentNew, departmentId: e.target.value })}><option value="">—</option>
+              {unitOptions.map((u) => <option key={u.id} value={u.id}>{`${'\u00a0\u00a0'.repeat(Math.max(0, (u.level ?? 1) - 1))}N${u.level} · ${u.code ?? ''} ${u.name}`}</option>)}</select></label>
+            <label>Cargo *<select required value={parentNew.cargoId} onChange={(e) => setParentNew({ ...parentNew, cargoId: e.target.value })}><option value="">—</option>
+              {ofEntity(opts.cargos, '__none').map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}`}</option>)}</select></label>
+            <label>Vigencia desde *<input type="date" required value={parentNew.effectiveFrom} onChange={(e) => setParentNew({ ...parentNew, effectiveFrom: e.target.value })} /></label>
+            <label>Vigencia hasta<input type="date" value={parentNew.effectiveTo} onChange={(e) => setParentNew({ ...parentNew, effectiveTo: e.target.value })} /></label>
+            <label style={{ gridColumn: '1 / -1' }}>Su posición superior<select value={parentNew.parentPositionId} onChange={(e) => setParentNew({ ...parentNew, parentPositionId: e.target.value })}><option value="">— Sin superior (posición raíz) —</option>
+              {parentNewOptions.map((o) => <option key={o.id} value={o.id}>{`${o.department ? `N${o.department.level} · ` : ''}${o.code ?? ''} ${o.title ?? ''}`}</option>)}</select></label>
+            <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>Se crea activa en la misma empresa, con la familia ocupacional y el nivel de responsabilidad de su cargo, y queda seleccionada como posición superior. Los demás datos se completan después con «Ver». El formulario de origen no se modifica.</p>
+            {parentNew.error && <div className="alert alert-error" style={{ gridColumn: '1 / -1' }}>{parentNew.error}</div>}
+            <div className="form-actions row-actions" style={{ gridColumn: '1 / -1' }}>
+              <button type="submit" className="btn btn-primary" disabled={parentNew.saving}>{parentNew.saving ? 'Guardando…' : 'Guardar y seleccionar'}</button>
+              <button type="button" className="btn" onClick={() => setParentNew(null)}>Cancelar</button>
+            </div>
+          </form>
+        </Modal>
       )}
       {quick && <QuickCreateModal kind={quick.kind} defaults={Object.fromEntries(Object.entries(quick.defaults ?? {}).filter(([k]) => k !== '__target'))} onCreated={created} onClose={() => setQuick(null)} />}
       {view && <RecordDetailModal kind={view.kind} row={view.row} onClose={() => setView(null)} />}
