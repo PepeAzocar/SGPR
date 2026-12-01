@@ -171,7 +171,7 @@ describe('PDF-POS ficha de posición: presentación (revisión v15)', () => {
     expect(await versionVerificationCode({ ...v, versions: [{ ...v.versions![0], snapshot: { a: 2, b: 1 } }] } as PositionDetail)).toBe(code);
     expect(await versionVerificationCode({ ...v, versions: [{ ...v.versions![0], snapshot: { a: 3, b: 1 } }] } as PositionDetail)).not.toBe(code);
     const t2 = text(buildPositionPdf(v, { ...at, verification: code }));
-    expect(t2).toContain('admin@gpr.local'); expect(t2).toContain(code!); expect(t2).toContain('Registrada por');
+    expect(t2).toContain('01-12-2026 22:00'); expect(t2).toContain('admin@gpr.local'); expect(t2).toContain(code!); expect(t2).toContain('Registrada por');
   });
   it('ubicaciones iguales se muestran una sola vez con la dirección', () => {
     const same = { code: 'UBI-1', name: 'Casa matriz' };

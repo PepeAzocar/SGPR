@@ -37,6 +37,8 @@ export const pdfText = (s: string) => s
   .replace(/[   ]/g, ' ').replace(/[^\u0000-ÿ]/g, '');
 const day = (v?: string | null) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '');
 const two = (n: number) => String(n).padStart(2, '0');
+/** Fecha y hora tal como están registradas (la base guarda la hora de Chile sin zona horaria): sin convertir zonas. */
+export const wallClock = (v?: string | null) => (v && v.length >= 16 ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)} ${v.slice(11, 16)}` : '');
 /** Fecha y hora de emisión explícitas (dd-mm-aaaa hh:mm), independientes del formato regional del navegador. */
 export const issuedText = (d: Date) => `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
 const isNum = (v: unknown) => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
@@ -418,7 +420,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   // ── Control de la ficha (emitir el PDF no crea versiones) ─────────────
   section('Versión y emisión', [fields([
     ['Versión de la posición', version ? `${version.version} (${CHANGE[version.changeType] ?? capitalize(version.changeType)})` : ''], ['Vigente desde la versión', version ? day(version.effectiveDate) : ''],
-    ['Registrada por', version?.performedBy ?? ''], ['Fecha de registro', version?.performedAt ? issuedText(new Date(version.performedAt)) : ''],
+    ['Registrada por', version?.performedBy ?? ''], ['Fecha de registro', wallClock(version?.performedAt)],
     ['Fecha de emisión', issued], ['Origen', 'GPR · Posiciones'],
     ...(opts.verification ? [['Código de verificación', opts.verification] as [string, string]] : []),
   ]), ...(opts.verification ? [paragraph('El código de verificación es la huella SHA-256 del contenido registrado de esta versión: cualquier cambio en la posición genera una versión con otro código.', true)] : [])]);
