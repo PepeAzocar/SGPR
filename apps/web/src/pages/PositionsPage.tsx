@@ -5,7 +5,7 @@ import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { MASTER, QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
-import { allocationState, classificationDeviations, descendantsOf, regimeChoices, specialtiesFor, specialtyCompatibilityErrors, specialtyScope, toggleRegime, validToday, type RegimeOpt, type SpecLink } from '../lib/positionRules';
+import { allocationState, classificationDeviations, parentCandidates, regimeChoices, specialtiesFor, specialtyCompatibilityErrors, specialtyScope, toggleRegime, validToday, type RegimeOpt, type SpecLink } from '../lib/positionRules';
 import { CheckList } from '../components/CheckList';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
@@ -71,6 +71,11 @@ export function PositionsPage() {
   // null = la API aún no expone las asociaciones (versión anterior): se usa la profesión principal de cada especialidad.
   const [specLinks, setSpecLinks] = useState<Array<SpecLink & { effectiveFrom: string; effectiveTo: string | null }> | null>([]);
   const [savedReqs, setSavedReqs] = useState<string[]>([]);
+  // POS-SUP: «+ Nuevo» / «Ver» de la posición superior abren el MISMO mantenedor de posiciones apilando el formulario de
+  // origen (con sus datos no guardados); al guardar o cancelar se recupera tal cual (y se selecciona la superior creada).
+  type Frame = { form: Record<string, string>; editing: string | null; reqs: Record<string, string>; sector: Record<string, string | string[]>; alloc: typeof alloc; regimes: string[]; regimesInUse: string[];
+    profReqs: ProfReq[]; savedReqs: string[]; loadedClass: string; pick: typeof pick; mode: 'new' | 'edit'; origin: string };
+  const [stack, setStack] = useState<Frame[]>([]);
   const loadLinks = () => api.get<NonNullable<typeof specLinks>>('/profession-specialties?status=ACTIVE').then(setSpecLinks).catch(() => setSpecLinks(null));
   const [pick, setPick] = useState({ profession: '', specialty: '', requirement: '' });
   const [quick, setQuick] = useState<{ kind: MasterKind; defaults?: Record<string, string> } | null>(null);
@@ -158,9 +163,9 @@ export function PositionsPage() {
   }, [units, form?.departmentId]);
   // Dependencia: cualquier posición de la empresa salvo ella misma y sus dependientes (evita ciclos).
   const parentOptions = useMemo(() => {
-    const banned = editing ? descendantsOf(editing, allPos) : new Set<string>();
-    return allPos.filter((p) => !banned.has(p.id) && (p.status === 'ACTIVE' || p.id === form?.parentPositionId)).sort((a, b) => (a.department?.level ?? 9) - (b.department?.level ?? 9) || `${a.code}`.localeCompare(`${b.code}`));
-  }, [allPos, editing, form?.parentPositionId]);
+    // Misma empresa (allPos), activa y con vigencia compatible; sin ella misma ni sus dependientes; se conserva la ya elegida.
+    return parentCandidates(allPos, editing, form?.parentPositionId, { from: form?.effectiveFrom, to: form?.effectiveTo }).sort((a, b) => (a.department?.level ?? 9) - (b.department?.level ?? 9) || `${a.code}`.localeCompare(`${b.code}`));
+  }, [allPos, editing, form?.parentPositionId, form?.effectiveFrom, form?.effectiveTo]);
   const ccList = ofEntity(opts.costCenters, 'costCenterId');
   const allocInfo = allocationState(form?.costCenterId ?? '', alloc);
   // PROF-ESP-01: profesiones exigidas y asociaciones vigentes en el período de la posición.
@@ -218,6 +223,28 @@ export function PositionsPage() {
     setProfReqs(((p.professionalRequirements ?? []) as Array<{ catalogItemId: string; mandatory: boolean; notes: string | null }>).map((r) => ({ catalogItemId: r.catalogItemId, mandatory: r.mandatory, notes: r.notes ?? '' })));
     setSavedReqs(((p.professionalRequirements ?? []) as Array<{ catalogItemId: string }>).map((r) => r.catalogItemId));
   };
+  const pushFrame = (mode: 'new' | 'edit') => {
+    if (!form) return;
+    setStack((st) => [...st, { form, editing, reqs, sector, alloc, regimes, regimesInUse, profReqs, savedReqs, loadedClass, pick, mode, origin: `${form.code || '(nueva posición)'} ${form.title}`.trim() }]);
+  };
+  const popFrame = (createdId?: string) => {
+    const top = stack[stack.length - 1];
+    if (!top) return false;
+    setStack((st) => st.slice(0, -1));
+    setEditing(top.editing); setForm(createdId ? { ...top.form, parentPositionId: createdId } : top.form); setReqs(top.reqs); setSector(top.sector); setAlloc(top.alloc);
+    setRegimes(top.regimes); setRegimesInUse(top.regimesInUse); setProfReqs(top.profReqs); setSavedReqs(top.savedReqs); setLoadedClass(top.loadedClass); setPick(top.pick);
+    return true;
+  };
+  const parentPlus = async (mode: 'new' | 'view') => {
+    if (!form) return;
+    if (mode === 'view' && !canWrite) { if (form.parentPositionId) setDetail(await api.get<Pos>(`/positions/${form.parentPositionId}`)); return; }
+    const from = form.effectiveFrom, target = form.parentPositionId;
+    pushFrame(mode === 'new' ? 'new' : 'edit');
+    if (mode === 'new') { startNew(); setForm((x) => (x ? { ...x, effectiveFrom: from || x.effectiveFrom } : x)); }
+    else { try { await startEdit(target); } catch (e) { popFrame(); setMsg({ ok: false, text: msgOf(e, 'No se pudo abrir la posición superior') }); } }
+    setMsg(null);
+  };
+  const cancel = () => { if (!popFrame()) setForm(null); };
   const save = async () => {
     if (!form) return;
     if (needsJustification && form.classificationOverrideReason.trim().length < 10) { setMsg({ ok: false, text: `La posición se aparta de su cargo en ${deviations.join(' y ')}: registre la justificación de la excepción (mínimo 10 caracteres)` }); return; }
@@ -236,8 +263,13 @@ export function PositionsPage() {
     if (!body.effectiveTo) delete body.effectiveTo;
     if (!profile) delete body.sectorAttributes;
     try {
-      if (editing) await api.patch(`/positions/${editing}`, body); else await api.post('/positions', body);
-      setMsg({ ok: true, text: editing ? 'Posición modificada (nueva versión en el historial)' : 'Posición creada' }); setForm(null); load();
+      const res = editing ? await api.patch<{ id: string }>(`/positions/${editing}`, body) : await api.post<{ id: string }>('/positions', body);
+      if (stack.length) {
+        const created = !editing ? res?.id : undefined;
+        popFrame(created);
+        setMsg({ ok: true, text: created ? 'Posición creada y seleccionada como posición superior; se recuperó el formulario de origen' : 'Posición superior modificada (nueva versión en el historial); se recuperó el formulario de origen' });
+      } else { setMsg({ ok: true, text: editing ? 'Posición modificada (nueva versión en el historial)' : 'Posición creada' }); setForm(null); }
+      load();
     } catch (e) { setMsg({ ok: false, text: msgOf(e, 'No se pudo guardar') }); }
   };
   // Ficha PDF: siempre desde el detalle de la API (permisos y aislamiento por empresa).
@@ -252,7 +284,7 @@ export function PositionsPage() {
 
   return (
     <div className="page">
-      <div className="page-header"><h1>Posiciones</h1>{canWrite && <button className="btn btn-primary" onClick={startNew}>Nueva posición</button>}</div>
+      <div className="page-header"><h1>Posiciones</h1>{canWrite && <button className="btn btn-primary" disabled={stack.length > 0} title={stack.length ? 'Termine primero la posición superior en curso' : undefined} onClick={startNew}>Nueva posición</button>}</div>
       {orgDel && <OrgDeleteDialog kind="position" id={orgDel} onClose={() => setOrgDel(null)} onDone={(m) => { setOrgDel(null); setMsg({ ok: true, text: m }); load(); }} />}
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <div className="card">
@@ -268,14 +300,15 @@ export function PositionsPage() {
           <tbody>{rows.map((p) => (
             <tr key={p.id}><td><button className="btn-link" onClick={async () => setDetail(await api.get<Pos>(`/positions/${p.id}`))}>{p.code}</button></td><td>{p.title}</td><td>{p.department ? `N${p.department.level} · ${p.department.name}` : '—'}</td><td>{p.cargo?.name ?? '—'}</td><td>{p.salaryBand?.code ?? '—'}</td>
               <td>{p.capacity?.occupiedSlots ?? 0}/{p.capacity?.authorizedSlots ?? 1}</td><td>{p.capacity?.occupiedHours ?? 0}/{p.capacity?.authorizedHours ?? '—'}{fte(p.capacity)}</td>
-              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" onClick={() => startEdit(p.id)}>Editar</button>}{canWrite && <> <button className="btn btn-danger" onClick={() => setOrgDel(p.id)}>Eliminar</button></>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
+              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" disabled={stack.length > 0} title={stack.length ? 'Termine primero la posición superior en curso' : undefined} onClick={() => startEdit(p.id)}>Editar</button>}{canWrite && <> <button className="btn btn-danger" onClick={() => setOrgDel(p.id)}>Eliminar</button></>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
           ))}</tbody>
         </table>
       </div>
 
       {form && (
         <div className="card">
-          <h3>{editing ? 'Modificar posición' : 'Nueva posición'}</h3>
+          <h3>{editing ? 'Modificar posición' : 'Nueva posición'}{stack.length ? ' superior' : ''}</h3>
+          {stack.length > 0 && <div className="alert alert-warning">Mantenedor de posiciones · posición superior de «{stack[stack.length - 1].origin}». Al guardar o cancelar vuelve al formulario de origen con sus datos sin guardar{stack[stack.length - 1].mode === 'new' ? '; la posición creada queda seleccionada como superior' : ''}.</div>}
           <h4>Identificación</h4>
           <div className="form-grid">
             <label>Código<input value={form.code} maxLength={50} onChange={set('code')} /></label>
@@ -291,9 +324,13 @@ export function PositionsPage() {
           <h4>Dependencia y organización</h4>
           <div className="form-grid">
             <label>Posición superior
-              <select aria-label="Posición superior" value={form.parentPositionId} onChange={set('parentPositionId')}><option value="">— Sin superior (posición raíz) —</option>
-                {parentOptions.map((o) => <option key={o.id} value={o.id}>{`${o.department ? `N${o.department.level} · ` : ''}${o.code ?? ''} ${o.title ?? ''}`}</option>)}</select>
-              <small className="hint">Cualquier nivel de la empresa; puede estar vacante.</small></label>
+              <span style={{ display: 'flex', gap: 4, minWidth: 0, alignItems: 'center' }}>
+                <select aria-label="Posición superior" style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={form.parentPositionId} onChange={set('parentPositionId')}><option value="">— Sin superior (posición raíz) —</option>
+                  {parentOptions.map((o) => <option key={o.id} value={o.id}>{`${o.department ? `N${o.department.level} · ` : ''}${o.code ?? ''} ${o.title ?? ''}`}</option>)}</select>
+                {canWrite && <button type="button" className="btn" style={btn} title="Crear una posición para seleccionarla como superior (se conserva este formulario)" onClick={() => void parentPlus('new')}>+ Nuevo</button>}
+                <button type="button" className="btn" style={btn} disabled={!form.parentPositionId} title={canWrite ? 'Consultar o modificar la posición superior (se conserva este formulario)' : 'Consultar la posición superior'} onClick={() => void parentPlus('view')}>Ver</button>
+              </span>
+              <small className="hint">Cualquier nivel de la empresa, ocupada o vacante, activa y vigente en el período; no puede ser ella misma ni una posición que dependa de esta.</small></label>
             {selPlus('costCenterId', 'Centro de costo principal', 'costCenter')}
             <span>{catSel('responsibilityLevelId')}{form.cargoId && <small className="hint">{inherited('responsibilityLevelId') ? 'Heredado del cargo' : cargoOf(form.cargoId)?.responsibilityLevelId ? 'Excepción al cargo' : 'El cargo no define nivel'}</small>}</span>
             {catSel('gradeId')}{catSel('establishmentId')}{catSel('workplaceId')}{catSel('workdayModalityId')}
@@ -371,7 +408,7 @@ export function PositionsPage() {
             <label>Estado<select value={form.status} onChange={set('status')}><option value="ACTIVE">Activa</option><option value="INACTIVE">Inactiva</option></select></label>
             <label>Motivo de la modificación<input value={form.reason} maxLength={500} onChange={set('reason')} /></label>
           </div>
-          <button className="btn btn-primary" onClick={save}>Guardar</button> <button className="btn" onClick={() => setForm(null)}>Cancelar</button>
+          <button className="btn btn-primary" onClick={save}>Guardar</button> <button className="btn" onClick={cancel}>{stack.length ? 'Cancelar y volver al formulario de origen' : 'Cancelar'}</button>
         </div>
       )}
       {quick && <QuickCreateModal kind={quick.kind} defaults={Object.fromEntries(Object.entries(quick.defaults ?? {}).filter(([k]) => k !== '__target'))} onCreated={created} onClose={() => setQuick(null)} />}

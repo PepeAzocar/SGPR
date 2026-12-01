@@ -110,3 +110,15 @@ export function specialtyCompatibilityErrors(i: { selected: string[]; previous: 
   }
   return errors;
 }
+
+/**
+ * POS-SUP — Posiciones seleccionables como superior: de la misma empresa (la lista ya viene acotada), activas, con
+ * vigencia compatible con la de la posición, sin ella misma ni sus dependientes (evita ciclos directos e indirectos).
+ * Ocupadas o vacantes por igual; la elegida actualmente se conserva aunque ya no cumpla (no se reescribe lo registrado).
+ */
+export function parentCandidates<T extends { id: string; status?: string | null; effectiveFrom?: string | null; effectiveTo?: string | null; parentPositionId?: unknown }>(
+  all: T[], editing: string | null, current: string | null | undefined, period: { from?: string | null; to?: string | null }): T[] {
+  const banned = editing ? descendantsOf(editing, all) : new Set<string>();
+  const fits = (p: T) => (!period.to || !p.effectiveFrom || p.effectiveFrom.slice(0, 10) <= period.to) && (!period.from || !p.effectiveTo || p.effectiveTo.slice(0, 10) >= period.from);
+  return all.filter((p) => !banned.has(p.id) && ((p.status === 'ACTIVE' && fits(p)) || p.id === current));
+}

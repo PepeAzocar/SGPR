@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { screenOf, useMasterRegistry, type MdMaintainer, type MdOp } from '../api/masterData';
+import { useAuth } from '../auth/AuthContext';
 
 /**
  * MNT-01 — Parámetros del sistema: concentrador de TODOS los mantenedores de datos maestros, organizados por
@@ -14,13 +15,33 @@ const CLASS_LABEL: Record<MdMaintainer['dataClass'], string> = { CATALOGO: 'Cat�
  * «Ubicaciones Físicas» es el catálogo WORKPLACE que usa el campo «Ubicación física» de Posiciones.
  */
 const ALIASES: Array<{ of: string; label: string }> = [{ of: 'pos.WORKPLACE', label: 'Ubicaciones Físicas' }];
+/**
+ * POS-SUP: «Posiciones superiores» abre el mantenedor de Posiciones existente (la dependencia jerárquica es el campo
+ * «Posición superior» de cada posición: sin tabla ni catálogo propio). Sus capacidades son las del mantenedor de
+ * Posiciones: consulta ADMIN y RRHH; creación, modificación y desactivación solo ADMIN (mismas reglas que la API).
+ */
+type Row = MdMaintainer & { typeLabel?: string };
+const positionsRow = (role: string | undefined, categoryLabel: string): Row => {
+  const view = role === 'ADMIN' || role === 'RRHH', write = role === 'ADMIN';
+  const all = (v: boolean, w: boolean) => ({ view: v, create: w, update: w, delete: w, status: w, import: false, export: false });
+  return { key: 'positions.superior', label: 'Posiciones superiores', category: 'positions', categoryLabel, dataClass: 'CATALOGO', typeLabel: 'Estructura (mantenedor de Posiciones)', resource: 'positions',
+    sensitive: false, deleteMode: 'org', deleteDeactivates: false, importable: false, route: '/positions', can: all(view, write),
+    permisos: { view: 'Rol ADMIN o RRHH', create: 'Rol ADMIN', update: 'Rol ADMIN', delete: 'Rol ADMIN', status: 'Rol ADMIN', import: 'No aplica', export: 'No aplica' } };
+};
 const withAliases = (list: MdMaintainer[]) => list.flatMap((m) => [m, ...ALIASES.filter((a) => a.of === m.key).map((a) => ({ ...m, label: a.label }))]);
 
 export function SystemParametersPage() {
   const reg = useMasterRegistry();
+  const { user } = useAuth();
   const [category, setCategory] = useState('');
   const [search, setSearch] = useState('');
-  const list = useMemo(() => withAliases(reg?.maintainers ?? []).filter((m) => (!category || m.category === category) && (!search.trim() || `${m.label} ${m.categoryLabel}`.toLowerCase().includes(search.trim().toLowerCase()))), [reg, category, search]);
+  const all = useMemo(() => {
+    const base: Row[] = withAliases(reg?.maintainers ?? []);
+    const cat = reg?.categories.find((c) => c.key === 'positions');
+    if (cat) base.push(positionsRow(user?.role, cat.label));
+    return base;
+  }, [reg, user?.role]);
+  const list = useMemo(() => all.filter((m) => (!category || m.category === category) && (!search.trim() || `${m.label} ${m.categoryLabel}`.toLowerCase().includes(search.trim().toLowerCase()))), [all, category, search]);
   if (!reg) return <div className="page"><p>Cargando mantenedores…</p></div>;
   const cats = reg.categories.filter((c) => reg.maintainers.some((m) => m.category === c.key));
   return (
@@ -48,7 +69,7 @@ export function SystemParametersPage() {
                 {rows.map((m) => (
                   <tr key={`${m.key}|${m.label}`}>
                     <td>{m.label}{m.sensitive && <span className="badge" title="Parámetro sensible: por la vía granular exige además masterdata.sensitive" style={{ marginLeft: 6 }}>sensible</span>}</td>
-                    <td><small>{CLASS_LABEL[m.dataClass]}</small></td>
+                    <td><small>{m.typeLabel ?? CLASS_LABEL[m.dataClass]}</small></td>
                     {OPS.map(([op]) => (
                       <td key={op} style={{ textAlign: 'center' }} title={`${m.permisos[op]}${op === 'import' && !m.importable ? ' (no aplica)' : ''}`}>
                         {op === 'import' && !m.importable ? '—' : m.can[op] ? '✔' : '·'}

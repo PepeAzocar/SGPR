@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, specialtiesFor, specialtyCompatibilityErrors, specialtyScope } from './positionRules';
+import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, parentCandidates, specialtiesFor, specialtyCompatibilityErrors, specialtyScope } from './positionRules';
 import { KIND_BY_CATALOG, MASTER } from '../components/MasterData';
 
 // POS-04 — reglas de la ficha de Posiciones (mismo criterio que la API).
@@ -78,5 +78,27 @@ describe('PROF-ESP-01 especialidades según profesiones (Posiciones)', () => {
     const items = [{ id: 'p1', catalogType: 'PROFESSION', name: 'A' }, { id: 's2', catalogType: 'PROFESSIONAL_SPECIALTY', name: 'B' }];
     expect(specialtyCompatibilityErrors({ selected: ['p1', 's2'], previous: [], items, links })[0]).toMatch(/no está asociada/);
     expect(specialtyCompatibilityErrors({ selected: ['p1', 's2'], previous: ['s2'], items, links })).toEqual([]);
+  });
+});
+
+describe('POS-SUP posiciones seleccionables como superior', () => {
+  const all = [
+    { id: 'A', status: 'ACTIVE', effectiveFrom: '2026-01-01', effectiveTo: null, parentPositionId: null },
+    { id: 'B', status: 'ACTIVE', effectiveFrom: '2026-01-01', effectiveTo: null, parentPositionId: 'A' },
+    { id: 'C', status: 'ACTIVE', effectiveFrom: '2026-01-01', effectiveTo: null, parentPositionId: 'B' },
+    { id: 'D', status: 'INACTIVE', effectiveFrom: '2026-01-01', effectiveTo: null, parentPositionId: null },
+    { id: 'E', status: 'ACTIVE', effectiveFrom: '2026-01-01', effectiveTo: '2026-06-30', parentPositionId: null },
+  ];
+  const ids = (x: Array<{ id: string }>) => x.map((p) => p.id).join(',');
+  it('excluye la propia posición y sus dependientes directos e indirectos', () => {
+    expect(ids(parentCandidates(all, 'A', null, { from: '2026-01-01' }))).toBe('E');
+    expect(ids(parentCandidates(all, 'B', 'A', { from: '2026-01-01' }))).toBe('A,E');
+  });
+  it('nueva posición: cualquier activa vigente (varias pueden depender de la misma)', () => {
+    expect(ids(parentCandidates(all, null, null, { from: '2026-01-01' }))).toBe('A,B,C,E');
+  });
+  it('respeta las fechas efectivas y conserva la superior ya registrada', () => {
+    expect(ids(parentCandidates(all, null, null, { from: '2026-07-01' }))).toBe('A,B,C');
+    expect(ids(parentCandidates(all, null, 'D', { from: '2026-07-01' }))).toBe('A,B,C,D');
   });
 });
