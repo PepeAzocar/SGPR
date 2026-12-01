@@ -98,6 +98,8 @@ function classified(pos: Named, cargo: Named): string {
 }
 
 const TOP = 94;
+/** Recuadro compacto del logotipo (pt); la primera página lo usa al triple. */
+export const LOGO_W = 130, LOGO_H = 44;
 type Block = { measure: () => number; first: () => number; draw: () => void };
 
 export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number } | null; issuedAt?: Date } = {}): jsPDF {
@@ -109,28 +111,37 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   let y = 0;
 
   // ── Encabezado institucional (en cada página): logotipo registrado, empresa, código y versión ─
+  // Encabezado: en la primera página el logotipo va al triple del tamaño compacto (hasta 390 × 132 pt); en las
+  // siguientes, compacto (130 × 44 pt) para no restar espacio al contenido. Siempre con su proporción original.
+  let firstPage = true;
   const header = () => {
     doc.setFillColor(...BLUE); doc.rect(0, 0, PAGE_W, 6, 'F');
-    let x = MX;
+    const big = firstPage; firstPage = false;
+    const boxW = big ? LOGO_W * 3 : LOGO_W, boxH = big ? LOGO_H * 3 : LOGO_H;
+    let x = MX, logoH = 0;
     if (opts.logo) {
-      // Proporción original: se ajusta dentro de 130 × 44 pt sin estirar.
-      const k = Math.min(130 / opts.logo.width, 44 / opts.logo.height), w = opts.logo.width * k, h = opts.logo.height * k;
-      doc.addImage(opts.logo.data, 'PNG', MX, 18 + (44 - h) / 2, w, h);
-      x = MX + w + 14;
+      const k = Math.min(boxW / opts.logo.width, boxH / opts.logo.height), w = opts.logo.width * k, h = opts.logo.height * k;
+      doc.addImage(opts.logo.data, 'PNG', MX, 18, w, h);
+      x = MX + w + 14; logoH = h;
     }
-    const titleW = 200, companyW = PAGE_W - MX - titleW - x - 10;
+    const titleW = 200;
+    // Si el logotipo deja poco ancho a su derecha, la identificación de la empresa va bajo el logotipo.
+    const below = PAGE_W - MX - titleW - x - 10 < 140;
+    const tx = below ? MX : x, companyW = below ? PAGE_W - 2 * MX - titleW - 10 : PAGE_W - MX - titleW - x - 10;
+    const ty = below ? 18 + logoH + 16 : 32;
     doc.setTextColor(20); doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
-    doc.text(wrap(company ? company.legalName || company.name : 'Empresa no informada', companyW).slice(0, 2), x, 32);
+    doc.text(wrap(company ? company.legalName || company.name : 'Empresa no informada', companyW).slice(0, 2), tx, ty);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...GREY);
     const sub = [company?.rut ? `RUT ${company.rut}` : '', [company?.address, company?.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
-    if (sub) doc.text(wrap(sub, companyW).slice(0, 2), x, 56);
+    if (sub) doc.text(wrap(sub, companyW).slice(0, 2), tx, ty + 24);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...BLUE);
     doc.text(pdfText('Ficha de Posición Organizacional'), PAGE_W - MX, 34, { align: 'right' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...GREY);
     doc.text(pdfText(`${p.code ?? 'Sin código'} · versión ${version ? version.version : 'no registrada'}`), PAGE_W - MX, 46, { align: 'right' });
-    doc.setDrawColor(...BLUE); doc.setLineWidth(1); doc.line(MX, 70, PAGE_W - MX, 70);
+    const lineY = Math.max(70, 18 + logoH + 8, below ? ty + (sub ? 34 : 12) : 0);
+    doc.setDrawColor(...BLUE); doc.setLineWidth(1); doc.line(MX, lineY, PAGE_W - MX, lineY);
     doc.setTextColor(20);
-    y = TOP;
+    y = lineY + 24;
   };
   const newPage = () => { doc.addPage(); header(); };
 
