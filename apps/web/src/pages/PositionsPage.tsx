@@ -5,7 +5,7 @@ import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { MASTER, QuickCreateModal, RecordDetailModal, type MasterKind } from '../components/MasterData';
-import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, validToday, type RegimeOpt } from '../lib/positionRules';
+import { allocationState, classificationDeviations, descendantsOf, regimeChoices, specialtiesFor, specialtyCompatibilityErrors, specialtyScope, toggleRegime, validToday, type RegimeOpt, type SpecLink } from '../lib/positionRules';
 import { CheckList } from '../components/CheckList';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
@@ -15,7 +15,7 @@ import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
  * disponibilidad se calculan desde los contratos vigentes; el historial de versiones lo registra GPR.
  */
 type Opt = { id: string; code?: string | null; name?: string; title?: string; level?: number; legalEntityId?: string | null; parentId?: string | null; parent?: { name: string } | null; status?: string;
-  effectiveFrom?: string | null; effectiveTo?: string | null; validAt?: boolean; occupationalFamilyId?: string | null; responsibilityLevelId?: string | null; parentPositionId?: string | null; department?: { level: number; name: string } | null };
+  effectiveFrom?: string | null; effectiveTo?: string | null; validAt?: boolean; occupationalFamilyId?: string | null; responsibilityLevelId?: string | null; parentPositionId?: string | null; department?: { level: number; name: string } | null; attributes?: { alcance?: unknown } | null };
 type ProfReq = { catalogItemId: string; mandatory: boolean; notes: string };
 /** Lista de opciones y recurso de cada maestro con creación rápida (los catálogos, acotados a la empresa activa). */
 const QUICK_FIXED: Partial<Record<MasterKind, [string, string]>> = { cargo: ['cargos', '/cargos'], costCenter: ['costCenters', '/cost-centers'], band: ['bands', '/salary-bands?status=ACTIVE'],
@@ -67,6 +67,11 @@ export function PositionsPage() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [orgDel, setOrgDel] = useState<string | null>(null);
   const [profReqs, setProfReqs] = useState<ProfReq[]>([]);
+  // PROF-ESP-01: asociaciones activas profesión ↔ especialidad y requisitos con que se abrió la posición.
+  // null = la API aún no expone las asociaciones (versión anterior): se usa la profesión principal de cada especialidad.
+  const [specLinks, setSpecLinks] = useState<Array<SpecLink & { effectiveFrom: string; effectiveTo: string | null }> | null>([]);
+  const [savedReqs, setSavedReqs] = useState<string[]>([]);
+  const loadLinks = () => api.get<NonNullable<typeof specLinks>>('/profession-specialties?status=ACTIVE').then(setSpecLinks).catch(() => setSpecLinks(null));
   const [pick, setPick] = useState({ profession: '', specialty: '', requirement: '' });
   const [quick, setQuick] = useState<{ kind: MasterKind; defaults?: Record<string, string> } | null>(null);
   const [view, setView] = useState<{ kind: MasterKind; row: Opt } | null>(null);
@@ -88,6 +93,7 @@ export function PositionsPage() {
     }).catch(() => setEntities([]));
     void loadOpt('cargos', '/cargos'); void loadOpt('costCenters', '/cost-centers'); void loadOpt('bands', '/salary-bands?status=ACTIVE'); void loadOpt('regimes', '/labor-regimes');
     for (const k of ['profession', 'specialty', 'requirement'] as const) void loadOpt(...quickSource(k, ''));
+    void loadLinks();
     api.get<Profile[]>('/sector-profiles').then(setProfiles).catch(() => setProfiles([]));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Catálogos acotados a la empresa (comunes + propios de la empresa).
@@ -157,17 +163,23 @@ export function PositionsPage() {
   }, [allPos, editing, form?.parentPositionId]);
   const ccList = ofEntity(opts.costCenters, 'costCenterId');
   const allocInfo = allocationState(form?.costCenterId ?? '', alloc);
+  // PROF-ESP-01: profesiones exigidas y asociaciones vigentes en el período de la posición.
+  const reqProfessions = profReqs.map((r) => r.catalogItemId).filter((id) => (opts.PROFESSION ?? []).some((o) => o.id === id));
+  const linksOrParent = specLinks ?? (opts.PROFESSIONAL_SPECIALTY ?? []).filter((o) => o.parentId).map((o) => ({ professionId: String(o.parentId), specialtyId: o.id, effectiveFrom: o.effectiveFrom ?? '0000-01-01', effectiveTo: o.effectiveTo ?? null }));
+  const periodLinks = linksOrParent.filter((l) => (!form?.effectiveTo || l.effectiveFrom.slice(0, 10) <= form.effectiveTo) && (!l.effectiveTo || !form?.effectiveFrom || l.effectiveTo.slice(0, 10) >= form.effectiveFrom));
+  const reqItemsInfo = () => allReqItems().map((o) => ({ id: o.id, catalogType: reqType(o.id), name: o.name ?? o.code ?? o.id, scope: specialtyScope(o) }));
   const reqPicker = (kind: 'profession' | 'specialty' | 'requirement', label: string) => {
-    const list = (opts[quickSource(kind, le)[0]] ?? []).filter((o) => kind !== 'specialty' || !pick.profession || o.parentId === pick.profession);
+    const all = opts[quickSource(kind, le)[0]] ?? [];
+    const list = kind === 'specialty' ? specialtiesFor(all, reqProfessions, periodLinks) : all;
     const cur = list.find((o) => o.id === pick[kind]);
     const add = () => { if (pick[kind] && !profReqs.some((r) => r.catalogItemId === pick[kind])) setProfReqs([...profReqs, { catalogItemId: pick[kind], mandatory: true, notes: '' }]); };
     return (
       <label>{label}
         <span style={{ display: 'flex', gap: 4, minWidth: 0, alignItems: 'center' }}>
           <select style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} value={pick[kind]} onChange={(e) => setPick({ ...pick, [kind]: e.target.value, ...(kind === 'profession' ? { specialty: '' } : {}) })}>
-            <option value="">—</option>{list.map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}${kind === 'specialty' && o.parent ? ` (${o.parent.name})` : ''}`}</option>)}
+            <option value="">—</option>{list.map((o) => <option key={o.id} value={o.id}>{`${o.code ?? ''} ${o.name ?? ''}${kind === 'specialty' ? (specialtyScope(o) === 'TRANSVERSAL' ? ' (transversal)' : o.parent ? ` (${o.parent.name})` : '') : ''}`}</option>)}
           </select>
-          {canWrite && canQuick(kind) && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: kind === 'specialty' && pick.profession ? { parentId: pick.profession } : {} })}>+ Nuevo</button>}
+          {canWrite && canQuick(kind) && <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} title={`Crear ${label.toLowerCase()}`} onClick={() => setQuick({ kind, defaults: kind === 'specialty' && (reqProfessions[0] || pick.profession) ? { parentId: reqProfessions[0] || pick.profession } : {} })}>+ Nuevo</button>}
           <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} disabled={!cur} onClick={() => cur && setView({ kind, row: cur })}>Ver</button>
           <button type="button" className="btn" style={{ flex: 'none', whiteSpace: 'nowrap' }} disabled={!pick[kind]} onClick={add}>Agregar</button>
         </span>
@@ -181,6 +193,7 @@ export function PositionsPage() {
     if (!quick) return;
     const { kind, defaults } = quick;
     await loadOpt(...quickSource(kind, le));
+    if (kind === 'specialty') await loadLinks(); // la profesión principal de la especialidad nueva queda asociada
     if (kind === 'profession' || kind === 'specialty' || kind === 'requirement') {
       setPick((p) => ({ ...p, [kind]: row.id, ...(kind === 'specialty' && 'parentId' in (row as Record<string, unknown>) ? { profession: String((row as Record<string, unknown>).parentId) } : {}) }));
     } else if (defaults?.__target === 'cargoId') pickCargo(row.id);
@@ -189,7 +202,7 @@ export function PositionsPage() {
     setMsg({ ok: true, text: 'Registro creado en su mantenedor y seleccionado' });
   };
 
-  const startNew = () => { setEditing(null); setForm(blank()); setReqs({}); setSector({}); setAlloc([]); setRegimes([]); setRegimesInUse([]); setProfReqs([]); };
+  const startNew = () => { setEditing(null); setForm(blank()); setReqs({}); setSector({}); setAlloc([]); setRegimes([]); setRegimesInUse([]); setProfReqs([]); setSavedReqs([]); };
   const startEdit = async (id: string) => {
     const p = await api.get<Pos>(`/positions/${id}`);
     const s = (k: string) => (p[k] === null || p[k] === undefined ? '' : String(p[k]));
@@ -203,10 +216,13 @@ export function PositionsPage() {
     setRegimes(((p.laborRegimes ?? []) as Array<{ laborRegimeId: string }>).map((r) => r.laborRegimeId));
     setRegimesInUse((p.laborRegimesInUse ?? []) as string[]);
     setProfReqs(((p.professionalRequirements ?? []) as Array<{ catalogItemId: string; mandatory: boolean; notes: string | null }>).map((r) => ({ catalogItemId: r.catalogItemId, mandatory: r.mandatory, notes: r.notes ?? '' })));
+    setSavedReqs(((p.professionalRequirements ?? []) as Array<{ catalogItemId: string }>).map((r) => r.catalogItemId));
   };
   const save = async () => {
     if (!form) return;
     if (needsJustification && form.classificationOverrideReason.trim().length < 10) { setMsg({ ok: false, text: `La posición se aparta de su cargo en ${deviations.join(' y ')}: registre la justificación de la excepción (mínimo 10 caracteres)` }); return; }
+    const specErrors = specialtyCompatibilityErrors({ selected: profReqs.map((r) => r.catalogItemId), previous: savedReqs, items: reqItemsInfo(), links: periodLinks });
+    if (specErrors.length) { setMsg({ ok: false, text: `Requisitos profesionales: ${specErrors.join('; ')}` }); return; }
     if (allocInfo.mode === 'split' && allocInfo.errors.length) { setMsg({ ok: false, text: `Distribución de centros de costo: ${allocInfo.errors.join('; ')}` }); return; }
     const n = (k: string) => (form[k] === '' ? undefined : Number(form[k]));
     const requirements = Object.fromEntries(REQS.filter(([k]) => reqs[k]?.trim()).map(([k, , t]) => [k, t === 'list' ? reqs[k].split(';').map((x) => x.trim()).filter(Boolean) : t === 'number' ? Number(reqs[k]) : reqs[k].trim()]));
@@ -318,6 +334,7 @@ export function PositionsPage() {
           <div className="form-grid">
             {reqPicker('profession', 'Profesión')}
             {reqPicker('specialty', 'Especialidad')}
+            <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>Especialidades disponibles: las asociadas a las profesiones exigidas{reqProfessions.length ? '' : ' (agregue primero una profesión)'} y las transversales. La asociación profesión–especialidad describe el catálogo: no acredita profesionalmente al colaborador.</p>
             {reqPicker('requirement', 'Requisito o habilitación profesional')}
           </div>
           <table className="table">

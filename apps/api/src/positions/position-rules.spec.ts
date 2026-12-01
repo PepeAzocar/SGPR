@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { allocationErrors, classificationDeviations, regimeSelectionErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
+import { allocationErrors, classificationDeviations, regimeSelectionErrors, validityOverlaps, wouldCreateCycle, specialtyCompatibilityErrors } from './position-rules.js';
 import { PositionsService } from './positions.service.js';
 import { PositionCatalogsService } from '../position-catalogs/position-catalogs.service.js';
 
@@ -143,4 +143,25 @@ describe('REG-POS regímenes laborales permitidos', () => {
   it('un régimen ya asignado que luego se desactivó se conserva', () => expect(regimeSelectionErrors({ ...base, previous: ['a'], selected: ['a'], regimes: [R('a', { isActive: false })] })).toEqual([]));
   it('se puede desmarcar un régimen sin contratos vigentes', () => expect(regimeSelectionErrors({ ...base, previous: ['a', 'b'], inUse: ['a'], selected: ['a'], regimes: [R('a')] })).toEqual([]));
   it('no se excluye el régimen de un contrato vigente (inmutable)', () => expect(regimeSelectionErrors({ ...base, previous: ['a', 'b'], inUse: ['a'], selected: ['b'], regimes: [R('a'), R('b')] }).join()).toMatch(/contratos vigentes con el régimen «Régimen a»/));
+});
+
+describe('PROF-ESP-01 especialidades compatibles con las profesiones de la posición', () => {
+  const items = [{ id: 'p1', catalogType: 'PROFESSION', name: 'Enfermería' }, { id: 'p2', catalogType: 'PROFESSION', name: 'Kinesiología' },
+    { id: 's1', catalogType: 'PROFESSIONAL_SPECIALTY', name: 'Cuidados críticos' }, { id: 'st', catalogType: 'PROFESSIONAL_SPECIALTY', name: 'Gestión', scope: 'TRANSVERSAL' },
+    { id: 'r1', catalogType: 'PROFESSIONAL_REQUIREMENT', name: 'Registro SIS' }];
+  const links = [{ professionId: 'p1', specialtyId: 's1' }, { professionId: 'p2', specialtyId: 's1' }];
+  it('acepta especialidades asociadas a alguna profesión exigida y las transversales', () => {
+    expect(specialtyCompatibilityErrors({ selected: ['p2', 's1', 'st', 'r1'], previous: [], items, links })).toEqual([]);
+    expect(specialtyCompatibilityErrors({ selected: ['st'], previous: [], items, links })).toEqual([]);
+  });
+  it('rechaza agregar una especialidad sin profesión asociada', () => {
+    expect(specialtyCompatibilityErrors({ selected: ['s1'], previous: [], items, links })[0]).toMatch(/requiere exigir primero una profesión/);
+    expect(specialtyCompatibilityErrors({ selected: ['s1'], previous: [], items, links: [] }).length).toBe(1);
+    expect(specialtyCompatibilityErrors({ selected: ['p1', 's1'], previous: [], items, links: [{ professionId: 'p2', specialtyId: 's1' }] })[0]).toMatch(/no está asociada a ninguna/);
+  });
+  it('conserva especialidades guardadas sin sustento previo y bloquea quitar la profesión que las sustentaba', () => {
+    expect(specialtyCompatibilityErrors({ selected: ['s1'], previous: ['s1'], items, links: [] })).toEqual([]);
+    expect(specialtyCompatibilityErrors({ selected: ['s1'], previous: ['p1', 's1'], items, links })[0]).toMatch(/deja sin sustento/);
+    expect(specialtyCompatibilityErrors({ selected: ['p2', 's1'], previous: ['p1', 's1'], items, links })).toEqual([]);
+  });
 });

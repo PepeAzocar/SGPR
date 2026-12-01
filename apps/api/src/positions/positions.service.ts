@@ -10,7 +10,8 @@ import { UpdatePositionDto } from './dto/update-position.dto.js';
 import { normalizeEffectiveDates } from '../common/utils/date.util.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
-import { allocationErrors, classificationDeviations, referenceValidFor, regimeSelectionErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
+import { allocationErrors, classificationDeviations, referenceValidFor, regimeSelectionErrors, specialtyCompatibilityErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
+import { scopeOf } from '../position-catalogs/profession-specialty.rules.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 
 type Tx = Prisma.TransactionClient;
@@ -96,6 +97,25 @@ export class PositionsService {
     const ids = [...new Set([...dto.laborRegimeIds, ...inUse])];
     const regimes = ids.length ? await this.prisma.laborRegime.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true, effectiveFrom: true, effectiveTo: true } }) : [];
     const errors = regimeSelectionErrors({ selected: dto.laborRegimeIds, previous: previous.map((r) => r.laborRegimeId), inUse, regimes, today });
+    if (errors.length) throw new BadRequestException(errors.join('; '));
+  }
+
+  /**
+   * PROF-ESP-01 — Especialidades exigidas compatibles con las profesiones exigidas (asociación activa en el período
+   * de la posición, o especialidad transversal). Solo se evalúa si el DTO trae los requisitos profesionales.
+   */
+  private async validateSpecialties(dto: Partial<CreatePositionDto>, current: { id: string; effectiveFrom: Date; effectiveTo: Date | null } | null) {
+    if (!dto.professionalRequirements) return;
+    const selected = dto.professionalRequirements.map((r) => r.catalogItemId);
+    const previous = current ? (await this.prisma.positionProfessionalRequirement.findMany({ where: { positionId: current.id }, select: { catalogItemId: true } })).map((r) => r.catalogItemId) : [];
+    const ids = [...new Set([...selected, ...previous])];
+    const items = ids.length ? await this.prisma.positionCatalogItem.findMany({ where: { id: { in: ids } }, select: { id: true, catalogType: true, name: true, attributes: true } }) : [];
+    const specialties = items.filter((x) => x.catalogType === 'PROFESSIONAL_SPECIALTY').map((x) => x.id);
+    if (!specialties.length) return;
+    const from = dto.effectiveFrom ? new Date(`${String(dto.effectiveFrom).slice(0, 10)}T00:00:00Z`) : current?.effectiveFrom ?? new Date();
+    const to = dto.effectiveTo !== undefined ? (dto.effectiveTo ? new Date(`${String(dto.effectiveTo).slice(0, 10)}T00:00:00Z`) : null) : current?.effectiveTo ?? null;
+    const links = await this.prisma.professionSpecialty.findMany({ where: { specialtyId: { in: specialties }, status: 'ACTIVE', ...(to ? { effectiveFrom: { lte: to } } : {}), OR: [{ effectiveTo: null }, { effectiveTo: { gte: from } }] }, select: { professionId: true, specialtyId: true } });
+    const errors = specialtyCompatibilityErrors({ selected, previous, links, items: items.map((x) => ({ id: x.id, catalogType: x.catalogType, name: x.name, scope: scopeOf(x.attributes) })) });
     if (errors.length) throw new BadRequestException(errors.join('; '));
   }
 
@@ -217,6 +237,7 @@ export class PositionsService {
     await this.assertScope(user, unit.legalEntityId);
     await this.validate(dto);
     await this.validateRegimes(dto, null);
+    await this.validateSpecialties(dto, null);
     const deviations = await this.validateStructure(dto, null, unit.legalEntityId);
     const data = this.data(dto);
     if (deviations && !deviations.length) data.classificationOverrideReason = null; // sin excepción no se guarda justificación
@@ -422,6 +443,7 @@ export class PositionsService {
     }
     await this.validate(dto, current);
     await this.validateRegimes(dto, id);
+    await this.validateSpecialties(dto, { id, effectiveFrom: current.effectiveFrom ?? new Date(), effectiveTo: current.effectiveTo });
     const deviations = await this.validateStructure(dto, current as unknown as Record<string, unknown>, current.legalEntityId);
     const data = this.data(dto);
     if (deviations && !deviations.length) data.classificationOverrideReason = null;

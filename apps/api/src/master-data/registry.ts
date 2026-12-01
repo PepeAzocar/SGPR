@@ -195,8 +195,17 @@ export function granularRouteGrant(user: Holder | null | undefined, method: stri
     const op: Op = org[2] === 'impact' ? 'view' : mode === 'DEACTIVATE' ? 'status' : 'delete';
     return granularAllows(user, def, op);
   }
+  // PROF-ESP-01: las asociaciones profesión ↔ especialidad forman parte del mantenedor de Especialidades profesionales
+  // (consultar = ver; asociar o modificar = modificar; desactivar = cambio de estado).
+  const ps = /^profession-specialties(?:\/([^/]+))?$/.exec(path);
+  if (ps) {
+    const m = method.toUpperCase(), def = BY_KEY.get('pos.PROFESSIONAL_SPECIALTY')!;
+    const op: Op | null = m === 'GET' ? 'view' : (m === 'POST' && !ps[1]) || (m === 'PATCH' && ps[1]) ? 'update' : m === 'DELETE' && ps[1] ? 'status' : null;
+    return !!op && granularAllows(user, def, op);
+  }
   // Historiales de los mantenedores (bitácora común y bitácora de catálogos): con el permiso de consulta del mantenedor.
   const hist = /^master-data-history\/([^/]+)\/[^/]+$/.exec(path);
+  if (hist && method.toUpperCase() === 'GET' && hist[1] === 'ProfessionSpecialty') return granularAllows(user, BY_KEY.get('pos.PROFESSIONAL_SPECIALTY')!, 'view');
   if (hist && method.toUpperCase() === 'GET') return MAINTAINERS.some((m) => m.table === hist[1] && granularAllows(user, m, 'view'));
   if (path === 'maintainer-audit/resources' && method.toUpperCase() === 'GET') return MAINTAINERS.some((m) => granularAllows(user, m, 'view'));
   const aud = /^maintainer-audit\/([^/]+)\/[^/]+$/.exec(path);

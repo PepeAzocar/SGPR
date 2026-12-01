@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import { Modal } from './Modal';
 import { blankForm, buildPayload, HistoryTable, MaintainerFields, STATUS_OPTIONS, useFieldOptions, type ColumnConfig, type FieldConfig } from './OrgMaintainer';
-import { WORKPLACE_KINDS } from '../lib/positionRules';
+import { SPECIALTY_SCOPES, specialtyScope, WORKPLACE_KINDS } from '../lib/positionRules';
 
 /**
  * POS-01 — Definición única de los mantenedores maestros (cargos, centros de costo, bandas salariales,
@@ -140,13 +140,20 @@ export const MASTER: Record<MasterKind, MasterDef> = {
   },
   profession: {
     label: 'Profesión', resource: '/position-catalogs/PROFESSION', historyEntity: 'PositionCatalogItem',
-    columns: [...BASE_COLUMNS.slice(0, 3), { key: '_count.children', label: 'Especialidades' }, ...BASE_COLUMNS.slice(3)],
+    columns: [...BASE_COLUMNS.slice(0, 3), { key: '_count.specialtiesOfProfession', label: 'Especialidades asociadas' }, ...BASE_COLUMNS.slice(3)],
     fields: [...BASE_FIELDS(), ...VALIDITY],
   },
   specialty: {
     label: 'Especialidad', resource: '/position-catalogs/PROFESSIONAL_SPECIALTY', historyEntity: 'PositionCatalogItem',
-    columns: [{ key: 'parent.name', label: 'Profesión' }, ...BASE_COLUMNS],
-    fields: [{ key: 'parentId', label: 'Profesión', type: 'select', required: true, options: cat('PROFESSION') }, ...BASE_FIELDS(), ...VALIDITY],
+    // PROF-ESP-01: la profesión principal (parentId) queda siempre asociada; las demás profesiones se administran en
+    // «Asociaciones profesión – especialidad». El alcance define si es específica, exclusiva o transversal.
+    columns: [{ key: 'parent.name', label: 'Profesión principal' },
+      { key: 'professionsOfSpecialty', label: 'Profesiones asociadas (activas)', format: (v) => (Array.isArray(v) && v.length ? v.map((x: { profession?: { name?: string } }) => x.profession?.name).filter(Boolean).join('; ') : '—') },
+      { key: 'attributes.alcance', label: 'Alcance', format: (_v, r) => SPECIALTY_SCOPES[specialtyScope(r)] }, ...BASE_COLUMNS],
+    fields: [{ key: 'parentId', label: 'Profesión principal', type: 'select', required: true, options: cat('PROFESSION') },
+      { key: 'alcance', label: 'Alcance de la especialidad', type: 'select', staticOptions: Object.entries(SPECIALTY_SCOPES).map(([value, label]) => ({ value, label })) }, ...BASE_FIELDS(), ...VALIDITY],
+    toForm: (row) => ({ alcance: specialtyScope(row) }),
+    toPayload: (payload, form, row) => ({ ...pick(payload, ['alcance']), attributes: { ...attrs(row), alcance: form.alcance || 'ESPECIFICA' } }),
   },
   requirement: {
     label: 'Requisito o habilitación', resource: '/position-catalogs/PROFESSIONAL_REQUIREMENT', historyEntity: 'PositionCatalogItem',

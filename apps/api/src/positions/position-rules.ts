@@ -84,3 +84,27 @@ export function regimeSelectionErrors(i: { selected: string[]; previous: string[
   }
   return [...new Set(errors)];
 }
+
+/**
+ * PROF-ESP-01 — Compatibilidad de las especialidades exigidas por la posición con sus profesiones exigidas.
+ * Una especialidad es compatible si es transversal o si tiene una asociación activa (vigente en el período de la
+ * posición) con alguna de las profesiones seleccionadas. Se exige al agregar una especialidad; las ya guardadas se
+ * conservan, salvo que el cambio quite la profesión que las sustentaba (no se bloquean cambios ajenos a ellas).
+ */
+export type ReqItem = { id: string; catalogType: string; name: string; scope?: string };
+export function specialtyCompatibilityErrors(i: { selected: string[]; previous: string[]; items: ReqItem[]; links: Array<{ professionId: string; specialtyId: string }> }): string[] {
+  const byId = new Map(i.items.map((x) => [x.id, x]));
+  const profs = (ids: string[]) => new Set(ids.filter((id) => byId.get(id)?.catalogType === 'PROFESSION'));
+  const now = profs(i.selected), before = profs(i.previous);
+  const fits = (s: ReqItem, set: Set<string>) => s.scope === 'TRANSVERSAL' || i.links.some((l) => l.specialtyId === s.id && set.has(l.professionId));
+  const errors: string[] = [];
+  for (const id of i.selected) {
+    const s = byId.get(id);
+    if (!s || s.catalogType !== 'PROFESSIONAL_SPECIALTY' || fits(s, now)) continue;
+    if (!i.previous.includes(id)) errors.push(now.size
+      ? `La especialidad «${s.name}» no está asociada a ninguna de las profesiones exigidas por la posición (agregue una profesión asociada o elija una especialidad transversal)`
+      : `La especialidad «${s.name}» requiere exigir primero una profesión asociada (o elija una especialidad transversal)`);
+    else if (fits(s, before)) errors.push(`Quitar la profesión deja sin sustento la especialidad «${s.name}»: quite también la especialidad o mantenga una profesión asociada`);
+  }
+  return errors;
+}

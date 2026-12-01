@@ -76,3 +76,37 @@ export function toggleRegime(selected: readonly string[], id: string, inUse: rea
   if (selected.includes(id)) return inUse.includes(id) ? [...selected] : selected.filter((x) => x !== id);
   return [...new Set([...selected, ...inUse, id])];
 }
+
+/**
+ * PROF-ESP-01 — Especialidades y profesiones (asociación de muchos a muchos; misma regla que la API).
+ * Alcance: ESPECIFICA (profesiones asociadas), EXCLUSIVA (una sola profesión a la vez) o TRANSVERSAL (cualquier profesión).
+ */
+export const SPECIALTY_SCOPES: Record<string, string> = { ESPECIFICA: 'Específica (profesiones asociadas)', EXCLUSIVA: 'Exclusiva de una profesión', TRANSVERSAL: 'Transversal (cualquier profesión)' };
+export const specialtyScope = (row: { attributes?: { alcance?: unknown } | null } | null | undefined): string => {
+  const v = row?.attributes?.alcance;
+  return v === 'EXCLUSIVA' || v === 'TRANSVERSAL' ? v : 'ESPECIFICA';
+};
+export type SpecLink = { professionId: string; specialtyId: string };
+/** Especialidades seleccionables según las profesiones exigidas: transversales y las asociadas a alguna de ellas. */
+export function specialtiesFor<T extends { id: string; attributes?: { alcance?: unknown } | null }>(all: T[], professionIds: string[], links: SpecLink[]): T[] {
+  const set = new Set(professionIds);
+  const linked = new Set(links.filter((l) => set.has(l.professionId)).map((l) => l.specialtyId));
+  return all.filter((s) => specialtyScope(s) === 'TRANSVERSAL' || linked.has(s.id));
+}
+/** Errores de compatibilidad de los requisitos profesionales (ver specialtyCompatibilityErrors en la API). */
+export function specialtyCompatibilityErrors(i: { selected: string[]; previous: string[]; items: Array<{ id: string; catalogType: string; name: string; scope?: string }>; links: SpecLink[] }): string[] {
+  const byId = new Map(i.items.map((x) => [x.id, x]));
+  const profs = (ids: string[]) => new Set(ids.filter((id) => byId.get(id)?.catalogType === 'PROFESSION'));
+  const now = profs(i.selected), before = profs(i.previous);
+  const fits = (s: { id: string; scope?: string }, set: Set<string>) => s.scope === 'TRANSVERSAL' || i.links.some((l) => l.specialtyId === s.id && set.has(l.professionId));
+  const errors: string[] = [];
+  for (const id of i.selected) {
+    const s = byId.get(id);
+    if (!s || s.catalogType !== 'PROFESSIONAL_SPECIALTY' || fits(s, now)) continue;
+    if (!i.previous.includes(id)) errors.push(now.size
+      ? `La especialidad «${s.name}» no está asociada a ninguna de las profesiones exigidas por la posición (agregue una profesión asociada o elija una especialidad transversal)`
+      : `La especialidad «${s.name}» requiere exigir primero una profesión asociada (o elija una especialidad transversal)`);
+    else if (fits(s, before)) errors.push(`Quitar la profesión deja sin sustento la especialidad «${s.name}»: quite también la especialidad o mantenga una profesión asociada`);
+  }
+  return errors;
+}

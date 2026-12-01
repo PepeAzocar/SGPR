@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
 import type { CatalogItemDto, SalaryBandDto, SectorProfileDto } from './dto/position-catalog.dto.js';
+import { exclusiveScopeErrors, SPECIALTY_SCOPES } from './profession-specialty.rules.js';
 
 export const CATALOG_TYPES = ['OCCUPATIONAL_FAMILY', 'POSITION_TYPE', 'HIERARCHY_LEVEL', 'RESPONSIBILITY_LEVEL', 'CARGO_CLASSIFICATION', 'PROFESSIONAL_CATEGORY', 'GRADE', 'COMPETENCY_PROFILE', 'COMPETENCY', 'EDUCATION_REQUIREMENT', 'PROFESSIONAL_REQUIREMENT', 'WORKPLACE', 'WORKDAY_MODALITY', 'ADMIN_STATUS', 'BUDGET_STATUS', 'PROFESSION', 'PROFESSIONAL_SPECIALTY'] as const;
 export type CatalogType = (typeof CATALOG_TYPES)[number];
@@ -36,12 +37,16 @@ export class PositionCatalogsService {
 
   types() { return CATALOG_TYPES.map((code) => ({ code, name: CATALOG_LABELS[code] })); }
 
-  list(t: string, q: { status?: string; on?: string; legalEntityId?: string; parentId?: string }) {
+  list(t: string, q: { status?: string; on?: string; legalEntityId?: string; parentId?: string; professionId?: string }) {
     const catalogType = this.type(t), on = q.on ? DAY(q.on) : null;
     return this.prisma.positionCatalogItem.findMany({
       where: { catalogType, ...(q.status ? { status: q.status as 'ACTIVE' | 'INACTIVE' } : {}), ...(q.legalEntityId ? { OR: [{ legalEntityId: null }, { legalEntityId: q.legalEntityId }] } : {}),
-        ...(on ? { effectiveFrom: { lte: on }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] }] } : {}), ...(q.parentId ? { parentId: q.parentId } : {}) },
-      include: { parent: { select: { id: true, code: true, name: true } }, _count: { select: { children: true, positionRequirements: true } },
+        ...(on ? { effectiveFrom: { lte: on }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] }] } : {}), ...(q.parentId ? { parentId: q.parentId } : {}),
+        // PROF-ESP-01: especialidades asociadas a una profesión (relación de muchos a muchos, cualquier estado).
+        ...(q.professionId && catalogType === 'PROFESSIONAL_SPECIALTY' ? { professionsOfSpecialty: { some: { professionId: q.professionId } } } : {}) },
+      include: { parent: { select: { id: true, code: true, name: true } }, _count: { select: { children: true, positionRequirements: true, specialtiesOfProfession: true, professionsOfSpecialty: true } },
+        // PROF-ESP-01: profesiones con asociación activa de cada especialidad.
+        ...(catalogType === 'PROFESSIONAL_SPECIALTY' ? { professionsOfSpecialty: { where: { status: 'ACTIVE' as const }, select: { id: true, professionId: true, effectiveFrom: true, effectiveTo: true, profession: { select: { code: true, name: true } } }, orderBy: { effectiveFrom: 'asc' as const } } } : {}),
         // POS-04: el perfil de competencias muestra los cargos que lo usan (consulta de la asociación).
         ...(catalogType === 'COMPETENCY_PROFILE' ? { cargosCompetency: { select: { id: true, code: true, name: true, status: true }, orderBy: { code: 'asc' as const } } } : {}) },
       orderBy: [{ status: 'asc' }, { code: 'asc' }],
@@ -84,6 +89,11 @@ export class PositionCatalogsService {
         out.cargoReferencia = { ...prev, ...ref, codigo: cargo.code, denominacion: cargo.name, ...(ref.aplicabilidad !== undefined ? { aplicabilidad: String(ref.aplicabilidad ?? '').slice(0, 200) } : {}) };
       } else out.cargoReferencia = { ...prev, ...ref };
     }
+    if (catalogType === 'PROFESSIONAL_SPECIALTY' && 'alcance' in attrs) {
+      const v = attrs.alcance;
+      if (v !== null && v !== '' && !(String(v) in SPECIALTY_SCOPES)) throw new BadRequestException(`Alcance de especialidad no reconocido: ${String(v)}`);
+      out.alcance = v === null || v === '' ? null : String(v);
+    }
     if (catalogType === 'WORKPLACE') {
       if (attrs.tipo !== undefined && attrs.tipo !== null && attrs.tipo !== '' && !(String(attrs.tipo) in WORKPLACE_KINDS)) throw new BadRequestException(`Tipo de ubicación no reconocido: ${String(attrs.tipo)}`);
       if (attrs.direccion !== undefined && String(attrs.direccion ?? '').length > 300) throw new BadRequestException('La dirección admite hasta 300 caracteres');
@@ -122,6 +132,12 @@ export class PositionCatalogsService {
     if (dto.attributes !== undefined) {
       const le = dto.legalEntityId !== undefined ? dto.legalEntityId || null : cur.legalEntityId;
       dto = { ...dto, attributes: (await this.checkAttributes(catalogType, dto.attributes, le, (cur.attributes as Attrs | null) ?? null)) ?? undefined };
+      // PROF-ESP-01: una especialidad pasa a exclusiva solo si no tiene asociaciones activas simultáneas con varias profesiones.
+      if (catalogType === 'PROFESSIONAL_SPECIALTY' && (dto.attributes as Attrs | undefined)?.alcance === 'EXCLUSIVA' && (cur.attributes as Attrs | null)?.alcance !== 'EXCLUSIVA') {
+        const links = await this.prisma.professionSpecialty.findMany({ where: { specialtyId: id }, select: { professionId: true, specialtyId: true, status: true, effectiveFrom: true, effectiveTo: true } });
+        const errors = exclusiveScopeErrors(cur.name, links);
+        if (errors.length) throw new BadRequestException(errors.join('; '));
+      }
     }
     try {
       return await this.prisma.positionCatalogItem.update({ where: { id }, data: { ...(dto.code ? { code: dto.code.trim() } : {}), ...(dto.name ? { name: dto.name.trim() } : {}), ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}), ...(dto.parentId !== undefined ? { parentId: dto.parentId || null } : {}),
@@ -137,7 +153,7 @@ export class PositionCatalogsService {
 
   /** Historial común de un registro maestro (cargo, centro de costo, banda o elemento de catálogo). */
   history(entity: string, entityId: string) {
-    if (!['Cargo', 'CostCenter', 'SalaryBand', 'PositionCatalogItem'].includes(entity)) throw new BadRequestException('Entidad sin historial');
+    if (!['Cargo', 'CostCenter', 'SalaryBand', 'PositionCatalogItem', 'ProfessionSpecialty'].includes(entity)) throw new BadRequestException('Entidad sin historial');
     return this.prisma.masterDataHistory.findMany({ where: { entity, entityId }, orderBy: { performedAt: 'desc' } });
   }
 

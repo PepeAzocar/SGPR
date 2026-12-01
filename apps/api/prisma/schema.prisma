@@ -4556,11 +4556,36 @@ model PositionCatalogItem {
   parent               PositionCatalogItem?              @relation("CatalogParent", fields: [parentId], references: [id], onDelete: Restrict)
   children             PositionCatalogItem[]             @relation("CatalogParent")
   positionRequirements PositionProfessionalRequirement[]
+  /// PROF-ESP-01: especialidades asociadas (cuando el elemento es una profesión).
+  specialtiesOfProfession ProfessionSpecialty[] @relation("PsProfession")
+  /// PROF-ESP-01: profesiones asociadas (cuando el elemento es una especialidad).
+  professionsOfSpecialty  ProfessionSpecialty[] @relation("PsSpecialty")
 
   @@unique([catalogType, code])
   @@index([parentId])
   @@index([catalogType, status])
   cargoLinks           CargoCatalogItem[]
+}
+
+/// PROF-ESP-01: asociación de muchos a muchos profesión ↔ especialidad, con vigencia, estado e historial
+/// (MasterDataHistory por trigger). No se elimina: se desactiva o se cierra su vigencia. No acredita al colaborador.
+model ProfessionSpecialty {
+  id            String              @id @default(cuid())
+  professionId  String
+  specialtyId   String
+  status        OrgUnitStatus       @default(ACTIVE)
+  effectiveFrom DateTime            @db.Date
+  effectiveTo   DateTime?           @db.Date
+  notes         String?             @db.VarChar(300)
+  createdBy     String?             @db.VarChar(150)
+  updatedBy     String?             @db.VarChar(150)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  profession    PositionCatalogItem @relation("PsProfession", fields: [professionId], references: [id], onDelete: Restrict)
+  specialty     PositionCatalogItem @relation("PsSpecialty", fields: [specialtyId], references: [id], onDelete: Restrict)
+
+  @@index([professionId])
+  @@index([specialtyId])
 }
 
 /// POS-01: banda salarial (referencia; no reemplaza la remuneración pactada en el contrato).

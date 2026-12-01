@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime } from './positionRules';
+import { allocationState, classificationDeviations, descendantsOf, regimeChoices, toggleRegime, specialtiesFor, specialtyCompatibilityErrors, specialtyScope } from './positionRules';
 import { KIND_BY_CATALOG, MASTER } from '../components/MasterData';
 
 // POS-04 — reglas de la ficha de Posiciones (mismo criterio que la API).
@@ -62,5 +62,21 @@ describe('REG-POS selector de regímenes laborales permitidos', () => {
   it('ofrece solo regímenes activos y vigentes, más los ya asignados o en uso', () => {
     expect(regimeChoices(all, [], [], T).map((r) => r.id)).toEqual(['a', 'd']);
     expect(regimeChoices(all, ['b'], ['c'], T).map((r) => r.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('PROF-ESP-01 especialidades según profesiones (Posiciones)', () => {
+  const all = [{ id: 's1' }, { id: 's2' }, { id: 'st', attributes: { alcance: 'TRANSVERSAL' } }];
+  const links = [{ professionId: 'p1', specialtyId: 's1' }, { professionId: 'p2', specialtyId: 's1' }, { professionId: 'p2', specialtyId: 's2' }];
+  it('filtra por las profesiones exigidas e incluye las transversales', () => {
+    expect(specialtiesFor(all, [], links).map((x) => x.id)).toEqual(['st']);
+    expect(specialtiesFor(all, ['p1'], links).map((x) => x.id)).toEqual(['s1', 'st']);
+    expect(specialtiesFor(all, ['p1', 'p2'], links).map((x) => x.id)).toEqual(['s1', 's2', 'st']);
+    expect(specialtyScope(all[2])).toBe('TRANSVERSAL'); expect(specialtyScope(all[0])).toBe('ESPECIFICA');
+  });
+  it('misma validación que la API', () => {
+    const items = [{ id: 'p1', catalogType: 'PROFESSION', name: 'A' }, { id: 's2', catalogType: 'PROFESSIONAL_SPECIALTY', name: 'B' }];
+    expect(specialtyCompatibilityErrors({ selected: ['p1', 's2'], previous: [], items, links })[0]).toMatch(/no está asociada/);
+    expect(specialtyCompatibilityErrors({ selected: ['p1', 's2'], previous: ['s2'], items, links })).toEqual([]);
   });
 });

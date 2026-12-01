@@ -60,3 +60,17 @@ describe('MNT-01 registro de mantenedores', () => {
     expect(granularRouteGrant(u('masterdata.org.view'), 'DELETE', 'master-data-history/CostCenter/1', null)).toBe(false);
   });
 });
+
+describe('PROF-ESP-01 asociaciones profesión ↔ especialidad (vía granular del mantenedor de especialidades)', () => {
+  const u = (p: string[]) => ({ permissions: p });
+  it('consultar exige ver; asociar/modificar exige modificar; desactivar exige cambio de estado', () => {
+    expect(granularRouteGrant(u(['masterdata.positions.view']), 'GET', '/api/profession-specialties?status=ACTIVE', null)).toBe(true);
+    expect(granularRouteGrant(u(['masterdata.positions.view']), 'POST', '/api/profession-specialties', {})).toBe(false);
+    expect(granularRouteGrant(u(['masterdata.positions.update']), 'POST', '/api/profession-specialties', {})).toBe(true);
+    expect(granularRouteGrant(u(['masterdata.positions.update']), 'PATCH', '/api/profession-specialties/x', {})).toBe(true);
+    expect(granularRouteGrant(u(['masterdata.positions.update']), 'DELETE', '/api/profession-specialties/x', null)).toBe(false);
+    expect(granularRouteGrant(u(['masterdata.positions.status']), 'DELETE', '/api/profession-specialties/x', null)).toBe(true);
+    expect(granularRouteGrant(u(['masterdata.positions.view']), 'GET', '/api/master-data-history/ProfessionSpecialty/x', null)).toBe(true);
+    expect(granularRouteGrant(u(['masterdata.org.view']), 'GET', '/api/profession-specialties', null)).toBe(false);
+  });
+});
