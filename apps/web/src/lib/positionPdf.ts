@@ -98,7 +98,7 @@ function classified(pos: Named, cargo: Named): string {
 }
 
 const TOP = 94;
-/** Recuadro compacto del logotipo (pt); la primera página lo usa al triple. */
+/** Recuadro base del logotipo (pt); el encabezado de cada página lo usa al doble. */
 export const LOGO_W = 130, LOGO_H = 44;
 type Block = { measure: () => number; first: () => number; draw: () => void };
 
@@ -111,13 +111,12 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   let y = 0;
 
   // ── Encabezado institucional (en cada página): logotipo registrado, empresa, código y versión ─
-  // Encabezado: en la primera página el logotipo va al triple del tamaño compacto (hasta 390 × 132 pt); en las
-  // siguientes, compacto (130 × 44 pt) para no restar espacio al contenido. Siempre con su proporción original.
-  let firstPage = true;
+  // Encabezado de cada página: logotipo al doble del recuadro base (hasta 260 × 88 pt), con su proporción original.
+  // `top` = inicio del contenido bajo el encabezado (la paginación calcula el espacio útil con él).
+  let top = TOP;
   const header = () => {
     doc.setFillColor(...BLUE); doc.rect(0, 0, PAGE_W, 6, 'F');
-    const big = firstPage; firstPage = false;
-    const boxW = big ? LOGO_W * 3 : LOGO_W, boxH = big ? LOGO_H * 3 : LOGO_H;
+    const boxW = LOGO_W * 2, boxH = LOGO_H * 2;
     let x = MX, logoH = 0;
     if (opts.logo) {
       const k = Math.min(boxW / opts.logo.width, boxH / opts.logo.height), w = opts.logo.width * k, h = opts.logo.height * k;
@@ -141,7 +140,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     const lineY = Math.max(70, 18 + logoH + 8, below ? ty + (sub ? 34 : 12) : 0);
     doc.setDrawColor(...BLUE); doc.setLineWidth(1); doc.line(MX, lineY, PAGE_W - MX, lineY);
     doc.setTextColor(20);
-    y = lineY + 24;
+    y = top = lineY + 24;
   };
   const newPage = () => { doc.addPage(); header(); };
 
@@ -162,7 +161,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     const list = blocks.filter(Boolean);
     if (!list.length) return;
     const total = TITLE_H + list.reduce((a, b) => a + b.measure(), 0), first = TITLE_H + list[0].first();
-    const avail = BOTTOM - y, page = BOTTOM - TOP;
+    const avail = BOTTOM - y, page = BOTTOM - top;
     // El título nunca queda solo: exige espacio para su primer bloque. Una sección que cabe completa en una página no
     // se divide si en la actual le falta espacio y quedan pocas líneas útiles (evita cortes innecesarios).
     if (first > avail || (total > avail && total <= page * 0.55)) newPage();
@@ -190,7 +189,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
       measure: () => rows().reduce((a, r) => a + r.h, 0), first: () => Math.min(rows()[0]?.h ?? 0, LINE * 4),
       draw: () => {
         for (const r of rows()) {
-          if (r.h > BOTTOM - TOP - TITLE_H) {
+          if (r.h > BOTTOM - top - TITLE_H) {
             // Valor más alto que una página: línea a línea a ancho completo.
             for (const c of r.cells) {
               fit(LINE * 2);

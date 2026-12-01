@@ -113,15 +113,15 @@ describe('PDF-POS logotipo en la ficha', () => {
     const m = /([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm\s*\/I\d+ Do/.exec(((d.internal as unknown as { pages: string[][] }).pages[i + 1] ?? []).join('\n'));
     return m ? [Number(m[1]), Number(m[2])] : null;
   });
-  it('primera página al triple del tamaño compacto (cuadrado: 132 × 132 pt); siguientes compacto (44 × 44 pt)', () => {
+  it('todas las páginas al doble del tamaño base (cuadrado: 88 × 88 pt)', () => {
     const many = { ...base, requirements: { competencias: Array.from({ length: 120 }, (_, i) => `Competencia ${i}`) } } as unknown as PositionDetail;
     const s = sizes(buildPositionPdf(many, { logo: { data: png, width: 1000, height: 1000 }, issuedAt: new Date(2026, 11, 1) }));
     expect(s.length).toBeGreaterThan(1);
-    expect(s[0]![0]).toBeCloseTo(132, 0); expect(s[0]![1]).toBeCloseTo(132, 0);
-    expect(s[1]![0]).toBeCloseTo(44, 0); expect(s[1]![1]).toBeCloseTo(44, 0);
+    expect(s[0]![0]).toBeCloseTo(88, 0); expect(s[0]![1]).toBeCloseTo(88, 0);
+    s.forEach((x) => { expect(x![0]).toBeCloseTo(88, 0); expect(x![1]).toBeCloseTo(88, 0); });
   });
-  it('logotipo ancho: proporción conservada dentro de 390 × 132 pt', () => {
+  it('logotipo ancho: proporción conservada dentro de 260 × 88 pt', () => {
     const s = sizes(buildPositionPdf(base, { logo: { data: png, width: 900, height: 100 }, issuedAt: new Date(2026, 11, 1) }));
-    expect(s[0]![0] / s[0]![1]).toBeCloseTo(9, 1); expect(s[0]![0]).toBeLessThanOrEqual(390.01);
+    expect(s[0]![0] / s[0]![1]).toBeCloseTo(9, 1); expect(s[0]![0]).toBeLessThanOrEqual(260.01);
   });
 });
