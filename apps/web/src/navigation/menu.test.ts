@@ -50,6 +50,7 @@ describe('Menú lateral — sin regresiones', () => {
   it('usuario con solo documents.view: Gestión Documental sin Firma Electrónica', () => {
     const l = visibleLinks(user('EMPLOYEE', ['DOCUMENT_QUERY'], ['documents.view']));
     expect(l).toContain('/document-management/employee-files');
+    expect(l).toContain('/verificar-documento'); // DOC-01: Verificación documental en Gestión Documental
     expect(l.some((p) => p.startsWith('/electronic-signature'))).toBe(false);
     expect(l).not.toContain('/employees');
   });

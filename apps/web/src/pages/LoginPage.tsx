@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, type AuthUser } from '../auth/AuthContext';
 import { landingPath } from '../auth/landing';
 import { api, ApiError } from '../api/client';
@@ -125,6 +125,8 @@ export function LoginPage() {
           )}
           <p className="subtitle" style={{ marginTop: 8 }}>Tras 5 intentos fallidos la cuenta se bloquea 15 minutos (y una dirección con muchos fallos, temporalmente). Si perdió su teléfono, use un código de recuperación o solicite a otro administrador restablecer su segundo factor.</p>
         </form>
+        {/* DOC-01: verificador documental público (no requiere sesión; solo antecedentes no confidenciales). */}
+        <p className="subtitle" style={{ textAlign: 'center', marginTop: 12 }}><Link to="/verificar-documento">Verificar documento</Link></p>
         <p className="login-footer">GPR · Sistema de Gestión de Personas y Remuneraciones</p>
       </section>
     </div>

@@ -50,9 +50,11 @@ function group(label: string, children: NavNode[], permission?: string, icon?: s
 const PEOPLE_ADMIN = { adminOnly: true, manage: 'people.manage' };
 
 // GPR-GD / GPR-FE: grupo desplegable con sus opciones; visible con el permiso de consulta del módulo.
-function moduleGroup(section: ModuleSection): NavGroupNode {
-  return group(section.label, section.options.map((option) => link(option.path, option.label, { permission: option.permission ?? section.permission })), section.permission, section.icon);
+function moduleGroup(section: ModuleSection, extra: NavNode[] = []): NavGroupNode {
+  return group(section.label, [...section.options.map((option) => link(option.path, option.label, { permission: option.permission ?? section.permission })), ...extra], section.permission, section.icon);
 }
+/** DOC-01: acceso al verificador documental público existente (misma ruta que el QR; no es una vista del módulo). */
+export const VERIFY_PATH = '/verificar-documento';
 const PAYROLL_ADMIN = { adminOnly: true, manage: 'payroll.manage' };
 
 // Menú principal por módulos (Estructura Organizacional, Gestión de Personas, Nómina, Gestión de Honorarios,
@@ -123,7 +125,7 @@ export const menuTree: NavNode[] = [
     link('/aps-career', 'Carrera APS', { permission: 'aps.view' }),
     link('/biennium-control', 'Control de Bienios'),
     link('/unions', 'Sindicatos & Gremios'),
-    moduleGroup(DOCUMENT_MANAGEMENT),
+    moduleGroup(DOCUMENT_MANAGEMENT, [link(VERIFY_PATH, 'Verificación documental', { permission: DOCUMENT_MANAGEMENT.permission })]),
     moduleGroup(ELECTRONIC_SIGNATURE),
     // Registro bancario: se accede desde Ficha Persona → Información asociada.
     // La ruta /bank-accounts se conserva para no romper enlaces existentes.

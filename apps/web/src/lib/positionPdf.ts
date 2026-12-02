@@ -527,6 +527,14 @@ ${at(a.at)}` : ''}` : '');
 }
 
 /** LOGO-01: la ficha usa el logotipo corporativo registrado de la empresa de la posición (sin logotipo, solo su identificación). */
+/**
+ * DOC-01: dirección pública base del QR y del enlace de verificación. Se configura por ambiente con
+ * VITE_PUBLIC_BASE_URL (p. ej. https://gpr.miempresa.cl); sin configurar, usa el origen desde el que se emite.
+ */
+export function publicVerifyBaseUrl(env: Record<string, string | undefined> = import.meta.env as Record<string, string | undefined>, origin = typeof window !== 'undefined' ? window.location.origin : ''): string {
+  return (env.VITE_PUBLIC_BASE_URL?.trim() || origin).replace(/\/+$/, '');
+}
+
 const sha256Hex = async (buf: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
@@ -536,7 +544,7 @@ const sha256Hex = async (buf: ArrayBuffer) => [...new Uint8Array(await crypto.su
 export async function emitPositionPdf(p: PositionDetail, opts: { register?: boolean } = {}) {
   const d = await api.get<FichaDocument>(`/positions/${encodeURIComponent(p.id)}/document`);
   const logo = await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id);
-  const doc = buildPositionPdf(p, { logo, doc: d, verifyBaseUrl: window.location.origin });
+  const doc = buildPositionPdf(p, { logo, doc: d, verifyBaseUrl: publicVerifyBaseUrl() });
   const bytes = doc.output('arraybuffer');
   const fileSha256 = await sha256Hex(bytes);
   await api.post(`/document-verification/${encodeURIComponent(d.verification.code)}/issuances`, { fileSha256, sizeBytes: bytes.byteLength, watermark: d.approval.approved ? undefined : NOT_APPROVED_MARK });
