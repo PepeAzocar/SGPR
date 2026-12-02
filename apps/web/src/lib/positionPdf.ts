@@ -1,6 +1,33 @@
 import { jsPDF } from 'jspdf';
 import { parentPositionLabel } from './positionRules';
 import { loadCompanyLogo, LOGO_ALIAS, LOGO_COMPRESSION } from './companyLogo';
+import { api } from '../api/client';
+import { postForm } from './documentFiles';
+import { formatInstant, zoneLabel } from './datetime';
+import { qrMatrix } from './qr';
+
+/** DOC-01: identidad histórica de quien actuó (registrada por GPR; nunca inventada). */
+export type ActorIdentity = { kind: 'PERSONA' | 'CUENTA_TECNICA'; account: string | null; fullName: string | null; functionalRole: string; historical?: boolean } | null;
+type Actor = { by: string; at: string | null; identity: ActorIdentity } | null;
+/** DOC-01: antecedentes documentales de la versión (GET /positions/:id/document): verificación, aprobación y firma. */
+export type FichaDocument = {
+  position: { id: string; code: string | null; title: string };
+  version: { id: string; number: number; changeType: string; effectiveDate: string; performedAt: string; performedBy: string | null; registrant: ActorIdentity };
+  approval: { status: string; label: string; approved: boolean; submitted: Actor; reviewed: Actor; approvedBy: Actor; rejected: (Actor & { reason?: string | null }) | null };
+  versionStatus: string; versionStatusLabel: string; latestVersion: number; officialVersion: number | null; renderable: boolean;
+  signature: { status: string; label: string; simulated: boolean; legend: string | null; signers: Array<{ role: string; fullName: string; status: string; actedAt: string | null }>; completedAt: string | null };
+  officialDocument: { id: string; number: string; status: string } | null;
+  verification: { code: string; path: string; contentSha256: string };
+  company: { code: string; legalName: string; rut: string | null; address: string | null; city: string | null; timeZone: string };
+};
+export const NOT_APPROVED_MARK = 'BORRADOR - NO APROBADO';
+const ROLE_LABEL: Record<string, string> = { REPRESENTANTE_LEGAL: 'Representante legal', RRHH: 'Recursos Humanos', COLABORADOR: 'Colaborador', OTRO: 'Firmante' };
+/** Identidad de un responsable: persona con su cargo o calidad, o cuenta técnica identificada como tal. */
+export function identityText(i: ActorIdentity, by?: string | null): string {
+  if (!i) return by ? `Cuenta ${by}` : '';
+  if (i.kind === 'PERSONA') return `${i.fullName} - ${i.functionalRole} (cuenta ${i.account ?? by ?? 's/i'})${i.historical === false ? '; identidad resuelta al emitir' : ''}`;
+  return `Cuenta técnica o administrativa ${i.account ?? by ?? ''}, sin persona vinculada${i.historical === false ? ' (versión anterior al registro histórico de identidades)' : ''}`;
+}
 
 /**
  * Ficha de Posición Organizacional (PDF carta). Se construye solo con el detalle de la posición que entrega
@@ -105,9 +132,15 @@ const TOP = 94;
 export const LOGO_W = 130, LOGO_H = 44;
 type Block = { measure: () => number; first: () => number; draw: () => void };
 
-export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number; format?: 'PNG' | 'JPEG' } | null; issuedAt?: Date; verification?: string | null } = {}): jsPDF {
+export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: string; width: number; height: number; format?: 'PNG' | 'JPEG' } | null; issuedAt?: Date; doc?: FichaDocument | null; verifyBaseUrl?: string } = {}): jsPDF {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
-  const issued = issuedText(opts.issuedAt ?? new Date());
+  const D = opts.doc ?? null;
+  const tz = D?.company.timeZone ?? 'America/Santiago';
+  const issuedAt = opts.issuedAt ?? new Date();
+  // Hora de emisión en la zona de la empresa (horario de verano/invierno según IANA).
+  const issued = `${formatInstant(issuedAt, tz)} (${zoneLabel(issuedAt, tz).replace('GMT', 'UTC')})`;
+  const draft = !!D && !D.approval.approved;
+  const verifyUrl = D ? `${opts.verifyBaseUrl ?? ''}${D.verification.path}` : '';
   const version = p.versions?.[0];
   const company = p.legalEntity;
   const wrap = (s: string, w: number) => doc.splitTextToSize(pdfText(s), w) as string[];
@@ -119,6 +152,12 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   let top = TOP;
   const header = () => {
     doc.setFillColor(...BLUE); doc.rect(0, 0, PAGE_W, 6, 'F');
+    if (draft) {
+      // Marca de agua de documento no aprobado (bajo el contenido de cada página).
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(46); doc.setTextColor(236, 226, 226);
+      doc.text(NOT_APPROVED_MARK, PAGE_W / 2 - 205, PAGE_H / 2 + 150, { angle: 35 });
+      doc.setTextColor(20);
+    }
     const boxW = LOGO_W * 2, boxH = LOGO_H * 2;
     let x = MX, logoH = 0;
     if (opts.logo) {
@@ -289,12 +328,21 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
   const titleLines = wrap(p.title, CONTENT_W);
   doc.text(titleLines, MX, y, { lineHeightFactor: 1.15 }); y += 17 * (titleLines.length - 1) + 10;
   if (p.description) { y += 4; paragraph(p.description).draw(); } else y += 6;
+  if (draft && D) {
+    const msg = wrap(`DOCUMENTO NO APROBADO - Estado de aprobación: ${D.approval.label}. No constituye la versión oficial de la posición${D.officialVersion ? `; la versión oficial vigente es la ${D.officialVersion}` : ''}.`, CONTENT_W - 16);
+    const h = msg.length * LINE + 10;
+    doc.setFillColor(253, 236, 234); doc.setDrawColor(200, 60, 50); doc.setLineWidth(0.8); doc.rect(MX, y - 4, CONTENT_W, h, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(160, 30, 20); doc.text(msg, MX + 8, y + 7, { lineHeightFactor: LINE / 9 });
+    doc.setTextColor(20); y += h + 8;
+  }
 
   section('Identificación', [fields([
     ['Código', p.code ?? ''], ['Estado', STATUS[p.status] ?? p.status],
     ['Empresa', company ? `${company.code} · ${company.legalName || company.name}` : ''], ['Tipo de posición', named(p.positionType)],
     ['Vigencia desde', day(p.effectiveFrom)], ['Vigencia hasta', p.effectiveTo && !p.effectiveTo.startsWith('9999') ? day(p.effectiveTo) : 'Indefinida'],
-    ['Estado administrativo', named(p.adminStatus)], ['Versión de la posición', version ? String(version.version) : ''],
+    ['Estado administrativo', named(p.adminStatus)], ['Versión de la posición', D ? String(D.version.number) : version ? String(version.version) : ''],
+    ['RUT de la empresa', (D?.company.rut ?? company?.rut) || 'No registrado en el mantenedor de Empresas'],
+    ['Dirección de la empresa', [D?.company.address ?? company?.address, D?.company.city ?? company?.city].filter(Boolean).join(', ') || 'No registrada en el mantenedor de Empresas'],
   ])]);
 
   // ── Estructura organizacional: dependencia jerárquica, establecimiento, lugar y ubicación física ─
@@ -406,7 +454,7 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     ...(groups.length ? groups.map((g) => bullets(`Heredadas del cargo${g.title ? ` · ${g.title}` : ''}`, g.items, '', 2)) : [bullets('Heredadas del cargo', [], 'El cargo no registra competencias.', 2)]),
     bullets('Específicas de la posición', specific, posComp.length ? 'Todas las competencias de la posición coinciden con las del cargo.' : 'La posición no registra competencias propias.', 2),
     ...notes.map((n) => paragraph(`Observación del cargo · ${n}`, true)),
-    ...(shared > 0 && specific.length ? [paragraph(`${shared} competencia(s) de la posición coinciden con las del cargo y se muestran una sola vez.`, true)] : []),
+    ...(shared > 0 && specific.length ? [paragraph(shared === 1 ? '1 competencia de la posición coincide con las del cargo y se muestra una sola vez.' : `${shared} competencias de la posición coinciden con las del cargo y se muestran una sola vez.`, true)] : []),
   ]);
 
   // ── Regímenes laborales y perfil sectorial ───────────────────────────
@@ -417,13 +465,53 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     ...Object.entries(p.sectorAttributes ?? {}).map(([kk, v]) => [kk, listText(v)] as [string, string]),
   ]), ...regimeNotes.map((n) => paragraph(`Observación del cargo: ${n}`, true))]);
 
-  // ── Control de la ficha (emitir el PDF no crea versiones) ─────────────
-  section('Versión y emisión', [fields([
-    ['Versión de la posición', version ? `${version.version} (${CHANGE[version.changeType] ?? capitalize(version.changeType)})` : ''], ['Vigente desde la versión', version ? day(version.effectiveDate) : ''],
-    ['Registrada por', version?.performedBy ?? ''], ['Fecha de registro', wallClock(version?.performedAt)],
-    ['Fecha de emisión', issued], ['Origen', 'GPR · Posiciones'],
-    ...(opts.verification ? [['Código de verificación', opts.verification] as [string, string]] : []),
-  ]), ...(opts.verification ? [paragraph('El código de verificación es la huella SHA-256 del contenido registrado de esta versión: cualquier cambio en la posición genera una versión con otro código.', true)] : [])]);
+  // ── Aprobación, firma y verificación (emitir el PDF no crea versiones) ─────────────────────────
+  const at = (v?: string | null) => (v ? `${formatInstant(v, tz)} (${zoneLabel(v, tz).replace('GMT', 'UTC')})` : '');
+  // La fecha va en su propia línea: así no se corta en un guion al ajustar el texto.
+  const actor = (a: Actor) => (a ? `${identityText(a.identity, a.by)}${a.at ? `
+${at(a.at)}` : ''}` : '');
+  const qrBlock = (): Block => {
+    const SIZE = 92, H = SIZE + 16;
+    return {
+      measure: () => H, first: () => H,
+      draw: () => {
+        fit(H);
+        const m = qrMatrix(verifyUrl), n = m.length, cell = SIZE / n, x0 = PAGE_W - MX - SIZE, y0 = y - 6;
+        doc.setFillColor(255, 255, 255); doc.rect(x0 - 4, y0 - 4, SIZE + 8, SIZE + 8, 'F');
+        doc.setFillColor(0, 0, 0);
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) doc.rect(x0 + c * cell, y0 + r * cell, cell + 0.05, cell + 0.05, 'F');
+        const tw = CONTENT_W - SIZE - 24;
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(pdfText('CÓDIGO DE VERIFICACIÓN'), MX, y);
+        doc.setFont('courier', 'bold'); doc.setFontSize(15); doc.setTextColor(20); doc.text(D!.verification.code, MX, y + 18);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+        const info = wrap(`Verifique esta versión, su estado de aprobación, firma y vigencia, y la integridad del archivo en: ${verifyUrl}`, tw);
+        doc.text(info, MX, y + 34, { lineHeightFactor: LINE / 8.5 });
+        doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(...GREY);
+        doc.text(wrap('El código y el QR identifican la versión registrada en GPR; no constituyen por sí mismos una firma electrónica ni garantizan que cualquier PDF que los contenga sea auténtico.', tw), MX, y + 38 + info.length * LINE, { lineHeightFactor: 1.2 });
+        doc.setTextColor(20); y += H;
+      },
+    };
+  };
+  const sig = D?.signature;
+  section(D ? 'Aprobación, firma y verificación' : 'Versión y emisión', [fields([
+    ['Versión de la posición', D ? `${D.version.number} (${CHANGE[D.version.changeType] ?? capitalize(D.version.changeType)})` : version ? `${version.version} (${CHANGE[version.changeType] ?? capitalize(version.changeType)})` : ''],
+    ['Vigente desde la versión', D ? day(D.version.effectiveDate) : version ? day(version.effectiveDate) : ''],
+    ...(D ? [
+      ['Estado de la versión', D.versionStatusLabel] as [string, string],
+      ['Estado de aprobación', D.approval.label] as [string, string],
+      ['Registrada por', identityText(D.version.registrant, D.version.performedBy)] as [string, string],
+      ['Fecha y hora de registro', at(D.version.performedAt)] as [string, string],
+      ...(D.approval.submitted ? [['Enviada a revisión por', actor(D.approval.submitted)] as [string, string]] : []),
+      ...(D.approval.reviewed ? [['Revisada por', actor(D.approval.reviewed)] as [string, string]] : []),
+      ['Aprobada por', D.approval.approvedBy ? actor(D.approval.approvedBy) : 'Sin aprobación registrada'] as [string, string],
+      ...(D.approval.rejected ? [['Rechazada por', `${actor(D.approval.rejected)} · Observación: ${D.approval.rejected.reason ?? ''}`] as [string, string]] : []),
+      ['Firma electrónica', sig ? `${sig.label}${sig.signers.length ? ` · ${sig.signers.map((x) => `${ROLE_LABEL[x.role] ?? x.role}: ${x.fullName} (${x.status === 'FIRMADO' ? `firmó ${at(x.actedAt)}` : x.status.toLowerCase()})`).join('; ')}` : ''}` : ''] as [string, string],
+      ['Documento oficial', D.officialDocument ? `${D.officialDocument.number} en Gestión Documental (${D.officialDocument.status})` : D.approval.approved ? 'Aún no registrado en Gestión Documental' : 'No corresponde (versión no aprobada)'] as [string, string],
+    ] : []),
+    ['Fecha y hora de emisión', issued], ['Origen', 'GPR · Posiciones'],
+  ], true),
+  ...(sig?.simulated && sig.legend ? [paragraph(`${sig.legend}.`, false)] : []),
+  ...(D ? [qrBlock(), paragraph('La aprobación interna registrada en GPR no constituye una firma electrónica. La emisión de este PDF no crea una nueva versión de la posición ni reemplaza documentos previamente firmados.', true)] : [])]);
 
   // ── Pie con paginación ───────────────────────────────────────────────
   const pages = doc.getNumberOfPages();
@@ -431,26 +519,39 @@ export function buildPositionPdf(p: PositionDetail, opts: { logo?: { data: strin
     doc.setPage(i);
     doc.setDrawColor(220); doc.setLineWidth(0.5); doc.line(MX, PAGE_H - 40, PAGE_W - MX, PAGE_H - 40);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY);
-    doc.text(pdfText(`GPR · Ficha de Posición Organizacional · ${p.code ?? ''} · ${version ? `versión ${version.version}` : 'sin versión'} · emitida el ${issued}`), MX, PAGE_H - 28);
+    doc.text(pdfText(`GPR · Ficha de Posición Organizacional · ${p.code ?? ''} · ${D ? `versión ${D.version.number}` : version ? `versión ${version.version}` : 'sin versión'}${D ? ` · ${draft ? 'NO APROBADA' : 'aprobada'}` : ''}`), MX, PAGE_H - 28);
+    doc.text(pdfText(`${D ? `Verificación ${D.verification.code} · ` : ''}emitida el ${issued}`), MX, PAGE_H - 19);
     doc.text(pdfText(`Página ${i} de ${pages}`), PAGE_W - MX, PAGE_H - 28, { align: 'right' });
   }
   return doc;
 }
 
 /** LOGO-01: la ficha usa el logotipo corporativo registrado de la empresa de la posición (sin logotipo, solo su identificación). */
-/** JSON canónico (claves ordenadas) para que la huella no dependa del orden de las propiedades. */
-export const canonicalJson = (v: unknown): string => Array.isArray(v) ? `[${v.map(canonicalJson).join(',')}]`
-  : v && typeof v === 'object' ? `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v ?? null);
-/** Código de verificación de la versión: SHA-256 del contenido registrado (snapshot), primeros 16 hex en 4 grupos. */
-export async function versionVerificationCode(p: PositionDetail): Promise<string | null> {
-  const v = p.versions?.[0];
-  if (!v?.snapshot || !globalThis.crypto?.subtle) return null;
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(v.snapshot)));
-  const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  return `${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`;
+const sha256Hex = async (buf: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * DOC-01: emite la ficha con sus antecedentes documentales (código estable, QR, aprobación y firma), registra la huella
+ * del archivo emitido para su verificación y la descarga. No crea versiones de la posición.
+ */
+export async function emitPositionPdf(p: PositionDetail, opts: { register?: boolean } = {}) {
+  const d = await api.get<FichaDocument>(`/positions/${encodeURIComponent(p.id)}/document`);
+  const logo = await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id);
+  const doc = buildPositionPdf(p, { logo, doc: d, verifyBaseUrl: window.location.origin });
+  const bytes = doc.output('arraybuffer');
+  const fileSha256 = await sha256Hex(bytes);
+  await api.post(`/document-verification/${encodeURIComponent(d.verification.code)}/issuances`, { fileSha256, sizeBytes: bytes.byteLength, watermark: d.approval.approved ? undefined : NOT_APPROVED_MARK });
+  return { doc, bytes, fileSha256, data: d, fileName: `ficha-posicion-${(p.code ?? p.id).replace(/[^a-zA-Z0-9-]/g, '')}-v${d.version.number}${d.approval.approved ? '' : '-borrador'}.pdf`, register: opts.register };
 }
 
 export async function downloadPositionPdf(p: PositionDetail) {
-  const doc = buildPositionPdf(p, { logo: await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id), verification: await versionVerificationCode(p) });
-  doc.save(`ficha-posicion-${(p.code ?? p.id).replace(/[^a-zA-Z0-9-]/g, '')}.pdf`);
+  const r = await emitPositionPdf(p);
+  r.doc.save(r.fileName);
+  return r.data;
+}
+
+/** Registra la ficha OFICIAL (versión aprobada) en Gestión Documental; una versión tiene un único documento oficial. */
+export async function registerOfficialPositionPdf(p: PositionDetail) {
+  const r = await emitPositionPdf(p);
+  const fd = new FormData(); fd.append('file', new Blob([r.bytes], { type: 'application/pdf' }), r.fileName);
+  return postForm(`/positions/${encodeURIComponent(p.id)}/versions/${r.data.version.number}/official-document`, fd);
 }

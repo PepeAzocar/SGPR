@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { SearchSelect } from '../components/SearchSelect';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * Feriados, descansos y certificados — administración interna (RR.HH.). Cada acción exige su permiso
@@ -80,7 +81,7 @@ function RequestsTab({ can }: { can: (p: string) => boolean }) {
                 <button className="secondary" onClick={() => act(`/vacations/requests/${r.id}/decision`, { decision: 'RECHAZADA', comment: comment[r.id] }, `${r.number} rechazada`)}>Rechazar</button>
               </div></div>
           )}
-          {r.status === 'APROBADA' && can('vacations.review') && r.startDate > new Date().toISOString().slice(0, 10) && (
+          {r.status === 'APROBADA' && can('vacations.review') && r.startDate > todayCivil() && (
             <div className="form-grid"><label>Motivo de anulación<input value={comment[r.id] ?? ''} onChange={(e) => setComment({ ...comment, [r.id]: e.target.value })} /></label><div style={{ alignSelf: 'end' }}><button className="secondary" onClick={() => act(`/vacations/requests/${r.id}/annul`, { reason: comment[r.id] ?? '' }, `${r.number} anulada`)}>Anular (antes del inicio)</button></div></div>
           )}
         </div>
@@ -93,7 +94,7 @@ function BalancesTab({ employees, can }: { employees: Emp[]; can: (p: string) =>
   const [sel, setSel] = useState('');
   const [sum, setSum] = useState<Record<string, unknown> | null>(null);
   const [val, setVal] = useState<Record<string, unknown> | null>(null);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayCivil());
   const [error, setError] = useState(''); const [ok, setOk] = useState('');
   const [emp, le] = sel.split(':');
   useEffect(() => { setSum(null); setVal(null); if (emp) api.get<Record<string, unknown>>(`/vacations/employees/${emp}/summary?legalEntityId=${le}`).then(setSum).catch((e) => setError(err(e))); }, [emp, le]);
@@ -178,7 +179,7 @@ function ProposalsTab({ employees, can }: { employees: Emp[]; can: (p: string) =
   const { user } = useAuth();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [sel, setSel] = useState('');
-  const [form, setForm] = useState({ kind: 'SALDO_INICIAL', days: '', effectiveDate: new Date().toISOString().slice(0, 10), previousYears: '', documentId: '', reason: '', startDate: '', endDate: '' });
+  const [form, setForm] = useState({ kind: 'SALDO_INICIAL', days: '', effectiveDate: todayCivil(), previousYears: '', documentId: '', reason: '', startDate: '', endDate: '' });
   const [ok, setOk] = useState(''); const [error, setError] = useState('');
   const load = useCallback(() => api.get<Array<Record<string, unknown>>>('/vacations/proposals').then(setRows).catch((e) => setError(err(e))), []);
   useEffect(() => { void load(); }, [load]);

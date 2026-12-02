@@ -1,3 +1,4 @@
+import { todayCivil } from '../common/time/time.js';
 /**
  * MREG — Revisión de una contratación (pasos 3 y 4 del asistente) contra la configuración normativa del
  * régimen. Regla pura: no conoce la base de datos y no contiene parámetros legales escritos en el código;
@@ -125,7 +126,7 @@ export function reviewHiring(i: ReviewInput): ReviewResult {
 
   // Fechas.
   if (d.startDate && d.endDate && d.endDate < d.startDate) block('La fecha de término no puede ser anterior a la de inicio');
-  const day = d.startDate ?? new Date().toISOString().slice(0, 10);
+  const day = d.startDate ?? todayCivil();
 
   // Parámetros legales vigentes a la fecha de inicio.
   const hours = d.weeklyHours ?? null;

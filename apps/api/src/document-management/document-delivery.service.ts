@@ -42,6 +42,7 @@ export class DocumentDeliveryService {
     if (!version) throw new NotFoundException('Versión no encontrada');
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (!doc.employeeId) throw new BadRequestException('La entrega con acuse de recibo aplica a documentos del expediente de un colaborador');
         const d = await tx.documentDelivery.create({ data: { documentId, versionId: version.id, employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, status: 'EMITIDO', issuedBy: user?.email ?? null, isSimulation: doc.isSimulation } });
         await this.gd.audit(tx, { documentId, versionId: version.id, employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, action: 'EMISION', user, detail: { entrega: d.id, simulacion: doc.isSimulation } });
         return d;

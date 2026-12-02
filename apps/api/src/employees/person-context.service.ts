@@ -6,6 +6,7 @@ import { checkRut, formatRut, normalizeRut } from '../common/validators/rut.util
 import { HON_VIEW_PERMISSIONS } from '../honorarios/hon-constants.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { RELATION_LABEL, canSeePerson, employersOf, honActive, inScope, laborActive, relationType } from './person-context.js';
+import { todayCivil } from '../common/time/time.js';
 
 /**
  * FICHA-ACC: contexto de la persona para los accesos rápidos de la Ficha del Colaborador. Solo lectura:
@@ -42,7 +43,7 @@ export class PersonContextService {
     const visibleHon = canHon ? inScope(hon, allowed) : null;
     const entityIds = [...new Set([...visibleLabor, ...(visibleHon ?? [])].map((r) => r.legalEntityId))];
     const entities = await this.prisma.legalEntity.findMany({ where: { id: { in: entityIds } }, select: { id: true, name: true, rut: true } });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayCivil();
     const type = relationType(visibleLabor.length, visibleHon ? visibleHon.length : null);
     const rutCheck = person.rut ? checkRut(person.rut) : null;
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * CONTAB-01/02 · Sección «Contabilización» del Maestro de conceptos: reglas versionadas del concepto con LADO DE
@@ -14,7 +15,7 @@ interface Info { accountable: boolean; employerContribution: boolean; group: str
 const SIDE: Record<string, string> = { DEBE: 'Debe', HABER: 'Haber', SEGUN_OPERACION: 'Según operación' };
 const OPERATION_LABEL: Record<string, string> = { DEVENGO: 'Devengo de remuneraciones', AJUSTE_REGULARIZACION: 'Ajuste o regularización', COMPENSACION: 'Compensación o recuperación', DESCUENTO_LEGAL: 'Descuento legal', RETENCION_VOLUNTARIA: 'Retención voluntaria', DESCUENTO_JUDICIAL: 'Descuento judicial', APORTE_EMPLEADOR: 'Aporte del empleador', ANTICIPO: 'Anticipo', OBLIGACION_POR_PAGAR: 'Obligación por pagar' };
 const dmy = (v: string | null) => (v ? v.split('-').reverse().join('-') : 'Sin término');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const empty = { transitAccountId: '', counterpartAccountId: '', side: 'SEGUN_OPERACION', operationType: '', amountRule: 'TOTAL', amountPercent: '100', priority: '100', regimeIds: [] as string[], processType: '', sign: '', validFrom: '2026-01-01', validTo: '9999-12-31', notes: '', replacesRuleId: '' };
 const condText = (c: Record<string, unknown>, regimes: Array<{ id: string; name: string }>) => {
   const parts: string[] = [];

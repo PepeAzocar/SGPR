@@ -4,6 +4,7 @@ import { useMaintainerFor } from '../api/masterData';
 import { Modal } from './Modal';
 import { HistoryTable } from './OrgMaintainer';
 import { SPECIALTY_SCOPES, specialtyScope } from '../lib/positionRules';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * PROF-ESP-01 — Asociaciones profesión ↔ especialidad (muchos a muchos) sobre los mantenedores existentes de
@@ -13,7 +14,7 @@ import { SPECIALTY_SCOPES, specialtyScope } from '../lib/positionRules';
 type Item = { id: string; code: string; name: string; status: string; attributes?: { alcance?: unknown } | null };
 type Link = { id: string; professionId: string; specialtyId: string; status: string; effectiveFrom: string; effectiveTo: string | null; notes: string | null; profession: Item; specialty: Item };
 const day = (v: string | null) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const msgOf = (e: unknown, f: string) => (e instanceof ApiError ? e.message : f);
 
 export function ProfessionSpecialtyLinks({ canWrite }: { canWrite: boolean }) {

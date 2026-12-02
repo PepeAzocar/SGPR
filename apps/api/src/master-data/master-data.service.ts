@@ -7,6 +7,7 @@ import { excelDate, readSheet, type ReadCell } from '../common/utils/xlsx-reader
 import { BY_KEY, CATEGORIES, granularAllows, MAINTAINERS, OPS, type MaintainerDef, type Op } from './registry.js';
 import { RouteIndex } from './route-index.service.js';
 import { inScope, masterScope } from './scope.js';
+import { todayCivil } from '../common/time/time.js';
 
 type Col = { name: string; type: string; udt: string; nullable: boolean; hasDefault: boolean; enumValues: string[] | null; ref: { table: string; hasCode: boolean; hasStatus: 'status' | 'isActive' | null } | null };
 type Capabilities = Record<Op, boolean>;
@@ -35,7 +36,7 @@ const TABLES: Record<string, string> = {
   CargoCatalogItem: 'cargos (competencias o requisitos de formación)', ContractType: 'tipos de contrato', StaffCategory: 'estamentos', EventReason: 'motivos de evento', LegalEntity: 'entidades legales', SectorProfile: 'perfiles sectoriales',
 };
 const tableLabel = (t: string) => TABLES[t] ?? t;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 
 /**
  * MNT-01 — Servicio transversal de mantenedores: capacidades por usuario, dependencias, eliminación definitiva

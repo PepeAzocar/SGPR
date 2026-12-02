@@ -9,6 +9,7 @@ import { DocumentManagementService } from '../document-management/document-manag
 import { DocumentDeliveryService } from '../document-management/document-delivery.service.js';
 import { documentNumber, safeFileName } from '../document-management/rules.js';
 import { SignatureProviderRegistry } from './providers/provider-registry.js';
+import { MOCK_SIGNATURE_LEGEND } from './providers/mock.provider.js';
 import { InvalidWebhookError, ProviderUnavailableError, type ProviderContext, type SignatureSnapshot } from './providers/signature-provider.js';
 import { ACTIVE_STATUSES, FINAL_STATUSES, GENESIS_HASH, canTransition, chainHash, isComplete, resolveCircuit, signersToEnable, verifyChain } from './rules.js';
 import type { CreateRequestDto, ListRequestsQuery } from './dto.js';
@@ -92,19 +93,20 @@ export class ElectronicSignatureService {
     if (circuit.legalEntityId && circuit.legalEntityId !== doc.legalEntityId) throw new BadRequestException('El circuito pertenece a otra empresa');
 
     // Firmantes: colaborador y representante legal desde GPR; los demás deben informarse.
-    const consent = await this.prisma.electronicDocumentConsent.findFirst({ where: { employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, status: 'OTORGADO' } });
+    const consent = doc.employeeId ? await this.prisma.electronicDocumentConsent.findFirst({ where: { employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, status: 'OTORGADO' } }) : null;
     const given = new Map((dto.participants ?? []).map((p) => [p.role, p]));
     const participants = circuit.steps.map((s) => {
       const p = given.get(s.role);
       if (s.role === 'COLABORADOR') {
-        return { stepOrder: s.stepOrder, role: s.role, action: s.action, required: s.required, employeeId: doc.employeeId, fullName: fullName(doc.employee), rut: doc.employee.rut, email: consent?.email ?? doc.employee.email ?? null };
+        if (!doc.employee) throw new BadRequestException('El circuito exige la firma del colaborador, pero el documento no pertenece al expediente de un colaborador');
+        return { stepOrder: s.stepOrder, role: s.role, action: s.action, required: s.required, employeeId: doc.employeeId, fullName: fullName(doc.employee), rut: doc.employee.rut, email: consent?.email ?? doc.employee.email ?? null, identity: json({ tipo: 'COLABORADOR', nombre: fullName(doc.employee), rut: doc.employee.rut, fuente: 'Ficha del colaborador' }) };
       }
       if (s.role === 'REPRESENTANTE_LEGAL' && !p) {
         if (!doc.legalEntity.legalRepresentativeName) throw new BadRequestException('La empresa no tiene representante legal registrado: indíquelo como firmante');
-        return { stepOrder: s.stepOrder, role: s.role, action: s.action, required: s.required, employeeId: null, fullName: doc.legalEntity.legalRepresentativeName, rut: doc.legalEntity.legalRepresentativeRut, email: null };
+        return { stepOrder: s.stepOrder, role: s.role, action: s.action, required: s.required, employeeId: null, fullName: doc.legalEntity.legalRepresentativeName, rut: doc.legalEntity.legalRepresentativeRut, email: null, identity: json({ tipo: 'REPRESENTANTE_LEGAL', nombre: doc.legalEntity.legalRepresentativeName, rut: doc.legalEntity.legalRepresentativeRut, fuente: 'Mantenedor de Empresas' }) };
       }
       if (!p) throw new BadRequestException(`Falta el firmante con rol ${s.role}`);
-      return { stepOrder: s.stepOrder, role: s.role, action: s.action, required: s.required, employeeId: null, fullName: p.fullName, rut: p.rut ?? null, email: p.email ?? null };
+      return { stepOrder: s.stepOrder, role: s.role, action: s.action, required: s.required, employeeId: null, fullName: p.fullName, rut: p.rut ?? null, email: p.email ?? null, identity: json({ tipo: s.role, nombre: p.fullName, rut: p.rut ?? null, fuente: 'Informado por el solicitante' }) };
     });
 
     const signatureOptional = circuit.signatureOptional || doc.category.signaturePolicy === 'OPCIONAL';
@@ -113,7 +115,8 @@ export class ElectronicSignatureService {
         const number = await this.nextNumber(tx, doc.isSimulation);
         const r = await tx.signatureRequest.create({
           data: {
-            number, documentId: doc.id, versionId: version.id, versionSha256: version.sha256, legalEntityId: doc.legalEntityId, employeeId: doc.employeeId,
+            number, documentId: doc.id, versionId: version.id, versionSha256: version.sha256, legalEntityId: doc.legalEntityId, employeeId: doc.employeeId, subjectId: doc.subjectId,
+            requestedByIdentity: json(await this.identity.describe({ userId: user.userId, email: user.email })),
             circuitId: circuit.id, mode: circuit.mode, status: circuit.requiresApproval ? 'PENDIENTE_APROBACION' : 'APROBADA', isSimulation: doc.isSimulation,
             signatureOptional, idempotencyKey: dto.idempotencyKey ?? null, requestedBy: user.email,
             participants: { create: participants },
@@ -402,7 +405,7 @@ export class ElectronicSignatureService {
   private present<T extends { isSimulation: boolean; status: string }>(r: T) {
     return {
       ...r,
-      ...(r.isSimulation ? { simulationNotice: 'SIMULACIÓN: firma sin validez jurídica; no constituye un documento firmado' } : {}),
+      ...(r.isSimulation ? { simulationNotice: MOCK_SIGNATURE_LEGEND } : {}),
       // Solo una solicitud oficial COMPLETADA acredita un documento firmado en GPR.
       countsAsSigned: !r.isSimulation && r.status === 'COMPLETADA',
       // Resultado documental: solo existe con proveedor real. En simulación, el resultado es un comprobante.

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { CriteriaBuilder, describeCriteria, emptyGroup, type CatalogItem, type Group, type Node } from '../components/CriteriaBuilder';
 import { useReferenceOptions, withRefLabels } from '../components/useReferenceOptions';
+import { todayCivil } from '../lib/datetime';
 
 interface Version { id: string; version: number; status: string; effectiveFrom: string; effectiveTo: string | null; include: Node; exclude: Node | null; dataItems: string[]; notes: string | null; createdBy: string | null; createdAt: string; activatedBy: string | null; activatedAt: string | null; deactivatedBy: string | null; deactivatedAt: string | null }
 interface TargetGroup { id: string; code: string; name: string; description: string | null; isActive: boolean; createdBy: string | null; versions: Version[]; formulas: Array<{ id: string; version: number; status: string; concept: { code: string; name: string } }> }
@@ -25,7 +26,7 @@ export function TargetGroupsPage() {
   const [form, setForm] = useState({ code: '', name: '', description: '' });
   const [draft, setDraft] = useState<{ id: string | null; effectiveFrom: string; effectiveTo: string; include: Group; exclude: Group; notes: string }>({ id: null, effectiveFrom: '', effectiveTo: '', include: emptyGroup(), exclude: emptyGroup(), notes: '' });
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [pv, setPv] = useState({ on: new Date().toISOString().slice(0, 10), legalEntityId: '' });
+  const [pv, setPv] = useState({ on: todayCivil(), legalEntityId: '' });
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 

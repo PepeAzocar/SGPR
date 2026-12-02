@@ -5,6 +5,7 @@ import { masterScope } from '../master-data/scope.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { APPROVED_LEVELS } from '../org-units/org-units.service.js';
 import { translateDbError } from '../common/filters/prisma-exception.filter.js';
+import { todayCivil } from '../common/time/time.js';
 
 /**
  * ORG-DEL — Administración integral de objetos de la estructura organizacional:
@@ -57,7 +58,7 @@ const LABEL: Record<string, string> = {
   ApsResponsibilityAssignment: 'responsabilidades APS', Division: 'divisiones', BusinessUnit: 'unidades de negocio', MedicalLeave: 'licencias médicas',
 };
 const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 
 export interface Impact {
   tipo: OrgKind; tipoEtiqueta: string; id: string; codigo: string | null; nombre: string; estado: string; empresaId: string | null;

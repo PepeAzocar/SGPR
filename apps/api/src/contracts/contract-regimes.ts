@@ -14,6 +14,7 @@ import { IMPLEMENTED_ENGINE_REGIMES } from '../payroll/regime-resolver.js';
 import type { PayrollEngineRegime } from '../generated/prisma/enums.js';
 import { classifyHiring } from './regime-classification.js';
 import { contractValidity } from './agreement-validity.js';
+import { todayCivil } from '../common/time/time.js';
 
 export class HiringCheckDto {
   @IsString({ message: 'Seleccione el empleador' }) legalEntityId: string;
@@ -229,7 +230,7 @@ export class ContractRegimesService {
     // MREG-06: dotación vigente a la fecha de inicio y horas ya contratadas en la misma modalidad.
     let staffing: { totalHours: number; usedHours: number; reference: string } | null = null;
     if (mod?.staffingShareMaxPct != null) {
-      const at = new Date(`${data.startDate ?? new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+      const at = new Date(`${data.startDate ?? todayCivil()}T00:00:00.000Z`);
       const budget = await this.prisma.regimeStaffingBudget.findFirst({ where: { legalEntityId: dto.legalEntityId, laborRegimeId: dto.laborRegimeId, validFrom: { lte: at }, OR: [{ validTo: null }, { validTo: { gte: at } }] }, orderBy: { validFrom: 'desc' } });
       if (budget) {
         const used = await this.prisma.contract.aggregate({ _sum: { weeklyHours: true }, where: { legalEntityId: dto.legalEntityId, laborRegimeId: dto.laborRegimeId, contractTypeId: mod.contractTypeId, isActive: true, startDate: { lte: at }, OR: [{ endDate: null }, { endDate: { gte: at } }] } });

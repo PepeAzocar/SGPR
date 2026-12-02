@@ -16,17 +16,22 @@ import { Roles } from '../common/decorators/roles.decorator.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
+import { todayCivil } from '../common/time/time.js';
+import { PositionDocumentsService } from './position-documents.service.js';
 
 @UseGuards(RolesGuard)
 @Roles('ADMIN', 'RRHH')
 @Controller('positions')
 export class PositionsController {
-  constructor(private readonly positionsService: PositionsService) {}
+  constructor(private readonly positionsService: PositionsService, private readonly docs: PositionDocumentsService) {}
 
   @Post()
   @Roles('ADMIN')
-  create(@Body() dto: CreatePositionDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.positionsService.create(dto, user.email, user);
+  async create(@Body() dto: CreatePositionDto, @CurrentUser() user: AuthenticatedUser) {
+    // DOC-01: identidad histórica de quien registra la versión.
+    const r = await this.positionsService.create(dto, user.email, user);
+    await this.docs.stampRegistrant((r as { id: string }).id, user);
+    return r;
   }
 
   @Get()
@@ -38,13 +43,13 @@ export class PositionsController {
   @Get(':id/capacity')
   async capacity(@Param('id') id: string, @Query('on') on: string | undefined, @CurrentUser() user: AuthenticatedUser) {
     await this.positionsService.findOne(id, user);
-    return (await this.positionsService.occupancy([id], on ?? new Date().toISOString().slice(0, 10))).get(id);
+    return (await this.positionsService.occupancy([id], on ?? todayCivil())).get(id);
   }
 
   /** POS-03: datos estructurales que la posición aporta al contrato, capacidad y advertencias. */
   @Get(':id/hiring-context')
   hiringContext(@Param('id') id: string, @Query('on') on: string | undefined, @Query('laborRegimeId') laborRegimeId: string | undefined, @CurrentUser() user: AuthenticatedUser) {
-    return this.positionsService.hiringContext(id, on ?? new Date().toISOString().slice(0, 10), laborRegimeId, user);
+    return this.positionsService.hiringContext(id, on ?? todayCivil(), laborRegimeId, user);
   }
 
   @Get(':id')
@@ -54,8 +59,10 @@ export class PositionsController {
 
   @Patch(':id')
   @Roles('ADMIN')
-  update(@Param('id') id: string, @Body() dto: UpdatePositionDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.positionsService.update(id, dto, user.email, user);
+  async update(@Param('id') id: string, @Body() dto: UpdatePositionDto, @CurrentUser() user: AuthenticatedUser) {
+    const r = await this.positionsService.update(id, dto, user.email, user);
+    await this.docs.stampRegistrant(id, user);
+    return r;
   }
 
   @Delete(':id')

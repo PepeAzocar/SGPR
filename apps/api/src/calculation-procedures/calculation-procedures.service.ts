@@ -10,6 +10,7 @@ import type { ProcedureApplicability } from '../payroll-engine/procedure-applica
 import { DATA_ITEM_ORIGINS, PROCEDURE_MANIFESTS } from '../payroll-engine/procedure-manifest.js';
 import { DEFINITION_TEMPLATES, PROCEDURE_INPUTS, validateDefinition, type DefinitionEvaluation, type ProcedureDefinition } from '../payroll-engine/procedure-definition.js';
 import { extractCalls, extractVariables, FormulaError, parseFormula } from '../payroll-formulas/formula-engine.js';
+import { todayCivil } from '../common/time/time.js';
 
 const BUILTINS = new Set(['IF', 'ROUND', 'MIN', 'MAX', 'SUM', 'ABS', 'LOOKUP']);
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -67,7 +68,7 @@ export class CalculationProceduresService {
       this.prisma.staffCategory.findMany({ select: { id: true, code: true, name: true, laborRegimeId: true }, orderBy: { code: 'asc' } }),
       this.prisma.payrollFormula.count({ where: { status: 'ACTIVE' } }),
     ]);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayCivil();
     const sheets = await this.sheets(versions, today);
     return {
       procedures: this.engine.registry.list().map((a) => {
@@ -329,7 +330,7 @@ export class CalculationProceduresService {
   async deactivate(id: string, effectiveTo?: string) {
     const v = await this.find(id);
     if (v.status !== 'ACTIVE') throw new BadRequestException('Solo se desactiva una versión activa');
-    const to = effectiveTo ? dateOf(effectiveTo) : new Date(dateOf(new Date().toISOString().slice(0, 10)).getTime() - 86_400_000);
+    const to = effectiveTo ? dateOf(effectiveTo) : new Date(dateOf(todayCivil()).getTime() - 86_400_000);
     if (to < v.effectiveFrom) throw new BadRequestException('El cierre no puede ser anterior al inicio de la vigencia');
     return this.view(await this.prisma.calculationProcedureVersion.update({ where: { id }, data: { status: 'INACTIVE', effectiveTo: to } }));
   }

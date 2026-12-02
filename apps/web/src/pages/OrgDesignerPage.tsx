@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import { loadCompanyLogo, logoHeaderHtml } from '../lib/companyLogo';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * ORG-02 — Diseñador gráfico de la estructura organizacional. Se construye siempre desde los datos de
@@ -17,7 +18,7 @@ type Reorg = { id: string; name: string; status: string; effectiveDate: string |
 type Positioned = { u: Unit; x: number; y: number; hasKids: boolean };
 const W = 190, H = 70, HG = 26, VG = 70;
 const COLORS: Record<number, string> = { 1: '#1f4e79', 2: '#2e75b6', 3: '#5b9bd5' };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const msgOf = (e: unknown, f: string) => (e instanceof ApiError ? e.message : f);
 const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 

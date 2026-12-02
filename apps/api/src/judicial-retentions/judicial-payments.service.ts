@@ -12,13 +12,14 @@ import { blindIndex, lastFour, maskAccount, maskName, maskRun, openJson, sealJso
 import { currentApplications } from './rj-findings.js';
 import { accountIssues, afterPayment, committed, conciliation, distribute, dueDate, inForce, reviewIssue, type PayModality } from './rj-payment-rules.js';
 import { renderCertificate } from './rj-certificate.js';
+import { todayCivil } from '../common/time/time.js';
 
 type U = AuthenticatedUser;
 type Tx = Prisma.TransactionClient;
 const D = (v: string | number | Prisma.Decimal) => new Prisma.Decimal(v);
 const date = (d: string) => new Date(`${d}T00:00:00.000Z`);
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const ref = (u: U) => ({ userId: u.userId, email: u.email, employeeId: u.employeeId });
 
 export interface BeneficiaryDto { orderId: string; resolutionId: string; relation: string; alimentaryName: string; alimentaryRun: string; receiverName: string; receiverRun: string; sharePct?: string; validFrom: string; validTo?: string; replacesId?: string }

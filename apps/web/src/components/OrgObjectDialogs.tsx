@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { Modal } from './Modal';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * ORG-DEL — Diálogos para administrar objetos de la estructura organizacional:
@@ -21,7 +22,7 @@ interface Impact {
   destinosTraslado: Array<{ id: string | null; codigo: string | null; nombre: string; nivel: number }>;
   mensajes: string[];
 }
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const errText = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.details].join(' · ') : (e as Error).message);
 const OBJ_LABEL: Record<string, string> = { objeto: 'el objeto', subordinados: 'sus subordinados', posiciones: 'sus posiciones' };
 const SUB_LABEL: Record<OrgKind, string> = { unit: 'unidad', costCenter: 'centro de costo', workplace: 'establecimiento', cargo: 'cargo', position: 'posición' };

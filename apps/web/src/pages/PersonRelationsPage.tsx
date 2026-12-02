@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { PersonField } from '../components/PersonSearch';
 import { useAuth } from '../auth/AuthContext';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * Consulta consolidada de vinculaciones de una persona o empresa. Solo lectura y desde las fuentes
@@ -43,7 +44,7 @@ export function PersonRelationsPage() {
     if (canHon) api.get<Hon[]>(`/honorarios/contracts${q}`).then(setHon).catch((e) => { setHon([]); setError(e instanceof ApiError ? e.message : 'No se pudieron consultar los contratos de honorarios'); });
   }, [employeeId, canPeople, canHon]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayCivil();
   const keep = (le: string, from: string, to: string | null) =>
     (!legalEntityId || le === legalEntityId) && (validity === 'TODAS' || (validity === 'VIGENTES') === isCurrent(from, to, today));
   const laborRows = useMemo(() => (labor ?? []).filter((c) => keep(c.legalEntityId, c.startDate, c.endDate && day(c.endDate) === '9999-12-31' ? null : c.endDate)), [labor, legalEntityId, validity]); // eslint-disable-line react-hooks/exhaustive-deps

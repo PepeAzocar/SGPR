@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Alert, Card, PageHead, RequestCard, useAsync } from '../components';
 import { errorText, portalApi, type RequestDetail } from '../portalApi';
 import { usePortalMode } from '../portalMode';
+import { todayCivil } from '../../lib/datetime';
 
 export function MyRequestsPage() {
   const { data, error, loading, reload } = useAsync(() => portalApi.get<RequestDetail[]>('/portal/absences'));
   const [filter, setFilter] = useState<'curso' | 'todas'>('curso');
   if (loading) return <p className="pp-muted">Cargando tus trámites…</p>;
   if (error) return <Alert kind="error">{error}</Alert>;
-  const rows = (data ?? []).filter((r) => filter === 'todas' || ['ENVIADA', 'OBSERVADA'].includes(r.status) || (r.status === 'APROBADA' && r.endDate >= new Date().toISOString().slice(0, 10)));
+  const rows = (data ?? []).filter((r) => filter === 'todas' || ['ENVIADA', 'OBSERVADA'].includes(r.status) || (r.status === 'APROBADA' && r.endDate >= todayCivil()));
   return (
     <>
       <PageHead title="Mis solicitudes" subtitle="Estado de tus solicitudes y sus comprobantes. El historial completo queda registrado y no se modifica." actions={<div className="pp-seg"><button className={filter === 'curso' ? 'on' : ''} onClick={() => setFilter('curso')}>Vigentes</button><button className={filter === 'todas' ? 'on' : ''} onClick={() => setFilter('todas')}>Todas</button></div>} />

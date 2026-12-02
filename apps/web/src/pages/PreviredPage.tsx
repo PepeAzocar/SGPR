@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, api } from '../api/client';
 import { authInit } from '../api/session';
 import { SearchSelect } from '../components/SearchSelect';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * PREV-01 · Nómina → Previred. Empresa y período → nómina previsional consolidada → validación previa →
@@ -137,7 +138,7 @@ export function PreviredPage() {
     {target && <form className="card" style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const raw = String(fd.get('amountsText') ?? ''); fd.delete('amountsText'); const amounts = Object.fromEntries(raw.split(/\n/).map((l) => l.split(/[:=;]/)).filter((p) => p.length === 2 && p[0].trim()).map(([k, v]) => [k.trim(), Number(v.replace(/[^\d-]/g, ''))])); if (Object.keys(amounts).length) fd.append('amounts', JSON.stringify(amounts)); void act(async () => { await upload(`/emissions/${target.id}/events`, fd); setTarget(null); }); }}>
       <h3>Resultado en Previred de la emisión N°{target.number}</h3>
       <label>Estado <select name="status">{EVENTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>{' '}
-      <label>Fecha <input type="date" name="occurredOn" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>{' '}
+      <label>Fecha <input type="date" name="occurredOn" required defaultValue={todayCivil()} /></label>{' '}
       <label>Folio o comprobante <input name="folio" maxLength={100} /></label>
       <label style={{ display: 'block' }}>Montos de la planilla por institución (uno por línea, «Institución: monto»; obligatorio para Declarado y Pagado)<textarea name="amountsText" rows={3} style={{ width: '100%' }} placeholder={'AFP Habitat: 1234567\nFonasa: 345678'} /></label>
       <label style={{ display: 'block' }}>Observaciones<textarea name="notes" required minLength={10} rows={2} style={{ width: '100%' }} /></label>

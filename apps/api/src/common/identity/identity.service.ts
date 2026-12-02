@@ -8,6 +8,10 @@ import { PrismaService } from '../../prisma/prisma.service.js';
  * mismo RUN o mismo colaborador.
  */
 export interface IdentityRef { userId?: string | null; email?: string | null; employeeId?: string | null; rut?: string | null }
+export interface ActorIdentity {
+  kind: 'PERSONA' | 'CUENTA_TECNICA'; account: string | null; userId: string | null; fullName: string | null; accountName: string | null; rut: string | null;
+  functionalRole: string; position: { code: string | null; title: string } | null; cargo: { code: string | null; name: string } | null; resolvedAt: string;
+}
 export interface Identity { userIds: Set<string>; emails: Set<string>; employeeIds: Set<string>; ruts: Set<string> }
 
 const canon = (rut: string | null | undefined) => (rut ? rut.replace(/[.\s]/g, '').toUpperCase() : null);
@@ -49,6 +53,33 @@ export class IdentityService {
       for (const u of users) { id.userIds.add(u.id); id.emails.add(u.email.toLowerCase()); }
     }
     return id;
+  }
+
+  /**
+   * DOC-01: descripción de la persona detrás de una cuenta, para conservarla como identidad HISTÓRICA del acto
+   * (se guarda en el registro y no se recalcula después). Usa solo antecedentes registrados en GPR: la ficha del
+   * colaborador vinculado (nombre y RUN) y su contratación vigente a la fecha del acto (posición y cargo). Una cuenta
+   * sin persona vinculada se identifica como cuenta técnica o administrativa, sin inventar nombre ni cargo.
+   */
+  async describe(ref: IdentityRef, at: Date = new Date()): Promise<ActorIdentity> {
+    const user = ref.userId ? await this.prisma.user.findUnique({ where: { id: ref.userId }, select: { id: true, email: true, fullName: true, userType: true, employeeId: true, personRut: true } })
+      : ref.email ? await this.prisma.user.findFirst({ where: { email: { equals: ref.email, mode: 'insensitive' } }, select: { id: true, email: true, fullName: true, userType: true, employeeId: true, personRut: true } }) : null;
+    const account = user?.email ?? ref.email ?? null;
+    const ids = await this.resolve({ userId: user?.id ?? ref.userId, email: account });
+    const employeeId = user?.employeeId ?? [...ids.employeeIds][0] ?? null;
+    const emp = employeeId ? await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { id: true, firstName: true, lastName: true, secondLastName: true, rut: true } }) : null;
+    if (!emp) {
+      return { kind: 'CUENTA_TECNICA', account, userId: user?.id ?? null, fullName: null, accountName: user?.fullName ?? null, rut: null, functionalRole: user ? 'Cuenta técnica o administrativa (sin persona vinculada)' : 'Cuenta no registrada en GPR', position: null, cargo: null, resolvedAt: at.toISOString() };
+    }
+    const contract = await this.prisma.contract.findFirst({
+      where: { employeeId: emp.id, startDate: { lte: at }, OR: [{ endDate: null }, { endDate: { gte: at } }] }, orderBy: { startDate: 'desc' },
+      select: { position: { select: { code: true, title: true, cargo: { select: { code: true, name: true } } } } },
+    });
+    const name = [emp.firstName, emp.lastName, emp.secondLastName].filter(Boolean).join(' ');
+    const pos = contract?.position;
+    return { kind: 'PERSONA', account, userId: user?.id ?? null, fullName: name, accountName: user?.fullName ?? null, rut: emp.rut ?? null,
+      functionalRole: pos ? `${pos.title}${pos.cargo ? ` (${pos.cargo.name})` : ''}` : 'Sin contratación vigente registrada a la fecha',
+      position: pos ? { code: pos.code, title: pos.title } : null, cargo: pos?.cargo ? { code: pos.cargo.code, name: pos.cargo.name } : null, resolvedAt: at.toISOString() };
   }
 
   async same(a: IdentityRef, b: IdentityRef) {

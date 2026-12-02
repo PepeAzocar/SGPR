@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CompanyLogoService } from '../legal-entities/company-logo.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -15,8 +16,13 @@ type Db = Tx | PrismaService;
 export type Upload = { originalname: string; size: number; buffer: Buffer; mimetype: string };
 
 /** Datos para crear un documento con su primera versión (uso interno: carga, plantillas, fuentes, firma). */
+/** DOC-01: objeto documental. COLABORADOR usa el expediente; los demás son documentos institucionales de una empresa. */
+export type SubjectType = 'COLABORADOR' | 'POSICION' | 'CARGO' | 'EMPRESA' | 'UNIDAD' | 'OTRO';
+export interface SubjectRef { type: SubjectType; legalEntityId?: string | null; employeeId?: string | null; positionId?: string | null; cargoId?: string | null; departmentId?: string | null; otherTable?: string | null; otherId?: string | null; label?: string | null }
 export interface NewDocument {
-  employeeId: string;
+  /** Documento de colaborador (expediente). Para documentos institucionales usar `subject`. */
+  employeeId?: string | null;
+  subject?: SubjectRef;
   legalEntityId: string;
   laborRegimeId?: string | null;
   categoryId: string;
@@ -169,12 +175,32 @@ export class DocumentManagementService {
   }
 
   /** Crea el documento con su versión 1 (archivo en almacenamiento privado + SHA-256). */
+  /**
+   * DOC-01: objeto documental (idempotente). La base valida que el objeto exista (llave foránea por tipo) y que
+   * pertenezca a la empresa indicada; aquí se valida además el alcance de quien opera.
+   */
+  async ensureSubject(db: Db, ref: SubjectRef, by?: string | null) {
+    const key = ref.type === 'COLABORADOR' ? { subjectType: ref.type, employeeId: ref.employeeId ?? undefined }
+      : { subjectType: ref.type, legalEntityId: ref.legalEntityId ?? undefined, positionId: ref.positionId ?? null, cargoId: ref.cargoId ?? null, departmentId: ref.departmentId ?? null, otherTable: ref.otherTable ?? null, otherId: ref.otherId ?? null };
+    if (ref.type === 'COLABORADOR' ? !ref.employeeId : !ref.legalEntityId) throw new BadRequestException('Objeto documental incompleto');
+    const found = await db.documentSubject.findFirst({ where: key });
+    if (found) return found;
+    const id = `gdo_${createHash('md5').update([ref.type, ref.legalEntityId ?? '', ref.employeeId ?? ref.positionId ?? ref.cargoId ?? ref.departmentId ?? `${ref.otherTable}:${ref.otherId}`].join('|')).digest('hex')}`;
+    return db.documentSubject.create({ data: { id, subjectType: ref.type, legalEntityId: ref.type === 'COLABORADOR' ? null : ref.legalEntityId!, employeeId: ref.employeeId ?? null, positionId: ref.positionId ?? null, cargoId: ref.cargoId ?? null, departmentId: ref.departmentId ?? null, otherTable: ref.otherTable ?? null, otherId: ref.otherId ?? null, label: ref.label?.slice(0, 250) ?? null, createdBy: by ?? null } });
+  }
+
+  async subjectRef(subjectId: string): Promise<SubjectRef> {
+    const o = await this.prisma.documentSubject.findUniqueOrThrow({ where: { id: subjectId } });
+    return { type: o.subjectType as SubjectType, legalEntityId: o.legalEntityId, employeeId: o.employeeId, positionId: o.positionId, cargoId: o.cargoId, departmentId: o.departmentId, otherTable: o.otherTable, otherId: o.otherId, label: o.label };
+  }
+
   async createWithVersion(tx: Tx, data: NewDocument, version: NewVersion, by: string | null) {
-    const file = await this.ensureFile(tx, data.employeeId, by);
+    const subject = await this.ensureSubject(tx, data.subject ?? { type: 'COLABORADOR', employeeId: data.employeeId }, by);
+    const file = subject.subjectType === 'COLABORADOR' ? await this.ensureFile(tx, subject.employeeId!, by) : null;
     const number = await this.nextNumber(tx, data.isSimulation ? 'GDS' : 'GD');
     const doc = await tx.employeeDocument.create({
       data: {
-        number, fileId: file.id, employeeId: data.employeeId, legalEntityId: data.legalEntityId, laborRegimeId: data.laborRegimeId ?? null,
+        number, fileId: file?.id ?? null, employeeId: subject.subjectType === 'COLABORADOR' ? subject.employeeId : null, subjectId: subject.id, legalEntityId: data.legalEntityId, laborRegimeId: data.laborRegimeId ?? null,
         categoryId: data.categoryId, title: data.title, description: data.description ?? null, sourceType: data.sourceType, sourceId: data.sourceId ?? null,
         contractId: data.contractId ?? null, payrollResultId: data.payrollResultId ?? null, periodKey: data.periodKey ?? null, processType: data.processType ?? null,
         correctionNumber: data.correctionNumber ?? null, templateVersionId: data.templateVersionId ?? null, status: data.status ?? 'VIGENTE',
@@ -424,8 +450,9 @@ export class DocumentManagementService {
     const v = await this.prisma.employeeDocumentVersion.findUniqueOrThrow({ where: { documentId_versionNumber: { documentId: id, versionNumber: doc.currentVersionNumber } } });
     const original = readStoredFile(v.storageKey);
     if (sha256Of(original) !== v.sha256) throw new ConflictException('Integridad comprometida en el documento de origen');
+    const subject = doc.employeeId ? undefined : await this.subjectRef(doc.subjectId);
     const { document } = await this.prisma.$transaction((tx) => this.createWithVersion(tx, {
-      employeeId: doc.employeeId, legalEntityId: doc.legalEntityId, laborRegimeId: doc.laborRegimeId, categoryId: doc.categoryId,
+      employeeId: doc.employeeId, subject, legalEntityId: doc.legalEntityId, laborRegimeId: doc.laborRegimeId, categoryId: doc.categoryId,
       title: `[SIMULACIÓN] ${doc.title}`, description: `Copia de simulación de ${doc.number} v${v.versionNumber} (sin validez jurídica)`,
       sourceType: doc.sourceType, sourceId: doc.sourceId, periodKey: doc.periodKey, processType: doc.processType, correctionNumber: doc.correctionNumber,
       isOfficial: false, isSimulation: true, simulationOfId: doc.id, responsibleEmail: user.email,

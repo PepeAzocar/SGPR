@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { PersonField } from '../components/PersonSearch';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * ORG-01 — Mantenedor de la estructura organizacional (N1/N2/N3 con denominaciones por empresa).
@@ -23,7 +24,7 @@ type Detail = Unit & {
 };
 type Opt = { id: string; code?: string; name?: string; firstName?: string; lastName?: string; rut?: string };
 const day = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const msgOf = (e: unknown, f: string) => (e instanceof ApiError ? e.message : f);
 const empty = { level: '1', parentId: '', code: '', name: '', description: '', costCenterId: '', responsibleEmployeeId: '', location: '', effectiveFrom: today(), effectiveTo: '', reason: '', effectiveDate: '' };
 

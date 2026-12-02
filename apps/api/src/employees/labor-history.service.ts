@@ -10,9 +10,10 @@ import {
   CATEGORY_LABEL, FIELD_LABEL, INTEGRATION_STATUS_LABEL, SOURCE_LABEL, applyFilters, categoryOfFields, compareMovements, dayOf, flagsOf, knownLater,
   reconciliationStatus, situationKind, type HistoryFilters, type IntegrationInfo, type Movement, type MovementSource, type RetroInfo,
 } from './labor-history.js';
+import { todayCivil } from '../common/time/time.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const iso = (d: Date) => d.toISOString();
 const FINAL = ['INTEGRATED', 'NOT_APPLICABLE'];
 

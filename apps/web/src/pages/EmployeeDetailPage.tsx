@@ -11,6 +11,7 @@ import { PensionSavingsTab } from '../components/PensionSavingsTab';
 import { useCan } from '../lib/documentFiles';
 import { formatRutDisplay } from '../lib/effectiveRecords';
 import type { Employee, PersonOptions } from '../api/types';
+import { todayCivil } from '../lib/datetime';
 
 function employeeInitials(employee: Employee): string {
   const first = (employee.socialName || employee.firstName || '').trim()[0] ?? '';
@@ -166,7 +167,7 @@ function PositionsTab({ employee }: { employee: Employee }) {
   type C = { id: string; contractNumber: string; startDate: string; endDate: string | null; weeklyHours: number; coverageType?: string; coveredWeeklyHours?: string | null; positionVersionId?: string | null;
     position?: { code: string | null; title: string; department?: { code: string | null; name: string; level?: number } | null } | null };
   const contracts = ((employee as unknown as { contracts?: C[] }).contracts ?? []).slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayCivil();
   return (
     <div>
       <h3 className="person-section-title">Posiciones y estructura</h3>

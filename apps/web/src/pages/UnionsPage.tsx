@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ORG_TYPES, typeLabel } from './UnionOrganizationsPage';
 import { PersonField } from '../components/PersonSearch';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * SG-01 — Gestión de Personas: afiliaciones y desafiliaciones sindicales/gremiales (eventos con historial),
@@ -13,7 +14,7 @@ const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 const day = (v: unknown) => (v ? `${String(v).slice(8, 10)}-${String(v).slice(5, 7)}-${String(v).slice(0, 4)}` : '—');
 const until = (v: unknown) => (!v || String(v).startsWith('9999') ? 'Abierta' : day(v));
 const errText = (e: unknown, fb: string) => (e instanceof ApiError ? e.message : fb);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const money = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('es-CL') : String(v ?? '—'));
 
 type Ref = { id: string; code?: string; name: string };

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { FichaAccessProps } from './FichaAccesses';
 import { historyQuery, INTEGRATION_LABEL, statusLabel, type HistoryFilterState, type HistoryResponse, type Movement, type Reconciliation, type Situation } from '../../lib/laborHistory';
+import { todayCivil } from '../../lib/datetime';
 
 /**
  * MOV-01: Historial Laboral del colaborador. Solo consulta: los movimientos se registran, anulan o
@@ -123,7 +124,7 @@ function Flags({ m }: { m: Movement }) {
 }
 
 function SituationView({ employeeId, rut }: { employeeId: string; rut: string }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayCivil();
   const [date, setDate] = useState(today);
   const [asOf, setAsOf] = useState('');
   const [q, setQ] = useState({ date: today, asOf: '' });

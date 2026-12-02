@@ -30,6 +30,7 @@ import type {
   Position,
   StaffCategory,
 } from '../api/types';
+import { todayCivil } from '../lib/datetime';
 
 // Perfil remuneracional APS del contrato — sólo aplica cuando el régimen
 // jurídico del contrato es Ley N°19.378. Nunca se edita: cada guardado crea
@@ -96,7 +97,7 @@ function ApsContractProfilePanel({ contractId }: { contractId: string }) {
   const [lvl, setLvl] = useState({ kind: 'INGRESO', effectiveFrom: '', basis: '', originLevel: '' });
   const [act, setAct] = useState({ resolutionNumber: '', resolutionDate: '', resolutionSha256: '' });
   const [facilityId, setFacilityId] = useState('');
-  const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10));
+  const [asOf, setAsOf] = useState(todayCivil());
 
   const load = () => api.get<ApsFicha>(`/aps-career/contracts/${contractId}`).then(setFicha).catch((e) => setMsg(e instanceof ApiError ? e.message : 'No se pudo cargar la ficha APS'));
   useEffect(() => {
@@ -402,7 +403,7 @@ export function ContractsPage() {
   const isCtRegime = selectedLaborRegime?.code === 'CODIGO_TRABAJO';
   const isFeeRegime = selectedLaborRegime?.engineRegime === 'HONORARIOS';
   // GPR-C01: jornada máxima por régimen (Ley 21.561 para el Código del Trabajo; 44 h en los estatutos).
-  const hoursHint = isCtRegime ? `Máximo ${ctMaxWeeklyHours(form.startDate || new Date().toISOString().slice(0, 10))} h (Ley 21.561), salvo exclusión del art. 22` : isTeacherRegime ? 'Hasta 44 h cronológicas por empleador (Estatuto Docente)' : isApsRegime ? 'Jornada ordinaria 44 h; parcial C–F ≥ 22 h (Ley 19.378, art. 15)' : isFeeRegime ? 'Honorarios: horas del servicio convenido (no es jornada laboral)' : '';
+  const hoursHint = isCtRegime ? `Máximo ${ctMaxWeeklyHours(form.startDate || todayCivil())} h (Ley 21.561), salvo exclusión del art. 22` : isTeacherRegime ? 'Hasta 44 h cronológicas por empleador (Estatuto Docente)' : isApsRegime ? 'Jornada ordinaria 44 h; parcial C–F ≥ 22 h (Ley 19.378, art. 15)' : isFeeRegime ? 'Honorarios: horas del servicio convenido (no es jornada laboral)' : '';
   const editingContract = contracts.find((c) => c.id === editingId);
   // MREG-01: un contrato solo se asigna a regímenes con formalización habilitada (más el que ya tiene, para consultarlo).
   const formalizableRegimes = regimeProfiles === null ? laborRegimes : laborRegimes.filter((lr) => lr.id === form.laborRegimeId || regimeProfiles.some((p) => p.laborRegime.id === lr.id && p.formalizationEnabled));
@@ -446,7 +447,7 @@ export function ContractsPage() {
     setHiring(null);
     if (!positionId) return;
     try {
-      const ctx = await api.get<HiringContext>(`/positions/${positionId}/hiring-context?on=${form.startDate || new Date().toISOString().slice(0, 10)}${form.laborRegimeId ? `&laborRegimeId=${form.laborRegimeId}` : ''}`);
+      const ctx = await api.get<HiringContext>(`/positions/${positionId}/hiring-context?on=${form.startDate || todayCivil()}${form.laborRegimeId ? `&laborRegimeId=${form.laborRegimeId}` : ''}`);
       setHiring(ctx);
       setForm((f) => ({ ...f, costCenterId: f.costCenterId || ctx.suggested.costCenterId || '', weeklyHours: f.weeklyHours || (ctx.suggested.weeklyHours ? String(ctx.suggested.weeklyHours) : '') }));
     } catch { setHiring(null); }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { LegalEntity } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * ORG-IMP — Exportar e importar estructuras organizacionales (paquete GPR-ESTRUCTURA-1).
@@ -18,7 +19,7 @@ const SECTION_LABEL: Record<string, string> = {
   empresa: 'Empresa', niveles: 'Denominación de niveles', centrosCosto: 'Centros de costo', unidades: 'Unidades organizacionales',
   establecimientos: 'Establecimientos', cargos: 'Cargos', posiciones: 'Posiciones', responsablesCC: 'Unidad responsable de centros de costo',
 };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 
 export function OrgImportPage() {
   const { user } = useAuth();

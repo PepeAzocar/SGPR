@@ -10,6 +10,7 @@ import type { VacationService } from './vacation.service.js';
 
 export type VacationLedger = Awaited<ReturnType<VacationService['ledger']>>;
 import { auditActor, type PortalUser } from '../security/portal-session.guard.js';
+import { todayCivil } from '../../common/time/time.js';
 
 const fmt = (d: Day | null | undefined) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '—');
 const clp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
@@ -223,7 +224,7 @@ export class EmployeeRecordsService {
       { text: `Totales del listado: devengados ${rows.reduce((s, r) => s + (r.kind === 'DEVENGO' && r.status === 'Adquirida' ? r.accrued ?? 0 : 0), 0)} · utilizados ${rows.reduce((s, r) => s + (r.used && r.kind === 'SOLICITUD' ? r.used : 0), 0)} · ajustes ${rows.reduce((s, r) => s + (r.adjustment ?? 0), 0)}`, bold: true, gap: 6 },
       { text: 'Saldos derivados por GPR desde contratos, normas versionadas, ajustes aprobados y solicitudes registradas.', gap: 8, size: 8 },
     ];
-    const buffer = buildPdf({ title: 'HISTORIAL DE FERIADO LEGAL', lines, footer: `GPR · Portal del Colaborador · emitido el ${new Date().toISOString().slice(0, 10)}` });
+    const buffer = buildPdf({ title: 'HISTORIAL DE FERIADO LEGAL', lines, footer: `GPR · Portal del Colaborador · emitido el ${todayCivil()}` });
     const sha = sha256Of(buffer);
     await this.log(p, 'REPORTE_FERIADOS_DESCARGADO', { legalEntityId: ledger.legalEntity.id, detail: { anio: year ?? null, movimientos: rows.length, sha256: sha } });
     return { buffer, fileName: `Historial_feriado_${year ?? 'completo'}.pdf`, sha256: sha };
@@ -320,7 +321,7 @@ export class EmployeeRecordsService {
         ...(l.notices.length ? [{ text: 'Avisos de Recursos Humanos:', bold: true, gap: 8 }, ...l.notices.map((n) => `  ${new Date(n.at).toISOString().slice(0, 10)} · ${n.message}`)] : []),
         { text: 'Documento de uso personal del titular. No contiene diagnósticos ni antecedentes clínicos (Ley 19.628 y Ley 20.584).', gap: 12, size: 8 },
       ],
-      footer: `GPR · Portal del Colaborador · emitido el ${new Date().toISOString().slice(0, 10)}`,
+      footer: `GPR · Portal del Colaborador · emitido el ${todayCivil()}`,
     });
     const sha = sha256Of(buffer);
     await this.log(p, 'LICENCIA_COMPROBANTE_DESCARGADO', { entity: 'MedicalLeave', entityId: id, detail: { sha256: sha } });
@@ -341,7 +342,7 @@ export class EmployeeRecordsService {
         { text: `Total de días registrados: ${rows.reduce((s, l) => s + l.registeredDays, 0)}`, bold: true, gap: 10 },
         { text: 'Documento de uso personal del titular. No contiene diagnósticos ni antecedentes clínicos.', gap: 10, size: 8 },
       ],
-      footer: `GPR · Portal del Colaborador · emitido el ${new Date().toISOString().slice(0, 10)}`,
+      footer: `GPR · Portal del Colaborador · emitido el ${todayCivil()}`,
     });
     const sha = sha256Of(buffer);
     await this.log(p, 'REPORTE_LICENCIAS_DESCARGADO', { detail: { desde: q.from, hasta: q.to, licencias: rows.length, sha256: sha } });

@@ -4,6 +4,8 @@ import { assertHmac } from './webhook-signature.js';
 import { InvalidWebhookError, type ProviderContext, type ProviderRequestInput, type ProviderWebhookEvent, type SignatureProvider, type SignatureSnapshot } from './signature-provider.js';
 
 export const SIMULATION_NOTICE = 'SIMULACION - SIN VALIDEZ JURIDICA';
+/** DOC-01: leyenda obligatoria de todo documento u operación firmada con el proveedor MOCK. */
+export const MOCK_SIGNATURE_LEGEND = 'Firma simulada para efectos de prueba, sin validez jurídica como firma electrónica';
 
 /**
  * Proveedor MOCK — completamente local, sin red ni credenciales. Sirve para probar circuitos,
@@ -45,6 +47,7 @@ export class MockSignatureProvider implements SignatureProvider {
       watermark: SIMULATION_NOTICE,
       footer: `${SIMULATION_NOTICE} · ${externalId}`,
       lines: [
+        { text: MOCK_SIGNATURE_LEGEND, bold: true },
         { text: 'Este comprobante proviene del proveedor MOCK de GPR. No acredita firma electrónica alguna.', bold: true },
         { text: `Documento: ${snapshot.documentNumber} — ${snapshot.documentTitle}`, gap: 8 },
         `Versión firmada: ${snapshot.versionNumber}`,

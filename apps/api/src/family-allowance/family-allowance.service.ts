@@ -14,6 +14,7 @@ import {
   type ImportedRecord, type Layout, type TemplateColumns, type Tramos, type ValidationContext,
 } from './rules.js';
 import type { CaseUpdateDto, CompensationDto, DirectPaymentDto, ImportDto, PeriodQuery, PrepareRowDto, RowQuery, TemplateDto } from './dto.js';
+import { todayCivil } from '../common/time/time.js';
 
 const D = Prisma.Decimal;
 const MAX_XLSX_BYTES = 20 * 1024 * 1024;
@@ -505,7 +506,7 @@ export class FamilyAllowanceService {
       const data = { officialAmount: r.official ?? 0, gprAmount: r.gpr, approvedAmount: r.approved, paidAmount: r.paid, difference, probableCause: cause.slice(0, 500) };
       if (!ex) { await this.prisma.familyAllowanceCase.create({ data: { employeeId: r.employeeId, period: r.period, kind, ...data } }); created++; return; }
       if ((ex.status === 'CERRADO' || ex.status === 'RESUELTO') && n(ex.difference) === difference) return;
-      await this.prisma.familyAllowanceCase.update({ where: key, data: { ...data, ...(n(ex.difference) !== difference && (ex.status === 'CERRADO' || ex.status === 'RESUELTO') ? { status: 'ABIERTO', resolution: `${ex.resolution ?? ''}\n[${new Date().toISOString().slice(0, 10)} ${user}] Reabierto: la diferencia cambió`.trim() } : {}) } });
+      await this.prisma.familyAllowanceCase.update({ where: key, data: { ...data, ...(n(ex.difference) !== difference && (ex.status === 'CERRADO' || ex.status === 'RESUELTO') ? { status: 'ABIERTO', resolution: `${ex.resolution ?? ''}\n[${todayCivil()} ${user}] Reabierto: la diferencia cambió`.trim() } : {}) } });
       updated++;
     };
     for (const r of rec) {
@@ -579,7 +580,7 @@ export class FamilyAllowanceService {
       where: { id },
       data: {
         responsible: dto.responsible ?? c.responsible, status: dto.status ?? c.status, documents: (dto.documents ?? c.documents ?? undefined) as Prisma.InputJsonValue | undefined,
-        resolution: dto.resolution ? `${c.resolution ? `${c.resolution}\n` : ''}[${new Date().toISOString().slice(0, 10)} ${user}] ${dto.resolution}` : c.resolution,
+        resolution: dto.resolution ? `${c.resolution ? `${c.resolution}\n` : ''}[${todayCivil()} ${user}] ${dto.resolution}` : c.resolution,
         closedAt: dto.status === 'CERRADO' || dto.status === 'RESUELTO' ? new Date() : dto.status ? null : c.closedAt,
       },
     });

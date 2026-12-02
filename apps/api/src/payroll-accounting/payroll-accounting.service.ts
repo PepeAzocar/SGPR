@@ -6,6 +6,7 @@ import { EmployerScopeService } from '../common/security/employer-scope.js';
 import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-audit.js';
 import { EMPLOYER_LEGAL_CODES, INFORMATIVE_LEGAL_CODES } from '../payroll-run/system-concepts.js';
 import { buildJournal, ECONOMIC_CLASSES, OPS_BY_GROUP, groupOf, OPERATIONS, requiredLegs, resolveSide, ruleProblems, type AccountInfo, type ConceptInfo, type DetailIn, type Group, type Issue, type Operation, type ResultIn, type RuleConditions, type RuleInfo, type RuleSide } from './journal-builder.js';
+import { todayCivil } from '../common/time/time.js';
 
 /**
  * CONTAB-01/02 — Plan de Cuentas en Tránsito, asociación contable de conceptos, mapeo financiero por empleador y
@@ -88,7 +89,7 @@ export class PayrollAccountingService {
       this.prisma.payrollConceptAccountRule.findMany({ where: { status: 'ACTIVE', OR: [{ transitAccountId: { in: ids } }, { counterpartAccountId: { in: ids } }] }, select: { transitAccountId: true, counterpartAccountId: true, conceptId: true, validTo: true } }),
       this.prisma.transitAccountMapping.findMany({ where: { status: 'ACTIVE', transitAccountId: { in: ids }, ...(await this.scope.where('legalEntityId')) }, select: { transitAccountId: true, legalEntityId: true } }),
     ]);
-    const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+    const today = new Date(todayCivil() + 'T00:00:00.000Z');
     return rows.map((r) => ({
       ...r, validFrom: iso(r.validFrom), validTo: iso(r.validTo),
       conceptCount: new Set(rules.filter((x) => (x.transitAccountId === r.id || x.counterpartAccountId === r.id) && (!x.validTo || x.validTo >= today)).map((x) => x.conceptId)).size,
@@ -275,7 +276,7 @@ export class PayrollAccountingService {
   async mappingStatus(legalEntityId: string, on?: string) {
     if (!legalEntityId) throw new BadRequestException('Indique el empleador');
     await this.scope.assert([legalEntityId]);
-    const at = day(on, 'Fecha') ?? new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+    const at = day(on, 'Fecha') ?? new Date(todayCivil() + 'T00:00:00.000Z');
     const [accounts, maps] = await Promise.all([
       this.prisma.transitAccount.findMany({ where: { status: 'ACTIVE' }, orderBy: { code: 'asc' } }),
       this.prisma.transitAccountMapping.findMany({ where: { legalEntityId, status: 'ACTIVE', validFrom: { lte: at }, OR: [{ validTo: null }, { validTo: { gte: at } }] } }),
@@ -378,7 +379,7 @@ export class PayrollAccountingService {
 
   /** Estado contable de cada concepto a una fecha. */
   async conceptStatus(on?: string) {
-    const at = day(on, 'Fecha') ?? new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+    const at = day(on, 'Fecha') ?? new Date(todayCivil() + 'T00:00:00.000Z');
     const [concepts, rules, accounts] = await Promise.all([
       this.prisma.payrollConcept.findMany({ select: { id: true, code: true, name: true, type: true, category: true, isSystem: true, isActive: true, isLibraryModel: true, isEmployerContribution: true, debitAccount: true, creditAccount: true, clearingAccount: true }, orderBy: { code: 'asc' } }),
       this.prisma.payrollConceptAccountRule.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ priority: 'asc' }, { validFrom: 'desc' }] }),
@@ -408,7 +409,7 @@ export class PayrollAccountingService {
     const liquid = await this.prisma.transitAccount.findFirst({ where: { systemRole: 'LIQUIDO_POR_PAGAR', status: 'ACTIVE' }, select: { id: true, code: true, name: true } });
     const employer = PayrollAccountingService.employer(c);
     const group = PayrollAccountingService.groupOfConcept(c);
-    const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+    const today = new Date(todayCivil() + 'T00:00:00.000Z');
     const current = rules.filter((r) => vigenteAt(r, today)).map(PayrollAccountingService.toRule);
     const cov = PayrollAccountingService.coverage(group, current);
     return { concept: c, accountable: PayrollAccountingService.accountableCode(c), employerContribution: employer, group, requiredLegs: requiredLegs(group),

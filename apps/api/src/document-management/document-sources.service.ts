@@ -138,7 +138,7 @@ export class DocumentSourcesService {
       const { document, version } = await this.prisma.$transaction(async (tx) => {
         const created = await this.gd.createWithVersion(tx, built.data, built.version, by);
         if (built.issueDelivery) {
-          await tx.documentDelivery.create({ data: { documentId: created.document.id, versionId: created.version.id, employeeId: created.document.employeeId, legalEntityId: created.document.legalEntityId, status: 'EMITIDO', issuedBy: by } });
+          await tx.documentDelivery.create({ data: { documentId: created.document.id, versionId: created.version.id, employeeId: created.document.employeeId!, legalEntityId: created.document.legalEntityId, status: 'EMITIDO', issuedBy: by } });
           await this.gd.audit(tx, { documentId: created.document.id, versionId: created.version.id, employeeId: created.document.employeeId, legalEntityId: created.document.legalEntityId, action: 'EMISION', by });
         }
         return created;

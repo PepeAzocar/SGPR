@@ -10,6 +10,7 @@ import { recordMaintainerAudit } from '../common/maintainer-audit/maintainer-aud
 import { TwoLevelApprovalService, type TwoLevelSubject } from '../common/two-level/two-level.service.js';
 import { renderFile, specErrors, type LayoutSpec, type Values } from '../common/file-layout/file-layout.js';
 import { consolidate, employeeTotals, factorErrors, hasErrors, validateEmployee, type MonthRow, type Validation } from './tax-rules.js';
+import { todayCivil } from '../common/time/time.js';
 
 const P = { manage: 'payroll.tax.manage', publish: 'payroll.tax.design.publish', review: 'payroll.tax.review', approve: 'payroll.tax.approve', issue: 'payroll.tax.issue' };
 const ENTITY = 'TaxDeclaration';
@@ -198,7 +199,7 @@ export class TaxDeclarationsService {
     const [design, entity] = await Promise.all([this.prisma.taxDesign.findUniqueOrThrow({ where: { id: d.designId } }), this.prisma.legalEntity.findUniqueOrThrow({ where: { id: d.legalEntityId } })]);
     const totals = d.totals as Record<string, string | number>;
     const rows: Values[] = d.details.map((x, i) => { const t = x.totals as Record<string, string>; const byMonth = Object.fromEntries((x.months as unknown as MonthRow[]).flatMap((m) => [[`tributable${m.month}`, m.tributable], [`impuesto${m.month}`, m.impuesto], [`actualizado${m.month}`, m.tributableActualizado]])); return { numero: i + 1, rut: x.rut, nombre: x.fullName, ...t, ...byMonth }; });
-    const r = renderFile(design.spec as unknown as LayoutSpec, { anio: d.taxYear, empresaRut: entity.rut, empresa: entity.name, tipo: d.kind, fecha: new Date().toISOString().slice(0, 10), ...totals }, rows);
+    const r = renderFile(design.spec as unknown as LayoutSpec, { anio: d.taxYear, empresaRut: entity.rut, empresa: entity.name, tipo: d.kind, fecha: todayCivil(), ...totals }, rows);
     if (r.errors.length) throw new ConflictException(`El archivo no cumple el diseño: ${r.errors.slice(0, 10).join('; ')}`);
     const fileHash = createHash('sha256').update(r.content).digest('hex');
     await this.prisma.$transaction(async (tx) => {

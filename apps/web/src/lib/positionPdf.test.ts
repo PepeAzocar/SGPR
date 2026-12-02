@@ -57,9 +57,9 @@ describe('PDF-POS ficha de posición: contenido', () => {
     expect(t).toContain('Justificaci'); expect(t).toContain('Justificación registrada de la excepción'.slice(0, 20));
     expect(t).toContain('excepci'); expect(t).toContain('heredado');
     const noReason = text(buildPositionPdf({ ...full, classificationOverrideReason: null } as PositionDetail, at));
-    expect(noReason).toContain('No registrada');
+    expect(noReason).toMatch(/\(No registrada\) Tj/);
     const inherited = text(buildPositionPdf({ ...full, occupationalFamily: { code: 'F-CAR', name: 'Familia cargo' }, classificationOverrideReason: null } as PositionDetail, at));
-    expect(inherited).not.toContain('No registrada');
+    expect(inherited).not.toMatch(/\(No registrada\) Tj/);
   });
   it('requisitos: obligatorios y deseables, observaciones, sin repetir información idéntica', () => {
     const t = text(buildPositionPdf(full, at));
@@ -162,16 +162,36 @@ describe('PDF-POS ficha de posición: presentación (revisión v15)', () => {
     expect(text(buildPositionPdf(full, at))).toMatch(/odo no(\) Tj\s+T\* \(| )informado/);
     expect(text(buildPositionPdf({ ...full, budgetPeriodicity: 'ANUAL' } as PositionDetail, at))).toContain('$ 72.000.000 anual');
   });
-  it('versión: registrada por, fecha de registro y código de verificación estable', async () => {
-    const { versionVerificationCode, canonicalJson } = await import('./positionPdf');
-    expect(canonicalJson({ b: 1, a: [2, { d: 1, c: null }] })).toBe('{"a":[2,{"c":null,"d":1}],"b":1}');
-    const v = { ...full, versions: [{ version: 16, effectiveDate: '2026-12-01T00:00:00.000Z', changeType: 'MODIFICACION', performedBy: 'admin@gpr.local', performedAt: '2026-12-01T22:00:00.000Z', snapshot: { b: 1, a: 2 } }] } as PositionDetail;
-    const code = await versionVerificationCode(v);
-    expect(code).toMatch(/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
-    expect(await versionVerificationCode({ ...v, versions: [{ ...v.versions![0], snapshot: { a: 2, b: 1 } }] } as PositionDetail)).toBe(code);
-    expect(await versionVerificationCode({ ...v, versions: [{ ...v.versions![0], snapshot: { a: 3, b: 1 } }] } as PositionDetail)).not.toBe(code);
-    const t2 = text(buildPositionPdf(v, { ...at, verification: code }));
-    expect(t2).toContain('01-12-2026 22:00'); expect(t2).toContain('admin@gpr.local'); expect(t2).toContain(code!); expect(t2).toContain('Registrada por');
+  it('DOC-01: aprobación, responsables, firma simulada, QR y verificación en la ficha', () => {
+    const doc = {
+      position: { id: 'p1', code: 'DEMO-POS-SG-001', title: 'Secretario/a General' },
+      version: { id: 'v', number: 17, changeType: 'MODIFICACION', effectiveDate: '2026-12-01T00:00:00.000Z', performedAt: '2026-12-01T23:07:55.869Z', performedBy: 'admin@gpr.local', registrant: { kind: 'CUENTA_TECNICA', account: 'admin@gpr.local', fullName: null, functionalRole: 'x' } },
+      approval: { status: 'APROBADA', label: 'Aprobada', approved: true, submitted: null, reviewed: null, rejected: null,
+        approvedBy: { by: 'apr@gpr.local', at: '2026-07-01T23:07:00.000Z', identity: { kind: 'PERSONA', account: 'apr@gpr.local', fullName: 'Ana Pérez Soto', functionalRole: 'Jefa de Personas (Jefe/a de área)' } } },
+      versionStatus: 'VIGENTE', versionStatusLabel: 'Versión oficial vigente (aprobada).', latestVersion: 17, officialVersion: 17, renderable: true,
+      signature: { status: 'FIRMA_SIMULADA', label: 'Firma simulada para efectos de prueba, sin validez jurídica como firma electrónica — solicitud FES-1', simulated: true, legend: 'Firma simulada para efectos de prueba, sin validez jurídica como firma electrónica', signers: [{ role: 'REPRESENTANTE_LEGAL', fullName: 'Firmante de prueba', status: 'FIRMADO', actedAt: '2026-12-02T01:00:00.000Z' }], completedAt: null },
+      officialDocument: { id: 'g', number: 'GD-2026-000007', status: 'VIGENTE' },
+      verification: { code: '71YV-1X8D-N7CN-BE19', path: '/verificar-documento/71YV-1X8D-N7CN-BE19', contentSha256: 'x' },
+      company: { code: 'DEMO-GPR', legalName: 'EMPRESA DEMOSTRACIÓN GPR', rut: null, address: null, city: null, timeZone: 'America/Santiago' },
+    } as unknown as import('./positionPdf').FichaDocument;
+    const t = text(buildPositionPdf(full, { issuedAt: new Date('2026-12-01T23:30:00Z'), doc, verifyBaseUrl: 'https://gpr.example' }));
+    expect(t).toContain('71YV-1X8D-N7CN-BE19'); expect(t).toContain('verificar-documento/71YV-1X8D-N7CN-BE19');
+    expect(t).toMatch(/01-12-2026 20:07 \\?\(UTC-3\\?\)/); // registro en hora de Chile (verano)
+    expect(t).toContain('01-07-2026 19:07'); expect(t).toMatch(/UTC-4/); // aprobación en invierno: otro desfase, sin ajustes fijos (la línea puede ajustarse)
+    expect(t).toContain('Ana P'); expect(t).toContain('Jefa de Personas');
+    expect(t).toContain('Cuenta t'); expect(t).toContain('sin persona vinculada');
+    expect(t).toContain('sin validez jur'); expect(t).toContain('GD-2026-000007');
+    expect(t).toContain('No registrado en el'); // RUT faltante: no se inventa
+    expect(t).not.toContain('BORRADOR - NO APROBADO');
+    expect((t.match(/ re\n/g) ?? []).length).toBeGreaterThan(200); // módulos del QR dibujados
+    const draft = text(buildPositionPdf(full, { ...at, doc: { ...doc, approval: { ...doc.approval, status: 'PENDIENTE_APROBACION', label: 'Pendiente de aprobación', approved: false, approvedBy: null }, versionStatus: 'EN_TRAMITE', versionStatusLabel: 'Versión actual de la posición, no aprobada' } }));
+    expect(draft).toContain('BORRADOR - NO APROBADO'); expect(draft).toContain('DOCUMENTO NO APROBADO'); expect(draft).toContain('Sin aprobaci');
+  });
+  it('DOC-01: competencias coincidentes en singular y plural', () => {
+    const one = text(buildPositionPdf({ ...full, requirements: { ...full.requirements, competencias: ['Planificación', 'Liderazgo'] } } as PositionDetail, at));
+    expect(one).toContain('1 competencia de la posici'); expect(one).not.toContain('competencia(s)');
+    const two = text(buildPositionPdf({ ...full, requirements: { ...full.requirements, competencias: ['Planificación', 'Presupuesto', 'Liderazgo'] } } as PositionDetail, at));
+    expect(two).toContain('2 competencias de la posici');
   });
   it('ubicaciones iguales se muestran una sola vez con la dirección', () => {
     const same = { code: 'UBI-1', name: 'Casa matriz' };

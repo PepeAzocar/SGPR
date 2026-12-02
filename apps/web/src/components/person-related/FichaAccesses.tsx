@@ -7,6 +7,7 @@ import { FamilyGroupPage } from '../../pages/FamilyGroupPage';
 import { AGREEMENT_VALIDITY } from '../../lib/effectiveRecords';
 import type { Contract } from '../../api/types';
 import { accessAllowed, contractState, onlyOwn, returnState, simultaneous, type PersonContextData } from '../../lib/personContext';
+import { todayCivil } from '../../lib/datetime';
 
 /**
  * FICHA-ACC: accesos rápidos nuevos de la Ficha del Colaborador. Cada uno REUTILIZA el módulo real:
@@ -17,7 +18,7 @@ export interface FichaAccessProps { employeeId: string; canManage: boolean; cont
 
 const day = (v?: string | null) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
 const clp = (n?: string | number | null) => (n === null || n === undefined ? '—' : `$${Math.round(Number(n)).toLocaleString('es-CL')}`);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? (e.status === 403 ? `Sin permiso: ${e.message}` : e.message) : fallback);
 
 function useOwn<T extends { employeeId?: string | null }>(path: string | null, employeeId: string) {

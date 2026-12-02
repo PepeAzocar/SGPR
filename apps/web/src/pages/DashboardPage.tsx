@@ -5,6 +5,7 @@ import { useAuth, type AuthUser } from '../auth/AuthContext';
 import { Icon } from '../components/Icon';
 import type { Employee, Leave, PayrollPeriod } from '../api/types';
 import { HOME_LEVEL_1, HOME_LEVEL_2, HOME_LEVEL_3, visibleHomeModules, type HomeModule } from '../navigation/homeModules';
+import { todayCivil } from '../lib/datetime';
 
 type LeaveRow = Leave & { createdAt?: string };
 type WorkRow = { id: string; type: 'OVERTIME' | 'SCHEDULE_EXTENSION'; status: string; workDate: string; minutes: number; createdAt?: string; firstName?: string; lastName?: string };
@@ -93,7 +94,7 @@ export function DashboardPage() {
   const pendingLeaves = leaves?.filter((l) => l.status === 'PENDING').length;
   const pendingWork = work?.filter((w) => w.status === 'PENDING').length;
   const pendingTotal = pendingLeaves == null && pendingWork == null ? null : (pendingLeaves ?? 0) + (pendingWork ?? 0);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayCivil();
   const current = leaves?.filter((l) => l.status === 'APPROVED' && l.startDate.slice(0, 10) <= today && l.endDate.slice(0, 10) >= today);
   const sick = leaves?.filter((l) => l.type === 'SICK_LEAVE' && l.status !== 'REJECTED').length;
   const sortedPeriods = [...(periods ?? [])].sort((a, b) => b.year - a.year || b.month - a.month);

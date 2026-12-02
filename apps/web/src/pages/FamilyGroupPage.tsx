@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { downloadFile, errText, upload } from './familyAllowanceShared';
+import { todayCivil } from '../lib/datetime';
 
 interface Emp { id: string; rut: string | null; name: string; status: string; members: number }
 interface Recognition {
@@ -19,7 +20,7 @@ type Catalogs = Record<string, CatalogItem[]>;
 interface Ccaf { id: string; code: string; legalName: string; tradeName: string | null }
 
 const d = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}` : '—');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const REC_BADGE: Record<string, string> = { VIGENTE: 'active', EN_TRAMITE: 'open', SUSPENDIDA: 'open', EXTINGUIDA: 'inactive', RECHAZADA: 'inactive' };
 const COND: Record<string, string> = { ESTUDIANTE: 'Acreditación estudiantil', INVALIDEZ: 'Acreditación de invalidez', VIVIR_A_EXPENSAS: 'Vive a expensas del beneficiario', TRAMO: 'Tramo de asignación familiar', AUC_VIGENTE: 'Acuerdo de Unión Civil vigente (Registro Civil)', EMBARAZO: 'Embarazo (quinto mes cumplido)' };
 const DOC_TYPES: Record<string, string> = { RESOLUCION: 'Resolución de reconocimiento', CERTIFICADO_ALUMNO_REGULAR: 'Certificado de alumno regular', CERTIFICADO_INVALIDEZ: 'Certificado de invalidez (reservado)', DECLARACION_EXPENSAS: 'Declaración de vivir a expensas', CERTIFICADO_NACIMIENTO: 'Certificado de nacimiento', ACREDITACION_TRAMO: 'Acreditación de tramo', CERTIFICADO_AUC: 'Certificado de Acuerdo de Unión Civil (≤30 días)', CERTIFICADO_EMBARAZO: 'Certificado de embarazo', OTRO: 'Otro' };

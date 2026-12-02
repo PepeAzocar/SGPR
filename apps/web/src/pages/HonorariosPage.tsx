@@ -5,6 +5,7 @@ import { api, ApiError, isRouteMissing } from '../api/client';
 import { PersonSearch } from '../components/PersonSearch';
 import { postForm } from '../lib/documentFiles';
 import { SearchSelect } from '../components/SearchSelect';
+import { todayCivil } from '../lib/datetime';
 
 export const msg = (e: unknown) => {
   if (!(e instanceof ApiError)) return 'No se pudo completar la operación';
@@ -132,7 +133,7 @@ function ContractList() {
         <label>Empresa<select value={f.legalEntityId} onChange={(e) => setF({ ...f, legalEntityId: e.target.value })}><option value="">Seleccione</option>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label>Establecimiento<select value={f.workplaceId} onChange={(e) => setF({ ...f, workplaceId: e.target.value })}><option value="">No aplica</option>{vigentes(places, f.workplaceId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label>Unidad organizacional<select value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}><option value="">Seleccione</option>{vigentes(deps, f.departmentId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <MinisterPicker legalEntityId={f.legalEntityId} providerId={f.employeeId} on={f.startDate || new Date().toISOString().slice(0, 10)} value={f.ministerEmployeeId} onChange={(v) => setF({ ...f, ministerEmployeeId: v })} />
+        <MinisterPicker legalEntityId={f.legalEntityId} providerId={f.employeeId} on={f.startDate || todayCivil()} value={f.ministerEmployeeId} onChange={(v) => setF({ ...f, ministerEmployeeId: v })} />
         {f.legalEntityId && <ImputationEditor legalEntityId={f.legalEntityId} value={imp} onChange={setImp} />}
         {inp('serviceObject', 'Objeto del servicio')}{inp('activities', 'Actividades')}{inp('deliverables', 'Entregables')}{inp('startDate', 'Inicio', 'date')}{inp('endDate', 'Término', 'date')}{inp('totalAmount', 'Valor contratado')}{inp('economicTerms', 'Condiciones económicas')}
         <div className="form-actions"><p className="hint">Para guardar el borrador bastan empresa, inicio y término. Los demás antecedentes se exigen al solicitar la activación.</p><button disabled={!f.legalEntityId || !f.startDate || !f.endDate} onClick={save}>Guardar borrador</button></div></div>}
@@ -294,7 +295,7 @@ function ExtraScreen() {
 function MinisterAuthorizations({ legalEntityId }: { legalEntityId: string }) {
   const [rows, setRows] = useState<Array<{ id: string; name: string; rut: string | null; validFrom: string; validTo: string | null; instrument: string; status: string }>>([]);
   const [cand, setCand] = useState<Minister[]>([]);
-  const [f, setF] = useState({ employeeId: '', validFrom: new Date().toISOString().slice(0, 10), validTo: '', instrument: '' });
+  const [f, setF] = useState({ employeeId: '', validFrom: todayCivil(), validTo: '', instrument: '' });
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => { api.get<typeof rows>(`/honorarios/minister-authorizations/${legalEntityId}`).then(setRows).catch((e) => setError(msg(e))); api.get<Minister[]>(`/honorarios/ministers?legalEntityId=${legalEntityId}&candidates=true`).then(setCand).catch(() => setCand([])); }, [legalEntityId]);
   useEffect(load, [load]);

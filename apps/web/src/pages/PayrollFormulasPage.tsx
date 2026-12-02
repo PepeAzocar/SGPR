@@ -14,6 +14,7 @@ import type {
   PayrollParameter,
   PayrollTable,
 } from '../api/types';
+import { todayCivil } from '../lib/datetime';
 
 type Tab = 'sequence' | 'procedures' | 'algorithms' | 'functions' | 'concepts' | 'variables' | 'parameters' | 'tables' | 'formulas';
 
@@ -564,7 +565,7 @@ const emptyFormulaForm = {
 };
 
 function AlgorithmsTab() {
-  const [on, setOn] = useState(new Date().toISOString().slice(0, 10));
+  const [on, setOn] = useState(todayCivil());
   const [catalog, setCatalog] = useState<EngineCatalog | null>(null);
   const [regimeId, setRegimeId] = useState('');
   const [error, setError] = useState<string | null>(null);

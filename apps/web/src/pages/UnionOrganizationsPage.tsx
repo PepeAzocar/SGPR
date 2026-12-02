@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * SG-01 — Parámetros: organizaciones sindicales y gremiales (concepto de descuento propio, cuotas aprobadas
@@ -85,7 +86,7 @@ function Organizations({ canWrite }: { canWrite: boolean }) {
     <div className="card">
       <h2>Organizaciones</h2>
       {msg && !form && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
-      {canWrite && <button className="btn" onClick={() => setForm({ code: '', name: '', organizationType: 'SINDICATO', effectiveFrom: new Date().toISOString().slice(0, 10), legalEntityIds: [], laborRegimeIds: [] })}>Nueva organización</button>}
+      {canWrite && <button className="btn" onClick={() => setForm({ code: '', name: '', organizationType: 'SINDICATO', effectiveFrom: todayCivil(), legalEntityIds: [], laborRegimeIds: [] })}>Nueva organización</button>}
       <table className="table">
         <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>RUT</th><th>Empresas</th><th>Concepto</th><th>Cuota ordinaria vigente</th><th>Afiliaciones</th><th>Estado</th><th /></tr></thead>
         <tbody>{rows.map((o) => (
@@ -177,7 +178,7 @@ function Eligibility({ canWrite }: { canWrite: boolean }) {
       <h2>Matriz de elegibilidad</h2>
       <p><small>Régimen × tipo de organización × naturaleza del empleador × tipo de contrato; prevalece la regla más específica. No restringe por rubro. Un mismo empleo no puede afiliarse a más de un sindicato a la vez (lo garantiza la base); «una afiliación principal» es una política configurable, no una prohibición legal general.</small></p>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
-      {canWrite && <button className="btn" onClick={() => setForm({ laborRegimeId: cat.regimes[0]?.id ?? '', organizationType: 'SINDICATO', employerNature: '', contractTypeId: '', allowed: true, singleActivePolicy: false, legalBasis: '', validated: false, effectiveFrom: new Date().toISOString().slice(0, 10), effectiveTo: '' })}>Nueva regla</button>}
+      {canWrite && <button className="btn" onClick={() => setForm({ laborRegimeId: cat.regimes[0]?.id ?? '', organizationType: 'SINDICATO', employerNature: '', contractTypeId: '', allowed: true, singleActivePolicy: false, legalBasis: '', validated: false, effectiveFrom: todayCivil(), effectiveTo: '' })}>Nueva regla</button>}
       <table className="table">
         <thead><tr><th>Régimen</th><th>Tipo</th><th>Empleador</th><th>Tipo de contrato</th><th>Admitida</th><th>Una afiliación principal</th><th>Fundamento</th><th>Validación jurídica</th><th>Vigencia</th><th /></tr></thead>
         <tbody>{rows.map((r) => (
@@ -223,7 +224,7 @@ function Requirements({ canWrite }: { canWrite: boolean }) {
     <div className="card">
       <h2>Requisitos de antigüedad y carencias</h2>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
-      {canWrite && <button className="btn" onClick={() => setForm({ code: '', name: '', organizationId: '', organizationType: 'SINDICATO', requiredMonths: 6, seniorityMode: 'CONTINUA', status: 'ACTIVE', effectiveFrom: new Date().toISOString().slice(0, 10), effectiveTo: '', notes: '' })}>Nuevo requisito</button>}
+      {canWrite && <button className="btn" onClick={() => setForm({ code: '', name: '', organizationId: '', organizationType: 'SINDICATO', requiredMonths: 6, seniorityMode: 'CONTINUA', status: 'ACTIVE', effectiveFrom: todayCivil(), effectiveTo: '', notes: '' })}>Nuevo requisito</button>}
       <table className="table">
         <thead><tr><th>Código</th><th>Beneficio</th><th>Aplica a</th><th>Meses</th><th>Antigüedad</th><th>Vigencia</th><th>Estado</th><th /></tr></thead>
         <tbody>{rows.map((r) => (

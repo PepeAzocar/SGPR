@@ -10,6 +10,8 @@ import { allocationState, classificationDeviations, parentCandidates, parentPosi
 import { CheckList } from '../components/CheckList';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
+import { PositionApprovalPanel } from '../components/PositionApprovalPanel';
+import { todayCivil } from '../lib/datetime';
 
 /**
  * POS-02 — Mantenedor universal de posiciones (cualquier empresa, sector y régimen). La ocupación y la
@@ -31,7 +33,7 @@ type Capacity = { authorizedSlots: number; authorizedHours: number | null; refer
 type Pos = Record<string, unknown> & { id: string; code: string | null; title: string; status: string; departmentId: string; department?: { name: string; code: string | null; level: number }; cargo?: { name: string } | null;
   salaryBand?: { code: string; name: string } | null; capacity?: Capacity; versions?: Array<{ id: string; version: number; changeType: string; effectiveDate: string; reason: string | null; performedBy: string | null; performedAt: string }> };
 type Profile = { id: string; code: string; name: string; version: number; schema: { fields: Array<{ key: string; label: string; type: string; options?: string[]; catalogType?: string; required?: boolean }> } };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayCivil();
 const msgOf = (e: unknown, f: string) => (e instanceof ApiError ? e.message : f);
 const CATALOGS = [['positionTypeId', 'POSITION_TYPE', 'Tipo de posición'], ['occupationalFamilyId', 'OCCUPATIONAL_FAMILY', 'Familia ocupacional'], ['responsibilityLevelId', 'RESPONSIBILITY_LEVEL', 'Nivel de responsabilidad'],
   ['gradeId', 'GRADE', 'Grado o clasificación'], ['establishmentId', 'WORKPLACE', 'Establecimiento'], ['workplaceId', 'WORKPLACE', 'Lugar de prestación de servicios'], ['workdayModalityId', 'WORKDAY_MODALITY', 'Modalidad de jornada'],
@@ -475,6 +477,7 @@ export function PositionsPage() {
       {detail && (
         <div className="card">
           <h3>{detail.code} · {detail.title} <button className="btn" disabled={pdfBusy === detail.id} onClick={() => pdf(detail.id)}>{pdfBusy === detail.id ? 'Generando…' : 'Generar PDF'}</button> <button className="btn" onClick={() => setDetail(null)}>Cerrar</button></h3>
+          <PositionApprovalPanel key={detail.id} position={detail as unknown as PositionDetail} />
           {(() => { const d = detail as Record<string, any>; return (
             <dl className="compact">
               <div><dt>Unidad organizacional</dt><dd>{d.department ? `N${d.department.level} · ${d.department.code ?? ''} ${d.department.name}` : '—'}</dd></div>

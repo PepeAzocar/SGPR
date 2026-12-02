@@ -10,7 +10,7 @@ export type AgreementValidity = 'VIGENTE' | 'FUTURO' | 'FINALIZADO' | 'NO_VIGENT
 
 const OPERATION_TIME_ZONE = 'America/Santiago';
 
-export function todayDay(now = new Date()): string {
+export function todayDay(now = new Date()): string { // TZ-01: equivale a todayCivil(DEFAULT_TIME_ZONE)
   return new Intl.DateTimeFormat('en-CA', { timeZone: OPERATION_TIME_ZONE }).format(now);
 }
 

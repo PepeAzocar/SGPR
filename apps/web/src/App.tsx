@@ -88,6 +88,7 @@ import { useParams } from "react-router-dom";
 import { PortalApp, VerifyCertificatePage } from "./colaborador/PortalApp";
 import { AssistPortal } from "./colaborador/AssistPortal";
 import { VacationsAdminPage } from "./pages/VacationsAdminPage";
+import { DocumentVerificationPage } from "./pages/DocumentVerificationPage";
 
 function VerifyRoute() { const { code = "" } = useParams(); return <VerifyCertificatePage code={code} />; }
 
@@ -100,6 +101,9 @@ export default function App() {
           {/* Portal del Colaborador: sesión propia por cookie, separada del panel administrativo. */}
           <Route path="/colaborador/*" element={<PortalApp />} />
           <Route path="/verificar/:code" element={<VerifyRoute />} />
+          {/* DOC-01: verificación pública de documentos (destino del QR) */}
+          <Route path="/verificar-documento/:code" element={<DocumentVerificationPage />} />
+          <Route path="/verificar-documento" element={<DocumentVerificationPage />} />
           <Route
             element={
               <RequireAuth>

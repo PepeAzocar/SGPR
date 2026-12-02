@@ -21,6 +21,8 @@ export const APPROVAL_PERMISSIONS: ReadonlySet<string> = new Set([
   'family_allowance.approve',
   // ACUM-01: aprobar o rechazar una versión de acumulador (segregación respecto de quien la preparó).
   'payroll.accumulators.approve',
+  // DOC-01: revisar y aprobar versiones de posiciones organizacionales (segregación respecto de quien las registra).
+  'positions.review', 'positions.approve',
   // CONTAB-01: declarar un preasiento listo para contabilizar es un control económico.
   'accounting.journal.review', 'accounting.journal.validate',
   'requests.review', 'requests.team.review',

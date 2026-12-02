@@ -19,6 +19,7 @@ import type {
   GeneratedDocument,
   LaborRegime,
 } from '../api/types';
+import { todayCivil } from '../lib/datetime';
 
 type Tab = 'matrices' | 'templates' | 'clauses' | 'tokens' | 'documents';
 
@@ -999,7 +1000,7 @@ function currentContractOf(employeeId: string, contracts: Contract[]): Contract 
     .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
 }
 
-const today = new Date().toISOString().slice(0, 10);
+const today = todayCivil();
 
 function DocumentsTab() {
   const [, setEmployees] = useState<Employee[]>([]);

@@ -41,6 +41,8 @@ model User {
 }
 
 model LegalEntity {
+  /// TZ-01: zona horaria IANA de la empresa para presentar fechas y horas (America/Santiago para empresas chilenas).
+  timeZone                    String                          @default("America/Santiago") @db.VarChar(40)
   payrollAccumulators PayrollAccumulator[]
   /// LOGO-01: logotipo corporativo (opcional).
   logo                LegalEntityLogo?
@@ -284,7 +286,7 @@ model OrgUnitVersion {
   effectiveTo           DateTime?
   reason                String?       @db.VarChar(500)
   performedBy           String?       @db.VarChar(150)
-  performedAt           DateTime      @default(now())
+  performedAt           DateTime      @default(now()) @db.Timestamptz(3)
   unit                  Department    @relation(fields: [unitId], references: [id], onDelete: Restrict)
 
   @@unique([unitId, version])
@@ -397,7 +399,23 @@ model PositionVersion {
   snapshot      Json
   reason        String?    @db.VarChar(500)
   performedBy   String?    @db.VarChar(150)
-  performedAt   DateTime   @default(now())
+  performedAt   DateTime   @default(now()) @db.Timestamptz(3)
+  /// DOC-01: aprobación de la versión (NO_SOMETIDA | BORRADOR | PENDIENTE_REVISION | PENDIENTE_APROBACION | APROBADA | RECHAZADA).
+  approvalStatus      String     @default("BORRADOR") @db.VarChar(25)
+  performedByIdentity Json?
+  submittedBy         String?    @db.VarChar(150)
+  submittedAt         DateTime?  @db.Timestamptz(3)
+  submittedByIdentity Json?
+  reviewedBy          String?    @db.VarChar(150)
+  reviewedAt          DateTime?  @db.Timestamptz(3)
+  reviewedByIdentity  Json?
+  approvedBy          String?    @db.VarChar(150)
+  approvedAt          DateTime?  @db.Timestamptz(3)
+  approvedByIdentity  Json?
+  rejectedBy          String?    @db.VarChar(150)
+  rejectedAt          DateTime?  @db.Timestamptz(3)
+  rejectedByIdentity  Json?
+  rejectionReason     String?    @db.VarChar(500)
   position      Position   @relation(fields: [positionId], references: [id], onDelete: Restrict)
   contracts     Contract[]
 
@@ -1270,7 +1288,7 @@ model PayrollDataItem {
   effectiveFrom       DateTime
   effectiveTo         DateTime?
   isActive            Boolean                @default(true)
-  createdAt           DateTime               @default(now())
+  createdAt           DateTime               @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime               @updatedAt
   dataClass           PayrollDataClass       @relation(fields: [classId], references: [id], onDelete: Restrict)
   records             PayrollDataRecord[]
@@ -1630,8 +1648,8 @@ model PayrollConcept {
   effectiveTo            DateTime?
   createdBy              String?                       @db.VarChar(150)
   updatedBy              String?                       @db.VarChar(150)
-  createdAt              DateTime                      @default(now())
-  updatedAt              DateTime                      @default(now()) @updatedAt
+  createdAt              DateTime                      @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                      @default(now()) @updatedAt @db.Timestamptz(3)
   /// CT-HAB-01: familia y formato de cálculo (F01..F10), modelo de la biblioteca (no productivo),
   /// exigencia de documento de respaldo en sus novedades y concepto/versión desde el que se duplicó.
   calcFamily             String?                       @db.VarChar(40)
@@ -1919,7 +1937,7 @@ model PayrollParameter {
   name        String                  @db.VarChar(150)
   description String?                 @db.VarChar(300)
   isActive    Boolean                 @default(true)
-  createdAt   DateTime                @default(now())
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt
   values      PayrollParameterValue[]
 }
@@ -1930,7 +1948,7 @@ model PayrollParameterValue {
   value         Decimal          @db.Decimal(14, 6)
   effectiveFrom DateTime
   effectiveTo   DateTime?
-  createdAt     DateTime         @default(now())
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
   parameter     PayrollParameter @relation(fields: [parameterId], references: [id])
 }
 
@@ -1939,7 +1957,7 @@ model PayrollTable {
   code      String            @unique @db.VarChar(50)
   name      String            @db.VarChar(150)
   isActive  Boolean           @default(true)
-  createdAt DateTime          @default(now())
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt DateTime          @updatedAt
   rows      PayrollTableRow[]
 }
@@ -1968,7 +1986,7 @@ model PayrollFormula {
   effectiveTo       DateTime?
   status            PayrollFormulaStatus       @default(DRAFT)
   createdBy         String?                    @db.VarChar(150)
-  createdAt         DateTime                   @default(now())
+  createdAt         DateTime                   @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime                   @updatedAt
   approvedBy        String?                    @db.VarChar(150)
   approvedAt        DateTime?
@@ -2514,7 +2532,7 @@ model LegalParameterChange {
   newValue         String?        @db.VarChar(100)
   reason           String?        @db.VarChar(500)
   changedBy        String?        @db.VarChar(150)
-  changedAt        DateTime       @default(now())
+  changedAt        DateTime       @default(now()) @db.Timestamptz(3)
   legalParameter   LegalParameter @relation(fields: [legalParameterId], references: [id], onDelete: Restrict)
 
   @@index([legalParameterId, changedAt])
@@ -3474,7 +3492,7 @@ model SecurityAuditLog {
   performedById String?
   performedBy   String   @db.VarChar(255)
   detail        Json?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([targetUserId, createdAt])
   @@index([action, createdAt])
@@ -4535,8 +4553,8 @@ model PositionCatalogItem {
   effectiveTo          DateTime?                         @db.Date
   createdBy            String?                           @db.VarChar(150)
   updatedBy            String?                           @db.VarChar(150)
-  createdAt            DateTime                          @default(now())
-  updatedAt            DateTime                          @updatedAt
+  createdAt            DateTime                          @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                          @updatedAt @db.Timestamptz(3)
   legalEntity          LegalEntity?                      @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
   cargosFamily         Cargo[]                           @relation("CargoFamily")
   cargosClassification Cargo[]                           @relation("CargoClassification")
@@ -4583,8 +4601,8 @@ model ProfessionSpecialty {
   notes         String?             @db.VarChar(300)
   createdBy     String?             @db.VarChar(150)
   updatedBy     String?             @db.VarChar(150)
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
   profession    PositionCatalogItem @relation("PsProfession", fields: [professionId], references: [id], onDelete: Restrict)
   specialty     PositionCatalogItem @relation("PsSpecialty", fields: [specialtyId], references: [id], onDelete: Restrict)
 
@@ -5005,7 +5023,7 @@ model MasterDataHistory {
   action      String   @db.VarChar(20)
   changes     Json?
   performedBy String?  @db.VarChar(150)
-  performedAt DateTime @default(now())
+  performedAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([entity, entityId, performedAt], map: "MasterDataHistory_entity_idx")
 }
@@ -5697,8 +5715,10 @@ model EmployeeDocumentFile {
 model EmployeeDocument {
   id                   String                    @id @default(cuid())
   number               String                    @unique @db.VarChar(30)
-  fileId               String
-  employeeId           String
+  fileId               String?
+  employeeId           String?
+  /// DOC-01: objeto documental (gd_objeto): colaborador, posición, cargo, empresa, unidad u otro.
+  subjectId            String
   legalEntityId        String
   laborRegimeId        String?
   categoryId           String
@@ -5732,8 +5752,8 @@ model EmployeeDocument {
   annulledAt           DateTime?
   annulledBy           String?                   @db.VarChar(150)
   annulReason          String?                   @db.VarChar(500)
-  file                 EmployeeDocumentFile      @relation(fields: [fileId], references: [id], onDelete: Restrict)
-  employee             Employee                  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  file                 EmployeeDocumentFile?      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  employee             Employee?                  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   legalEntity          LegalEntity               @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
   laborRegime          LaborRegime?              @relation(fields: [laborRegimeId], references: [id], onDelete: Restrict)
   category             DocumentCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
@@ -5785,7 +5805,7 @@ model EmployeeDocumentAudit {
   legalEntityId String?  @db.VarChar(191)
   action        String   @db.VarChar(40)
   performedBy   String?  @db.VarChar(150)
-  performedAt   DateTime @default(now())
+  performedAt   DateTime @default(now()) @db.Timestamptz(3)
   detail        Json?
 
   @@index([documentId])
@@ -5937,7 +5957,10 @@ model SignatureRequest {
   versionId            String
   versionSha256        String                   @db.Char(64)
   legalEntityId        String
-  employeeId           String
+  employeeId           String?
+  /// DOC-01: objeto documental y la identidad histórica de quien solicita la firma.
+  subjectId            String
+  requestedByIdentity  Json?
   circuitId            String?
   providerConfigId     String?
   providerCode         String?                  @db.VarChar(40)
@@ -5969,7 +5992,7 @@ model SignatureRequest {
   version              EmployeeDocumentVersion  @relation("SignatureRequestVersion", fields: [versionId], references: [id], onDelete: Restrict)
   signedVersion        EmployeeDocumentVersion? @relation("SignatureRequestSignedVersion", fields: [signedVersionId], references: [id], onDelete: Restrict)
   legalEntity          LegalEntity              @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
-  employee             Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  employee             Employee?                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   circuit              SignatureCircuit?        @relation(fields: [circuitId], references: [id], onDelete: Restrict)
   providerConfig       SignatureProviderConfig? @relation(fields: [providerConfigId], references: [id], onDelete: Restrict)
   participants         SignatureParticipant[]
@@ -6011,6 +6034,8 @@ model SignatureParticipant {
   action          String           @default("FIRMAR") @db.VarChar(10)
   required        Boolean          @default(true)
   employeeId      String?
+  userId          String?
+  identity        Json?
   fullName        String           @db.VarChar(200)
   rut             String?          @db.VarChar(12)
   email           String?          @db.VarChar(150)
@@ -6389,7 +6414,7 @@ model AbsenceRequest {
   idempotencyKey         String?   @unique @db.VarChar(80)
   createdAt              DateTime  @default(now())
   resolvedAt             DateTime?
-  updatedAt              DateTime  @default(now())
+  updatedAt              DateTime  @default(now()) @db.Timestamptz(3)
 
   @@map("aus_solicitud")
 }
@@ -8479,7 +8504,7 @@ model TransitAccount {
   createdBy    String?   @db.VarChar(150)
   updatedBy    String?   @db.VarChar(150)
   createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @db.Timestamptz(3)
 }
 
 /// CONTAB-01: registro mínimo del plan financiero definitivo por empleador (nace vacío; no se inventan cuentas).
@@ -8495,7 +8520,7 @@ model FinancialAccount {
   createdBy     String?   @db.VarChar(150)
   updatedBy     String?   @db.VarChar(150)
   createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @db.Timestamptz(3)
 
   @@unique([legalEntityId, code], map: "FinancialAccount_entity_code_key")
 }
@@ -8515,7 +8540,7 @@ model TransitAccountMapping {
   createdBy          String?   @db.VarChar(150)
   updatedBy          String?   @db.VarChar(150)
   createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([legalEntityId, transitAccountId, validFrom], map: "TransitAccountMapping_lookup_idx")
 }
@@ -8544,7 +8569,7 @@ model PayrollConceptAccountRule {
   createdBy            String?   @db.VarChar(150)
   updatedBy            String?   @db.VarChar(150)
   createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @default(now())
+  updatedAt            DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([conceptId, validFrom], map: "PayrollConceptAccountRule_concept_idx")
   @@index([transitAccountId], map: "PayrollConceptAccountRule_account_idx")
@@ -8653,7 +8678,7 @@ model ApsCareerMatrix {
   rejectedBy           String?   @db.VarChar(150)
   rejectedAt           DateTime?
   rejectionReason      String?   @db.VarChar(500)
-  updatedAt            DateTime  @default(now())
+  updatedAt            DateTime  @default(now()) @db.Timestamptz(3)
 
   @@unique([legalEntityId, version], map: "ApsCareerMatrix_entity_version_key")
 }
@@ -8703,7 +8728,7 @@ model ApsSalaryScale {
   rejectedBy           String?   @db.VarChar(150)
   rejectedAt           DateTime?
   rejectionReason      String?   @db.VarChar(500)
-  updatedAt            DateTime  @default(now())
+  updatedAt            DateTime  @default(now()) @db.Timestamptz(3)
 
   @@unique([legalEntityId, version], map: "ApsSalaryScale_entity_version_key")
 }
@@ -8852,7 +8877,97 @@ model BienniumPolicyVersion {
   daysPerBiennium Int
   notes           String?  @db.VarChar(300)
   recordedBy      String?  @db.VarChar(150)
-  recordedAt      DateTime @default(now())
+  recordedAt      DateTime @default(now()) @db.Timestamptz(3)
 
   @@unique([policyId, version], map: "BienniumPolicyVersion_policy_version_key")
+}
+
+/// DOC-01: objeto institucional al que pertenece un documento (integridad y pertenencia validadas en la base).
+model DocumentSubject {
+  id            String   @id
+  subjectType   String   @db.VarChar(20)
+  legalEntityId String?
+  employeeId    String?
+  positionId    String?
+  cargoId       String?
+  departmentId  String?
+  otherTable    String?  @db.VarChar(60)
+  otherId       String?
+  label         String?  @db.VarChar(250)
+  createdBy     String?  @db.VarChar(150)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("gd_objeto")
+}
+
+/// DOC-01: código de verificación estable e integridad del contenido de una versión documental.
+model DocumentVerification {
+  id                   String    @id
+  code                 String    @unique @db.VarChar(24)
+  documentType         String    @db.VarChar(40)
+  legalEntityId        String
+  subjectId            String
+  sourceTable          String    @db.VarChar(60)
+  sourceId             String
+  sourceVersion        Int?
+  subjectCode          String?   @db.VarChar(80)
+  contentSha256        String    @db.Char(64)
+  canonVersion         Int       @default(1) @db.SmallInt
+  registeredAt         DateTime? @db.Timestamptz(3)
+  registeredBy         String?   @db.VarChar(150)
+  registeredByIdentity Json?
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([documentType, sourceTable, sourceId])
+  @@map("doc_verificacion")
+}
+
+/// DOC-01: archivo emitido (SHA-256 del PDF específico), distinto de la integridad del contenido versionado.
+model DocumentIssuance {
+  id               String   @id
+  verificationId   String
+  fileSha256       String   @db.Char(64)
+  sizeBytes        Int?
+  channel          String   @db.VarChar(20)
+  approvalStatus   String?  @db.VarChar(25)
+  signatureStatus  String?  @db.VarChar(25)
+  watermark        String?  @db.VarChar(40)
+  issuedAt         DateTime @default(now()) @db.Timestamptz(3)
+  issuedBy         String?  @db.VarChar(150)
+  issuedByIdentity Json?
+  gdDocumentId     String?
+  gdVersionId      String?
+
+  @@index([fileSha256])
+  @@map("doc_emision")
+}
+
+model DocumentVerificationQuery {
+  id             BigInt   @id @default(autoincrement())
+  verificationId String?
+  public         Boolean
+  found          Boolean
+  fileChecked    Boolean  @default(false)
+  fileMatched    Boolean?
+  clientHash     String?  @db.Char(16)
+  userEmail      String?  @db.VarChar(150)
+  occurredAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("doc_verificacion_consulta")
+}
+
+/// DOC-01: evento inmutable del flujo de aprobación de una versión de posición.
+model PositionVersionEvent {
+  id            String   @id
+  versionId     String
+  positionId    String
+  action        String   @db.VarChar(20)
+  fromStatus    String   @db.VarChar(25)
+  toStatus      String   @db.VarChar(25)
+  note          String?  @db.VarChar(500)
+  actor         String   @db.VarChar(150)
+  actorIdentity Json?
+  occurredAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("posicion_version_evento")
 }

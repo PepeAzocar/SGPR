@@ -6,6 +6,7 @@ import { checkRut } from '../common/validators/rut.util.js';
 import { openFile, saveFile, validateFile } from '../medical-leaves/private-storage.js';
 import { causanteError, type CausanteRule } from './rules.js';
 import type { ConditionDto, DocumentDto, ExtinguishDto, FamilyMemberDto, RecognitionDto, UpdateFamilyMemberDto, UpdateRecognitionDto } from './dto.js';
+import { todayCivil } from '../common/time/time.js';
 
 const day = (s?: string | null) => (s ? new Date(`${s}T00:00:00.000Z`) : null);
 const dk = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
@@ -31,7 +32,7 @@ export class FamilyGroupService {
   }
 
   async catalogs(on?: string) {
-    const at = day(on ?? new Date().toISOString().slice(0, 10))!;
+    const at = day(on ?? todayCivil())!;
     const rows = await this.prisma.familyAllowanceCatalog.findMany({ where: { validFrom: { lte: at }, OR: [{ validTo: null }, { validTo: { gte: at } }] }, orderBy: [{ catalogType: 'asc' }, { code: 'asc' }, { version: 'desc' }] });
     const latest = new Map<string, (typeof rows)[number]>();
     for (const r of rows) if (!latest.has(`${r.catalogType}|${r.code}`)) latest.set(`${r.catalogType}|${r.code}`, r);
