@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { allocationErrors, classificationDeviations, regimeSelectionErrors, validityOverlaps, wouldCreateCycle, specialtyCompatibilityErrors } from './position-rules.js';
+import { operativeVersion, allocationErrors, classificationDeviations, regimeSelectionErrors, validityOverlaps, wouldCreateCycle, specialtyCompatibilityErrors } from './position-rules.js';
 import { PositionsService } from './positions.service.js';
 import { PositionCatalogsService } from '../position-catalogs/position-catalogs.service.js';
 
@@ -163,5 +163,23 @@ describe('PROF-ESP-01 especialidades compatibles con las profesiones de la posic
     expect(specialtyCompatibilityErrors({ selected: ['s1'], previous: ['s1'], items, links: [] })).toEqual([]);
     expect(specialtyCompatibilityErrors({ selected: ['s1'], previous: ['p1', 's1'], items, links })[0]).toMatch(/deja sin sustento/);
     expect(specialtyCompatibilityErrors({ selected: ['p2', 's1'], previous: ['p1', 's1'], items, links })).toEqual([]);
+  });
+});
+
+describe('DOC-02 versión operativa (aprobación ≠ vigencia)', () => {
+  const v = (version: number, approvalStatus: string, effectiveDate: string) => ({ version, approvalStatus, effectiveDate });
+  it('usa la última aprobada que ya rige', () => {
+    expect(operativeVersion([v(1, 'APROBADA', '2026-01-01'), v(2, 'APROBADA', '2026-06-01'), v(3, 'PENDIENTE_REVISION', '2026-07-01')], '2026-06-15').version?.version).toBe(2);
+  });
+  it('una aprobada con fecha efectiva futura no rige todavía', () => {
+    expect(operativeVersion([v(1, 'APROBADA', '2026-01-01'), v(2, 'APROBADA', '2026-12-31')], '2026-06-15').version?.version).toBe(1);
+    expect(operativeVersion([v(1, 'APROBADA', '2026-12-31')], '2026-06-15').version).toBeNull();
+  });
+  it('borradores, en trámite y rechazadas no tienen uso operacional', () => {
+    expect(operativeVersion([v(1, 'BORRADOR', '2026-01-01'), v(2, 'RECHAZADA', '2026-01-01'), v(3, 'PENDIENTE_APROBACION', '2026-01-01')], '2026-06-15').version).toBeNull();
+  });
+  it('las versiones históricas no sometidas siguen operando (pendientes de regularización)', () => {
+    const r = operativeVersion([v(16, 'NO_SOMETIDA', '2026-01-01'), v(17, 'BORRADOR', '2026-06-01')], '2026-06-15');
+    expect(r.version?.version).toBe(16); expect(r.legacy).toBe(true);
   });
 });

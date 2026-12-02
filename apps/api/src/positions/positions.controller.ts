@@ -18,20 +18,29 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 import { todayCivil } from '../common/time/time.js';
 import { PositionDocumentsService } from './position-documents.service.js';
+import { PositionOriginService } from './position-origin.service.js';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
 @UseGuards(RolesGuard)
 @Roles('ADMIN', 'RRHH')
 @Controller('positions')
 export class PositionsController {
-  constructor(private readonly positionsService: PositionsService, private readonly docs: PositionDocumentsService) {}
+  constructor(private readonly positionsService: PositionsService, private readonly docs: PositionDocumentsService, private readonly origin: PositionOriginService) {}
 
   @Post()
   @Roles('ADMIN')
   async create(@Body() dto: CreatePositionDto, @CurrentUser() user: AuthenticatedUser) {
+    // DOC-02: el operador registra lo autorizado: el documento de origen es obligatorio desde el borrador.
+    const unit = dto.departmentId ? await this.positionsService.unitEntity(dto.departmentId) : null;
+    if (!unit) throw new BadRequestException('La unidad organizacional no existe');
+    const effective = (dto.effectiveDate ?? dto.effectiveFrom)?.slice(0, 10);
+    const { origin, tipo } = await this.origin.assertUsable(dto.originDocumentId, { legalEntityId: unit, positionId: null, movimiento: 'CREACION', effectiveDate: effective }, user);
+    const { originDocumentId: _o, ...data } = dto;
     // DOC-01: identidad histórica de quien registra la versión.
-    const r = await this.positionsService.create(dto, user.email, user);
+    const r = await this.positionsService.create({ ...data, effectiveDate: origin.fechaEfectiva.toISOString().slice(0, 10) }, user.email, user);
     await this.docs.stampRegistrant((r as { id: string }).id, user);
-    return r;
+    const link = await this.origin.linkLatest((r as { id: string }).id, origin.id, tipo, user);
+    return { ...r, originDocument: { id: origin.id, numero: origin.numero, linked: !!link } };
   }
 
   @Get()
@@ -60,9 +69,21 @@ export class PositionsController {
   @Patch(':id')
   @Roles('ADMIN')
   async update(@Param('id') id: string, @Body() dto: UpdatePositionDto, @CurrentUser() user: AuthenticatedUser) {
-    const r = await this.positionsService.update(id, dto, user.email, user);
+    const cur = await this.positionsService.versionState(id);
+    if (!cur) throw new NotFoundException('Posición no encontrada');
+    if (cur.latest && ['PENDIENTE_REVISION', 'PENDIENTE_APROBACION'].includes(cur.latest.approvalStatus)) throw new ConflictException(`La versión ${cur.latest.version} está en revisión o aprobación: debe concluir (o ser rechazada) antes de registrar una nueva versión`);
+    const movimiento = dto.status === 'INACTIVE' && cur.status === 'ACTIVE' ? 'SUPRESION' : 'MODIFICACION';
+    const { origin, tipo } = await this.origin.assertUsable(dto.originDocumentId, { legalEntityId: cur.legalEntityId ?? '', positionId: id, movimiento, effectiveDate: dto.effectiveDate ?? null }, user);
+    const eff = origin.fechaEfectiva.toISOString().slice(0, 10);
+    if (movimiento === 'SUPRESION') {
+      const chk = await this.origin.suppressionCheck(id, eff, user);
+      if (!chk.canSuppress) throw new ConflictException(`La supresión no procede a ${eff}: ${chk.blockers.join('; ')}`);
+    }
+    const { originDocumentId: _o, ...data } = dto;
+    const r = await this.positionsService.update(id, { ...data, effectiveDate: eff }, user.email, user);
     await this.docs.stampRegistrant(id, user);
-    return r;
+    const link = await this.origin.linkLatest(id, origin.id, tipo, user);
+    return { ...r, originDocument: { id: origin.id, numero: origin.numero, linked: !!link } };
   }
 
   @Delete(':id')

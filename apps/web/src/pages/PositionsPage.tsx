@@ -11,6 +11,9 @@ import { CheckList } from '../components/CheckList';
 import { findByResource, useMasterRegistry } from '../api/masterData';
 import { downloadPositionPdf, type PositionDetail } from '../lib/positionPdf';
 import { PositionApprovalPanel } from '../components/PositionApprovalPanel';
+import { OriginDocumentSection } from '../components/OriginDocumentSection';
+import { buildFdspoPdf, fdspoFileName, type FdspoMovement } from '../lib/positionFormPdf';
+import { loadCompanyLogo } from '../lib/companyLogo';
 import { todayCivil } from '../lib/datetime';
 
 /**
@@ -44,7 +47,7 @@ const CAT_KIND: Record<string, MasterKind> = { positionTypeId: 'positionType', o
 const REQS: Array<[string, string, 'text' | 'number' | 'list']> = [['formacion', 'Formación requerida', 'text'], ['titulo', 'Título profesional', 'text'], ['especialidad', 'Especialidad', 'text'], ['experienciaMinimaMeses', 'Experiencia mínima (meses)', 'number'],
   ['habilitaciones', 'Habilitaciones (separadas por ;)', 'list'], ['competencias', 'Competencias (separadas por ;)', 'list'], ['certificaciones', 'Certificaciones (separadas por ;)', 'list'], ['otros', 'Otros requisitos', 'text']];
 const blank = (): Record<string, string> => ({ code: '', title: '', description: '', departmentId: '', cargoId: '', costCenterId: '', parentPositionId: '', salaryBandId: '', authorizedSlots: '1', authorizedWeeklyHours: '', referenceWeeklyHours: '', budgetAmount: '', budgetPeriodicity: '',
-  occupancyMode: 'INDIVIDUAL', sectorProfileId: '', effectiveFrom: today(), effectiveTo: '', status: 'ACTIVE', reason: '', classificationOverrideReason: '', ...Object.fromEntries(CATALOGS.map(([k]) => [k, ''])) });
+  occupancyMode: 'INDIVIDUAL', sectorProfileId: '', effectiveFrom: today(), effectiveTo: '', status: 'ACTIVE', reason: '', classificationOverrideReason: '', originDocumentId: '', ...Object.fromEntries(CATALOGS.map(([k]) => [k, ''])) });
 
 export function PositionsPage() {
   const { user } = useAuth();
@@ -261,8 +264,10 @@ export function PositionsPage() {
   // ocupacional y su nivel de responsabilidad. El resto de los datos se completa después con «Ver».
   // Sin la posición de origen ni sus dependientes: la nueva superior no puede depender de ellas (ciclo).
   const parentNewOptions = parentNew ? parentCandidates(allPos, editing, null, { from: parentNew.effectiveFrom, to: parentNew.effectiveTo || null }) : [];
+  const [parentOrigin, setParentOrigin] = useState('');
   const saveParentNew = async () => {
     if (!parentNew || !form) return;
+    if (!parentOrigin) { setParentNew({ ...parentNew, error: 'Documento de origen y autorización obligatorio para crear la posición superior' }); return; }
     const errors = quickParentErrors(parentNew, { effectiveFrom: form.effectiveFrom, effectiveTo: form.effectiveTo });
     if (errors.length) { setParentNew({ ...parentNew, error: errors.join('; ') }); return; }
     const c = cargoOf(parentNew.cargoId);
@@ -272,7 +277,7 @@ export function PositionsPage() {
         code: parentNew.code.trim(), title: parentNew.title.trim(), departmentId: parentNew.departmentId, cargoId: parentNew.cargoId, effectiveFrom: parentNew.effectiveFrom,
         ...(parentNew.effectiveTo ? { effectiveTo: parentNew.effectiveTo } : {}), ...(parentNew.parentPositionId ? { parentPositionId: parentNew.parentPositionId } : {}),
         ...(c?.occupationalFamilyId ? { occupationalFamilyId: c.occupationalFamilyId } : {}), ...(c?.responsibilityLevelId ? { responsibilityLevelId: c.responsibilityLevelId } : {}),
-        status: 'ACTIVE', reason: 'Creada como posición superior desde el formulario de Posiciones' });
+        status: 'ACTIVE', reason: 'Creada como posición superior desde el formulario de Posiciones', originDocumentId: parentOrigin || undefined });
       if (f.legalEntityId) setAllPos(await api.get<Opt[]>(`/positions?legalEntityId=${f.legalEntityId}`));
       setForm((x) => (x ? { ...x, parentPositionId: created.id } : x));
       setParentNew(null);
@@ -283,6 +288,7 @@ export function PositionsPage() {
   const cancel = () => { if (!popFrame()) setForm(null); };
   const save = async () => {
     if (!form) return;
+    if (!form.originDocumentId) { setMsg({ ok: false, text: 'Documento de origen y autorización obligatorio: incorpore y vincule el documento autorizado antes de registrar' }); return; }
     if (needsJustification && form.classificationOverrideReason.trim().length < 10) { setMsg({ ok: false, text: `La posición se aparta de su cargo en ${deviations.join(' y ')}: registre la justificación de la excepción (mínimo 10 caracteres)` }); return; }
     const specErrors = specialtyCompatibilityErrors({ selected: profReqs.map((r) => r.catalogItemId), previous: savedReqs, items: reqItemsInfo(), links: periodLinks });
     if (specErrors.length) { setMsg({ ok: false, text: `Requisitos profesionales: ${specErrors.join('; ')}` }); return; }
@@ -316,11 +322,33 @@ export function PositionsPage() {
     catch (e) { setMsg({ ok: false, text: msgOf(e, 'No se pudo generar la ficha PDF') }); }
     finally { setPdfBusy(null); }
   };
+  // DOC-02: formulario de definición (documento de ORIGEN). Generarlo no crea ni modifica posiciones ni versiones.
+  const [fdspo, setFdspo] = useState<{ movement: FdspoMovement; fillable: boolean; positionId: string | null } | null>(null);
+  const [regPending, setRegPending] = useState<Set<string>>(new Set());
+  useEffect(() => { if (f.legalEntityId) api.get<Array<{ id: string }>>(`/position-documents/regularization?legalEntityId=${f.legalEntityId}`).then((r) => setRegPending(new Set(r.map((x) => x.id)))).catch(() => setRegPending(new Set())); }, [f.legalEntityId, rows]);
+  const downloadFdspo = async () => {
+    if (!fdspo) return;
+    try {
+      const le = entities.find((e) => e.id === f.legalEntityId) as (LegalEntity & { legalName?: string | null; rut?: string | null; code?: string }) | undefined;
+      const position = fdspo.positionId ? await api.get<PositionDetail>(`/positions/${fdspo.positionId}`) : null;
+      const dependencies = fdspo.movement === 'SUPRESION' && fdspo.positionId ? (await api.get<{ blockers: string[] }>(`/positions/${fdspo.positionId}/suppression-check?on=${today()}`)).blockers : [];
+      const nmList = (xs: Opt[] | undefined) => (xs ?? []).filter((x) => x.status === undefined || x.status === 'ACTIVE').map((x) => ({ code: x.code, name: x.name ?? x.title }));
+      const catalogs: Record<string, Array<{ code?: string | null; name?: string | null }>> = fdspo.movement === 'SUPRESION' ? {} : {
+        'Unidades organizacionales': nmList(units), 'Posiciones (posición superior)': nmList(allPos), Cargos: nmList(ofEntity(opts.cargos, '__none')), 'Centros de costo': nmList(ofEntity(opts.costCenters, '__none')),
+        'Establecimientos, lugares y ubicaciones físicas': nmList(opts.WORKPLACE), 'Tipos de posición': nmList(opts.POSITION_TYPE), 'Familias ocupacionales': nmList(opts.OCCUPATIONAL_FAMILY), 'Niveles de responsabilidad': nmList(opts.RESPONSIBILITY_LEVEL),
+        'Grados o clasificaciones': nmList(opts.GRADE), 'Modalidades de jornada': nmList(opts.WORKDAY_MODALITY), 'Estados administrativos': nmList(opts.ADMIN_STATUS), 'Estados presupuestarios': nmList(opts.BUDGET_STATUS), 'Bandas salariales': nmList(opts.bands), 'Regímenes laborales': nmList(opts.regimes),
+      };
+      const logo = await loadCompanyLogo(f.legalEntityId);
+      const o = { movement: fdspo.movement, fillable: fdspo.fillable, company: le ?? null, position, referenceVersion: position?.versions?.[0]?.version ?? null, dependencies, catalogs, logo };
+      buildFdspoPdf(o).save(fdspoFileName(o));
+      setFdspo(null);
+    } catch (e) { setMsg({ ok: false, text: msgOf(e, 'No se pudo generar el formulario') }); }
+  };
   const fte = (c?: Capacity) => (c?.authorizedFte !== null && c?.authorizedFte !== undefined ? ` · FTE ${c.occupiedFte ?? 0}/${c.authorizedFte}` : '');
 
   return (
     <div className="page">
-      <div className="page-header"><h1>Posiciones</h1>{canWrite && <button className="btn btn-primary" disabled={stack.length > 0} title={stack.length ? 'Termine primero la posición superior en curso' : undefined} onClick={startNew}>Nueva posición</button>}</div>
+      <div className="page-header"><h1>Posiciones</h1><div className="row-actions"><button className="btn" title="Formulario de Definición y Solicitud de Posición Organizacional: no crea posiciones ni borradores" onClick={() => setFdspo({ movement: 'CREACION', fillable: true, positionId: null })}>Descargar formulario FDSPO</button>{canWrite && <button className="btn btn-primary" disabled={stack.length > 0} title={stack.length ? 'Termine primero la posición superior en curso' : undefined} onClick={startNew}>Nueva posición</button>}</div></div>
       {orgDel && <OrgDeleteDialog kind="position" id={orgDel} onClose={() => setOrgDel(null)} onDone={(m) => { setOrgDel(null); setMsg({ ok: true, text: m }); load(); }} />}
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
       <div className="card">
@@ -336,7 +364,7 @@ export function PositionsPage() {
           <tbody>{rows.map((p) => (
             <tr key={p.id}><td><button className="btn-link" onClick={async () => setDetail(await api.get<Pos>(`/positions/${p.id}`))}>{p.code}</button></td><td>{p.title}</td><td>{p.department ? `N${p.department.level} · ${p.department.name}` : '—'}</td><td>{parentPositionLabel(p as { parentPosition?: { code?: string | null; title?: string | null } | null })}</td><td>{p.cargo?.name ?? '—'}</td><td>{p.salaryBand?.code ?? '—'}</td>
               <td>{p.capacity?.occupiedSlots ?? 0}/{p.capacity?.authorizedSlots ?? 1}</td><td>{p.capacity?.occupiedHours ?? 0}/{p.capacity?.authorizedHours ?? '—'}{fte(p.capacity)}</td>
-              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" disabled={stack.length > 0} title={stack.length ? 'Termine primero la posición superior en curso' : undefined} onClick={() => startEdit(p.id)}>Editar</button>}{canWrite && <> <button className="btn btn-danger" onClick={() => setOrgDel(p.id)}>Eliminar</button></>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
+              <td>{p.capacity?.status}{p.capacity?.overAllocated ? ' ⚠ sobre la dotación' : ''}</td><td>{p.status === 'ACTIVE' ? 'Activa' : 'Inactiva'}{regPending.has(p.id) && <><br /><span className="status-badge warn" title="Sin documento de origen vinculado: regularice desde el detalle">Pendiente de regularización</span></>}</td><td style={{ whiteSpace: 'nowrap' }}>{canWrite && <button className="btn" disabled={stack.length > 0} title={stack.length ? 'Termine primero la posición superior en curso' : undefined} onClick={() => startEdit(p.id)}>Editar</button>}{canWrite && <> <button className="btn btn-danger" onClick={() => setOrgDel(p.id)}>Eliminar</button></>} <button className="btn" disabled={pdfBusy === p.id} onClick={() => pdf(p.id)}>{pdfBusy === p.id ? 'Generando…' : 'Generar PDF'}</button></td></tr>
           ))}</tbody>
         </table>
       </div>
@@ -445,6 +473,10 @@ export function PositionsPage() {
             <label>Estado<select value={form.status} onChange={set('status')}><option value="ACTIVE">Activa</option><option value="INACTIVE">Inactiva</option></select></label>
             <label>Motivo de la modificación<input value={form.reason} maxLength={500} onChange={set('reason')} /></label>
           </div>
+          <OriginDocumentSection legalEntityId={f.legalEntityId} positionId={editing}
+            movement={!editing ? 'CREACION' : form.status === 'INACTIVE' && rows.find((r) => r.id === editing)?.status === 'ACTIVE' ? 'SUPRESION' : 'MODIFICACION'}
+            value={form.originDocumentId} onChange={(id) => setForm((x) => (x ? { ...x, originDocumentId: id } : x))} effectiveHint={editing ? undefined : form.effectiveFrom}
+            referenceVersion={editing ? (rows.find((r) => r.id === editing)?.versions?.[0]?.version ?? null) : null} />
           {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`} style={{ margin: '0.5rem 0' }}>{msg.text}</div>}
           <button className="btn btn-primary" onClick={save}>Guardar</button> <button className="btn" onClick={cancel}>{stack.length ? 'Cancelar y volver al formulario de origen' : 'Cancelar'}</button>
         </div>
@@ -463,6 +495,7 @@ export function PositionsPage() {
             <label style={{ gridColumn: '1 / -1' }}>Su posición superior<select value={parentNew.parentPositionId} onChange={(e) => setParentNew({ ...parentNew, parentPositionId: e.target.value })}><option value="">{ROOT_POSITION_LABEL}</option>
               {parentNewOptions.map((o) => <option key={o.id} value={o.id}>{`${o.department ? `N${o.department.level} · ` : ''}${o.code ?? ''} ${o.title ?? ''}`}</option>)}</select></label>
             <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>Se crea activa en la misma empresa, con la familia ocupacional y el nivel de responsabilidad de su cargo, y queda seleccionada como posición superior. Los demás datos se completan después con «Ver». El formulario de origen no se modifica.</p>
+            <div style={{ gridColumn: '1 / -1' }}><OriginDocumentSection legalEntityId={f.legalEntityId} positionId={null} movement="CREACION" value={parentOrigin} onChange={(id) => setParentOrigin(id)} effectiveHint={parentNew.effectiveFrom} /></div>
             {parentNew.error && <div className="alert alert-error" style={{ gridColumn: '1 / -1' }}>{parentNew.error}</div>}
             <div className="form-actions row-actions" style={{ gridColumn: '1 / -1' }}>
               <button type="submit" className="btn btn-primary" disabled={parentNew.saving}>{parentNew.saving ? 'Guardando…' : 'Guardar y seleccionar'}</button>
@@ -471,12 +504,23 @@ export function PositionsPage() {
           </form>
         </Modal>
       )}
+      {fdspo && (
+        <Modal title="Descargar formulario FDSPO" subtitle="FDSPO · documento de origen para la autoridad competente (no es la ficha oficial GPR)" onClose={() => setFdspo(null)}>
+          <div className="form-grid">
+            <label>Tipo de movimiento<select value={fdspo.movement} onChange={(e) => setFdspo({ ...fdspo, movement: e.target.value as FdspoMovement })}>
+              <option value="CREACION">Creación (formulario en blanco)</option>{fdspo.positionId && <><option value="MODIFICACION">Modificación (precargado con la versión actual)</option><option value="SUPRESION">Supresión</option></>}</select></label>
+            <label>Formato<select value={fdspo.fillable ? 'R' : 'I'} onChange={(e) => setFdspo({ ...fdspo, fillable: e.target.value === 'R' })}><option value="R">PDF rellenable digitalmente</option><option value="I">PDF imprimible para completar a mano</option></select></label>
+            <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>Generar el formulario no crea posiciones, no modifica registros ni genera versiones. Una vez completado y firmado por la autoridad competente, se incorpora como documento de origen al registrar.</p>
+            <div className="row-actions" style={{ gridColumn: '1 / -1' }}><button className="btn btn-primary" onClick={() => void downloadFdspo()}>Descargar</button><button className="btn" onClick={() => setFdspo(null)}>Cancelar</button></div>
+          </div>
+        </Modal>
+      )}
       {quick && <QuickCreateModal kind={quick.kind} defaults={Object.fromEntries(Object.entries(quick.defaults ?? {}).filter(([k]) => k !== '__target'))} onCreated={created} onClose={() => setQuick(null)} />}
       {view && <RecordDetailModal kind={view.kind} row={view.row} onClose={() => setView(null)} />}
 
       {detail && (
         <div className="card">
-          <h3>{detail.code} · {detail.title} <button className="btn" disabled={pdfBusy === detail.id} onClick={() => pdf(detail.id)}>{pdfBusy === detail.id ? 'Generando…' : 'Generar PDF'}</button> <button className="btn" onClick={() => setDetail(null)}>Cerrar</button></h3>
+          <h3>{detail.code} · {detail.title} <button className="btn" disabled={pdfBusy === detail.id} onClick={() => pdf(detail.id)}>{pdfBusy === detail.id ? 'Generando…' : 'Generar PDF'}</button> <button className="btn" onClick={() => setFdspo({ movement: 'MODIFICACION', fillable: true, positionId: detail.id })}>Formulario de definición (modificación / supresión)</button> <button className="btn" onClick={() => setDetail(null)}>Cerrar</button></h3>
           <PositionApprovalPanel key={detail.id} position={detail as unknown as PositionDetail} />
           {(() => { const d = detail as Record<string, any>; return (
             <dl className="compact">

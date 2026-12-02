@@ -27,11 +27,13 @@ for (let i = 0; i < 120; i++) { try { await fetch(`${BASE}/health`); up = true; 
 if (!up) { console.log(log.slice(-3000)); process.exit(1); }
 
 const tok = (x) => jwt.sign({ sub: x.id, email: x.email, role: x.role, amr: ['pwd', 'otp'] }, SECRET, { expiresIn: '1h' });
-async function call(method, p, token, body) {
+async function call0(method, p, token, body) {
   const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const text = await r.text(); let b = null; try { b = JSON.parse(text); } catch { b = null; }
   return { s: r.status, b, msg: JSON.stringify(b?.message ?? text).slice(0, 260) };
 }
+// DOC-02: documento de origen ficticio de prueba en cada registro de posición (test/helpers/doc02-origin.mjs).
+const call = (await import('./helpers/doc02-origin.mjs')).withOrigin(call0, BASE, client);
 let pass = 0, fail = 0; const failures = [];
 const ok = (c, m) => { if (c) { pass++; console.log('  OK    ' + m); } else { fail++; failures.push(m); console.log('  FALLA ' + m); } };
 const SFX = crypto.randomBytes(3).toString('hex').toUpperCase();

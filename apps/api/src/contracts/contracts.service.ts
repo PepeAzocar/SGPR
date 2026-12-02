@@ -316,7 +316,8 @@ export class ContractsService {
         if (touches) {
           const hiring = await this.positions.hiringCheck({ positionId: dto.positionId ?? current.positionId, laborRegimeId: next.laborRegimeId, startDate: next.startDate, endDate: next.endDate, weeklyHours: dto.weeklyHours ?? current.weeklyHours,
             coverageType: dto.coverageType ?? current.coverageType, replacesContractId: dto.replacesContractId !== undefined ? dto.replacesContractId : current.replacesContractId,
-            coveredWeeklyHours: dto.coveredWeeklyHours !== undefined ? dto.coveredWeeklyHours : current.coveredWeeklyHours === null ? null : Number(current.coveredWeeklyHours), excludeContractId: id }, tx);
+            coveredWeeklyHours: dto.coveredWeeklyHours !== undefined ? dto.coveredWeeklyHours : current.coveredWeeklyHours === null ? null : Number(current.coveredWeeklyHours), excludeContractId: id,
+            requireOperative: !!dto.positionId && dto.positionId !== current.positionId }, tx);
           if (dto.positionId && dto.positionId !== current.positionId) positionVersionId = hiring.positionVersionId;
         }
         const updated = await tx.contract.update({ where: { id }, data: { ...dto, ...(positionVersionId !== undefined ? { positionVersionId } : {}) }, include });

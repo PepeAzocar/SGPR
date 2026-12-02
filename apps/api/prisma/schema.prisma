@@ -8968,6 +8968,138 @@ model PositionVersionEvent {
   actor         String   @db.VarChar(150)
   actorIdentity Json?
   occurredAt    DateTime @default(now()) @db.Timestamptz(3)
+  tipoRechazo   String?  @db.VarChar(20)
 
   @@map("posicion_version_evento")
+}
+
+/// DOC-02: política documental y de firma por empresa (NULL = base) y procedimiento/movimiento. Mínimos no reducibles en la base.
+model DocumentPolicy {
+  id                                String    @id
+  legalEntityId                     String?
+  procedimiento                     String    @db.VarChar(40)
+  movimiento                        String    @db.VarChar(20)
+  documentoObligatorio              Boolean   @default(true)
+  tiposAceptados                    String[]
+  rolesCompetentes                  String[]  @default([])
+  modalidadFirma                    String    @default("FES_TOTP") @db.VarChar(20)
+  firmasRequeridas                  Int       @default(1)
+  exigeComplementarioSiInsuficiente Boolean   @default(true)
+  fechaEfectivaDebeCoincidir        Boolean   @default(true)
+  validaciones                      Json      @default("{}")
+  activo                            Boolean   @default(true)
+  creadoPor                         String    @db.VarChar(150)
+  creadoEn                          DateTime  @default(now()) @db.Timestamptz(3)
+  modificadoPor                     String?   @db.VarChar(150)
+  modificadoEn                      DateTime? @db.Timestamptz(3)
+
+  @@map("doc_politica")
+}
+
+/// DOC-02: documento de origen y autorización (habilitante) firmado por la autoridad competente. Inmutable.
+model OriginDocument {
+  id                      String   @id
+  numero                  String   @unique @db.VarChar(30)
+  legalEntityId           String
+  objetoTipo              String   @default("POSICION") @db.VarChar(20)
+  positionId              String?
+  movimiento              String   @db.VarChar(20)
+  tipoDocumento           String   @db.VarChar(30)
+  numeroDocumento         String   @db.VarChar(80)
+  fechaEmision            DateTime @db.Date
+  fechaAutorizacion       DateTime @db.Date
+  autoridadNombre         String   @db.VarChar(200)
+  autoridadCargo          String   @db.VarChar(200)
+  autoridadRun            String?  @db.VarChar(12)
+  fechaEfectiva           DateTime @db.Date
+  modalidadFirmaOrigen    String   @db.VarChar(30)
+  firmaEmbebida           Boolean  @default(false)
+  estadoVerificacionFirma String   @db.VarChar(30)
+  contenidoSuficiente     Boolean
+  gdDocumentId            String
+  gdVersionId             String
+  sha256                  String   @db.Char(64)
+  complementarios         Json     @default("[]")
+  observaciones           String?  @db.VarChar(2000)
+  referenciaVersion       Int?
+  estado                  String   @default("REGISTRADO") @db.VarChar(20)
+  estadoMotivo            String?  @db.VarChar(500)
+  registradoPor           String   @db.VarChar(150)
+  registradoPorIdentity   Json?
+  registradoEn            DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("doc_origen")
+}
+
+/// DOC-02: vínculo de una versión de posición con su documento de origen.
+model OriginDocumentLink {
+  id                   String   @id
+  origenId             String
+  objetoTipo           String   @default("POSICION_VERSION") @db.VarChar(30)
+  versionId            String   @unique
+  positionId           String
+  tipo                 String   @db.VarChar(20)
+  vinculadoPor         String   @db.VarChar(150)
+  vinculadoPorIdentity Json?
+  vinculadoEn          DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("doc_origen_vinculo")
+}
+
+/// DOC-02: declaración de responsabilidad (OPERADOR, REVISOR, APROBADOR) sobre el contenido exacto de una versión.
+model ResponsibilityDeclaration {
+  id              String   @id
+  objetoTipo      String   @default("POSICION_VERSION") @db.VarChar(30)
+  versionId       String
+  rol             String   @db.VarChar(20)
+  texto           String
+  contenidoSha256 String   @db.Char(64)
+  origenId        String?
+  usuario         String   @db.VarChar(150)
+  usuarioIdentity Json?
+  declaradoEn     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("doc_declaracion")
+}
+
+/// DOC-02: intención de firma de un solo uso (fija la hora de la firma que se estampa en la ficha).
+model SignatureIntent {
+  id        String    @id
+  versionId String
+  usuario   String    @db.VarChar(150)
+  userId    String
+  emitidaEn DateTime  @default(now()) @db.Timestamptz(3)
+  expiraEn  DateTime  @db.Timestamptz(3)
+  usadaEn   DateTime? @db.Timestamptz(3)
+  resultado String?   @db.VarChar(20)
+
+  @@map("doc_firma_intencion")
+}
+
+/// DOC-02: firma electrónica simple interna con autenticación reforzada TOTP (no es firma electrónica avanzada).
+model InternalSignature {
+  id               String   @id
+  objetoTipo       String   @default("POSICION_VERSION") @db.VarChar(30)
+  versionId        String
+  legalEntityId    String
+  rol              String   @default("APROBACION_GPR") @db.VarChar(30)
+  modalidad        String   @db.VarChar(20)
+  firmante         String   @db.VarChar(150)
+  firmanteUserId   String
+  firmanteRun      String?  @db.VarChar(12)
+  firmanteIdentity Json?
+  intencionId      String   @unique
+  totpPaso         BigInt
+  declaracionId    String
+  contenidoSha256  String   @db.Char(64)
+  documentoSha256  String   @db.Char(64)
+  origenId         String
+  origenSha256     String   @db.Char(64)
+  gdDocumentId     String?
+  gdVersionId      String?
+  evidenciaSha256  String   @db.Char(64)
+  firmadoEn        DateTime @db.Timestamptz(3)
+
+  @@unique([firmanteUserId, totpPaso])
+  @@map("doc_firma_interna")
 }

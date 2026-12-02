@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import { parentPositionLabel } from './positionRules';
 import { loadCompanyLogo, LOGO_ALIAS, LOGO_COMPRESSION } from './companyLogo';
 import { api } from '../api/client';
-import { postForm } from './documentFiles';
+import { downloadFile, postForm } from './documentFiles';
 import { formatInstant, zoneLabel } from './datetime';
 import { qrMatrix } from './qr';
 
@@ -19,7 +19,13 @@ export type FichaDocument = {
   officialDocument: { id: string; number: string; status: string } | null;
   verification: { code: string; path: string; contentSha256: string };
   company: { code: string; legalName: string; rut: string | null; address: string | null; city: string | null; timeZone: string };
+  /** DOC-02: documento de origen y autorización vinculado a la versión. */
+  origin?: { numero: string; tipo: string; tipoLabel: string; numeroDocumento: string; fechaEmision: string; fechaAutorizacion: string; autoridad: string; fechaEfectiva: string; firmaOrigen: string; verificacionFirma: string; sha256: string; estado: string; vinculo: string; complementarios: number } | null;
+  pendingRegularization?: boolean;
+  /** DOC-02: presente solo al componer la ficha OFICIAL que se firma (intención de firma de un solo uso). */
+  finalIssue?: { intentId: string; signedAt: string } | null;
 };
+export const FES_SHORT = 'Firma electrónica simple interna GPR con autenticación reforzada (TOTP); no es firma electrónica avanzada';
 export const NOT_APPROVED_MARK = 'BORRADOR - NO APROBADO';
 const ROLE_LABEL: Record<string, string> = { REPRESENTANTE_LEGAL: 'Representante legal', RRHH: 'Recursos Humanos', COLABORADOR: 'Colaborador', OTRO: 'Firmante' };
 /** Identidad de un responsable: persona con su cargo o calidad, o cuenta técnica identificada como tal. */
@@ -505,13 +511,25 @@ ${at(a.at)}` : ''}` : '');
       ...(D.approval.reviewed ? [['Revisada por', actor(D.approval.reviewed)] as [string, string]] : []),
       ['Aprobada por', D.approval.approvedBy ? actor(D.approval.approvedBy) : 'Sin aprobación registrada'] as [string, string],
       ...(D.approval.rejected ? [['Rechazada por', `${actor(D.approval.rejected)} · Observación: ${D.approval.rejected.reason ?? ''}`] as [string, string]] : []),
+      ['Documento de origen y autorización', D.origin ? `${D.origin.tipoLabel} N° ${D.origin.numeroDocumento} (registro ${D.origin.numero}${D.origin.vinculo === 'REGULARIZACION' ? ', regularización documental' : D.origin.vinculo === 'CORRECCION' ? ', corrección de registro' : ''})${D.origin.complementarios ? ` + ${D.origin.complementarios} documento(s) complementario(s)` : ''}` : D.pendingRegularization ? 'PENDIENTE DE REGULARIZACIÓN: la versión no tiene documento de origen vinculado' : 'No registrado'] as [string, string],
+      ...(D.origin ? [
+        ['Emisión y autorización del documento', `Emitido el ${day(D.origin.fechaEmision)} · autorizado el ${day(D.origin.fechaAutorizacion)}`] as [string, string],
+        ['Autoridad competente', D.origin.autoridad] as [string, string],
+        ['Fecha efectiva autorizada', day(D.origin.fechaEfectiva)] as [string, string],
+        ['Firma de origen', `${D.origin.firmaOrigen}. ${D.origin.verificacionFirma}`] as [string, string],
+      ] : []),
       ['Firma electrónica', sig ? `${sig.label}${sig.signers.length ? ` · ${sig.signers.map((x) => `${ROLE_LABEL[x.role] ?? x.role}: ${x.fullName} (${x.status === 'FIRMADO' ? `firmó ${at(x.actedAt)}` : x.status.toLowerCase()})`).join('; ')}` : ''}` : ''] as [string, string],
-      ['Documento oficial', D.officialDocument ? `${D.officialDocument.number} en Gestión Documental (${D.officialDocument.status})` : D.approval.approved ? 'Aún no registrado en Gestión Documental' : 'No corresponde (versión no aprobada)'] as [string, string],
+      ['Modalidad de firma de aprobación GPR', D.approval.approved || D.finalIssue ? FES_SHORT : 'Se firma al aprobarse (firma electrónica simple con TOTP)'] as [string, string],
+      ...(D.finalIssue ? [['Identificador de la firma', `${D.finalIssue.intentId} · firmada el ${at(D.finalIssue.signedAt)}`] as [string, string]] : []),
+      ['Tipo de ficha', draft ? 'PRELIMINAR: no constituye la ficha oficial de la posición' : D.finalIssue || D.officialDocument ? 'OFICIAL: versión aprobada y firmada' : 'Copia de una versión aprobada'] as [string, string],
+      ['Documento oficial', D.finalIssue ? 'Este archivo es la ficha oficial: se conserva como original inmutable en Gestión Documental y las descargas posteriores lo recuperan sin regenerarlo' : D.officialDocument ? `${D.officialDocument.number} en Gestión Documental (${D.officialDocument.status})` : D.approval.approved ? 'Aún no registrado en Gestión Documental' : 'No corresponde (versión no aprobada)'] as [string, string],
     ] : []),
     ['Fecha y hora de emisión', issued], ['Origen', 'GPR · Posiciones'],
   ], true),
   ...(sig?.simulated && sig.legend ? [paragraph(`${sig.legend}.`, false)] : []),
-  ...(D ? [qrBlock(), paragraph('La aprobación interna registrada en GPR no constituye una firma electrónica. La emisión de este PDF no crea una nueva versión de la posición ni reemplaza documentos previamente firmados.', true)] : [])]);
+  ...(D ? [qrBlock(), paragraph(D.approval.approved || D.finalIssue
+    ? 'La firma de aprobación GPR certifica que el registro corresponde al documento de origen autorizado y que se cumplió el procedimiento de control; no sustituye ni subsana la firma de origen de la autoridad competente. Es una firma electrónica simple con autenticación reforzada (TOTP), no una firma electrónica avanzada.'
+    : 'Ficha preliminar: la versión no está aprobada ni firmada. La emisión de este PDF no crea una nueva versión de la posición ni reemplaza documentos previamente firmados.', true)] : [])]);
 
   // ── Pie con paginación ───────────────────────────────────────────────
   const pages = doc.getNumberOfPages();
@@ -552,9 +570,35 @@ export async function emitPositionPdf(p: PositionDetail, opts: { register?: bool
 }
 
 export async function downloadPositionPdf(p: PositionDetail) {
+  // DOC-02: la ficha oficial aprobada y firmada se recupera tal como se conservó (original inmutable), sin regenerarla.
+  const d = await api.get<FichaDocument>(`/positions/${encodeURIComponent(p.id)}/document`);
+  if (d.approval.approved && d.officialDocument) { await downloadFile(`/positions/${encodeURIComponent(p.id)}/versions/${d.version.number}/official-pdf`, `ficha-posicion-${p.code ?? p.id}-v${d.version.number}-oficial.pdf`); return d; }
   const r = await emitPositionPdf(p);
   r.doc.save(r.fileName);
   return r.data;
+}
+
+/**
+ * DOC-02: aprobar y firmar. (1) El servidor fija la intención de firma (hora e identidad); (2) el navegador compone la
+ * ficha OFICIAL con esos antecedentes; (3) el servidor verifica TOTP, declaración y PDF, y en una sola transacción
+ * conserva la ficha en Gestión Documental, registra la firma y aprueba. Si algo falla, la versión sigue pendiente.
+ */
+export async function approveAndSignPosition(p: PositionDetail, version: number, totp: string) {
+  const it = await api.post<{ intentId: string; final: boolean; prospective: FichaDocument | null }>(`/positions/${encodeURIComponent(p.id)}/versions/${version}/signature-intent`, {});
+  const fd = new FormData();
+  let bytes: ArrayBuffer;
+  if (it.prospective) {
+    const logo = await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id);
+    bytes = buildPositionPdf(p, { logo, doc: it.prospective, verifyBaseUrl: publicVerifyBaseUrl(), issuedAt: new Date(it.prospective.finalIssue!.signedAt) }).output('arraybuffer');
+  } else {
+    // Firma intermedia (política con varias firmas): se firma el contenido; la ficha oficial la emite la última firma.
+    const d = await api.get<FichaDocument>(`/positions/${encodeURIComponent(p.id)}/document?version=${version}`);
+    const logo = await loadCompanyLogo((p.legalEntityId as string | undefined) ?? (p.legalEntity as { id?: string } | null | undefined)?.id);
+    bytes = buildPositionPdf(p, { logo, doc: { ...d, finalIssue: { intentId: it.intentId, signedAt: new Date().toISOString() } }, verifyBaseUrl: publicVerifyBaseUrl() }).output('arraybuffer');
+  }
+  fd.append('file', new Blob([bytes], { type: 'application/pdf' }), `ficha-${p.code ?? p.id}-v${version}.pdf`);
+  fd.append('intentId', it.intentId); fd.append('totp', totp.trim()); fd.append('declaration', 'true');
+  return postForm<{ final: boolean; documentSha256: string }>(`/positions/${encodeURIComponent(p.id)}/versions/${version}/approve-sign`, fd);
 }
 
 /** Registra la ficha OFICIAL (versión aprobada) en Gestión Documental; una versión tiene un único documento oficial. */

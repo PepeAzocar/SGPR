@@ -8,12 +8,13 @@ import { DocumentVerificationModule } from '../document-verification/document-ve
 import { IdentityModule } from '../common/identity/identity.module.js';
 import { SecurityModule } from '../security/security.module.js';
 import { PositionDocumentsService } from './position-documents.service.js';
-import { PositionDocumentsController } from './position-documents.controller.js';
+import { PositionDocumentsController, PositionOriginController } from './position-documents.controller.js';
+import { PositionOriginService } from './position-origin.service.js';
 
 @Module({
   imports: [PayrollDataModule, PositionCatalogsModule, DocumentManagementModule, DocumentVerificationModule, IdentityModule, SecurityModule],
-  controllers: [PositionsController, PositionDocumentsController],
-  providers: [PositionsService, PositionDocumentsService],
-  exports: [PositionsService, PositionDocumentsService],
+  controllers: [PositionsController, PositionDocumentsController, PositionOriginController],
+  providers: [PositionsService, PositionDocumentsService, PositionOriginService],
+  exports: [PositionsService, PositionDocumentsService, PositionOriginService],
 })
 export class PositionsModule {}

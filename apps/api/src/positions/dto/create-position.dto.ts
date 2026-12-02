@@ -89,6 +89,8 @@ export class CreatePositionDto {
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
   /** Fecha de efecto del cambio en el historial (por defecto hoy). */
   @IsOptional() @IsDateString() effectiveDate?: string;
+  /** DOC-02: documento de origen y autorización que respalda el registro (obligatorio; no forma parte de la posición). */
+  @IsOptional() @IsString() @MaxLength(60) originDocumentId?: string;
   /** Dotación definida (por defecto sí en posiciones nuevas): habilita la validación de capacidad al contratar. */
   @IsOptional() @IsBoolean() staffingDefined?: boolean;
 }

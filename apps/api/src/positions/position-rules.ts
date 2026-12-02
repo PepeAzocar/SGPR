@@ -108,3 +108,17 @@ export function specialtyCompatibilityErrors(i: { selected: string[]; previous: 
   }
   return errors;
 }
+
+/**
+ * DOC-02: versión operativa a una fecha (aprobación y vigencia son eventos distintos): la última APROBADA cuya fecha
+ * efectiva ya rige; si no hay, la histórica «No sometida» (anterior a DOC-02, opera mientras se regulariza). Las
+ * versiones en borrador, en trámite, rechazadas o aprobadas con vigencia futura no tienen uso operacional.
+ */
+export function operativeVersion<T extends { version: number; approvalStatus: string; effectiveDate: Date | string }>(versions: T[], onDate: string): { version: T | null; legacy: boolean } {
+  const day = (d: Date | string) => (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10));
+  const sorted = [...versions].sort((a, b) => b.version - a.version);
+  const approved = sorted.find((x) => x.approvalStatus === 'APROBADA' && day(x.effectiveDate) <= onDate);
+  if (approved) return { version: approved, legacy: false };
+  const legacy = sorted.find((x) => x.approvalStatus === 'NO_SOMETIDA');
+  return { version: legacy ?? null, legacy: !!legacy };
+}

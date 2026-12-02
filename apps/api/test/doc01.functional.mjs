@@ -15,11 +15,14 @@ const u = new URL(env.DATABASE_URL); u.pathname = '/' + db;
 const PORT = String(3481 + Math.floor(Math.random() * 40)), SECRET = crypto.randomBytes(32).toString('hex'), BASE = `http://localhost:${PORT}/api`;
 const jwt = (await import(pathToFileURL(path.join(api, 'node_modules/jsonwebtoken/index.js')).href)).default;
 const pg = (await import(pathToFileURL(path.join(api, 'node_modules/pg/lib/index.js')).href)).default;
+// DOC-02: la aprobación exige firma TOTP; la clave de cifrado del segundo factor es la del ambiente (o una aleatoria de prueba).
+const MFA_KEY = env.PORTAL_MFA_KEY || crypto.randomBytes(32).toString('hex'); process.env.PORTAL_MFA_KEY = MFA_KEY;
+const pc = await import(pathToFileURL(path.join(api, process.env.DIST || 'dist', 'portal/security/portal-crypto.js')).href);
 const client = new pg.Client({ connectionString: u.toString().replace(/\?.*$/, '') }); await client.connect();
 const one = async (sql, ...p) => (await client.query(sql, p)).rows[0];
 
-const proc = spawn(process.execPath, [path.join('dist', 'main.js')], { cwd: api, stdio: ['ignore', 'pipe', 'pipe'], env: {
-  ...process.env, DATABASE_URL: u.toString(), PORT, JWT_SECRET: SECRET, CORS_ORIGIN: 'http://localhost:5999', INTEGRATION_PROCESSOR: 'off', HONORARIOS_PAGOS_HABILITADOS: 'false',
+const proc = spawn(process.execPath, [path.join(process.env.DIST || 'dist', 'main.js')], { cwd: api, stdio: ['ignore', 'pipe', 'pipe'], env: {
+  ...process.env, DATABASE_URL: u.toString(), PORT, JWT_SECRET: SECRET, PORTAL_MFA_KEY: MFA_KEY, CORS_ORIGIN: 'http://localhost:5999', INTEGRATION_PROCESSOR: 'off', HONORARIOS_PAGOS_HABILITADOS: 'false',
 } });
 let log = ''; proc.stdout.on('data', (d) => { log += d; }); proc.stderr.on('data', (d) => { log += d; });
 process.on('exit', () => { try { proc.kill(); } catch { /* */ } });
@@ -28,11 +31,13 @@ for (let i = 0; i < 120; i++) { try { await fetch(`${BASE}/health`); up = true; 
 if (!up) { console.log(log.slice(-3000)); process.exit(1); }
 
 const tok = (x) => jwt.sign({ sub: x.id, email: x.email, role: x.role, amr: ['pwd', 'otp'] }, SECRET, { expiresIn: '1h' });
-async function call(method, p, token, body) {
+async function call0(method, p, token, body) {
   const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const text = await r.text(); let b = null; try { b = JSON.parse(text); } catch { b = null; }
   return { s: r.status, b, msg: JSON.stringify(b?.message ?? text).slice(0, 220) };
 }
+// DOC-02: documento de origen ficticio de prueba en cada registro de posición (test/helpers/doc02-origin.mjs).
+const call = (await import('./helpers/doc02-origin.mjs')).withOrigin(call0, BASE, client);
 let pass = 0, fail = 0; const failures = [];
 const ok = (c, m) => { if (c) { pass++; console.log('  OK    ' + m); } else { fail++; failures.push(m); console.log('  FALLA ' + m); } };
 const SFX = crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -89,16 +94,28 @@ const V = pv.version;
 ok(pv.st === 'BORRADOR', `la nueva versión ${V} nace en BORRADOR`);
 ok(pv.idn && pv.idn.kind === 'CUENTA_TECNICA' && pv.idn.account === OP.email, 'identidad del registrante conservada (cuenta técnica sin persona vinculada; no se inventa nombre)');
 ok(Number((await one(`select count(*) n from "PositionVersion" where "approvalStatus" = 'NO_SOMETIDA'`)).n) === legacyBefore, `versiones históricas siguen «No sometida a aprobación» (${legacyBefore})`);
-const tr = (u, action, note) => call('POST', `/positions/${SG}/versions/${V}/transition`, u.t, { action, note });
+// DOC-02: enviar y revisar exigen la declaración de responsabilidad; aprobar exige certificación y firma TOTP.
+const tr = (u, action, note) => call('POST', `/positions/${SG}/versions/${V}/transition`, u.t, { action, note, ...(action === 'ENVIAR_REVISION' || action === 'REVISAR' ? { declaration: true } : {}) });
+const APR_SECRET = pc.newTotpSecret();
+await client.query(`insert into portal_credencial ("userId", "mfaSecretEnc", "mfaEnabledAt", "updatedAt") values ($1, $2, now(), now())`, [APR.id, pc.encryptSecret(APR_SECRET)]);
+let SIGNED = null;
+const approveSign = async (u) => {
+  const it = await call('POST', `/positions/${SG}/versions/${V}/signature-intent`, u.t);
+  if (it.s !== 201) return it;
+  SIGNED = Buffer.from(`%PDF-1.4\n% Ficha oficial de prueba DOC-01\nBT (Codigo de verificacion ${it.b.prospective.verification.code} firma ${it.b.intentId}) Tj ET\n%%EOF\n`, 'latin1');
+  const fd = new FormData(); fd.append('file', new Blob([SIGNED], { type: 'application/pdf' }), 'ficha.pdf'); fd.append('intentId', it.b.intentId); fd.append('declaration', 'true'); fd.append('totp', pc.totpAt(APR_SECRET, pc.totpStep()));
+  const x = await fetch(`${BASE}/positions/${SG}/versions/${V}/approve-sign`, { method: 'POST', headers: { Authorization: `Bearer ${u.t}` }, body: fd });
+  return { s: x.status, b: await x.json().catch(() => null) };
+};
 ok((await tr(REV, 'REVISAR')).s === 409, 'no se revisa una versión no enviada');
 ok((await tr(OP, 'ENVIAR_REVISION')).s === 201, 'el operador envía la versión a revisión');
 ok((await tr(OP, 'REVISAR')).s === 403, 'el operador no revisa (sin positions.review explícito, aunque sea ADMIN)');
 r = await tr(SAME, 'REVISAR'); ok(r.s === 403 && /misma persona/.test(r.msg), `otra cuenta de la MISMA persona no revisa: ${r.s}`);
 ok((await tr(BOTH, 'REVISAR')).s === 409, 'roles incompatibles (revisor + aprobador en una persona): bloqueado');
 ok((await tr(REV, 'REVISAR')).s === 201, 'el revisor (otra persona) revisa');
-ok((await tr(REV, 'APROBAR')).s === 403, 'el revisor no aprueba (sin positions.approve)');
+ok((await approveSign(REV)).s === 403, 'el revisor no aprueba (sin positions.approve)');
 ok((await tr(APR, 'RECHAZAR', '')).s === 400, 'el rechazo exige observación');
-r = await tr(APR, 'APROBAR'); ok(r.s === 201 && r.b.versions[0].approvalStatus === 'APROBADA', 'el aprobador (tercera persona) aprueba');
+r = await approveSign(APR); ok(r.s === 201 && r.b.versions[0].approvalStatus === 'APROBADA', 'el aprobador (tercera persona) aprueba y firma (DOC-02)');
 ok(r.b.officialVersion === V && r.b.versions[0].events.length === 3, 'aprobación vinculada a la versión, con 3 eventos trazables');
 blocked = false; try { await client.query(`update "PositionVersion" set snapshot = '{}'::jsonb where "positionId" = $1 and version = $2`, [SG, V]); } catch { blocked = true; }
 ok(blocked, 'el contenido aprobado es inmutable (la base rechaza modificar el snapshot)');
@@ -113,10 +130,11 @@ ok(r.s === 200 && /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(CODE ?? ''), `código de
 ok((await call('GET', `/positions/${SG}/document?version=${V}`, OP.t)).b.verification.code === CODE, 'el código es estable al volver a emitir la misma versión');
 ok(r.b.versionStatus === 'VIGENTE' && r.b.approval.approved && r.b.approval.approvedBy.identity.account === APR.email, 'ficha: vigente, aprobada y con la identidad del aprobador');
 ok(Number((await one(`select count(*) n from "PositionVersion" where "positionId" = $1`, SG)).n) === V, 'emitir la ficha no crea versiones');
-const pdf = Buffer.from(`%PDF-1.4\n% Ficha de prueba DOC-01\nBT (Codigo de verificacion ${CODE}) Tj ET\n%%EOF\n`, 'latin1');
+// DOC-02: la ficha oficial se conserva al firmar; registrarla de nuevo devuelve la existente sin reemplazarla.
+const pdf = SIGNED;
 const upload = async (buf) => { const fd = new FormData(); fd.append('file', new Blob([buf], { type: 'application/pdf' }), 'ficha.pdf'); const x = await fetch(`${BASE}/positions/${SG}/versions/${V}/official-document`, { method: 'POST', headers: { Authorization: `Bearer ${OP.t}` }, body: fd }); return { s: x.status, b: await x.json().catch(() => null) }; };
-ok((await upload(Buffer.from('%PDF-1.4 sin codigo', 'latin1'))).s === 400, 'un PDF sin el código de la versión se rechaza');
-r = await upload(pdf); ok(r.s === 201 && r.b.existing === false, `ficha oficial registrada en Gestión Documental: ${r.b?.document?.number}`);
+r = await upload(Buffer.from('%PDF-1.4 sin codigo', 'latin1')); ok(r.s === 201 && r.b.existing === true, 'otro PDF no reemplaza la ficha oficial conservada al firmar');
+r = await upload(pdf); ok(r.s === 201 && r.b.document?.id, `ficha oficial registrada en Gestión Documental al firmar: ${r.b?.document?.number}`);
 const GD = r.b?.document?.id;
 const gdrow = await one(`select d."employeeId", d."fileId", o."subjectType", o."positionId", o."legalEntityId" = d."legalEntityId" same from gd_documento d join gd_objeto o on o.id = d."subjectId" where d.id = $1`, GD);
 ok(gdrow && gdrow.employeeId === null && gdrow.fileId === null && gdrow.subjectType === 'POSICION' && gdrow.positionId === SG && gdrow.same, 'documento institucional: objeto POSICION de la misma empresa, sin expediente de colaborador');

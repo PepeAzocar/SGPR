@@ -10,7 +10,7 @@ import { UpdatePositionDto } from './dto/update-position.dto.js';
 import { normalizeEffectiveDates } from '../common/utils/date.util.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
-import { allocationErrors, classificationDeviations, referenceValidFor, regimeSelectionErrors, specialtyCompatibilityErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
+import { operativeVersion, allocationErrors, classificationDeviations, referenceValidFor, regimeSelectionErrors, specialtyCompatibilityErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
 import { scopeOf } from '../position-catalogs/profession-specialty.rules.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 
@@ -231,6 +231,13 @@ export class PositionsService {
     }
   }
 
+  /** DOC-02: empresa de una unidad y estado de versiones (para el control documental del controlador). */
+  async unitEntity(departmentId: string) { return (await this.prisma.department.findUnique({ where: { id: departmentId }, select: { legalEntityId: true } }))?.legalEntityId ?? null; }
+  async versionState(id: string) {
+    const p = await this.prisma.position.findUnique({ where: { id }, select: { status: true, legalEntityId: true, versions: { orderBy: { version: 'desc' }, take: 1, select: { version: true, approvalStatus: true } } } });
+    return p ? { status: p.status, legalEntityId: p.legalEntityId, latest: p.versions[0] ?? null } : null;
+  }
+
   async create(dto: CreatePositionDto, actingUserEmail: string, user?: AuthenticatedUser) {
     const unit = await this.prisma.department.findUnique({ where: { id: dto.departmentId }, select: { legalEntityId: true } });
     if (!unit) throw new BadRequestException('La unidad organizacional no existe');
@@ -319,7 +326,7 @@ export class PositionsService {
    * contrato de la misma posición sin consumir dotación: no supera las horas del contrato cubierto (sumando
    * los demás reemplazos simultáneos) ni las del propio reemplazante. Devuelve la versión de la posición.
    */
-  async hiringCheck(i: { positionId: string; laborRegimeId: string; startDate: Date; endDate: Date | null; weeklyHours: number; coverageType?: string | null; replacesContractId?: string | null; coveredWeeklyHours?: number | null; excludeContractId?: string }, db: Tx | PrismaService = this.prisma) {
+  async hiringCheck(i: { positionId: string; laborRegimeId: string; startDate: Date; endDate: Date | null; weeklyHours: number; coverageType?: string | null; replacesContractId?: string | null; coveredWeeklyHours?: number | null; excludeContractId?: string; requireOperative?: boolean }, db: Tx | PrismaService = this.prisma) {
     const p = await db.position.findUnique({ where: { id: i.positionId }, include: { department: { select: { status: true, name: true } }, laborRegimes: { select: { laborRegimeId: true } } } });
     if (!p) throw new BadRequestException('La posición no existe');
     const start = dayOfDate(i.startDate), end = i.endDate ? dayOfDate(i.endDate) : null;
@@ -360,7 +367,18 @@ export class PositionsService {
         + await db.medicalLeave.count({ where: { employeeId: covered.employeeId, annulledAt: null, adminStatus: { not: 'RECHAZADA' }, startDate: { lte: new Date(`${end ?? '9999-12-31'}T00:00:00Z`) }, endDate: { gte: new Date(`${start}T00:00:00Z`) } } });
       if (!abs) warnings.push('El colaborador cubierto no registra ausencia ni licencia en el período del reemplazo: revise la causa de la cobertura');
     }
-    const v = await db.positionVersion.findFirst({ where: { positionId: i.positionId }, orderBy: { version: 'desc' }, select: { id: true, version: true } });
+    // DOC-02: el uso operacional se vincula a la versión APROBADA vigente a la fecha de inicio (aprobación y vigencia son
+    // eventos distintos). Las versiones históricas «No sometidas» siguen operando mientras se regularizan.
+    const vs = await db.positionVersion.findMany({ where: { positionId: i.positionId }, orderBy: { version: 'desc' }, select: { id: true, version: true, approvalStatus: true, effectiveDate: true } });
+    const op = operativeVersion(vs, start);
+    const v = op.version, approved = op.legacy ? null : op.version;
+    if (!v && i.requireOperative !== false) {
+      const future = vs.find((x) => x.approvalStatus === 'APROBADA');
+      throw new BadRequestException(future ? `La versión ${future.version} de la posición ${p.code} está aprobada pero rige desde ${dayOfDate(future.effectiveDate)}: no puede usarse antes de su fecha efectiva`
+        : `La posición ${p.code} no tiene una versión aprobada y vigente: su uso operacional exige completar la revisión, aprobación y firma`);
+    }
+    if (v && !approved) warnings.push(`La posición opera con su versión histórica ${v.version}, pendiente de regularización documental`);
+    if (v && vs[0] && vs[0].id !== v.id) warnings.push(`La versión ${vs[0].version} de la posición está en trámite o aún no rige: el contrato se vincula a la versión ${v.version}`);
     return { positionVersionId: v?.id ?? null, positionVersion: v?.version ?? null, warnings };
   }
 
