@@ -121,7 +121,7 @@ function BalancesTab({ employees, can }: { employees: Emp[]; can: (p: string) =>
               <button onClick={() => api.get<Record<string, unknown>>(`/vacations/employees/${emp}/valuation?terminationDate=${date}&legalEntityId=${le}`).then(setVal).catch((e) => setError(err(e)))}>Calcular</button>
               <button className="secondary" onClick={() => api.post<{ sha256: string }>(`/vacations/employees/${emp}/valuation`, { terminationDate: date, legalEntityId: le }).then((r) => setOk(`Instantánea guardada (SHA-256 ${r.sha256.slice(0, 16)}…)`)).catch((e) => setError(err(e)))}>Guardar instantánea</button>
             </div></div>
-          {val && <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#f6f8fb', padding: 10, borderRadius: 8 }}>{JSON.stringify(val, null, 2)}</pre>}
+          {val && <pre style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: '#f6f8fb', padding: 10, borderRadius: 8 }}>{JSON.stringify(val, null, 2)}</pre>}
         </Box>
       )}
     </>

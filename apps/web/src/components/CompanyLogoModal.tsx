@@ -58,7 +58,7 @@ export function CompanyLogoModal({ company, canWrite, onClose }: { company: { id
               <div><dt>Archivo</dt><dd>{meta.originalName ?? '—'}</dd></div>
               <div><dt>Formato</dt><dd>{meta.mimeType.replace('image/', '').toUpperCase()} · {meta.width} × {meta.height} px · {KB(meta.sizeBytes)}</dd></div>
               <div><dt>Registrado por</dt><dd>{meta.uploadedBy} · {dt(meta.uploadedAt)}</dd></div>
-              <div><dt>SHA-256</dt><dd><code style={{ fontSize: '0.75rem' }}>{meta.sha256.slice(0, 16)}…</code></dd></div>
+              <div><dt>SHA-256</dt><dd><code style={{ fontSize: '0.8125rem' }}>{meta.sha256.slice(0, 16)}…</code></dd></div>
             </dl>
           ) : <p className="hint" style={{ margin: 0 }}>Sin logotipo, los documentos muestran solo la identificación corporativa.</p>}
         </div>

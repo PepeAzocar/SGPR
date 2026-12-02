@@ -145,7 +145,7 @@ button.secondary:hover,
 
 .btn-sm {
   padding: 0.3rem 0.6rem;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
 }
 
 .btn-link {
@@ -282,7 +282,7 @@ input[type='radio'] {
 .table th {
   background: var(--surface-2);
   color: var(--text-muted);
-  font-size: 0.76rem;
+  font-size: 0.8125rem;
   font-weight: 650;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -529,7 +529,7 @@ input[type='radio'] {
 .brand-mark {
   width: 36px;
   height: 36px;
-  font-size: 0.74rem;
+  font-size: 0.8125rem;
   border-radius: 10px;
 }
 
@@ -548,7 +548,7 @@ input[type='radio'] {
 
 .brand-text span {
   color: var(--nav-muted);
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
@@ -558,7 +558,7 @@ input[type='radio'] {
   border-radius: 999px;
   background: rgba(206, 234, 196, 0.12);
   color: var(--gpr-soft);
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -644,7 +644,7 @@ input[type='radio'] {
   border-radius: 999px;
   background: var(--danger);
   color: #fff;
-  font-size: 0.66rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   line-height: 18px;
   text-align: center;
@@ -680,7 +680,7 @@ input[type='radio'] {
   background: var(--gpr-soft);
   color: var(--gpr-graphite);
   font-weight: 700;
-  font-size: 0.76rem;
+  font-size: 0.8125rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -696,7 +696,7 @@ input[type='radio'] {
 
 .user-meta strong {
   color: var(--gpr-white);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -706,7 +706,7 @@ input[type='radio'] {
 
 .user-meta span {
   color: var(--nav-muted);
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -739,7 +739,7 @@ input[type='radio'] {
 
 .user-popover-head span {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .user-popover-item {
@@ -770,7 +770,7 @@ input[type='radio'] {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.35rem;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   color: var(--text-muted);
   min-width: 0;
 }
@@ -935,7 +935,7 @@ input[type='radio'] {
 
 .mega-section h4 {
   margin: 0 0 0.35rem 0.4rem;
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -981,7 +981,7 @@ input[type='radio'] {
 }
 
 .nav-tag {
-  font-size: 0.6rem;
+  font-size: 0.8125rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 0.08rem 0.4rem;
@@ -1000,7 +1000,7 @@ input[type='radio'] {
 .mega-sub-title {
   display: block;
   padding: 0.3rem 0.5rem 0.15rem;
-  font-size: 0.76rem;
+  font-size: 0.8125rem;
   font-weight: 650;
   color: var(--text-muted);
 }
@@ -1152,7 +1152,7 @@ input[type='radio'] {
 
 .bento-level-title {
   margin: 0 0 0.65rem;
-  font-size: 0.74rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1263,7 +1263,7 @@ input[type='radio'] {
 }
 
 .bento-stat-label {
-  font-size: 0.74rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -1276,7 +1276,7 @@ input[type='radio'] {
 }
 
 .bento-stat-detail {
-  font-size: 0.74rem;
+  font-size: 0.8125rem;
   color: var(--text-muted);
 }
 
@@ -1296,7 +1296,7 @@ input[type='radio'] {
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -1418,11 +1418,11 @@ input[type='radio'] {
 }
 
 .bento-tile.l3 p {
-  font-size: 0.76rem;
+  font-size: 0.8125rem;
 }
 
 .bento-tile.l3 .bento-link {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   padding: 0.25rem 0.55rem;
 }
 
@@ -1473,3 +1473,87 @@ input[type='radio'] {
     align-items: flex-start;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════
+   LEGIBILIDAD (UX-LEG-01) — escala tipográfica, contraste y espaciado ÚNICOS para todo GPR.
+   Va al final del sistema de diseño: los módulos heredan estos mínimos sin correcciones individuales.
+   Texto general 15 px · etiquetas, campos, tablas, botones y enlaces 14 px · notas 13 px con contraste ·
+   secciones 16–18 px · títulos de pantalla 22 px. Se prefiere desplazar la pantalla antes que achicar.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════════ */
+:root {
+  --fs-base: 15px;
+  --fs-control: 14px;
+  --fs-note: 13px;
+  --fs-h4: 16px;
+  --fs-h3: 17px;
+  --fs-h2: 19px;
+  --fs-title: 22px;
+  --text-muted: #4a5560;   /* gris legible (antes #5b6661 / #64748b) */
+  --space-field: 0.85rem;
+}
+html { font-size: 16px; }
+body { font-size: var(--fs-base); line-height: 1.5; }
+h1, .page-title { font-size: var(--fs-title); line-height: 1.25; font-weight: 700; margin: 0 0 0.75rem; }
+h2 { font-size: var(--fs-h2); line-height: 1.3; font-weight: 650; margin: 1.1rem 0 0.6rem; }
+h3 { font-size: var(--fs-h3); line-height: 1.3; font-weight: 650; margin: 1rem 0 0.5rem; }
+h4 { font-size: var(--fs-h4); line-height: 1.35; font-weight: 650; margin: 0.9rem 0 0.45rem; }
+
+/* Formularios */
+/* Mínimo garantizado: prevalece sobre reglas particulares de módulos que achicaban las etiquetas. */
+label { font-size: var(--fs-control) !important; font-weight: 500; color: var(--text); }
+input, select, textarea { font-size: var(--fs-control); min-height: 38px; line-height: 1.4; }
+textarea { min-height: 76px; }
+form label, .form-grid label, .modal label { margin-bottom: var(--space-field); }
+input::placeholder, textarea::placeholder { color: #6b7480; }
+legend { font-size: var(--fs-control); font-weight: 600; }
+
+/* Botones y enlaces */
+button, .btn, a.btn, .btn-link { font-size: var(--fs-control); min-height: 36px; }
+button, .btn { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.btn-link { min-height: 0; }
+a { font-size: inherit; }
+.row-actions { gap: 0.6rem; }
+
+/* Tablas: si no caben, se desplazan dentro de su tarjeta (no se cortan ni se achica la letra). */
+.card:has(> table), .card:has(> .table) { overflow-x: auto; }
+/* Tablas */
+table, .table { font-size: var(--fs-control); }
+table th, .table th { font-size: var(--fs-control); font-weight: 650; color: var(--text); letter-spacing: 0; text-transform: none; }
+table td, .table td { font-size: var(--fs-control); line-height: 1.45; }
+table small, .table small { font-size: var(--fs-note); color: var(--text-muted); }
+
+/* Listas de datos */
+dl.compact dt, dl dt { font-size: var(--fs-control); color: var(--text-muted); font-weight: 600; }
+dl.compact dd, dl dd { font-size: var(--fs-control); color: var(--text); }
+
+/* Notas y observaciones: más pequeñas que el texto, nunca diminutas ni pálidas */
+.hint, small, .subtitle, .muted, .empty { font-size: var(--fs-note); color: var(--text-muted); line-height: 1.5; }
+.alert { font-size: var(--fs-control); line-height: 1.5; }
+code { font-size: 0.92em; }
+
+/* Tarjetas y secciones: aire suficiente entre bloques */
+.card { margin-bottom: 1rem; }
+.card > h3:first-child, .card > h4:first-child { margin-top: 0; }
+
+/* ── Panel «Aprobación y documento oficial» (Posiciones) ─────────────────────────────────────────── */
+.doc-panel { border-left: 4px solid var(--primary, #1f5fbf); }
+.doc-panel h3 { margin-top: 0; }
+.doc-panel .doc-intro { font-size: var(--fs-control); color: var(--text-muted); margin: 0 0 0.9rem; }
+.doc-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; margin: 0 0 1rem; }
+.doc-fact { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 0.9rem; background: #fff; }
+.doc-fact .doc-fact-label { display: block; font-size: var(--fs-note); font-weight: 650; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 0.3rem; }
+.doc-fact .doc-fact-value { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
+.doc-fact .doc-fact-note { display: block; font-size: var(--fs-note); color: var(--text-muted); margin-top: 0.3rem; }
+.doc-code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 18px; font-weight: 700; letter-spacing: 0.06em; color: var(--text); }
+.status-badge { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: var(--fs-control); font-weight: 650; border: 1px solid transparent; }
+.status-badge.ok { background: #e7f6ec; color: #14532d; border-color: #9fd8b1; }
+.status-badge.warn { background: #fff4e0; color: #7a4100; border-color: #f2c27a; }
+.status-badge.danger { background: #fdecea; color: #8c1d14; border-color: #f0a9a2; }
+.status-badge.neutral { background: #eef1f5; color: #2f3a46; border-color: #cfd6df; }
+.doc-actions { border-top: 1px solid var(--border); padding-top: 0.9rem; margin-top: 0.4rem; }
+.doc-actions h4 { margin-top: 0; }
+.doc-actions .row-actions { flex-wrap: wrap; align-items: flex-end; }
+.doc-actions .doc-actions-empty { font-size: var(--fs-control); color: var(--text-muted); }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; font-weight: 600; }
+.doc-fact a.btn { border: 1px solid var(--primary, #1f5fbf); color: var(--primary, #1f5fbf); background: #fff; padding: 0.45rem 0.9rem; border-radius: 6px; }
+.doc-fact a.btn:hover { background: var(--primary-soft, #e8f0fb); }

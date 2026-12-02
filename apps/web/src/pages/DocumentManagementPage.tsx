@@ -147,7 +147,7 @@ function HistoryView() {
       {error && <div className="alert alert-error">{error}</div>}
       <label>Acción <select value={action} onChange={(e) => setAction(e.target.value)}><option value="">Todas</option>{actions.map((a) => <option key={a} value={a}>{a}</option>)}</select></label>
       <table className="table"><thead><tr><th>Fecha</th><th>Acción</th><th>Usuario</th><th>Documento</th><th>Detalle</th></tr></thead>
-        <tbody>{(data ?? []).map((h) => <tr key={h.id}><td>{fmtDateTime(h.performedAt)}</td><td>{h.action}</td><td>{h.performedBy ?? '—'}</td><td>{h.documentId ?? '—'}</td><td><code style={{ fontSize: 11 }}>{h.detail ? JSON.stringify(h.detail).slice(0, 200) : ''}</code></td></tr>)}</tbody></table>
+        <tbody>{(data ?? []).map((h) => <tr key={h.id}><td>{fmtDateTime(h.performedAt)}</td><td>{h.action}</td><td>{h.performedBy ?? '—'}</td><td>{h.documentId ?? '—'}</td><td><code style={{ fontSize: 13 }}>{h.detail ? JSON.stringify(h.detail).slice(0, 200) : ''}</code></td></tr>)}</tbody></table>
     </div>
   );
 }

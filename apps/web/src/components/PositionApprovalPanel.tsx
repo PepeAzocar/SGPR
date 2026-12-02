@@ -57,37 +57,71 @@ export function PositionApprovalPanel({ position, tz }: { position: PositionDeta
   if (!a) return msg ? <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div> : null;
   const can = { submit: isAdmin || perms.has('people.manage'), review: perms.has('positions.review'), approve: perms.has('positions.approve') };
   const st = latest?.approvalStatus;
+  const tone = (s?: string) => (s === 'APROBADA' ? 'ok' : s === 'RECHAZADA' ? 'danger' : s === 'PENDIENTE_REVISION' || s === 'PENDIENTE_APROBACION' ? 'warn' : 'neutral');
+  const sigTone = (s?: string) => (s === 'FIRMADO' ? 'ok' : s === 'FIRMA_SIMULADA' || s === 'EN_PROCESO' ? 'warn' : 'neutral');
+  const actions = latest ? [
+    (st === 'BORRADOR' || st === 'NO_SOMETIDA') && can.submit && <button key="send" className="btn btn-primary" disabled={busy} onClick={() => void act('ENVIAR_REVISION')}>Enviar versión {latest.version} a revisión</button>,
+    st === 'PENDIENTE_REVISION' && can.review && <button key="rev" className="btn btn-primary" disabled={busy} onClick={() => void act('REVISAR')}>Marcar como revisada</button>,
+    st === 'PENDIENTE_APROBACION' && can.approve && <button key="apr" className="btn btn-primary" disabled={busy} onClick={() => void act('APROBAR')}>Aprobar versión {latest.version}</button>,
+    st === 'APROBADA' && d && !d.officialDocument && d.renderable && (isAdmin || perms.has('documents.manage')) && <button key="off" className="btn btn-primary" disabled={busy} onClick={() => void official()}>Registrar ficha oficial en Gestión Documental</button>,
+  ].filter(Boolean) : [];
+  const canReject = (st === 'PENDIENTE_REVISION' && can.review) || (st === 'PENDIENTE_APROBACION' && can.approve);
+  const canSign = !!d?.officialDocument && d.signature.status === 'SIN_FIRMA' && (isAdmin || perms.has('signature.request'));
   return (
-    <section className="card" style={{ marginTop: '0.75rem' }}>
-      <h4>Aprobación y documento oficial</h4>
-      <p className="hint">Versión oficial vigente: <b>{a.officialVersion ? `versión ${a.officialVersion} (aprobada)` : 'ninguna versión aprobada'}</b>. Una versión nueva en trámite no reemplaza a la aprobada hasta su aprobación. Emitir la ficha no crea versiones.</p>
-      {d && <p className="hint">Código de verificación de la versión {d.version.number}: <code>{d.verification.code}</code> · <a href={d.verification.path} target="_blank" rel="noreferrer">verificar</a> · {d.signature.label}</p>}
+    <section className="card doc-panel" style={{ marginTop: '1rem' }}>
+      <h3>Aprobación y documento oficial</h3>
+      <p className="doc-intro">Una versión nueva en trámite no reemplaza a la versión aprobada hasta ser aprobada. Generar la ficha PDF no crea versiones.</p>
       {msg && <div className={`alert ${msg.ok ? 'alert-success' : 'alert-error'}`}>{msg.text}</div>}
-      {latest && (
-        <div className="row-actions" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          {(st === 'BORRADOR' || st === 'NO_SOMETIDA') && can.submit && <button className="btn btn-primary" disabled={busy} onClick={() => void act('ENVIAR_REVISION')}>Enviar versión {latest.version} a revisión</button>}
-          {st === 'PENDIENTE_REVISION' && can.review && <button className="btn btn-primary" disabled={busy} onClick={() => void act('REVISAR')}>Marcar como revisada</button>}
-          {st === 'PENDIENTE_APROBACION' && can.approve && <button className="btn btn-primary" disabled={busy} onClick={() => void act('APROBAR')}>Aprobar versión {latest.version}</button>}
-          {((st === 'PENDIENTE_REVISION' && can.review) || (st === 'PENDIENTE_APROBACION' && can.approve)) && (<>
-            <label style={{ flex: 1, minWidth: 220 }}>Observación (obligatoria para rechazar)<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
-            <button className="btn btn-danger" disabled={busy} onClick={() => void act('RECHAZAR')}>Rechazar</button>
-          </>)}
-          {st === 'APROBADA' && d && !d.officialDocument && d.renderable && (isAdmin || perms.has('documents.manage')) && <button className="btn" disabled={busy} onClick={() => void official()}>Registrar ficha oficial en Gestión Documental</button>}
-          {d?.officialDocument && d.signature.status === 'SIN_FIRMA' && (isAdmin || perms.has('signature.request')) && (<>
-            <label style={{ minWidth: 240 }}>Firmante (si la empresa no tiene representante legal registrado)<input value={signer} onChange={(e) => setSigner(e.target.value)} maxLength={200} /></label>
-            <button className="btn" disabled={busy} onClick={() => void sign()}>Solicitar firma electrónica</button>
-          </>)}
+      <div className="doc-facts">
+        <div className="doc-fact">
+          <span className="doc-fact-label">Estado de aprobación · versión {latest?.version ?? '—'}</span>
+          <span className={`status-badge ${tone(st)}`}>{latest?.approvalLabel ?? '—'}</span>
+          <span className="doc-fact-note">Versión oficial vigente: {a.officialVersion ? `versión ${a.officialVersion} (aprobada)` : 'ninguna versión aprobada'}</span>
         </div>
-      )}
-      <table className="table" style={{ marginTop: '0.5rem' }}>
+        <div className="doc-fact">
+          <span className="doc-fact-label">Código de verificación documental</span>
+          {d ? <>
+            <span className="doc-code">{d.verification.code}</span>
+            <div style={{ marginTop: '0.5rem' }}><a className="btn" href={d.verification.path} target="_blank" rel="noreferrer">Abrir el verificador documental</a></div>
+          </> : <span className="doc-fact-value">—</span>}
+        </div>
+        <div className="doc-fact">
+          <span className="doc-fact-label">Firma electrónica</span>
+          <span className={`status-badge ${sigTone(d?.signature.status)}`}>{d ? (d.signature.status === 'SIN_FIRMA' ? 'Sin firma' : d.signature.status === 'FIRMA_SIMULADA' ? 'Firma simulada' : d.signature.status === 'FIRMADO' ? 'Firmado' : 'Firma en curso') : '—'}</span>
+          {d && d.signature.status !== 'SIN_FIRMA' && <span className="doc-fact-note">{d.signature.label}</span>}
+        </div>
+        <div className="doc-fact">
+          <span className="doc-fact-label">Documento oficial asociado</span>
+          <span className="doc-fact-value">{d?.officialDocument ? `${d.officialDocument.number} · ${d.officialDocument.status}` : 'Sin documento oficial'}</span>
+          <span className="doc-fact-note">{d?.officialDocument ? 'Registrado en Gestión Documental' : st === 'APROBADA' ? 'La versión aprobada aún no se registra' : 'Se registra al aprobarse la versión'}</span>
+        </div>
+      </div>
+      <div className="doc-actions">
+        <h4>Acciones disponibles</h4>
+        {actions.length || canReject || canSign ? (
+          <div className="row-actions">
+            {actions}
+            {canReject && (<>
+              <label style={{ flex: 1, minWidth: 260, marginBottom: 0 }}>Observación (obligatoria para rechazar)<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
+              <button className="btn btn-danger" disabled={busy} onClick={() => void act('RECHAZAR')}>Rechazar</button>
+            </>)}
+            {canSign && (<>
+              <label style={{ minWidth: 280, marginBottom: 0 }}>Firmante (si la empresa no tiene representante legal registrado)<input value={signer} onChange={(e) => setSigner(e.target.value)} maxLength={200} /></label>
+              <button className="btn" disabled={busy} onClick={() => void sign()}>Solicitar firma electrónica</button>
+            </>)}
+          </div>
+        ) : <p className="doc-actions-empty">No hay acciones disponibles para su usuario en el estado actual de la versión.</p>}
+      </div>
+      <h4>Historial de versiones</h4>
+      <table className="table">
         <thead><tr><th>Versión</th><th>Registro</th><th>Aprobación</th><th>Trazabilidad</th></tr></thead>
         <tbody>
           {a.versions.map((v) => (
             <tr key={v.id}>
-              <td>{v.version}{v.version === a.officialVersion ? ' · oficial' : ''}</td>
+              <td><b>{v.version}</b>{v.version === a.officialVersion ? ' · oficial' : ''}</td>
               <td>{formatInstant(v.performedAt, tz)}<br /><small>{identityText(v.performedByIdentity, v.performedBy)}</small></td>
-              <td>{v.approvalLabel}{v.rejectionReason ? <><br /><small>Observación: {v.rejectionReason}</small></> : null}</td>
-              <td>{v.events.length ? v.events.map((e, i) => <div key={i}><small>{ACTION_LABEL[e.action]} · {formatInstant(e.occurredAt, tz)} · {identityText(e.actorIdentity, e.actor)}{e.note ? ` · «${e.note}»` : ''}</small></div>) : <small className="hint">—</small>}</td>
+              <td><span className={`status-badge ${tone(v.approvalStatus)}`}>{v.approvalLabel}</span>{v.rejectionReason ? <><br /><small>Observación: {v.rejectionReason}</small></> : null}</td>
+              <td>{v.events.length ? v.events.map((e, i) => <div key={i}><small>{ACTION_LABEL[e.action]} · {formatInstant(e.occurredAt, tz)} · {identityText(e.actorIdentity, e.actor)}{e.note ? ` · «${e.note}»` : ''}</small></div>) : <small>—</small>}</td>
             </tr>
           ))}
         </tbody>

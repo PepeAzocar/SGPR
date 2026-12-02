@@ -22,7 +22,7 @@ export function CheckList({ legend, options, selected, onChange, onToggle, locke
   const clearable = selected.length > 0;
   return (
     <fieldset className="check-list" style={{ gridColumn: '1 / -1', border: '1px solid var(--border)', borderRadius: 8, padding: '0.6rem 0.8rem', margin: 0, minWidth: 0 }}>
-      <legend style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--text-muted)', padding: '0 0.3rem' }}>{legend}</legend>
+      <legend style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-muted)', padding: '0 0.3rem' }}>{legend}</legend>
       {hint && <p className="hint" style={{ margin: '0 0 0.4rem' }}>{hint}</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '0.3rem 1rem' }}>
         {options.map((o) => {
