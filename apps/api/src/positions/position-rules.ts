@@ -113,12 +113,23 @@ export function specialtyCompatibilityErrors(i: { selected: string[]; previous: 
  * DOC-02: versión operativa a una fecha (aprobación y vigencia son eventos distintos): la última APROBADA cuya fecha
  * efectiva ya rige; si no hay, la histórica «No sometida» (anterior a DOC-02, opera mientras se regulariza). Las
  * versiones en borrador, en trámite, rechazadas o aprobadas con vigencia futura no tienen uso operacional.
+ * POS-APROB: con `allowLegacy: false` la excepción transitoria «No sometida» se cierra y solo opera una APROBADA.
  */
-export function operativeVersion<T extends { version: number; approvalStatus: string; effectiveDate: Date | string }>(versions: T[], onDate: string): { version: T | null; legacy: boolean } {
+export function operativeVersion<T extends { version: number; approvalStatus: string; effectiveDate: Date | string }>(versions: T[], onDate: string, opts: { allowLegacy?: boolean } = {}): { version: T | null; legacy: boolean; legacyBlocked: T | null } {
   const day = (d: Date | string) => (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10));
   const sorted = [...versions].sort((a, b) => b.version - a.version);
   const approved = sorted.find((x) => x.approvalStatus === 'APROBADA' && day(x.effectiveDate) <= onDate);
-  if (approved) return { version: approved, legacy: false };
-  const legacy = sorted.find((x) => x.approvalStatus === 'NO_SOMETIDA');
-  return { version: legacy ?? null, legacy: !!legacy };
+  if (approved) return { version: approved, legacy: false, legacyBlocked: null };
+  const legacy = sorted.find((x) => x.approvalStatus === 'NO_SOMETIDA') ?? null;
+  if (legacy && opts.allowLegacy === false) return { version: null, legacy: false, legacyBlocked: legacy };
+  return { version: legacy, legacy: !!legacy, legacyBlocked: null };
+}
+
+/**
+ * POS-APROB: interruptor del cierre de la excepción transitoria. Apagado (por defecto) = las versiones históricas
+ * «No sometidas» siguen sirviendo para contratar, con advertencia. Encendido (`POSITION_REQUIRE_APPROVED=on` en .env y
+ * API reiniciada) = todo contrato nuevo o cambio de posición exige una versión APROBADA y vigente.
+ */
+export function legacyPositionVersionsAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.POSITION_REQUIRE_APPROVED ?? '').trim().toLowerCase() !== 'on';
 }

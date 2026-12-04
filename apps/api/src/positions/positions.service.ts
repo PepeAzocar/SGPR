@@ -10,7 +10,7 @@ import { UpdatePositionDto } from './dto/update-position.dto.js';
 import { normalizeEffectiveDates } from '../common/utils/date.util.js';
 import { dayOfDate } from '../common/utils/date-only.js';
 import { rethrowAsHttpError } from '../common/utils/prisma-error.util.js';
-import { operativeVersion, allocationErrors, classificationDeviations, referenceValidFor, regimeSelectionErrors, specialtyCompatibilityErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
+import { operativeVersion, legacyPositionVersionsAllowed, allocationErrors, classificationDeviations, referenceValidFor, regimeSelectionErrors, specialtyCompatibilityErrors, validityOverlaps, wouldCreateCycle } from './position-rules.js';
 import { scopeOf } from '../position-catalogs/profession-specialty.rules.js';
 import type { AuthenticatedUser } from '../auth/jwt.strategy.js';
 
@@ -370,9 +370,10 @@ export class PositionsService {
     // DOC-02: el uso operacional se vincula a la versión APROBADA vigente a la fecha de inicio (aprobación y vigencia son
     // eventos distintos). Las versiones históricas «No sometidas» siguen operando mientras se regularizan.
     const vs = await db.positionVersion.findMany({ where: { positionId: i.positionId }, orderBy: { version: 'desc' }, select: { id: true, version: true, approvalStatus: true, effectiveDate: true } });
-    const op = operativeVersion(vs, start);
+    const op = operativeVersion(vs, start, { allowLegacy: legacyPositionVersionsAllowed() });
     const v = op.version, approved = op.legacy ? null : op.version;
     if (!v && i.requireOperative !== false) {
+      if (op.legacyBlocked) throw new BadRequestException(`La posición ${p.code} solo tiene la versión histórica ${op.legacyBlocked.version}, no sometida a aprobación: regularícela (documento de origen, revisión, aprobación y firma) antes de usarla en un contrato`);
       const future = vs.find((x) => x.approvalStatus === 'APROBADA');
       throw new BadRequestException(future ? `La versión ${future.version} de la posición ${p.code} está aprobada pero rige desde ${dayOfDate(future.effectiveDate)}: no puede usarse antes de su fecha efectiva`
         : `La posición ${p.code} no tiene una versión aprobada y vigente: su uso operacional exige completar la revisión, aprobación y firma`);

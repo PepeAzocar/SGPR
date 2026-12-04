@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { operativeVersion, allocationErrors, classificationDeviations, regimeSelectionErrors, validityOverlaps, wouldCreateCycle, specialtyCompatibilityErrors } from './position-rules.js';
+import { operativeVersion, legacyPositionVersionsAllowed, allocationErrors, classificationDeviations, regimeSelectionErrors, validityOverlaps, wouldCreateCycle, specialtyCompatibilityErrors } from './position-rules.js';
 import { PositionsService } from './positions.service.js';
 import { PositionCatalogsService } from '../position-catalogs/position-catalogs.service.js';
 
@@ -181,5 +181,27 @@ describe('DOC-02 versión operativa (aprobación ≠ vigencia)', () => {
   it('las versiones históricas no sometidas siguen operando (pendientes de regularización)', () => {
     const r = operativeVersion([v(16, 'NO_SOMETIDA', '2026-01-01'), v(17, 'BORRADOR', '2026-06-01')], '2026-06-15');
     expect(r.version?.version).toBe(16); expect(r.legacy).toBe(true);
+  });
+});
+
+describe('POS-APROB cierre de la excepción «No sometida»', () => {
+  const v = (version: number, approvalStatus: string, effectiveDate: string) => ({ version, approvalStatus, effectiveDate });
+  it('con la excepción cerrada, una histórica no sometida no opera y se informa cuál bloquea', () => {
+    const r = operativeVersion([v(16, 'NO_SOMETIDA', '2026-01-01'), v(17, 'BORRADOR', '2026-06-01')], '2026-06-15', { allowLegacy: false });
+    expect(r.version).toBeNull(); expect(r.legacy).toBe(false); expect(r.legacyBlocked?.version).toBe(16);
+  });
+  it('con la excepción cerrada, la aprobada vigente sigue operando', () => {
+    const r = operativeVersion([v(16, 'NO_SOMETIDA', '2026-01-01'), v(17, 'APROBADA', '2026-06-01')], '2026-06-15', { allowLegacy: false });
+    expect(r.version?.version).toBe(17); expect(r.legacyBlocked).toBeNull();
+  });
+  it('sin versiones no sometidas no hay bloqueo «histórico» que informar', () => {
+    expect(operativeVersion([v(1, 'BORRADOR', '2026-01-01')], '2026-06-15', { allowLegacy: false }).legacyBlocked).toBeNull();
+  });
+  it('el interruptor está apagado por defecto y solo se enciende con POSITION_REQUIRE_APPROVED=on', () => {
+    expect(legacyPositionVersionsAllowed({})).toBe(true);
+    expect(legacyPositionVersionsAllowed({ POSITION_REQUIRE_APPROVED: 'off' })).toBe(true);
+    expect(legacyPositionVersionsAllowed({ POSITION_REQUIRE_APPROVED: 'si' })).toBe(true);
+    expect(legacyPositionVersionsAllowed({ POSITION_REQUIRE_APPROVED: 'on' })).toBe(false);
+    expect(legacyPositionVersionsAllowed({ POSITION_REQUIRE_APPROVED: ' ON ' })).toBe(false);
   });
 });
